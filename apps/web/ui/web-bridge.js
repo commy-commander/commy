@@ -396,12 +396,39 @@
     if (typeof showModal === "function") showModal("modal-web-unlock");
   }
 
+  const oneTab = webOneTab({ locks: navigator.locks, storage: window.sessionStorage, reload: () => window.location.reload() });
+
+  function elsewhereModal() {
+    let modal = document.getElementById("modal-web-elsewhere");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.className = "modal modal-signin hidden";
+    modal.id = "modal-web-elsewhere";
+    modal.innerHTML = `
+      <img class="signin-logo" src="images/commy-star.svg" alt="" />
+      <h2>Commy is open in another tab</h2>
+      <p>Commy runs in one tab at a time in this browser, so your calls and messages stay in one place.</p>
+      <div class="signin-start">
+        <button class="btn-primary signin-go" id="web-elsewhere-here">Use Here</button>
+      </div>`;
+    document.getElementById("modal-signin").after(modal);
+    modal.querySelector("#web-elsewhere-here").onclick = () => oneTab.takeOver();
+    return modal;
+  }
+
   function untilUnlocked() {
     if (!unlocked) {
       unlocked = new Promise(resolve => { resolveUnlocked = resolve; });
-      backend("web_unlock").then(settle, e => {
-        settle({ state: "locked", detail: "" });
-        showUnlockError(String(e));
+      oneTab.claim().then(where => {
+        if (where === "elsewhere") {
+          elsewhereModal();
+          if (typeof showModal === "function") showModal("modal-web-elsewhere");
+          return;
+        }
+        backend("web_unlock").then(settle, e => {
+          settle({ state: "locked", detail: "" });
+          showUnlockError(String(e));
+        });
       });
     }
     return unlocked;

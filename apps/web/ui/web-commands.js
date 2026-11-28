@@ -371,6 +371,56 @@ function webBrowserCopy(idb) {
   return { load, write, clear };
 }
 
+const WEB_TAB_LOCK = "commy.this-tab";
+const WEB_ELSEWHERE_KEY = "commy.open-elsewhere";
+
+function webOneTab({ locks, storage, reload }) {
+  const read = () => {
+    try {
+      return storage && storage.getItem(WEB_ELSEWHERE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  };
+  const mark = (on) => {
+    try {
+      if (on) storage.setItem(WEB_ELSEWHERE_KEY, "1");
+      else storage.removeItem(WEB_ELSEWHERE_KEY);
+    } catch {}
+  };
+  function claim() {
+    if (read()) return Promise.resolve("elsewhere");
+    if (!locks || typeof locks.request !== "function") return Promise.resolve("here");
+    return new Promise(resolve => {
+      let held = false;
+      let request;
+      try {
+        request = locks.request(WEB_TAB_LOCK, { steal: true }, () => {
+          held = true;
+          resolve("here");
+          return new Promise(() => {});
+        });
+      } catch {
+        resolve("here");
+        return;
+      }
+      Promise.resolve(request).catch(() => {
+        if (!held) {
+          resolve("here");
+          return;
+        }
+        mark(true);
+        reload();
+      });
+    });
+  }
+  function takeOver() {
+    mark(false);
+    reload();
+  }
+  return { claim, takeOver };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome };
+  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome, WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, webOneTab };
 }
