@@ -33,7 +33,7 @@ modules:
       - tar -xf data.tar.gz
       - install -Dm755 usr/bin/commy-desktop -t /app/bin
       - install -Dm755 usr/lib/commy/gstreamer-1.0/libgstcommycamerafix.so -t /app/lib/commy/gstreamer-1.0
-      - install -Dm644 usr/share/applications/Commy.desktop /app/share/applications/chat.commy.desktop.desktop
+      - install -Dm644 usr/share/applications/*.desktop /app/share/applications/chat.commy.desktop.desktop
       - desktop-file-edit --set-icon=chat.commy.desktop --set-key=Exec --set-value="commy-desktop %u" /app/share/applications/chat.commy.desktop.desktop
       - install -Dm644 usr/share/icons/hicolor/32x32/apps/commy-desktop.png /app/share/icons/hicolor/32x32/apps/chat.commy.desktop.png
       - install -Dm644 usr/share/icons/hicolor/128x128/apps/commy-desktop.png /app/share/icons/hicolor/128x128/apps/chat.commy.desktop.png

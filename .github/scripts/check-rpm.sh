@@ -2,8 +2,11 @@
 set -euo pipefail
 
 package="$1"
+binary="${2:-commy-desktop}"
+camera_fix="${3:-/usr/lib/commy/gstreamer-1.0/libgstcommycamerafix.so}"
+app_name="${4:-Commy}"
 contents="$(rpm -qlp "$package")"
-for path in /usr/bin/commy-desktop /usr/lib/commy/gstreamer-1.0/libgstcommycamerafix.so /usr/share/applications/Commy.desktop; do
+for path in "/usr/bin/$binary" "$camera_fix" "/usr/share/applications/$app_name.desktop"; do
   grep -qxF "$path" <<< "$contents" || { echo "the .rpm is missing $path"; echo "$contents"; exit 1; }
 done
 

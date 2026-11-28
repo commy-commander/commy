@@ -24,16 +24,31 @@ pub const TEST_BUILD_DIR: &str = "test-build";
 
 pub const TEST_BUILD: bool = option_env!("COMMY_TEST_BUILD").is_some();
 
-pub fn test_build_data_dir(test_build: bool, data_dir: Option<&str>, default: Option<PathBuf>) -> Option<PathBuf> {
-    if !test_build || data_dir.is_some_and(|s| !s.trim().is_empty()) {
+pub const BETA_APP: bool = option_env!("COMMY_BETA_APP").is_some();
+pub const STABLE_APP_ID: &str = "chat.commy.desktop";
+pub const BETA_APP_ID: &str = "chat.commy.desktop.beta";
+pub const APP_ID: &str = if BETA_APP { BETA_APP_ID } else { STABLE_APP_ID };
+pub const STABLE_APP_NAME: &str = "Commy";
+pub const APP_NAME: &str = if BETA_APP { "Commy Beta" } else { STABLE_APP_NAME };
+
+pub fn test_build_folder(test_build: bool, beta_app: bool) -> Option<&'static str> {
+    (test_build && !beta_app).then_some(TEST_BUILD_DIR)
+}
+
+pub fn test_build_data_dir(test_build: bool, beta_app: bool, data_dir: Option<&str>, default: Option<PathBuf>) -> Option<PathBuf> {
+    if !(test_build || beta_app) || data_dir.is_some_and(|s| !s.trim().is_empty()) {
         return None;
     }
-    default.map(|dir| dir.join(TEST_BUILD_DIR))
+    default.map(|dir| match test_build_folder(test_build, beta_app) {
+        Some(folder) => dir.join(folder),
+        None => dir,
+    })
 }
 
 pub fn apply_test_build_data_dir() {
     let target = test_build_data_dir(
         TEST_BUILD,
+        BETA_APP,
         std::env::var("COMMY_DATA_DIR").ok().as_deref(),
         crate::invite_link::default_data_dir(),
     );
@@ -103,17 +118,34 @@ mod tests {
     #[test]
     fn test_builds_get_their_own_data_dir() {
         let home = Some(PathBuf::from("appdata/chat.commy.desktop"));
-        assert_eq!(test_build_data_dir(false, None, home.clone()), None);
+        assert_eq!(test_build_data_dir(false, false, None, home.clone()), None);
         assert_eq!(
-            test_build_data_dir(true, None, home.clone()),
+            test_build_data_dir(true, false, None, home.clone()),
             Some(PathBuf::from("appdata/chat.commy.desktop").join("test-build"))
         );
-        assert_eq!(test_build_data_dir(true, Some("bench/A"), home.clone()), None);
+        assert_eq!(test_build_data_dir(true, false, Some("bench/A"), home.clone()), None);
         assert_eq!(
-            test_build_data_dir(true, Some(" "), home),
+            test_build_data_dir(true, false, Some(" "), home),
             Some(PathBuf::from("appdata/chat.commy.desktop").join("test-build"))
         );
-        assert_eq!(test_build_data_dir(true, None, None), None);
+        assert_eq!(test_build_data_dir(true, false, None, None), None);
+    }
+
+    #[test]
+    fn the_beta_app_keeps_its_data_in_its_own_folder_without_a_test_build_subfolder() {
+        let home = Some(PathBuf::from("appdata/chat.commy.desktop.beta"));
+        assert_eq!(test_build_data_dir(true, true, None, home.clone()), Some(PathBuf::from("appdata/chat.commy.desktop.beta")));
+        assert_eq!(test_build_data_dir(true, true, Some("bench/A"), home), None);
+        assert_eq!(test_build_folder(true, true), None);
+        assert_eq!(test_build_folder(true, false), Some(TEST_BUILD_DIR));
+        assert_eq!(test_build_folder(false, false), None);
+    }
+
+    #[test]
+    fn the_beta_app_has_its_own_id_and_name() {
+        assert_ne!(STABLE_APP_ID, BETA_APP_ID);
+        assert_eq!(APP_ID, if BETA_APP { BETA_APP_ID } else { STABLE_APP_ID });
+        assert_eq!(APP_NAME, if BETA_APP { "Commy Beta" } else { "Commy" });
     }
 
     #[test]

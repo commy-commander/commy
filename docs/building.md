@@ -61,6 +61,34 @@ cargo run -p commy-desktop
 `auth/docker-compose.dev.yml` runs a local account server with a mail catcher
 and Redis.
 
+## Commy Beta on the desktop
+
+Desktop releases with an `-rc` version build against the staging servers as a
+separate app, Commy Beta, so it installs next to Commy instead of replacing it.
+The "Release config" action (`.github/actions/release-config/release-config.mjs`)
+picks the names for each kind of build:
+
+| | Commy (final) | Commy Beta (`-rc`) |
+|---|---|---|
+| Bundle identifier | `chat.commy.desktop` | `chat.commy.desktop.beta` |
+| Windows install | `%LOCALAPPDATA%\Commy` | `%LOCALAPPDATA%\Commy Beta` |
+| macOS app | `Commy.app` | `Commy Beta.app` |
+| Linux packages | `commy`, `/usr/bin/commy-desktop` | `commy-beta`, `/usr/bin/commy-beta` |
+| Flatpak | `chat.commy.desktop` | `chat.commy.desktop.beta` |
+| Data folder | `<app data>/chat.commy.desktop` | `<app data>/chat.commy.desktop.beta` |
+| Links | `commy://` | `commy-beta://` |
+| Update feed | `stable` (and `nightly` on Preview) | `rc` |
+| Icon | `icons/icon.png` | `icons/icon-beta.png` (amber BETA band) |
+
+The app reads `COMMY_BETA_APP` at build time for its own names, data folder and
+link scheme. Test builds from before Commy Beta installed over Commy and kept
+their data in `chat.commy.desktop/test-build`. When one of those updates, the
+Commy Beta installer sees a first install started by an updater, installs with
+shortcuts, and removes the old test build's program (never its data). The first
+Commy Beta start then moves the `test-build` folder to its own data folder, and
+on macOS renames a `Commy.app` that the old updater replaced in place to
+`Commy Beta.app`.
+
 ## Phone apps (early)
 
 Android and iOS build from the same crate and UI. The UI switches to a phone

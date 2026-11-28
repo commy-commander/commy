@@ -4,6 +4,8 @@ mod account_log;
 mod account_move;
 mod account_session;
 mod away_homes;
+#[cfg(desktop)]
+mod beta_handover;
 mod app_icon;
 mod app_lock;
 mod app_sign_in;
@@ -8966,6 +8968,12 @@ pub fn run() {
     panic_log::install();
     debug_log::init();
 
+    #[cfg(target_os = "macos")]
+    if beta_handover::take_own_bundle_name_before_start() {
+        return;
+    }
+    #[cfg(desktop)]
+    beta_handover::take_over_old_test_build_before_start();
     #[cfg(desktop)]
     data_location::resolve_before_start();
     instance::apply_test_build_data_dir();

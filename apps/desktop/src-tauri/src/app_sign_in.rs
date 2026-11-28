@@ -24,7 +24,7 @@ const SHEET_PROVIDERS: [&str; 2] = ["google", "twitch"];
 const MAX_SUSPENDED_NOTE: usize = 240;
 const SUSPENDED_FALLBACK: &str = "This account is suspended for breaking the Terms. If you think this is a mistake, write to this account server's contact.";
 const SHEET_RETURN_SCHEME: &str = "commy";
-const APP_LINK_SCHEME: &str = match option_env!("COMMY_LINK_SCHEME") {
+pub const APP_LINK_SCHEME: &str = match option_env!("COMMY_LINK_SCHEME") {
     Some(scheme) => scheme,
     None => SHEET_RETURN_SCHEME,
 };
@@ -708,7 +708,11 @@ fn wait_for_browser() -> tokio::sync::oneshot::Receiver<Option<String>> {
 }
 
 pub fn is_browser_return(link: &str) -> bool {
-    url::Url::parse(link).is_ok_and(|url| url.scheme() == SHEET_RETURN_SCHEME && url.host_str() == Some(SHEET_RETURN_HOST))
+    url::Url::parse(link).is_ok_and(|url| returns_to_this_app(url.scheme(), APP_LINK_SCHEME) && url.host_str() == Some(SHEET_RETURN_HOST))
+}
+
+fn returns_to_this_app(scheme: &str, own: &str) -> bool {
+    scheme == SHEET_RETURN_SCHEME || scheme == own
 }
 
 pub fn browser_came_back(link: &str) {
@@ -902,6 +906,9 @@ mod tests {
     fn the_sheet_waits_on_the_link_the_account_server_will_send() {
         let new_server = json!({ "url": "https://staging.commy.chat/go", "returnUrl": "commy-beta://signed-in" });
         assert_eq!(sheet_return_scheme(&new_server, "commy-beta"), "commy-beta");
+        assert!(returns_to_this_app("commy", "commy-beta"), "an older account server still sends the beta app back on commy://");
+        assert!(returns_to_this_app("commy-beta", "commy-beta"));
+        assert!(!returns_to_this_app("commy-beta", "commy"));
         let old_server = json!({ "url": "https://staging.commy.chat/go", "returnUrl": "commy://signed-in" });
         assert_eq!(sheet_return_scheme(&old_server, "commy-beta"), "commy");
         assert_eq!(sheet_return_scheme(&json!({ "url": "https://commy.chat/go" }), "commy-beta"), "commy");

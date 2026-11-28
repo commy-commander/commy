@@ -15,6 +15,21 @@ outputs:
   test_build:
     description: "1 for pre-release tags, which use only the staging servers"
     value: ${{ steps.version.outputs.test_build }}
+  app_id:
+    description: Bundle identifier, chat.commy.desktop or chat.commy.desktop.beta
+    value: ${{ steps.config.outputs.app_id }}
+  app_name:
+    description: Product name, Commy or Commy Beta
+    value: ${{ steps.config.outputs.app_name }}
+  link_scheme:
+    description: Link scheme the app registers, commy or commy-beta
+    value: ${{ steps.config.outputs.link_scheme }}
+  linux_binary:
+    description: Program name inside the Linux packages
+    value: ${{ steps.config.outputs.linux_binary }}
+  camera_fix:
+    description: Where the Linux packages put the camera fix plugin
+    value: ${{ steps.config.outputs.camera_fix }}
 runs:
   using: composite
   steps:
@@ -53,59 +68,30 @@ runs:
         fi
 
     - name: Generate icons and release config
+      id: config
       working-directory: apps/desktop/src-tauri
       shell: bash
+      env:
+        APP_VERSION: ${{ steps.version.outputs.app }}
+        TEST_BUILD: ${{ steps.version.outputs.test_build }}
+        CONFIG_SCRIPT: ${{ github.action_path }}/release-config.mjs
       run: |
+        node "$CONFIG_SCRIPT" --version "$APP_VERSION" --test-build "$TEST_BUILD" --os "$RUNNER_OS" --out-dir . --github-output "$GITHUB_OUTPUT" > variant.env
+        cat variant.env
+        value() { sed -n "s/^$1=//p" variant.env; }
+        variant="$(value variant)" icon_source="$(value icon_source)" icon_dir="$(value icon_dir)"
         npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" icon icons/icon.png --output icons
-        nsis='{ "installMode": "currentUser" }'
+        if [ "$icon_dir" != icons ]; then
+          npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" icon "$icon_source" --output "$icon_dir"
+        fi
         if [ "$RUNNER_OS" = Windows ]; then
           bundler="$(curl -fsSL -A commy-release "https://crates.io/api/v1/crates/tauri-cli/${TAURI_CLI_VERSION}/dependencies" \
             | jq -r '.dependencies[] | select(.crate_id == "tauri-bundler") | .req' | tr -d '=^~ ')"
           upstream="tauri-bundler-${bundler}/src/bundle/windows/nsis/installer.nsi"
           mkdir -p nsis-upstream
           curl -fsSL -A commy-release "https://crates.io/api/v1/crates/tauri-bundler/${bundler}/download" | tar -xz -C nsis-upstream "$upstream"
-          node installer/add-data-folder-page.mjs "nsis-upstream/$upstream" installer/installer.nsi
-          nsis="{ \"installMode\": \"currentUser\", \"template\": \"$(cygpath -m "$PWD/installer/installer.nsi")\" }"
+          node installer/add-data-folder-page.mjs "nsis-upstream/$upstream" installer/installer.nsi "$variant"
+          node "$CONFIG_SCRIPT" --version "$APP_VERSION" --test-build "$TEST_BUILD" --os "$RUNNER_OS" --out-dir . \
+            --nsis-template "$(cygpath -m "$PWD/installer/installer.nsi")" > /dev/null
         fi
-        cat > tauri.release.conf.json <<EOF
-        {
-          "version": "${{ steps.version.outputs.app }}",
-          "bundle": {
-            "active": true,
-            "publisher": "Commy",
-            "copyright": "AGPL-3.0-only",
-            "category": "SocialNetworking",
-            "shortDescription": "Peer to peer voice, video and chat",
-            "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-            "windows": { "nsis": $nsis },
-            "linux": {
-              "appimage": { "bundleMediaFramework": true },
-              "deb": { "files": { "/usr/lib/commy/gstreamer-1.0/libgstcommycamerafix.so": "linux/camera-fix/libgstcommycamerafix.so" } },
-              "rpm": { "files": { "/usr/lib/commy/gstreamer-1.0/libgstcommycamerafix.so": "linux/camera-fix/libgstcommycamerafix.so" } }
-            },
-            "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-", "entitlements": "Entitlements.macos.plist" }
-          },
-          "plugins": { "deep-link": { "desktop": { "schemes": ["commy"] } } }
-        }
-        EOF
-        cat > Info.plist <<'EOF'
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-          <key>CFBundleURLTypes</key>
-          <array>
-            <dict>
-              <key>CFBundleURLName</key>
-              <string>chat.commy.desktop</string>
-              <key>CFBundleURLSchemes</key>
-              <array><string>commy</string></array>
-            </dict>
-          </array>
-          <key>NSMicrophoneUsageDescription</key>
-          <string>Commy uses the microphone for voice chat.</string>
-          <key>NSCameraUsageDescription</key>
-          <string>Commy uses the camera for video calls.</string>
-        </dict>
-        </plist>
-        EOF
+        cat tauri.release.conf.json

@@ -107,7 +107,7 @@ jobs:
         with:
           node-version: ">=24.22.1 <25"
       - name: node --test
-        run: node --test apps/desktop/src-tauri/installer/*.test.mjs
+        run: node --test apps/desktop/src-tauri/installer/*.test.mjs .github/actions/release-config/*.test.mjs
       - name: Compile the page
         working-directory: apps/desktop/src-tauri/installer
         run: |
@@ -117,6 +117,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends nsis
           fi
           makensis -WX -DOUTPUT="$RUNNER_TEMP/data-folder-check.exe" check-data-folder.nsi
+          makensis -WX -DOUTPUT="$RUNNER_TEMP/take-over-check.exe" check-take-over-test-build.nsi
       - name: Patch the installer template the release uses
         working-directory: apps/desktop/src-tauri
         run: |
@@ -128,3 +129,6 @@ jobs:
           curl -fsSL -A commy-ci "https://crates.io/api/v1/crates/tauri-bundler/${bundler}/download" | tar -xz -C "$RUNNER_TEMP/nsis-upstream" "$upstream"
           node installer/add-data-folder-page.mjs "$RUNNER_TEMP/nsis-upstream/$upstream" "$RUNNER_TEMP/installer.nsi"
           grep -n 'data-folder.nsh' "$RUNNER_TEMP/installer.nsi"
+          node installer/add-data-folder-page.mjs "$RUNNER_TEMP/nsis-upstream/$upstream" "$RUNNER_TEMP/installer-beta.nsi" beta
+          grep -n 'take-over-test-build.nsh' "$RUNNER_TEMP/installer-beta.nsi"
+          grep -q 'NSIS_HOOK_PREINSTALL' "$RUNNER_TEMP/installer-beta.nsi" || { echo "the installer template no longer calls NSIS_HOOK_PREINSTALL"; exit 1; }

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 pub const PLUGIN_DIR: &str = "/usr/lib/commy/gstreamer-1.0";
+pub const BETA_PLUGIN_DIR: &str = "/usr/lib/commy-beta/gstreamer-1.0";
 pub const FLATPAK_PLUGIN_DIR: &str = "/app/lib/commy/gstreamer-1.0";
 pub const PLUGIN_FILE: &str = "libgstcommycamerafix.so";
 pub const TRACER: &str = "commycamerafix";
@@ -27,17 +28,17 @@ fn add_to_var(name: &str, entry: &str, separator: char) {
     }
 }
 
-pub fn plugin_dir(in_flatpak: bool) -> &'static str {
-    if in_flatpak {
-        FLATPAK_PLUGIN_DIR
-    } else {
-        PLUGIN_DIR
+pub fn plugin_dir(in_flatpak: bool, beta_app: bool) -> &'static str {
+    match (in_flatpak, beta_app) {
+        (true, _) => FLATPAK_PLUGIN_DIR,
+        (false, true) => BETA_PLUGIN_DIR,
+        (false, false) => PLUGIN_DIR,
     }
 }
 
 pub fn apply_before_any_window() {
     let in_appimage = std::env::var_os("APPIMAGE").is_some();
-    let dir = plugin_dir(crate::flatpak::inside());
+    let dir = plugin_dir(crate::flatpak::inside(), crate::instance::BETA_APP);
     if in_appimage || !Path::new(dir).join(PLUGIN_FILE).is_file() {
         return;
     }
@@ -52,8 +53,10 @@ mod tests {
 
     #[test]
     fn the_flatpak_keeps_the_plugin_under_app() {
-        assert_eq!(plugin_dir(true), "/app/lib/commy/gstreamer-1.0");
-        assert_eq!(plugin_dir(false), "/usr/lib/commy/gstreamer-1.0");
+        assert_eq!(plugin_dir(true, false), "/app/lib/commy/gstreamer-1.0");
+        assert_eq!(plugin_dir(false, false), "/usr/lib/commy/gstreamer-1.0");
+        assert_eq!(plugin_dir(true, true), "/app/lib/commy/gstreamer-1.0");
+        assert_eq!(plugin_dir(false, true), "/usr/lib/commy-beta/gstreamer-1.0", "the beta package keeps its own copy beside the stable one");
     }
 
     #[test]

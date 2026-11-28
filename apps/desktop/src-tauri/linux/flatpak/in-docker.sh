@@ -7,6 +7,7 @@ deb="$1"
 version="$2"
 out="$3"
 branch="${4:-stable}"
+variant="${5:-stable}"
 name="commy-flatpak-$$"
 
 docker create --privileged --name "$name" "$image" sleep infinity >/dev/null
@@ -15,5 +16,5 @@ docker start "$name" >/dev/null
 docker exec "$name" mkdir -p /build/recipe
 docker cp "$here/." "$name:/build/recipe/"
 docker cp "$deb" "$name:/build/commy.deb"
-docker exec "$name" bash /build/recipe/build.sh /build/commy.deb "$version" /build/commy.flatpak "$branch"
+docker exec "$name" bash /build/recipe/build.sh /build/commy.deb "$version" /build/commy.flatpak "$branch" "$variant"
 docker cp "$name:/build/commy.flatpak" "$out"

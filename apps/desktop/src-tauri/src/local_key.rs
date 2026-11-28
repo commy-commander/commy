@@ -267,6 +267,9 @@ fn from_keychain(found: Result<Vec<u8>, (i32, String)>) -> Result<Option<[u8; 32
 }
 
 #[cfg(target_os = "macos")]
+const KEYCHAIN_SERVICE: &str = crate::instance::STABLE_APP_ID;
+
+#[cfg(target_os = "macos")]
 fn keychain_account(dir: &Path) -> String {
     format!("local data {}", dir.display())
 }
@@ -283,18 +286,18 @@ fn os_key_store() -> KeychainKey {
 impl KeyStore for KeychainKey {
     fn read(&self, dir: &Path) -> Result<Option<[u8; 32]>, KeyProblem> {
         from_keychain(
-            security_framework::passwords::get_generic_password(crate::toast::APP_ID, &keychain_account(dir))
+            security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, &keychain_account(dir))
                 .map_err(|e| (e.code(), e.to_string())),
         )
     }
 
     fn store(&self, dir: &Path, key: &[u8; 32]) -> Result<(), String> {
-        security_framework::passwords::set_generic_password(crate::toast::APP_ID, &keychain_account(dir), key)
+        security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, &keychain_account(dir), key)
             .map_err(|e| format!("the keychain refused: {e}"))
     }
 
     fn forget(&self, dir: &Path) {
-        let _ = security_framework::passwords::delete_generic_password(crate::toast::APP_ID, &keychain_account(dir));
+        let _ = security_framework::passwords::delete_generic_password(KEYCHAIN_SERVICE, &keychain_account(dir));
     }
 }
 

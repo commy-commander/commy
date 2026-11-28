@@ -143,7 +143,10 @@ fn local_app_data() -> Option<PathBuf> {
 
 pub fn home_dir() -> Option<PathBuf> {
     let dir = platform_dir()?;
-    Some(if crate::instance::TEST_BUILD { dir.join(crate::instance::TEST_BUILD_DIR) } else { dir })
+    Some(match crate::instance::test_build_folder(crate::instance::TEST_BUILD, crate::instance::BETA_APP) {
+        Some(folder) => dir.join(folder),
+        None => dir,
+    })
 }
 
 pub fn decide(home: &Path, env: Option<&Path>, pointer: Option<PathBuf>) -> Location {

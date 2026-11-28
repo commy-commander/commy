@@ -155,6 +155,8 @@ jobs:
           TEST_BUILD: ${{ steps.version.outputs.test_build }}
           FULL_VERSION: ${{ steps.version.outputs.full }}
           NIGHTLY: ${{ needs.plan.outputs.nightly }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+          LINK_SCHEME: ${{ steps.version.outputs.link_scheme }}
           AZURE_TENANT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_SECRET || '' }}
@@ -168,8 +170,11 @@ jobs:
             export COMMY_DEFAULT_ACCOUNT_SERVER=https://staging.commy.chat
             export COMMY_DEFAULT_RELAY=https://relay-staging.commy.chat:8443
             export COMMY_RELAY_QAD_PORT=7843
+            export COMMY_BETA_APP=1
+            export COMMY_LINK_SCHEME="$LINK_SCHEME"
           fi
           echo "Test build: ${COMMY_TEST_BUILD:-no}"
+          echo "App: $APP_NAME (${COMMY_LINK_SCHEME:-commy}:// links)"
           echo "Account server: ${COMMY_DEFAULT_ACCOUNT_SERVER:-https://commy.chat}"
           echo "Relay: ${COMMY_DEFAULT_RELAY:-https://relay.commy.chat:8443}"
           if [ -n "${{ matrix.bundles }}" ]; then
@@ -199,6 +204,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.full }}
           TARGET: ${{ matrix.target }}
           TEST_BUILD: ${{ steps.version.outputs.test_build }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+          LINK_SCHEME: ${{ steps.version.outputs.link_scheme }}
+          LINUX_BINARY: ${{ steps.version.outputs.linux_binary }}
+          CAMERA_FIX: ${{ steps.version.outputs.camera_fix }}
           SIGNING: ${{ steps.signing.outputs.enabled }}
           AZURE_TENANT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_ID || '' }}
@@ -210,8 +219,12 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               nsi="target/$TARGET/release/nsis/x64/installer.nsi"
-              grep -qiE 'Classes[\\]+commy' "$nsi" || { echo "installer does not register commy://"; grep -n 'URL Protocol' "$nsi"; exit 1; }
+              grep -qiE "Classes[\\\\]+${LINK_SCHEME}\"" "$nsi" || { echo "installer does not register ${LINK_SCHEME}://"; grep -n 'URL Protocol' "$nsi"; exit 1; }
               grep -q 'data-folder.nsh' "$nsi" || { echo "installer has no data folder page"; exit 1; }
+              grep -qF "!define PRODUCTNAME \"$APP_NAME\"" "$nsi" || { echo "installer is not $APP_NAME"; grep -n 'define PRODUCTNAME' "$nsi"; exit 1; }
+              if [ -n "$TEST_BUILD" ]; then
+                grep -q 'take-over-test-build.nsh' "$nsi" || { echo "the Commy Beta installer cannot take over an old test build"; exit 1; }
+              fi
               cp "$bundle"/nsis/*-setup.exe "$out/Commy_${VERSION}_x64-setup.exe"
               cp "./target/$TARGET/release/commy-installer.exe" "$out/Commy-Setup.exe"
               exe="./target/$TARGET/release/commy-desktop.exe"
@@ -229,16 +242,22 @@ jobs:
               cp "$bundle"/deb/*.deb "$out/Commy_${VERSION}_amd64.deb"
               deb_root="$(mktemp -d)"
               dpkg-deb -x "$out/Commy_${VERSION}_amd64.deb" "$deb_root"
-              [ -f "$deb_root/usr/lib/commy/gstreamer-1.0/libgstcommycamerafix.so" ] \
+              [ -f "$deb_root$CAMERA_FIX" ] \
                 || { echo "the .deb does not carry the camera fix plugin"; dpkg-deb -c "$out/Commy_${VERSION}_amd64.deb"; exit 1; }
+              [ -x "$deb_root/usr/bin/$LINUX_BINARY" ] \
+                || { echo "the .deb does not install /usr/bin/$LINUX_BINARY"; dpkg-deb -c "$out/Commy_${VERSION}_amd64.deb"; exit 1; }
               cp "$bundle"/appimage/*.AppImage "$out/Commy_${VERSION}_amd64.AppImage"
               bash "$GITHUB_WORKSPACE/.github/scripts/check-appimage-media.sh" "$out/Commy_${VERSION}_amd64.AppImage"
               cp "$bundle"/rpm/*.rpm "$out/Commy_${VERSION}_x86_64.rpm"
-              bash "$GITHUB_WORKSPACE/.github/scripts/check-rpm.sh" "$out/Commy_${VERSION}_x86_64.rpm"
+              bash "$GITHUB_WORKSPACE/.github/scripts/check-rpm.sh" "$out/Commy_${VERSION}_x86_64.rpm" "$LINUX_BINARY" "$CAMERA_FIX" "$APP_NAME"
               branch=stable
-              [ -n "$TEST_BUILD" ] && branch=test
+              variant=stable
+              if [ -n "$TEST_BUILD" ]; then
+                branch=test
+                variant=beta
+              fi
               bash "$GITHUB_WORKSPACE/apps/desktop/src-tauri/linux/flatpak/in-docker.sh" \
-                "$out/Commy_${VERSION}_amd64.deb" "$VERSION" "$out/Commy_${VERSION}_x86_64.flatpak" "$branch"
+                "$out/Commy_${VERSION}_amd64.deb" "$VERSION" "$out/Commy_${VERSION}_x86_64.flatpak" "$branch" "$variant"
               ;;
           esac
           ls -la "$out"
@@ -327,6 +346,8 @@ jobs:
           TEST_BUILD: ${{ steps.version.outputs.test_build }}
           FULL_VERSION: ${{ steps.version.outputs.full }}
           NIGHTLY: ${{ needs.plan.outputs.nightly }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+          LINK_SCHEME: ${{ steps.version.outputs.link_scheme }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ] || [ -n "$NIGHTLY" ]; then
             export COMMY_VERSION="$FULL_VERSION"
@@ -337,8 +358,11 @@ jobs:
             export COMMY_DEFAULT_ACCOUNT_SERVER=https://staging.commy.chat
             export COMMY_DEFAULT_RELAY=https://relay-staging.commy.chat:8443
             export COMMY_RELAY_QAD_PORT=7843
+            export COMMY_BETA_APP=1
+            export COMMY_LINK_SCHEME="$LINK_SCHEME"
           fi
           echo "Test build: ${COMMY_TEST_BUILD:-no}"
+          echo "App: $APP_NAME (${COMMY_LINK_SCHEME:-commy}:// links)"
           echo "Account server: ${COMMY_DEFAULT_ACCOUNT_SERVER:-https://commy.chat}"
           echo "Relay: ${COMMY_DEFAULT_RELAY:-https://relay.commy.chat:8443}"
           if [ -n "${{ matrix.bundles }}" ]; then
@@ -477,30 +501,37 @@ jobs:
         env:
           API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
         run: |
+          app="macos/$APP_NAME.app"
           dmg="$(ls dmg/*.dmg)"
           xcrun notarytool submit "$dmg" --wait \
             --key ~/.appstoreconnect/private_keys/"AuthKey_${API_KEY_ID}.p8" --key-id "$API_KEY_ID" --issuer "$API_ISSUER"
           xcrun stapler staple "$dmg"
-          xcrun stapler validate macos/Commy.app
-          spctl --assess --type execute --verbose=2 macos/Commy.app
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
-          codesign -d --entitlements - --xml macos/Commy.app | grep -q com.apple.security.device.audio-input \
-            || { echo "::error::Commy.app is missing the microphone entitlement"; exit 1; }
+          codesign -d --entitlements - --xml "$app" | grep -q com.apple.security.device.audio-input \
+            || { echo "::error::$APP_NAME.app is missing the microphone entitlement"; exit 1; }
 
       - name: Collect artifacts
         env:
           VERSION: ${{ steps.version.outputs.full }}
           TARGET: universal-apple-darwin
+          APP_ID: ${{ steps.version.outputs.app_id }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+          LINK_SCHEME: ${{ steps.version.outputs.link_scheme }}
         run: |
           out="$PWD/dist"
           mkdir -p "$out"
           bundle="target/$TARGET/release/bundle"
-          scheme="$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$bundle/macos/Commy.app/Contents/Info.plist")"
-          [ "$scheme" = commy ] || { echo "Info.plist does not declare commy://"; exit 1; }
-          codesign --verify --deep --strict --verbose=2 "$bundle/macos/Commy.app"
+          app="$bundle/macos/$APP_NAME.app"
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
+          [ "$(plist CFBundleIdentifier)" = "$APP_ID" ] || { echo "$APP_NAME.app is not $APP_ID"; exit 1; }
+          [ "$(plist CFBundleURLTypes:0:CFBundleURLSchemes:0)" = "$LINK_SCHEME" ] || { echo "Info.plist does not declare ${LINK_SCHEME}://"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
           cp "$bundle"/dmg/*.dmg "$out/Commy_${VERSION}_universal.dmg"
-          COPYFILE_DISABLE=1 tar -czf "$out/Commy_${VERSION}_universal.app.tar.gz" -C "$bundle/macos" Commy.app
+          COPYFILE_DISABLE=1 tar -czf "$out/Commy_${VERSION}_universal.app.tar.gz" -C "$bundle/macos" "$APP_NAME.app"
           ls -la "$out"
 
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5

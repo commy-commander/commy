@@ -9,11 +9,35 @@ pub const AUTOSTART_ARG: &str = "--start-with-computer";
 pub const NO_AUTOSTART_ARG: &str = "--no-start-with-computer";
 pub const QUIT_REQUEST: &str = "commy-quit-v1";
 const PORT_FILE: &str = "link.port";
-const DATA_FOLDER: &str = "chat.commy.desktop";
 const APP_FILE: &str = "commy-desktop.exe";
-#[cfg_attr(not(windows), allow(dead_code))]
-const RUN_VALUE: &str = "Commy";
 const QUIT_WAIT: Duration = Duration::from_secs(10);
+const BETA_CHANNEL: &str = "rc";
+
+#[derive(Debug, PartialEq)]
+pub struct Product {
+    pub name: &'static str,
+    pub data_folder: &'static str,
+}
+
+const STABLE_APP: Product = Product { name: "Commy", data_folder: "chat.commy.desktop" };
+const BETA_APP: Product = Product { name: "Commy Beta", data_folder: "chat.commy.desktop.beta" };
+
+pub fn product_for(channel: &str) -> &'static Product {
+    if channel == BETA_CHANNEL {
+        &BETA_APP
+    } else {
+        &STABLE_APP
+    }
+}
+
+fn product() -> &'static Product {
+    product_for(crate::release::CHANNEL)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn uninstall_key(product: &Product) -> String {
+    format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{}", product.name)
+}
 
 pub fn setup_file_path(version: &str) -> PathBuf {
     std::env::temp_dir().join(format!("Commy_{}_x64-setup.exe", safe_version(version)))
@@ -94,11 +118,11 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 fn app_to_replace() -> Option<PathBuf> {
-    installed_app().or_else(|| local_app_data().map(|folder| folder.join("Commy").join(APP_FILE)))
+    installed_app().or_else(|| local_app_data().map(|folder| folder.join(product().name).join(APP_FILE)))
 }
 
 fn data_folder() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|folder| PathBuf::from(folder).join(DATA_FOLDER))
+    std::env::var_os("APPDATA").map(|folder| PathBuf::from(folder).join(product().data_folder))
 }
 
 fn local_app_data() -> Option<PathBuf> {
@@ -121,7 +145,7 @@ pub fn open_commy(start_with_computer: bool) -> Result<(), Problem> {
 
 #[cfg(windows)]
 pub fn installed_app() -> Option<PathBuf> {
-    let icon = windows_registry::current_user_string(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Commy", "DisplayIcon")?;
+    let icon = windows_registry::current_user_string(&uninstall_key(product()), "DisplayIcon")?;
     let path = PathBuf::from(unquote(&icon));
     path.exists().then_some(path)
 }
@@ -133,7 +157,7 @@ pub fn installed_app() -> Option<PathBuf> {
 
 #[cfg(windows)]
 pub fn starts_with_computer_now() -> bool {
-    installed_app().is_none() || windows_registry::current_user_string(r"Software\Microsoft\Windows\CurrentVersion\Run", RUN_VALUE).is_some()
+    installed_app().is_none() || windows_registry::current_user_string(r"Software\Microsoft\Windows\CurrentVersion\Run", product().name).is_some()
 }
 
 #[cfg(not(windows))]
@@ -321,6 +345,14 @@ mod windows_registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rc_setup_installs_commy_beta_beside_commy() {
+        assert_eq!(product_for("stable"), &Product { name: "Commy", data_folder: "chat.commy.desktop" });
+        assert_eq!(product_for("rc"), &Product { name: "Commy Beta", data_folder: "chat.commy.desktop.beta" });
+        assert_eq!(uninstall_key(product_for("stable")), r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Commy");
+        assert_eq!(uninstall_key(product_for("rc")), r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Commy Beta");
+    }
 
     #[test]
     fn installs_silently_with_or_without_a_desktop_shortcut() {

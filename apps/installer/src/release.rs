@@ -8,7 +8,7 @@ const RELEASES_URL: &str = match option_env!("COMMY_RELEASES_URL") {
     Some(url) => url,
     None => "https://releases.commy.chat",
 };
-const CHANNEL: &str = match option_env!("COMMY_INSTALL_CHANNEL") {
+pub const CHANNEL: &str = match option_env!("COMMY_INSTALL_CHANNEL") {
     Some(channel) => channel,
     None => "stable",
 };

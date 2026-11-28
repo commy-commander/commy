@@ -179,6 +179,9 @@ Page custom DataFolderPage DataFolderPageLeave
     FileWriteUTF16LE $0 "$DataFolder"
     FileClose $0
   ${EndIf}
+  !ifmacrodef COMMY_AFTER_INSTALL
+    !insertmacro COMMY_AFTER_INSTALL
+  !endif
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

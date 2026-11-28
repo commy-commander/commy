@@ -362,7 +362,14 @@ pub fn take_pending_invite_link() -> Option<String> {
 }
 
 pub fn link_from_args() -> Option<String> {
-    std::env::args().skip(1).find(|a| a.starts_with("commy://") && app_link(a).is_some())
+    std::env::args().skip(1).find(|a| uses_scheme(a, LINK_SCHEME) && app_link(a).is_some())
+}
+
+const LINK_SCHEME: &str = crate::app_sign_in::APP_LINK_SCHEME;
+const STABLE_LINK_SCHEME: &str = commy_net::invite::SCHEME;
+
+fn uses_scheme(link: &str, scheme: &str) -> bool {
+    link.strip_prefix(scheme).is_some_and(|rest| rest.starts_with("://"))
 }
 
 pub fn default_data_dir() -> Option<PathBuf> {
@@ -448,10 +455,16 @@ fn deliver(handle: &AppHandle, link: String) {
     }
 }
 
-pub const EMAIL_CONFIRMED_LINK: &str = "commy://email-confirmed";
+const EMAIL_CONFIRMED_PATH: &str = "://email-confirmed";
 
 fn is_email_confirmed(link: &str) -> bool {
-    let rest = link.strip_prefix(EMAIL_CONFIRMED_LINK);
+    is_email_confirmed_for(link, LINK_SCHEME)
+}
+
+fn is_email_confirmed_for(link: &str, scheme: &str) -> bool {
+    let rest = [STABLE_LINK_SCHEME, scheme]
+        .iter()
+        .find_map(|scheme| link.strip_prefix(scheme).and_then(|rest| rest.strip_prefix(EMAIL_CONFIRMED_PATH)));
     rest.is_some_and(|rest| rest.is_empty() || rest == "/" || rest.starts_with('?') || rest.starts_with("/?"))
 }
 
@@ -528,7 +541,7 @@ pub fn register_scheme() {
             std::ptr::null_mut(),
         );
         if status != 0 {
-            tracing::warn!("could not register the commy:// link handler: {status}");
+            tracing::warn!("could not register the {LINK_SCHEME}:// link handler: {status}");
             return;
         }
         for (name, value) in values {
@@ -538,15 +551,16 @@ pub fn register_scheme() {
         }
         RegCloseKey(key);
     };
-    write("Software\\Classes\\commy", &[("", "URL:Commy invite"), ("URL Protocol", "")]);
-    write(
-        "Software\\Classes\\commy\\shell\\open\\command",
-        &[("", &format!("\"{}\" \"%1\"", exe.display()))],
-    );
+    let class = format!("Software\\Classes\\{LINK_SCHEME}");
+    let label = format!("URL:{} invite", crate::instance::APP_NAME);
+    write(&class, &[("", &label), ("URL Protocol", "")]);
+    write(&format!("{class}\\shell\\open\\command"), &[("", &format!("\"{}\" \"%1\"", exe.display()))]);
 }
 
-#[cfg(target_os = "linux")]
-const LINUX_LINK_ENTRY: &str = "chat.commy.desktop-links.desktop";
+#[cfg(any(target_os = "linux", test))]
+fn linux_link_entry_name(app_id: &str) -> String {
+    format!("{app_id}-links.desktop")
+}
 
 #[cfg(target_os = "linux")]
 pub fn register_scheme() {
@@ -555,16 +569,18 @@ pub fn register_scheme() {
     }
     let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
     let (Some(exe), Some(dir)) = (exe, linux_applications_dir()) else { return };
-    let entry = linux_link_entry(&exe.to_string_lossy());
-    let path = dir.join(LINUX_LINK_ENTRY);
+    let entry = linux_link_entry(&exe.to_string_lossy(), crate::instance::APP_NAME, LINK_SCHEME);
+    let entry_name = linux_link_entry_name(crate::instance::APP_ID);
+    let path = dir.join(&entry_name);
     if std::fs::read_to_string(&path).is_ok_and(|current| current == entry) {
         return;
     }
     if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, entry)) {
-        tracing::warn!("could not register the commy:// link handler: {e}");
+        tracing::warn!("could not register the {LINK_SCHEME}:// link handler: {e}");
         return;
     }
-    let _ = std::process::Command::new("xdg-mime").args(["default", LINUX_LINK_ENTRY, "x-scheme-handler/commy"]).status();
+    let handler = format!("x-scheme-handler/{LINK_SCHEME}");
+    let _ = std::process::Command::new("xdg-mime").args(["default", entry_name.as_str(), handler.as_str()]).status();
     let _ = std::process::Command::new("update-desktop-database").arg(&dir).status();
 }
 
@@ -576,9 +592,9 @@ fn linux_applications_dir() -> Option<PathBuf> {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn linux_link_entry(exe: &str) -> String {
+fn linux_link_entry(exe: &str, name: &str, scheme: &str) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=Commy\nExec={} %u\nNoDisplay=true\nTerminal=false\nMimeType=x-scheme-handler/commy;\n",
+        "[Desktop Entry]\nType=Application\nName={name}\nExec={} %u\nNoDisplay=true\nTerminal=false\nMimeType=x-scheme-handler/{scheme};\n",
         desktop_exec_path(exe)
     )
 }
@@ -654,10 +670,25 @@ mod tests {
 
     #[test]
     fn the_linux_link_entry_runs_this_app_for_commy_links() {
-        let entry = linux_link_entry("/home/me/Apps/Commy.AppImage");
+        let entry = linux_link_entry("/home/me/Apps/Commy.AppImage", "Commy", "commy");
         assert!(entry.contains("Exec=\"/home/me/Apps/Commy.AppImage\" %u\n"));
         assert!(entry.contains("MimeType=x-scheme-handler/commy;\n"));
+        assert_eq!(linux_link_entry_name("chat.commy.desktop"), "chat.commy.desktop-links.desktop");
         assert_eq!(desktop_exec_path("/opt/100% $odd"), "\"/opt/100%% \\\\$odd\"");
+    }
+
+    #[test]
+    fn the_beta_app_registers_its_own_link_scheme_beside_the_stable_app() {
+        let entry = linux_link_entry("/usr/bin/commy-beta", "Commy Beta", "commy-beta");
+        assert!(entry.contains("Name=Commy Beta\n"));
+        assert!(entry.contains("MimeType=x-scheme-handler/commy-beta;\n"));
+        assert_ne!(linux_link_entry_name("chat.commy.desktop.beta"), linux_link_entry_name("chat.commy.desktop"));
+        assert!(uses_scheme("commy-beta://i/staging.commy.chat/AB23CD45", "commy-beta"));
+        assert!(!uses_scheme("commy://i/commy.chat/AB23CD45", "commy-beta"));
+        assert!(!uses_scheme("commy-beta://i/staging.commy.chat/AB23CD45", "commy"));
+        assert!(is_email_confirmed_for("commy-beta://email-confirmed", "commy-beta"));
+        assert!(is_email_confirmed_for("commy://email-confirmed?from=page", "commy-beta"));
+        assert!(!is_email_confirmed_for("commy-beta://email-confirmed", "commy"));
     }
 
     #[test]

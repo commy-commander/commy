@@ -69,7 +69,7 @@ fn set_relaunch_icon(hwnd: windows_sys::Win32::Foundation::HWND, file: Option<&P
         let store: IPropertyStore = SHGetPropertyStoreForWindow(HWND(hwnd))?;
         store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(crate::toast::APP_ID))?;
         store.SetValue(&PKEY_AppUserModel_RelaunchCommand, &PROPVARIANT::from(command.as_str()))?;
-        store.SetValue(&PKEY_AppUserModel_RelaunchDisplayNameResource, &PROPVARIANT::from("Commy"))?;
+        store.SetValue(&PKEY_AppUserModel_RelaunchDisplayNameResource, &PROPVARIANT::from(crate::instance::APP_NAME))?;
         store.SetValue(&PKEY_AppUserModel_RelaunchIconResource, &PROPVARIANT::from(icon.as_str()))?;
         store.Commit()?;
     }

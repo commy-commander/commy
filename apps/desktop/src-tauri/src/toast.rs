@@ -1,6 +1,6 @@
 use tauri::AppHandle;
 
-pub const APP_ID: &str = "chat.commy.desktop";
+pub const APP_ID: &str = crate::instance::APP_ID;
 
 pub fn valid_target(target: &str) -> bool {
     let ok = |s: &str| !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
@@ -53,7 +53,7 @@ pub fn register(icon_png: Option<&std::path::Path>) {
                 (value.len() * 2) as u32,
             );
         };
-        set("DisplayName", "Commy");
+        set("DisplayName", crate::instance::APP_NAME);
         if let Some(icon) = icon_png {
             set("IconUri", &icon.display().to_string());
         }
@@ -82,7 +82,7 @@ fn write_shortcut(icon: Option<&std::path::Path>) -> windows::core::Result<()> {
     let Some(appdata) = std::env::var_os("APPDATA") else { return Ok(()) };
     let programs = std::path::PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs");
     let _ = std::fs::create_dir_all(&programs);
-    let lnk = programs.join("Commy.lnk");
+    let lnk = programs.join(format!("{}.lnk", crate::instance::APP_NAME));
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -91,7 +91,7 @@ fn write_shortcut(icon: Option<&std::path::Path>) -> windows::core::Result<()> {
             link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
         }
         link.SetIconLocation(&HSTRING::from(icon.unwrap_or(&exe).as_os_str()), 0)?;
-        link.SetDescription(&HSTRING::from("Commy"))?;
+        link.SetDescription(&HSTRING::from(crate::instance::APP_NAME))?;
         let store: IPropertyStore = link.cast()?;
         store.SetValue(&PKEY_AppUserModel_ID, &windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from(APP_ID))?;
         store.Commit()?;
