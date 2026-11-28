@@ -1663,6 +1663,7 @@ body.compact .msg.first { margin-top: 6px; }
 body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
 
 .modal { border-radius: var(--radius-lg); }
+.modal:focus { outline: none; }
 .btn-primary, .btn-secondary, .btn-danger { transition: background var(--t-hover) ease, color var(--t-hover) ease, filter var(--t-hover) ease, transform var(--t-press) var(--ease-out); }
 .btn-primary:active, .btn-secondary:active, .btn-danger:active { transform: scale(.97); }
 .btn-small { padding: 7px 14px; font-size: 13px; }

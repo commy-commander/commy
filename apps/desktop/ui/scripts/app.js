@@ -2739,6 +2739,59 @@ function showModal(id) {
   for (const modal of document.querySelectorAll(".modal")) modal.classList.add("hidden");
   $(id).classList.remove("hidden");
   placeModalClose($(id));
+  holdFocusInModal($(id));
+}
+
+const MODAL_FIRST_FOCUS = { "modal-invite-link": "invite-link-join" };
+let modalOpener = null;
+
+function holdFocusInModal(modal) {
+  if (!modal.hasAttribute("role")) modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  if (!modal.hasAttribute("tabindex")) modal.tabIndex = -1;
+  if (modal.contains(document.activeElement)) return;
+  if (!modalOpener) modalOpener = document.activeElement;
+  const first = MODAL_FIRST_FOCUS[modal.id] ? $(MODAL_FIRST_FOCUS[modal.id]) : null;
+  (first || modal).focus({ preventScroll: true });
+}
+
+function shownModal() {
+  if ($("modal-backdrop").classList.contains("hidden")) return null;
+  return document.querySelector("#modal-backdrop > .modal:not(.hidden)");
+}
+
+function modalTabStops(modal) {
+  return [...modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(node => !node.disabled && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden");
+}
+
+function modalTabTarget(stops, active, back) {
+  if (!stops.length) return null;
+  const at = stops.indexOf(active);
+  if (at < 0) return back ? stops[stops.length - 1] : stops[0];
+  if (back && at === 0) return stops[stops.length - 1];
+  if (!back && at === stops.length - 1) return stops[0];
+  return null;
+}
+
+function keepTabInModal(e) {
+  if (e.key !== "Tab") return;
+  const modal = shownModal();
+  if (!modal) return;
+  const stops = modalTabStops(modal);
+  const target = stops.length ? modalTabTarget(stops, document.activeElement, e.shiftKey) : modal;
+  if (!target) return;
+  e.preventDefault();
+  target.focus();
+}
+
+document.addEventListener("keydown", keepTabInModal, true);
+
+function giveFocusBackFromModal() {
+  const opener = modalOpener;
+  modalOpener = null;
+  if (!document.activeElement?.closest?.("#modal-backdrop")) return;
+  if (opener?.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
 }
 
 const MODALS_WITHOUT_CLOSE = ["modal-call", "modal-signin", "modal-claim", "modal-username"];
@@ -2766,6 +2819,7 @@ function hideModals() {
   stopSoundPreview();
   settleAvatarCrop(null);
   $("modal-backdrop").classList.add("hidden");
+  giveFocusBackFromModal();
 }
 
 const avatarDirectory = new Map();
