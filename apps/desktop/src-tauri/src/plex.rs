@@ -378,7 +378,12 @@ async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, se
     let found = fetch_item(http, device, &at, item).await?;
     let session = data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>());
     let title = found.display_title();
-    let (url, session) = match plex::choose_stream(device, &at.base, &at.token, &found, &session, fit) {
+    let stream = if cfg!(mobile) {
+        plex::Stream::Hls { url: plex::hls_url(device, &at.base, &at.token, &found.rating_key, &session, fit), session }
+    } else {
+        plex::choose_stream(device, &at.base, &at.token, &found, &session, fit)
+    };
+    let (url, session) = match stream {
         plex::Stream::Direct { url } => (url, None),
         plex::Stream::Hls { url, session } => (url, Some(session)),
     };

@@ -157,6 +157,10 @@ impl VoiceProcessor {
         self.far_end.sink()
     }
 
+    pub fn program_feed(&self) -> echo::ProgramFeed {
+        self.far_end.program()
+    }
+
     fn cancel_echo(&mut self, gained: &mut [f32; FRAME_SIZE]) {
         match &mut self.echo {
             Some(canceller) => {

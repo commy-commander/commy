@@ -1,19 +1,62 @@
 use crate::{FRAME_SIZE, SAMPLE_RATE};
 use sonora::config::EchoCanceller as EchoSettings;
 use sonora::{AudioProcessing, Config, StreamConfig};
+use std::collections::VecDeque;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex};
 
 const SINK_CAPACITY: usize = 64;
 const I16_SCALE: f32 = 32768.0;
+pub const PROGRAM_MAX_SAMPLES: usize = SAMPLE_RATE as usize / 4;
+pub const PROGRAM_KEEP_SAMPLES: usize = SAMPLE_RATE as usize / 25;
+
+#[derive(Clone, Default)]
+pub struct ProgramFeed {
+    queue: Arc<Mutex<VecDeque<f32>>>,
+}
+
+impl ProgramFeed {
+    pub fn push(&self, samples: &[f32]) {
+        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+        queue.extend(samples.iter().map(|s| playable(*s)));
+        if queue.len() > PROGRAM_MAX_SAMPLES {
+            let extra = queue.len() - PROGRAM_KEEP_SAMPLES;
+            queue.drain(..extra);
+        }
+    }
+
+    pub fn clear(&self) {
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    pub fn queued(&self) -> usize {
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    fn mixed_with(&self, pcm: &[i16]) -> Vec<i16> {
+        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.is_empty() {
+            return pcm.to_vec();
+        }
+        pcm.iter()
+            .map(|voice| {
+                let program = queue.pop_front().unwrap_or(0.0);
+                let sum = f32::from(*voice) + program * I16_SCALE;
+                sum.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
+            })
+            .collect()
+    }
+}
 
 #[derive(Clone)]
 pub struct FarEndSink {
     tx: SyncSender<Vec<i16>>,
+    program: ProgramFeed,
 }
 
 impl FarEndSink {
     pub fn push(&self, pcm: &[i16]) -> bool {
-        match self.tx.try_send(pcm.to_vec()) {
+        match self.tx.try_send(self.program.mixed_with(pcm)) {
             Ok(()) => true,
             Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => false,
         }
@@ -23,6 +66,7 @@ impl FarEndSink {
 pub struct FarEndInbox {
     tx: SyncSender<Vec<i16>>,
     rx: Receiver<Vec<i16>>,
+    program: ProgramFeed,
 }
 
 impl Default for FarEndInbox {
@@ -34,13 +78,18 @@ impl Default for FarEndInbox {
 impl FarEndInbox {
     pub fn new() -> Self {
         let (tx, rx) = sync_channel(SINK_CAPACITY);
-        Self { tx, rx }
+        Self { tx, rx, program: ProgramFeed::default() }
     }
 
     pub fn sink(&self) -> FarEndSink {
         FarEndSink {
             tx: self.tx.clone(),
+            program: self.program.clone(),
         }
+    }
+
+    pub fn program(&self) -> ProgramFeed {
+        self.program.clone()
     }
 
     pub fn drain_into(&self, canceller: &mut EchoCanceller) {
@@ -123,6 +172,33 @@ fn playable(sample: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_movie_rides_along_with_what_the_speakers_play() {
+        let inbox = FarEndInbox::new();
+        let sink = inbox.sink();
+        inbox.program().push(&vec![0.25; FRAME_SIZE + 10]);
+        assert!(sink.push(&vec![1000; FRAME_SIZE]));
+        assert!(sink.push(&vec![1000; FRAME_SIZE]));
+        let first = inbox.rx.try_recv().unwrap();
+        let second = inbox.rx.try_recv().unwrap();
+        assert!(first.iter().all(|s| *s == 1000 + 8192));
+        assert!(second[..10].iter().all(|s| *s == 1000 + 8192));
+        assert!(second[10..].iter().all(|s| *s == 1000));
+        assert_eq!(inbox.program().queued(), 0);
+    }
+
+    #[test]
+    fn a_movie_that_runs_ahead_is_trimmed_and_loud_sums_stay_in_range() {
+        let feed = ProgramFeed::default();
+        feed.push(&vec![0.1; PROGRAM_MAX_SAMPLES + 1]);
+        assert_eq!(feed.queued(), PROGRAM_KEEP_SAMPLES);
+        feed.clear();
+        feed.push(&[1.0, -1.0, f32::NAN]);
+        let mixed = feed.mixed_with(&[i16::MAX, i16::MIN, 5, 7]);
+        assert_eq!(mixed, vec![i16::MAX, i16::MIN, 5, 7]);
+        assert_eq!(feed.mixed_with(&[3]), vec![3]);
+    }
 
     struct Lcg(u64);
 

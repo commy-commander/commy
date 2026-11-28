@@ -81,6 +81,7 @@ mod share_sheet;
 mod sounds;
 mod sound_route;
 mod speech;
+mod watch_sound;
 #[cfg(desktop)]
 mod single_instance;
 mod startup;
@@ -9384,6 +9385,8 @@ pub fn run() {
             speech::speech_voices,
             speech::speech_speak,
             speech::speech_play,
+            watch_sound::watch_sound,
+            watch_sound::watch_sound_stop,
             speech::speech_stop,
             speech::speech_problem,
             sounds::sound_output,

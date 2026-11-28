@@ -1214,6 +1214,8 @@ async function mockInvoke(cmd, args = {}) {
       return [{ id: "mockplexserver", name: "Living room", owned: true }, { id: "friendplexserver", name: "Nova's server", owned: false }];
     case "plex_browse": return mockPlexBrowse(args.place);
     case "plex_play": throw "Plex playback needs the desktop app";
+    case "watch_sound":
+    case "watch_sound_stop": return null;
     case "plex_report":
     case "plex_stop": return null;
     case "send_activity_queue": {
@@ -20034,6 +20036,10 @@ const PLEX_REPORT_MS = 10000;
 const PLEX_SIGN_IN_POLL_MS = 2000;
 const PLEX_SIGN_IN_TRIES = 150;
 const HLS_LIBRARY = "vendor/hls/hls.min.js";
+const WATCH_SOUND_WORKLET = "scripts/watch-sound-tap.js";
+const WATCH_SOUND_RATE = 48000;
+const WATCH_SOUND_RESUME_MS = 1500;
+const WATCH_SOUND_RETRY_MS = 10000;
 const HLS_TYPE = "application/vnd.apple.mpegurl";
 
 const activityUi = {
@@ -20052,6 +20058,8 @@ const activityUi = {
   advancedFrom: null,
   videoEndedAt: null,
   plex: freshPlexView(),
+  sound: null,
+  soundTriedAt: 0,
   plexBrowse: freshPlexBrowse(),
   plexPick: null,
 };
@@ -20059,7 +20067,7 @@ const activityUi = {
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, server: null, item: null, hls: null, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false };
+  return { key: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false };
 }
 
 function freshPlexBrowse() {
@@ -20605,16 +20613,76 @@ function plexMediaUrl(path) {
 async function attachPlexStream(video, stream) {
   const url = plexMediaUrl(stream.path);
   video.crossOrigin = "anonymous";
-  if (!stream.hls || video.canPlayType(HLS_TYPE)) {
+  if (!stream.hls) {
     video.src = url;
-    return;
+    return tapWatchSound(video);
   }
   const Hls = await loadHlsLibrary();
-  if (!Hls || !Hls.isSupported()) throw new Error(t("ui.this-device-cant-play-that-stream"));
-  const hls = new Hls({ enableWorker: true });
-  activityUi.plex.hls = hls;
-  hls.loadSource(url);
-  hls.attachMedia(video);
+  if (Hls && Hls.isSupported()) {
+    const hls = new Hls({ enableWorker: true });
+    activityUi.plex.hls = hls;
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    return tapWatchSound(video);
+  }
+  if (!video.canPlayType(HLS_TYPE)) throw new Error(t("ui.this-device-cant-play-that-stream"));
+  activityUi.plex.nativeHls = true;
+  video.src = url;
+}
+
+function watchSoundWanted(video) {
+  const run = activityUi.run;
+  return Boolean(!inBrowserApp() && state.voiceServer && run && watchSourceKind(run.activity) === "plex"
+    && activityUi.plex.key && !activityUi.plex.nativeHls && video && video.isConnected);
+}
+
+function sendWatchSound(samples, rate) {
+  const sound = activityUi.sound;
+  if (!sound || sound.video.paused || !state.voiceServer) return;
+  invoke("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
+    headers: { "x-commy-rate": String(rate) },
+  }).catch(() => {});
+}
+
+async function tapWatchSound(video) {
+  if (activityUi.sound || !watchSoundWanted(video) || typeof AudioWorkletNode !== "function") return;
+  if (Date.now() - activityUi.soundTriedAt < WATCH_SOUND_RETRY_MS) return;
+  activityUi.soundTriedAt = Date.now();
+  let context = null;
+  try {
+    context = new AudioContext({ sampleRate: WATCH_SOUND_RATE });
+    await context.audioWorklet.addModule(WATCH_SOUND_WORKLET);
+    await Promise.race([context.resume(), waitMs(WATCH_SOUND_RESUME_MS)]);
+    if (context.state !== "running" || activityUi.sound || !watchSoundWanted(video)) {
+      context.close().catch(() => {});
+      return;
+    }
+    const source = context.createMediaElementSource(video);
+    const tap = new AudioWorkletNode(context, "watch-sound-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    tap.port.onmessage = event => sendWatchSound(event.data, context.sampleRate);
+    source.connect(tap).connect(context.destination);
+    activityUi.sound = { context, video };
+    activityUi.soundTriedAt = 0;
+  } catch {
+    if (context) context.close().catch(() => {});
+  }
+}
+
+function untapWatchSound() {
+  const sound = activityUi.sound;
+  if (!sound) return;
+  activityUi.sound = null;
+  invoke("watch_sound_stop").catch(() => {});
+  const old = sound.video;
+  old.pause();
+  const fresh = old.cloneNode(false);
+  fresh.removeAttribute("src");
+  fresh.removeAttribute("crossorigin");
+  old.removeAttribute("src");
+  old.load();
+  old.replaceWith(fresh);
+  wireActivityVideo(fresh);
+  sound.context.close().catch(() => {});
 }
 
 function showPlexState(view) {
@@ -20682,6 +20750,7 @@ function releasePlexStream() {
     invoke("plex_report", { server: view.server, item: view.item, state: "stopped", positionMs }).catch(() => {});
   }
   if (view.hls) view.hls.destroy();
+  untapWatchSound();
   if (view.session) invoke("plex_stop", { server: view.server, session: view.session }).catch(() => {});
   activityUi.plex = freshPlexView();
 }
@@ -21211,7 +21280,18 @@ function initActivityUi() {
     if (run) changeQueue(queueSkipChange(run.id));
   };
   $("ttt-rematch").onclick = () => sendActivityInput("rematch");
-  const video = $("activity-video");
+  wireActivityVideo($("activity-video"));
+  setInterval(() => {
+    const run = activityUi.run;
+    if (run && run.kind === "watch" && run.playback.playing) syncActivityVideo();
+    if (run && watchSourceKind(run.activity) === "plex") {
+      reportPlexProgress(false);
+      tapWatchSound($("activity-video"));
+    }
+  }, ACTIVITY_DRIFT_CHECK_MS);
+}
+
+function wireActivityVideo(video) {
   for (const name of ["play", "pause", "seeked"]) video.addEventListener(name, onActivityVideoChange);
   video.addEventListener("loadedmetadata", syncActivityVideo);
   video.addEventListener("ended", () => {
@@ -21221,11 +21301,10 @@ function initActivityUi() {
   video.addEventListener("volumechange", () => {
     noteActivityVolume(Math.round(video.volume * FULL_VOLUME));
   });
-  setInterval(() => {
-    const run = activityUi.run;
-    if (run && run.kind === "watch" && run.playback.playing) syncActivityVideo();
-    if (run && watchSourceKind(run.activity) === "plex") reportPlexProgress(false);
-  }, ACTIVITY_DRIFT_CHECK_MS);
+  video.addEventListener("play", () => {
+    activityUi.soundTriedAt = 0;
+    tapWatchSound(video);
+  });
 }
 
 async function disconnectVoice() {

@@ -51,7 +51,11 @@
   link or an attached video, kept within a second or two of each other, with
   an "Up next" queue anyone who joined can add to, a small player that keeps
   going while you chat, and the video turned down while people talk. YouTube
-  only loads for each person after they choose to load it. Or play
+  only loads for each person after they choose to load it. Works with Plex:
+  pick a movie or episode from a Plex library and everyone who joins streams
+  it from that server with their own Plex sign-in. Commy only shares which
+  title is playing, never the Plex sign-in, and on desktop the movie's sound
+  is fed to echo cancellation so it stays out of your microphone. Or play
   tic-tac-toe while the rest of the channel watches.
 - **Screen and game streaming.** Share a whole monitor or a single window with
   a Sharp, Balanced or Smooth quality preset. Windows uses Windows Graphics
