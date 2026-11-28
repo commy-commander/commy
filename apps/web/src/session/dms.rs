@@ -589,6 +589,10 @@ impl Session {
                 to_json(&self.threads())
             }
             "private_dms_on" => Ok(Value::Bool(self.private_dms_on())),
+            "private_backup_status" => Ok(self.private_backup_status()),
+            "turn_on_private_backup" => self.turn_on_private_backup().map(Value::String),
+            "turn_off_private_backup" => self.turn_off_private_backup().map(|_| Value::Null),
+            "restore_private_backup" => self.restore_private_backup(args.code.as_deref().unwrap_or_default()).await.map(|count| json!(count)),
             "set_private_dms" => self.set_private_dms(args.on.unwrap_or(false)).map(Value::Bool),
             "dm_privacy" => {
                 let (_, partner) = self.partner(args.user_id.as_ref())?;

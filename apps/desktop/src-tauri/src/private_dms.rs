@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use chrono::Utc;
 use commy_core::{at_rest, DmMessage, Identity, IdentityKey, UserId, UserProfile};
 use commy_net::private_dm::{self, Keeper, Opened, Privacy};
+use commy_net::private_backup::{self, BackupDue, BackupKey, BackupState};
 use commy_net::private_history;
 use commy_net::DmEnvelope;
 use commy_privacy::DeviceKey;
@@ -152,6 +153,7 @@ pub fn tend(handle: &AppHandle) {
         meet_own_devices(&app).await;
         watch_mailbox(&handle);
         copy_history(&app).await;
+        back_up(&app).await;
         if private_on(&app) != before {
             handle.emit("private-dms-changed", serde_json::Value::Null).ok();
         }
@@ -446,29 +448,38 @@ fn take_history(handle: &AppHandle, sealed: &[u8]) {
     let app = handle.state::<App>();
     let Some(plain) = with_keeper(&app, |keeper| keeper.open_from_own_device(sealed)).flatten() else { return };
     save(&app);
-    let Some(chunk) = private_history::decode(&plain) else { return };
+    if let Some(chunk) = private_history::decode(&plain) {
+        if let Some(partner) = apply_chunk(handle, chunk) {
+            tracing::info!("copied private messages with {partner} from another of our devices");
+        }
+    }
+}
+
+fn apply_chunk(handle: &AppHandle, chunk: private_history::HistoryChunk) -> Option<UserId> {
+    let app = handle.state::<App>();
     let partner = chunk.partner.id;
-    let me = app.profile.lock_or_recover().as_ref().map(|profile| profile.id);
-    if Some(partner) == me {
-        return;
+    let me = app.profile.lock_or_recover().as_ref().map(|profile| profile.id)?;
+    if partner == me {
+        return None;
     }
     let changed = {
         let mut dms = app.dms.lock_or_recover();
         let mut changed = dms.remember_contact(chunk.partner);
         for message in chunk.messages {
-            let ours = Some(message.from) == me && message.to == partner;
-            let theirs = message.from == partner && Some(message.to) == me;
+            let ours = message.from == me && message.to == partner;
+            let theirs = message.from == partner && message.to == me;
             if ours || theirs {
                 changed |= dms.apply(partner, message);
             }
         }
         changed
     };
-    if changed {
-        app.persist_dms();
-        handle.emit("dm-changed", partner.to_string()).ok();
-        tracing::info!("copied private messages with {partner} from another of our devices");
+    if !changed {
+        return None;
     }
+    app.persist_dms();
+    handle.emit("dm-changed", partner.to_string()).ok();
+    Some(partner)
 }
 
 fn private_conversations(app: &App) -> Vec<(UserProfile, Vec<DmMessage>)> {
@@ -530,4 +541,118 @@ async fn copy_to(app: &App, url: &str, target: DeviceKey, chunks: &[Vec<u8>]) ->
         }
     }
     true
+}
+
+const RESTORE_WAIT: std::time::Duration = std::time::Duration::from_secs(90);
+
+async fn back_up(app: &App) {
+    let now = now_ms();
+    let Some((due, key)) = with_keeper(app, |keeper| (keeper.backup_due(now), keeper.backup().map(|backup| backup.key.clone()))) else { return };
+    let (Some(key), Some(url)) = (key, sync_link::url()) else { return };
+    if due == BackupDue::Nothing {
+        return;
+    }
+    let chunks: Vec<Vec<u8>> = private_conversations(app)
+        .iter()
+        .flat_map(|(profile, messages)| match due {
+            BackupDue::Since(since) => private_history::chunks(profile, &private_backup::written_since(messages, since)),
+            _ => private_history::chunks(profile, messages),
+        })
+        .collect();
+    if !chunks.is_empty() && !write_backup(&url, &key, &chunks).await {
+        return;
+    }
+    with_keeper(app, |keeper| keeper.backup_written(due, now));
+    save(app);
+    tracing::info!(parts = chunks.len(), "backed up private conversations");
+}
+
+async fn write_backup(url: &str, key: &BackupKey, chunks: &[Vec<u8>]) -> bool {
+    let keys = key.stream();
+    let stream = keys.id;
+    let (client, _events) = SyncClient::spawn(url.to_string());
+    client.follow_tail(keys, 0, Some(0));
+    for chunk in chunks {
+        if !matches!(tokio::time::timeout(APPEND_WAIT, client.append(stream, chunk.clone())).await, Ok(Ok(_))) {
+            tracing::info!("could not write the private message backup; trying again later");
+            return false;
+        }
+    }
+    true
+}
+
+async fn read_backup(handle: &AppHandle, url: &str, key: &BackupKey) -> Result<usize, String> {
+    let keys = key.stream();
+    let stream = keys.id;
+    let (client, mut events) = SyncClient::spawn(url.to_string());
+    client.follow_tail(keys, 0, Some(private_backup::READ_TAIL));
+    let mut parts = 0;
+    let mut people = std::collections::HashSet::new();
+    let read = tokio::time::timeout(RESTORE_WAIT, async {
+        while let Some(event) = events.recv().await {
+            match event {
+                SyncEvent::Entry { stream: from, plain, .. } if from == stream => {
+                    if let Some(chunk) = private_history::decode(&plain) {
+                        parts += 1;
+                        people.insert(chunk.partner.id);
+                        apply_chunk(handle, chunk);
+                    }
+                }
+                SyncEvent::CaughtUp { stream: from, .. } if from == stream => return true,
+                _ => {}
+            }
+        }
+        false
+    })
+    .await;
+    match read {
+        Ok(true) if parts == 0 => Err("No backup was found for that key.".into()),
+        Ok(true) => Ok(people.len()),
+        _ => Err("Could not reach the backup right now. Try again in a minute.".into()),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct BackupStatus {
+    on: bool,
+    last_ms: Option<i64>,
+}
+
+#[tauri::command]
+pub fn private_backup_status(app: tauri::State<'_, App>) -> BackupStatus {
+    let state = with_keeper(&app, |keeper| keeper.backup().map(|backup| backup.done_ms)).flatten();
+    BackupStatus { on: state.is_some(), last_ms: state.flatten() }
+}
+
+#[tauri::command]
+pub fn turn_on_private_backup(handle: AppHandle) -> Result<String, String> {
+    let app = handle.state::<App>();
+    let key = BackupKey::generate();
+    with_keeper(&app, |keeper| keeper.set_backup(Some(BackupState::new(key.clone())))).ok_or("Sign in first to turn this on.")?;
+    save(&app);
+    tend(&handle);
+    Ok(key.to_text())
+}
+
+#[tauri::command]
+pub fn turn_off_private_backup(handle: AppHandle) -> Result<(), String> {
+    let app = handle.state::<App>();
+    with_keeper(&app, |keeper| keeper.set_backup(None)).ok_or("Sign in first to change this.")?;
+    save(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn restore_private_backup(handle: AppHandle, code: String) -> Result<usize, String> {
+    let key = BackupKey::from_text(&code).ok_or("That isn't a backup key. Check it and try again.")?;
+    let url = sync_link::url().ok_or("Connect to Commy first, then try again.")?;
+    let people = read_backup(&handle, &url, &key).await?;
+    let app = handle.state::<App>();
+    with_keeper(&app, |keeper| {
+        if keeper.backup().is_none() {
+            keeper.set_backup(Some(BackupState::new(key)));
+        }
+    });
+    save(&app);
+    Ok(people)
 }

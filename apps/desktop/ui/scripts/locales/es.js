@@ -3219,6 +3219,22 @@ const LOCALE_ES = {
   "ui.private-waiting-for-us": "Esta conversación es privada. Tus mensajes se envían en cuanto este dispositivo tenga sus claves listas.",
   "ui.private-turned-on": "Las conversaciones privadas están activadas.",
   "ui.private-turned-off": "Las conversaciones privadas están desactivadas. Una conversación sigue siendo privada mientras la otra persona lo tenga activado.",
+  "ui.back-up-private-messages": "Hacer copia de los mensajes privados",
+  "ui.private-backup-off": "Guarda una copia cerrada de tus conversaciones privadas en el servicio de sincronización. Solo una clave de copia que guardas tú puede abrirla.",
+  "ui.private-backup-on": "Activada. Última copia {when}.",
+  "ui.private-backup-on-pending": "Activada. La primera copia se hace en un momento.",
+  "ui.restore-private-messages": "Recuperar mensajes privados",
+  "ui.restore-private-messages-sub": "Recupera tus conversaciones privadas en este dispositivo con tu clave de copia.",
+  "ui.restore": "Recuperar",
+  "ui.turn-off": "Desactivar",
+  "ui.done": "Listo",
+  "ui.your-backup-key": "Tu clave de copia",
+  "ui.backup-key-note": "Apúntala o guárdala en un gestor de contraseñas. Es la única forma de abrir tu copia. Commy no guarda ninguna y no puede volver a mostrártela.",
+  "ui.i-saved-my-backup-key": "He guardado mi clave de copia",
+  "ui.backup-key": "Clave de copia",
+  "ui.private-backup-turned-off": "Las copias están desactivadas. La última copia se conserva hasta que caduque.",
+  "ui.private-backup-restored": "Se recuperaron las conversaciones privadas con {count} personas.",
+  "ui.private-backup-restored-one": "Se recuperaron las conversaciones privadas con 1 persona.",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

@@ -47,6 +47,11 @@ deploy                  Self-hosting stack and deploy pipeline
 - When a device joins an account, an older device of the same account seals
   its private conversations for the new device in small parts and leaves them
   in a mailbox on the sync service that only the new device can open.
+- A private backup uses a random backup key that only the person keeps. The
+  backup stream and its seal both come from that key, so the sync service can
+  neither read nor add to it. A full copy is written every 30 days and new
+  messages every few hours, and a restore reads the stream and adds what is
+  missing.
 - Invites are self-contained tickets. Short invite links store the ticket
   sealed with a key that only the link carries, so the account server cannot
   read it.

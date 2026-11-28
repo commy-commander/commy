@@ -53,3 +53,28 @@ test("the note before turning it on covers previews, new devices and older apps"
   assert.ok(html.includes('id="private-dms-toggle"'));
   assert.ok(html.includes('scripts/private-dms.js'));
 });
+
+const { privateBackupView, privateBackupRestored } = require("../scripts/private-dms.js");
+
+test("the backup row says whether backups are on and when the last one ran", () => {
+  const when = date => `at ${date.getTime()}`;
+  assert.equal(privateBackupView({ on: false }, when).button, "Turn On");
+  assert.match(privateBackupView(null, when).sub, /Only a backup key that you keep can open it/);
+  const on = privateBackupView({ on: true, last_ms: 5 }, when);
+  assert.equal(on.button, "Turn Off");
+  assert.equal(on.sub, "On. Last backed up at 5.");
+  assert.match(privateBackupView({ on: true, last_ms: null }, when).sub, /first backup runs in a moment/);
+});
+
+test("a restore says how many conversations came back", () => {
+  assert.equal(privateBackupRestored(1), "Restored private conversations with 1 person.");
+  assert.equal(privateBackupRestored(3), "Restored private conversations with 3 people.");
+});
+
+test("the backup key is shown once and Done waits for the saved box", () => {
+  const html = readFileSync(join(import.meta.dirname, "..", "index.html"), "utf8");
+  const modal = html.slice(html.indexOf('id="modal-private-backup-key"'), html.indexOf('id="modal-private-backup-restore"'));
+  assert.ok(modal.includes('id="private-backup-done" data-i18n="ui.done" disabled'));
+  assert.ok(modal.includes('id="private-backup-saved"'));
+  assert.ok(modal.includes("readonly"));
+});

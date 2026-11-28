@@ -1234,6 +1234,29 @@
       </div>
     </div>
 
+    <div class="modal hidden" id="modal-private-backup-key">
+      <h2 data-i18n="ui.your-backup-key">Your backup key</h2>
+      <p data-i18n="ui.backup-key-note">Write it down or save it in a password manager. It's the only way to open your backup. Commy doesn't keep a copy and can't show it to you again.</p>
+      <input id="private-backup-key" class="backup-key-text" type="text" readonly spellcheck="false" aria-label="Your backup key" data-i18n-aria-label="ui.your-backup-key" />
+      <label class="backup-key-saved"><input type="checkbox" id="private-backup-saved" /> <span data-i18n="ui.i-saved-my-backup-key">I saved my backup key</span></label>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="private-backup-copy" data-i18n="ui.copy">Copy</button>
+        <button class="btn-primary" id="private-backup-done" data-i18n="ui.done" disabled>Done</button>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="modal-private-backup-restore">
+      <h2 data-i18n="ui.restore-private-messages">Restore private messages</h2>
+      <p data-i18n="ui.restore-private-messages-sub">Bring your private conversations back on this device with your backup key.</p>
+      <label class="field-label"><span data-i18n="ui.backup-key">Backup key</span>
+        <input id="private-backup-code" type="text" autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="private-backup-restore-cancel" data-i18n="signin.cancel">Cancel</button>
+        <button class="btn-primary" id="private-backup-restore-go" data-i18n="ui.restore">Restore</button>
+      </div>
+    </div>
+
     <div class="modal hidden" id="modal-clear-cache">
       <h2 data-i18n="ui.clear-the-cache">Clear the cache?</h2>
       <p data-i18n="ui.saved-profile-pictures-older-logs-and">Saved profile pictures, older logs and the web cache are removed. They come back on their own as you use Commy. Your messages, settings and keys stay.</p>
@@ -1993,6 +2016,20 @@
               </div>
               <input type="checkbox" id="private-dms-toggle" class="switch" aria-label="Private conversations" data-i18n-aria-label="ui.private-conversations" />
             </label>
+            <div class="setting-row" data-search="backup back up private messages key">
+              <div>
+                <div class="setting-title" data-i18n="ui.back-up-private-messages">Back up private messages</div>
+                <div class="setting-sub" id="private-backup-sub" data-i18n="ui.private-backup-off">Keeps a locked copy of your private conversations on the sync service. Only a backup key that you keep can open it.</div>
+              </div>
+              <button class="btn-secondary btn-small" type="button" id="private-backup-toggle" data-i18n="ui.turn-on">Turn On</button>
+            </div>
+            <div class="setting-row" data-search="restore private messages backup key new device">
+              <div>
+                <div class="setting-title" data-i18n="ui.restore-private-messages">Restore private messages</div>
+                <div class="setting-sub" data-i18n="ui.restore-private-messages-sub">Bring your private conversations back on this device with your backup key.</div>
+              </div>
+              <button class="btn-secondary btn-small" type="button" id="private-backup-restore" data-i18n="ui.restore">Restore</button>
+            </div>
           </div>
           <h2 class="settings-subhead" data-i18n="settings.tab.profile">Profile</h2>
           <div class="settings-card">

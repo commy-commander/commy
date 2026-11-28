@@ -8,6 +8,7 @@ use commy_privacy::{
 use serde::{Deserialize, Serialize};
 
 use crate::dm::DmEnvelope;
+use crate::private_backup::{BackupDue, BackupState};
 
 pub const PRIVATE_PLACEHOLDER: &str = "This message is private. Update Commy on this device to read it.";
 pub const HIDDEN_REACTION: &str = "🔒";
@@ -131,6 +132,7 @@ pub struct Keeper {
     fallback_ms: Option<i64>,
     wanted: Option<bool>,
     copied_to: BTreeSet<DeviceKey>,
+    backup: Option<BackupState>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -144,6 +146,7 @@ struct SavedKeeper {
     fallback_ms: Option<i64>,
     wanted: Option<bool>,
     copied_to: BTreeSet<DeviceKey>,
+    backup: Option<BackupState>,
 }
 
 impl Keeper {
@@ -158,6 +161,7 @@ impl Keeper {
             fallback_ms: None,
             wanted: None,
             copied_to: BTreeSet::new(),
+            backup: None,
         }
     }
 
@@ -343,6 +347,24 @@ impl Keeper {
             .collect()
     }
 
+    pub fn backup(&self) -> Option<&BackupState> {
+        self.backup.as_ref()
+    }
+
+    pub fn set_backup(&mut self, backup: Option<BackupState>) {
+        self.backup = backup;
+    }
+
+    pub fn backup_due(&self, now_ms: i64) -> BackupDue {
+        self.backup.as_ref().map_or(BackupDue::Nothing, |backup| backup.due(now_ms))
+    }
+
+    pub fn backup_written(&mut self, due: BackupDue, now_ms: i64) {
+        if let Some(backup) = self.backup.as_mut() {
+            backup.written(due, now_ms);
+        }
+    }
+
     pub fn mark_copied(&mut self, device: DeviceKey) {
         self.copied_to.insert(device);
     }
@@ -377,6 +399,7 @@ impl Keeper {
             fallback_ms: self.fallback_ms,
             wanted: self.wanted,
             copied_to: self.copied_to.clone(),
+            backup: self.backup.clone(),
         };
         commy_core::wire_layout::encode(&saved).map_err(|_| PrivacyError::Encoding)
     }
@@ -393,6 +416,7 @@ impl Keeper {
             fallback_ms: saved.fallback_ms,
             wanted: saved.wanted,
             copied_to: saved.copied_to,
+            backup: saved.backup,
         })
     }
 }
@@ -868,5 +892,19 @@ mod tests {
         bob.meet(&alice_key, &mut directory, 2_000);
         let envelope = sealed.unwrap();
         assert_eq!(bob.keeper.open_from_own_device(&envelope.message.private_copy), None);
+    }
+
+    #[test]
+    fn a_backup_key_is_kept_with_the_device_keys() {
+        use crate::private_backup::BackupKey;
+        let mut alice = Side::new("alice");
+        assert_eq!(alice.keeper.backup_due(1_000), BackupDue::Nothing);
+        alice.keeper.set_backup(Some(BackupState::new(BackupKey([9; 32]))));
+        assert_eq!(alice.keeper.backup_due(1_000), BackupDue::Full);
+        alice.keeper.backup_written(BackupDue::Full, 1_000);
+        let saved = alice.keeper.save(&[4; 32]).unwrap();
+        let restored = Keeper::load(&saved, &[4; 32]).unwrap();
+        assert_eq!(restored.backup().map(|backup| backup.key.clone()), Some(BackupKey([9; 32])));
+        assert_eq!(restored.backup_due(2_000), BackupDue::Nothing);
     }
 }

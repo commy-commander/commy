@@ -16,6 +16,17 @@ function privateDmsAsksFirst(turningOn) {
   return Boolean(turningOn);
 }
 
+function privateBackupView(status, when) {
+  const on = Boolean(status && status.on);
+  if (!on) return { on, button: t("ui.turn-on"), sub: t("ui.private-backup-off") };
+  const sub = status.last_ms ? t("ui.private-backup-on", { when: when(new Date(status.last_ms)) }) : t("ui.private-backup-on-pending");
+  return { on, button: t("ui.turn-off"), sub };
+}
+
+function privateBackupRestored(count) {
+  return count === 1 ? t("ui.private-backup-restored-one") : t("ui.private-backup-restored", { count });
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PRIVATE_DM_STATES, privateDmView, privateDmsAsksFirst };
+  module.exports = { PRIVATE_DM_STATES, privateDmView, privateDmsAsksFirst, privateBackupView, privateBackupRestored };
 }

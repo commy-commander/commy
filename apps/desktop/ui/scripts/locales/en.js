@@ -3219,6 +3219,22 @@ const LOCALE_EN = {
   "ui.private-waiting-for-us": "This conversation is private. Your messages go out as soon as this device has its keys ready.",
   "ui.private-turned-on": "Private conversations are on.",
   "ui.private-turned-off": "Private conversations are off. Conversations stay private while the other person keeps it on.",
+  "ui.back-up-private-messages": "Back up private messages",
+  "ui.private-backup-off": "Keeps a locked copy of your private conversations on the sync service. Only a backup key that you keep can open it.",
+  "ui.private-backup-on": "On. Last backed up {when}.",
+  "ui.private-backup-on-pending": "On. The first backup runs in a moment.",
+  "ui.restore-private-messages": "Restore private messages",
+  "ui.restore-private-messages-sub": "Bring your private conversations back on this device with your backup key.",
+  "ui.restore": "Restore",
+  "ui.turn-off": "Turn Off",
+  "ui.done": "Done",
+  "ui.your-backup-key": "Your backup key",
+  "ui.backup-key-note": "Write it down or save it in a password manager. It's the only way to open your backup. Commy doesn't keep a copy and can't show it to you again.",
+  "ui.i-saved-my-backup-key": "I saved my backup key",
+  "ui.backup-key": "Backup key",
+  "ui.private-backup-turned-off": "Backups are off. The last backup stays until it expires.",
+  "ui.private-backup-restored": "Restored private conversations with {count} people.",
+  "ui.private-backup-restored-one": "Restored private conversations with 1 person.",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

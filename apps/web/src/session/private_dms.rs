@@ -4,6 +4,7 @@ use std::rc::Rc;
 use chrono::Utc;
 use commy_core::{at_rest, DmMessage, Identity, IdentityKey, UserId, UserProfile};
 use commy_net::private_dm::{self, Keeper, Opened, Privacy};
+use commy_net::private_backup::{self, BackupDue, BackupKey, BackupState};
 use commy_net::private_history;
 use commy_net::DmEnvelope;
 use commy_privacy::DeviceKey;
@@ -128,6 +129,7 @@ impl Session {
             this.meet_own_devices().await;
             this.watch_history_mailbox();
             this.copy_history().await;
+            this.back_up().await;
             TENDING.with(|tending| tending.set(false));
         });
     }
@@ -356,13 +358,19 @@ impl Session {
     fn take_history(&self, sealed: &[u8]) {
         let Some(plain) = self.with_keeper(|keeper| keeper.open_from_own_device(sealed)).flatten() else { return };
         self.save_keeper();
-        let Some(chunk) = private_history::decode(&plain) else { return };
-        let Some((me, _)) = self.me_and_key() else { return };
+        if let Some(chunk) = private_history::decode(&plain) {
+            self.apply_chunk(chunk);
+        }
+    }
+
+    fn apply_chunk(&self, chunk: private_history::HistoryChunk) -> bool {
+        let Some((me, _)) = self.me_and_key() else { return false };
         let partner = chunk.partner.id;
         if partner == me.id {
-            return;
+            return false;
         }
         let mut changed = false;
+        let mut kept = Vec::new();
         {
             let mut book = self.dms.borrow_mut();
             changed |= book.store.remember_contact(chunk.partner);
@@ -370,14 +378,18 @@ impl Session {
                 let ours = message.from == me.id && message.to == partner;
                 let theirs = message.from == partner && message.to == me.id;
                 if ours || theirs {
-                    self.remember_opened(&message);
+                    kept.push(message.clone());
                     changed |= book.store.apply(partner, message);
                 }
             }
         }
+        for message in &kept {
+            self.remember_opened(message);
+        }
         if changed {
             self.emit("dm-changed", json!(partner.to_string()));
         }
+        changed
     }
 
     fn private_conversations(&self) -> Vec<(UserProfile, Vec<DmMessage>)> {
@@ -435,5 +447,95 @@ impl Session {
             }
         }
         true
+    }
+
+    async fn back_up(&self) {
+        let now = now_ms();
+        let Some((due, key)) = self.with_keeper(|keeper| (keeper.backup_due(now), keeper.backup().map(|backup| backup.key.clone()))) else { return };
+        let (Some(key), Some(url)) = (key, self.own_sync()) else { return };
+        if due == BackupDue::Nothing {
+            return;
+        }
+        let chunks: Vec<Vec<u8>> = self
+            .private_conversations()
+            .iter()
+            .flat_map(|(profile, messages)| match due {
+                BackupDue::Since(since) => private_history::chunks(profile, &private_backup::written_since(messages, since)),
+                _ => private_history::chunks(profile, messages),
+            })
+            .collect();
+        if !chunks.is_empty() {
+            let keys = key.stream();
+            let stream = keys.id;
+            let (client, _events) = SyncClient::spawn(url);
+            client.follow_tail(keys, 0, Some(0));
+            for chunk in chunks {
+                if !matches!(n0_future::time::timeout(APPEND_WAIT, client.append(stream, chunk)).await, Ok(Ok(_))) {
+                    return;
+                }
+            }
+        }
+        self.with_keeper(|keeper| keeper.backup_written(due, now));
+        self.save_keeper();
+    }
+
+    pub(super) fn private_backup_status(&self) -> serde_json::Value {
+        let state = self.with_keeper(|keeper| keeper.backup().map(|backup| backup.done_ms)).flatten();
+        json!({ "on": state.is_some(), "last_ms": state.flatten() })
+    }
+
+    pub(super) fn turn_on_private_backup(self: &Rc<Self>) -> Result<String, String> {
+        let key = BackupKey::generate();
+        self.with_keeper(|keeper| keeper.set_backup(Some(BackupState::new(key.clone())))).ok_or("Sign in first to turn this on.")?;
+        self.save_keeper();
+        self.tend_private_dms();
+        Ok(key.to_text())
+    }
+
+    pub(super) fn turn_off_private_backup(&self) -> Result<(), String> {
+        self.with_keeper(|keeper| keeper.set_backup(None)).ok_or("Sign in first to change this.")?;
+        self.save_keeper();
+        Ok(())
+    }
+
+    pub(super) async fn restore_private_backup(&self, code: &str) -> Result<usize, String> {
+        let key = BackupKey::from_text(code).ok_or("That isn't a backup key. Check it and try again.")?;
+        let url = self.own_sync().ok_or("Connect to Commy first, then try again.")?;
+        let keys = key.stream();
+        let stream = keys.id;
+        let (client, mut events) = SyncClient::spawn(url);
+        client.follow_tail(keys, 0, Some(private_backup::READ_TAIL));
+        let mut parts = 0;
+        let mut people = std::collections::HashSet::new();
+        let read = n0_future::time::timeout(std::time::Duration::from_secs(90), async {
+            while let Some(event) = events.recv().await {
+                match event {
+                    SyncEvent::Entry { stream: from, plain, .. } if from == stream => {
+                        if let Some(chunk) = private_history::decode(&plain) {
+                            parts += 1;
+                            people.insert(chunk.partner.id);
+                            self.apply_chunk(chunk);
+                        }
+                    }
+                    SyncEvent::CaughtUp { stream: from, .. } if from == stream => return true,
+                    _ => {}
+                }
+            }
+            false
+        })
+        .await;
+        match read {
+            Ok(true) if parts == 0 => Err("No backup was found for that key.".into()),
+            Ok(true) => {
+                self.with_keeper(|keeper| {
+                    if keeper.backup().is_none() {
+                        keeper.set_backup(Some(BackupState::new(key)));
+                    }
+                });
+                self.save_keeper();
+                Ok(people.len())
+            }
+            _ => Err("Could not reach the backup right now. Try again in a minute.".into()),
+        }
     }
 }

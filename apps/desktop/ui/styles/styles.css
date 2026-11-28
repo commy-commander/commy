@@ -9239,3 +9239,17 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .dm-private-mark.hidden {
   display: none;
 }
+
+.backup-key-text {
+  width: 100%;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+  margin: 8px 0 12px;
+}
+
+.backup-key-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}

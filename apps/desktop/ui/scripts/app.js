@@ -2044,6 +2044,10 @@ async function mockInvoke(cmd, args = {}) {
     case "private_dms_on": return Boolean(mock.privateDms);
     case "set_private_dms": mock.privateDms = Boolean(args.on); return mock.privateDms;
     case "dm_privacy": return mock.privateDms ? "private" : "plain";
+    case "private_backup_status": return { on: Boolean(mock.privateBackup), last_ms: mock.privateBackup ? Date.now() - 3600000 : null };
+    case "turn_on_private_backup": mock.privateBackup = true; return "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567-ABCD-EFGH-IJKL-MNOP-QRST";
+    case "turn_off_private_backup": mock.privateBackup = false; return null;
+    case "restore_private_backup": return 2;
     case "accept_dm_request": if (mock.dms[args.userId]) mock.dms[args.userId].kind = "inbox"; return null;
     case "decline_dm_request": delete mock.dms[args.userId]; return null;
     case "report_user": console.info("report", args); return { owner: true, host: { id: "r1", operator: "Commy.chat", contact: "commy.cmd@commy.chat" }, host_problem: null };
@@ -22704,6 +22708,75 @@ async function renderPrivateDmsSetting() {
   try {
     $("private-dms-toggle").checked = Boolean(await invoke("private_dms_on"));
   } catch {}
+  renderPrivateBackup();
+}
+
+async function renderPrivateBackup() {
+  let status = null;
+  try {
+    status = await invoke("private_backup_status");
+  } catch {}
+  const view = privateBackupView(status, relativeTimestamp);
+  $("private-backup-toggle").textContent = view.button;
+  $("private-backup-toggle").dataset.on = view.on ? "1" : "";
+  $("private-backup-sub").textContent = view.sub;
+}
+
+async function togglePrivateBackup() {
+  const button = $("private-backup-toggle");
+  button.disabled = true;
+  try {
+    if (button.dataset.on) {
+      await invoke("turn_off_private_backup");
+      toast(t("ui.private-backup-turned-off"));
+    } else {
+      const key = await invoke("turn_on_private_backup");
+      $("private-backup-key").value = key;
+      $("private-backup-saved").checked = false;
+      $("private-backup-done").disabled = true;
+      showModal("modal-private-backup-key");
+      $("private-backup-key").select();
+    }
+  } catch (e) {
+    toast(String(e));
+  } finally {
+    button.disabled = false;
+  }
+  renderPrivateBackup();
+}
+
+async function restorePrivateBackup() {
+  const go = $("private-backup-restore-go");
+  go.disabled = true;
+  try {
+    const count = await invoke("restore_private_backup", { code: $("private-backup-code").value });
+    hideModals();
+    $("private-backup-code").value = "";
+    toast(privateBackupRestored(count));
+    renderPrivateBackup();
+    if (state.view === "dm") await renderDmThreads();
+  } catch (e) {
+    toast(String(e));
+  } finally {
+    go.disabled = false;
+  }
+}
+
+function wirePrivateBackup() {
+  $("private-backup-toggle").onclick = togglePrivateBackup;
+  $("private-backup-copy").onclick = () => copyText($("private-backup-key").value, t("ui.copied"));
+  $("private-backup-saved").onchange = e => { $("private-backup-done").disabled = !e.target.checked; };
+  $("private-backup-done").onclick = () => {
+    $("private-backup-key").value = "";
+    hideModals();
+  };
+  $("private-backup-restore").onclick = () => {
+    $("private-backup-code").value = "";
+    showModal("modal-private-backup-restore");
+    $("private-backup-code").focus();
+  };
+  $("private-backup-restore-cancel").onclick = hideModals;
+  $("private-backup-restore-go").onclick = restorePrivateBackup;
 }
 
 async function savePrivateDms(on) {
@@ -22728,6 +22801,7 @@ function wirePrivateDms() {
     savePrivateDms(on);
   });
   $("private-dms-cancel").onclick = hideModals;
+  wirePrivateBackup();
   $("private-dms-go").onclick = () => {
     hideModals();
     savePrivateDms(true);
