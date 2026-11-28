@@ -31,6 +31,7 @@ commy-view = { workspace = true }
 commy-audio = { workspace = true }
 commy-media = { workspace = true }
 commy-sync = { workspace = true, features = ["client"] }
+commy-plex = { workspace = true }
 chrono = { workspace = true }
 base64 = "0.23"
 mime_guess = "2"

@@ -24,6 +24,9 @@ const YOUTUBE_PATH_PREFIXES = ["shorts", "live", "embed", "v"];
 const YOUTUBE_STATE = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
 const YOUTUBE_SYNC_TOLERANCE_SECS = 2;
 const YOUTUBE_SEEK_JUMP_SECS = 2;
+const PLEX_PROVIDER = "plex";
+const MEDIA_TITLE_MAX_CHARS = 120;
+const MEDIA_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 
 function activityKindKey(activity) {
   const kind = activity && activity.kind;
@@ -119,6 +122,32 @@ function watchYouTubeSource(video) {
   return { youtube: { video } };
 }
 
+function plainMediaTitle(title) {
+  return Array.from(String(title || "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim()).slice(0, MEDIA_TITLE_MAX_CHARS).join("");
+}
+
+function watchPlexSource(library, item, title) {
+  return { plex: { library: String(library), item: String(item), title: plainMediaTitle(title) } };
+}
+
+function mediaActivity(watch) {
+  const media = watch && watch.media;
+  if (!media || media.provider !== PLEX_PROVIDER) return null;
+  return makeActivity("watch", watch.starter, watch.started_at, watch.id, watchPlexSource(media.library, media.item, media.title));
+}
+
+function watchPlex(activity) {
+  const source = watchSource(activity);
+  const plex = source && source.plex;
+  return plex && MEDIA_KEY.test(plex.library) && MEDIA_KEY.test(plex.item) ? plex : null;
+}
+
+function mediaWatchOf(activity) {
+  const plex = watchPlex(activity);
+  if (!plex) return null;
+  return { id: activity.id, media: { provider: PLEX_PROVIDER, library: plex.library, item: plex.item, title: plex.title }, starter: activity.starter, started_at: activity.started_at };
+}
+
 function watchSource(activity) {
   const kind = activity && activity.kind;
   return kind && typeof kind === "object" && kind.watch ? kind.watch.source : null;
@@ -147,10 +176,13 @@ function watchSourceKind(activity) {
   if (source.link) return "link";
   if (source.attachment) return "attachment";
   if (source.youtube) return "youtube";
+  if (source.plex) return "plex";
   return null;
 }
 
 function watchTitle(activity) {
+  const plex = watchPlex(activity);
+  if (plex) return plex.title || t("ui.video-2");
   if (watchYouTubeId(activity)) return t("ui.youtube-video");
   const url = watchLinkUrl(activity);
   if (url) {
@@ -463,6 +495,7 @@ if (typeof module !== "undefined" && module.exports) {
     ACTIVITY_KINDS, BOARD_CELLS, MARK_NONE, MARK_X, MARK_O, MARK_GLYPHS, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
     activityKindKey, activityKindInfo, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
     makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
+    PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
     YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl,
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,

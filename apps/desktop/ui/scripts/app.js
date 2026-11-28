@@ -207,6 +207,19 @@ function mockOgg(secs) {
 const MOCK_OPPONENT = "m1";
 let mockActivitySeq = 0;
 
+function mockPlexBrowse(place) {
+  if (!mock.plexSignedIn) throw "Sign in with Plex first";
+  if (place.at === "libraries") return { sections: [{ key: "1", title: "Movies", kind: "movie" }, { key: "2", title: "TV Shows", kind: "show" }], items: [] };
+  const film = (key, title) => ({ key, title, kind: "movie", playable: true, art: null, duration_ms: 6_120_000, offset_ms: null });
+  const show = (key, title) => ({ key, title, kind: "show", playable: false, art: null, duration_ms: null, offset_ms: null });
+  const episode = (key, n, title) => ({ key, title: `Harbor Lights S1E${n}: ${title}`, kind: "episode", playable: true, art: null, duration_ms: 2_700_000, offset_ms: null });
+  if (place.at === "library" && place.key === "2") return { sections: [], items: [show("300", "Harbor Lights"), show("301", "Quiet Orbit")] };
+  if (place.at === "children") return { sections: [], items: [episode("310", 1, "Low Tide"), episode("311", 2, "The Bridge"), episode("312", 3, "Fog Signal")] };
+  if (place.at === "search") return { sections: [], items: [film("4512", "Night Train (2019)")] };
+  if (place.at === "library") return { sections: [], items: [film("4512", "Night Train (2019)"), film("4513", "Paper Kites (2021)"), film("4514", "The Long Field (2017)")] };
+  return { sections: [], items: [episode("311", 2, "The Bridge"), film("4513", "Paper Kites (2021)")] };
+}
+
 function mockActivityOpponent(server, channel, input) {
   const activity = channel.activity;
   if (activity.kind !== "tic_tac_toe" || !(channel.voice_user_ids || []).includes(MOCK_OPPONENT)) return;
@@ -1179,6 +1192,30 @@ async function mockInvoke(cmd, args = {}) {
       else delete channel.activity;
       return null;
     }
+    case "set_media_watch": {
+      const s = mock.servers[args.serverId];
+      const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
+      if (!channel) throw "join a voice channel first";
+      delete channel.activity;
+      if (args.watch) channel.media_watch = args.watch;
+      else delete channel.media_watch;
+      return null;
+    }
+    case "plex_status": return Boolean(mock.plexSignedIn);
+    case "plex_sign_in": return { pin: 1, url: "https://app.plex.tv/auth" };
+    case "plex_sign_in_check":
+      mock.plexSignedIn = true;
+      return true;
+    case "plex_sign_out":
+      mock.plexSignedIn = false;
+      return null;
+    case "plex_servers":
+      if (!mock.plexSignedIn) throw "Sign in with Plex first";
+      return [{ id: "mockplexserver", name: "Living room", owned: true }, { id: "friendplexserver", name: "Nova's server", owned: false }];
+    case "plex_browse": return mockPlexBrowse(args.place);
+    case "plex_play": throw "Plex playback needs the desktop app";
+    case "plex_report":
+    case "plex_stop": return null;
     case "send_activity_queue": {
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
@@ -19993,6 +20030,11 @@ const YOUTUBE_NOTICE = "This video plays from YouTube. Loading it connects you t
 const WEB_DIRECT_LINK_NOTE = "Direct video links play in the Commy desktop app. YouTube links and attached videos work here.";
 
 const ACTIVITY_DUCK_KEY = "commy.activity-duck";
+const PLEX_REPORT_MS = 10000;
+const PLEX_SIGN_IN_POLL_MS = 2000;
+const PLEX_SIGN_IN_TRIES = 150;
+const HLS_LIBRARY = "vendor/hls/hls.min.js";
+const HLS_TYPE = "application/vnd.apple.mpegurl";
 
 const activityUi = {
   run: null,
@@ -20009,7 +20051,20 @@ const activityUi = {
   endedRun: null,
   advancedFrom: null,
   videoEndedAt: null,
+  plex: freshPlexView(),
+  plexBrowse: freshPlexBrowse(),
+  plexPick: null,
 };
+
+let hlsLibrary = null;
+
+function freshPlexView() {
+  return { key: null, server: null, item: null, hls: null, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false };
+}
+
+function freshPlexBrowse() {
+  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "continue" }, items: [], busy: false, error: null };
+}
 
 function loadActivityDuck() {
   try {
@@ -20061,7 +20116,7 @@ function reconcileActivity() {
     renderActivityUi();
     return;
   }
-  const current = channel.activity || null;
+  const current = channel.activity || mediaActivity(channel.media_watch) || null;
   if (current && (!activityUi.run || activityUi.run.id !== current.id)) adoptActivity(current, null);
   else if (!current && activityUi.run) endActivityLocally(null);
   else renderActivityUi();
@@ -20106,6 +20161,10 @@ function onActivitySet(payload) {
   } else if (run) {
     endActivityLocally(payload.by);
   }
+}
+
+function onMediaWatchSet(payload) {
+  onActivitySet({ server: payload.server, channel: payload.channel, by: payload.by, activity: mediaActivity(payload.watch) });
 }
 
 function onActivityInput(payload) {
@@ -20285,7 +20344,9 @@ function toggleActivityDuck() {
 async function startActivity(activity) {
   if (!state.voiceServer) return;
   try {
-    await invoke("set_activity", { serverId: state.voiceServer.id, activity });
+    const watch = mediaWatchOf(activity);
+    if (watch) await invoke("set_media_watch", { serverId: state.voiceServer.id, watch });
+    else await invoke("set_activity", { serverId: state.voiceServer.id, activity });
     hideModals();
     adoptActivity(activity, activityMe());
     activityUi.open = true;
@@ -20299,7 +20360,8 @@ async function startActivity(activity) {
 async function endActivity() {
   if (!activityUi.run || !state.voiceServer) return;
   try {
-    await invoke("set_activity", { serverId: state.voiceServer.id, activity: null });
+    if (mediaWatchOf(activityUi.run.activity)) await invoke("set_media_watch", { serverId: state.voiceServer.id, watch: null });
+    else await invoke("set_activity", { serverId: state.voiceServer.id, activity: null });
     endActivityLocally(activityMe());
     if (state.currentServer && state.currentServer.id === state.voiceServer.id) await refreshCurrentServer();
   } catch (e) {
@@ -20430,9 +20492,13 @@ function renderActivityWatch(run, me) {
   $("activity-video").classList.toggle("hidden", youtube);
   $("activity-youtube").classList.toggle("hidden", !youtube);
   $("activity-watch-open").classList.toggle("hidden", !youtube);
+  $("activity-queue").classList.toggle("hidden", kind === "plex");
   renderActivityQueue(run, me);
   if (youtube) renderActivityYouTube(run, me);
-  else {
+  else if (kind === "plex") {
+    $("activity-video").controls = isParticipant(run, me);
+    loadPlexVideo(run, watchPlex(run.activity));
+  } else {
     const blocked = kind === "link" && inBrowserApp();
     $("activity-video").controls = isParticipant(run, me);
     if (!blocked) loadActivityVideo(run);
@@ -20507,10 +20573,289 @@ function renderActivityQueue(run, me) {
   setIcon($("activity-expand"), "expand", 16);
 }
 
-function showActivityScreenNote(text, asking) {
+function showActivityScreenNote(text, asking, ask = "youtube") {
   $("activity-screen-note-text").textContent = text;
-  $("activity-youtube-allow").classList.toggle("hidden", !asking);
+  $("activity-youtube-allow").classList.toggle("hidden", !asking || ask !== "youtube");
+  $("activity-plex-sign-in").classList.toggle("hidden", !asking || ask !== "plex");
   $("activity-screen-note").classList.toggle("hidden", !text);
+}
+
+function loadHlsLibrary() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (!hlsLibrary) {
+    hlsLibrary = new Promise(resolve => {
+      const script = document.createElement("script");
+      script.src = HLS_LIBRARY;
+      script.onload = () => resolve(window.Hls || null);
+      script.onerror = () => {
+        hlsLibrary = null;
+        resolve(null);
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return hlsLibrary;
+}
+
+function plexMediaUrl(path) {
+  if (/^(https?:|data:|blob:)/.test(path)) return path;
+  return `${window.__TAURI__.core.convertFileSrc("", "commy-plex")}${path}`;
+}
+
+async function attachPlexStream(video, stream) {
+  const url = plexMediaUrl(stream.path);
+  video.crossOrigin = "anonymous";
+  if (!stream.hls || video.canPlayType(HLS_TYPE)) {
+    video.src = url;
+    return;
+  }
+  const Hls = await loadHlsLibrary();
+  if (!Hls || !Hls.isSupported()) throw new Error(t("ui.this-device-cant-play-that-stream"));
+  const hls = new Hls({ enableWorker: true });
+  activityUi.plex.hls = hls;
+  hls.loadSource(url);
+  hls.attachMedia(video);
+}
+
+function showPlexState(view) {
+  if (inBrowserApp()) return showActivityScreenNote(t("ui.plex-plays-in-the-desktop-and-phone-apps"), false);
+  if (view.needsSignIn) return showActivityScreenNote(t("ui.sign-in-with-plex-to-watch"), true, "plex");
+  showActivityScreenNote(view.error || "", false);
+}
+
+function plexRunKey(run, plex) {
+  return `${run.id}:${plex.library}:${plex.item}`;
+}
+
+async function loadPlexVideo(run, plex) {
+  if (!plex) return;
+  const key = plexRunKey(run, plex);
+  if (inBrowserApp()) return showPlexState(activityUi.plex);
+  if (!isParticipant(run, activityMe())) {
+    if (activityUi.plex.key) releasePlexStream();
+    return showActivityScreenNote(t("ui.join-to-watch-it-plays-from-plex"), false);
+  }
+  if (activityUi.plex.key === key) return showPlexState(activityUi.plex);
+  releasePlexStream();
+  activityUi.plex = { ...freshPlexView(), key, server: plex.library, item: plex.item, loading: true };
+  const signedIn = await invoke("plex_status").catch(() => false);
+  if (activityUi.plex.key !== key) return;
+  if (!signedIn) {
+    activityUi.plex = { ...activityUi.plex, loading: false, needsSignIn: true };
+    return showPlexState(activityUi.plex);
+  }
+  $("activity-video-wait").classList.remove("hidden");
+  try {
+    const stream = await invoke("plex_play", { server: plex.library, item: plex.item, maxKbps: null });
+    if (activityUi.plex.key !== key) return;
+    activityUi.plex.session = stream.session || null;
+    await attachPlexStream($("activity-video"), stream);
+  } catch (e) {
+    if (activityUi.plex.key === key) activityUi.plex.error = e && e.message ? e.message : String(e);
+  } finally {
+    $("activity-video-wait").classList.add("hidden");
+    if (activityUi.plex.key === key) {
+      activityUi.plex.loading = false;
+      showPlexState(activityUi.plex);
+    }
+  }
+}
+
+function reportPlexProgress(force) {
+  const view = activityUi.plex;
+  const video = $("activity-video");
+  if (!view.server || !video.getAttribute("src") || view.loading) return;
+  const now = Date.now();
+  if (!force && now - view.reportedAt < PLEX_REPORT_MS) return;
+  view.reportedAt = now;
+  view.reported = true;
+  const positionMs = Math.round((video.currentTime || 0) * 1000);
+  invoke("plex_report", { server: view.server, item: view.item, state: video.paused ? "paused" : "playing", positionMs }).catch(() => {});
+}
+
+function releasePlexStream() {
+  const view = activityUi.plex;
+  if (!view.key) return;
+  const video = $("activity-video");
+  if (view.reported && video) {
+    const positionMs = Math.round((video.currentTime || 0) * 1000);
+    invoke("plex_report", { server: view.server, item: view.item, state: "stopped", positionMs }).catch(() => {});
+  }
+  if (view.hls) view.hls.destroy();
+  if (view.session) invoke("plex_stop", { server: view.server, session: view.session }).catch(() => {});
+  activityUi.plex = freshPlexView();
+}
+
+function waitMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function signInWithPlex() {
+  const browse = activityUi.plexBrowse;
+  if (browse.signingIn) return false;
+  browse.signingIn = true;
+  renderPlexPicker();
+  try {
+    const start = await invoke("plex_sign_in");
+    for (let attempt = 0; attempt < PLEX_SIGN_IN_TRIES; attempt++) {
+      await waitMs(PLEX_SIGN_IN_POLL_MS);
+      if (await invoke("plex_sign_in_check", { pin: start.pin })) {
+        activityUi.plexBrowse = { ...freshPlexBrowse(), signedIn: true };
+        return true;
+      }
+    }
+    toast(t("ui.plex-sign-in-timed-out"));
+    return false;
+  } catch (e) {
+    toast(String(e));
+    return false;
+  } finally {
+    activityUi.plexBrowse.signingIn = false;
+    renderPlexPicker();
+  }
+}
+
+async function signInToWatchPlex() {
+  if (!(await signInWithPlex())) return;
+  activityUi.plex = freshPlexView();
+  if (activityUi.run) renderActivityUi();
+}
+
+async function signOutOfPlex() {
+  await invoke("plex_sign_out").catch(() => {});
+  activityUi.plexBrowse = { ...freshPlexBrowse(), signedIn: false };
+  activityUi.plexPick = null;
+  renderPlexPicker();
+}
+
+async function openPlexPicker() {
+  const browse = activityUi.plexBrowse;
+  if (inBrowserApp()) return renderPlexPicker();
+  if (browse.signedIn === null) browse.signedIn = await invoke("plex_status").catch(() => false);
+  if (browse.signedIn && !browse.servers.length) {
+    try {
+      browse.servers = await invoke("plex_servers");
+      const home = browse.servers.find(server => server.owned) || browse.servers[0];
+      browse.server = home ? home.id : null;
+    } catch (e) {
+      browse.error = String(e);
+    }
+  }
+  renderPlexPicker();
+  if (browse.server) await choosePlexServer(browse.server);
+}
+
+async function choosePlexServer(server) {
+  const browse = activityUi.plexBrowse;
+  browse.server = server;
+  browse.sections = [];
+  try {
+    browse.sections = (await invoke("plex_browse", { server, place: { at: "libraries" } })).sections;
+  } catch (e) {
+    browse.error = String(e);
+  }
+  await browsePlex({ at: "continue" });
+}
+
+async function browsePlex(place) {
+  const browse = activityUi.plexBrowse;
+  if (!browse.server) return;
+  browse.place = place;
+  browse.busy = true;
+  browse.error = null;
+  renderPlexPicker();
+  try {
+    browse.items = (await invoke("plex_browse", { server: browse.server, place })).items;
+  } catch (e) {
+    browse.items = [];
+    browse.error = String(e);
+  }
+  browse.busy = false;
+  renderPlexPicker();
+}
+
+function plexPlaceTab(label, place) {
+  const browse = activityUi.plexBrowse;
+  const tab = el("button", "activity-plex-tab", label);
+  tab.type = "button";
+  tab.setAttribute("role", "tab");
+  const current = browse.place.at === place.at && (browse.place.key || null) === (place.key || null);
+  tab.setAttribute("aria-selected", String(current));
+  tab.onclick = () => browsePlex(place);
+  return tab;
+}
+
+function plexItemRow(item) {
+  const browse = activityUi.plexBrowse;
+  const row = el("li");
+  const pick = el("button", "activity-plex-item");
+  pick.type = "button";
+  const picked = activityUi.plexPick && activityUi.plexPick.item === item.key && activityUi.plexPick.library === browse.server;
+  pick.setAttribute("aria-pressed", String(Boolean(picked)));
+  const art = el("span", "activity-plex-art");
+  if (item.art) {
+    const img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = plexMediaUrl(item.art);
+    img.onerror = () => img.replaceWith(svgIcon("movie", 18));
+    art.appendChild(img);
+  } else {
+    art.appendChild(svgIcon("movie", 18));
+  }
+  pick.append(art, el("span", "activity-plex-name", item.title));
+  pick.onclick = () => {
+    if (!item.playable) return browsePlex({ at: "children", key: item.key });
+    activityUi.plexPick = { library: browse.server, item: item.key, title: item.title };
+    activityUi.chip = null;
+    $("activity-link-input").value = "";
+    renderActivityPicker();
+  };
+  row.appendChild(pick);
+  return row;
+}
+
+function renderPlexPicker() {
+  const browse = activityUi.plexBrowse;
+  const web = inBrowserApp();
+  const signedIn = Boolean(browse.signedIn) && !web;
+  const connect = $("activity-plex-connect");
+  connect.classList.toggle("hidden", web);
+  connect.disabled = browse.signingIn;
+  connect.textContent = browse.signingIn ? t("ui.waiting-for-plex") : signedIn ? t("ui.sign-out-of-plex") : t("ui.sign-in-with-plex");
+  connect.onclick = () => (signedIn ? signOutOfPlex() : signInWithPlex().then(ok => ok && openPlexPicker()));
+  const servers = $("activity-plex-server");
+  servers.classList.toggle("hidden", !signedIn || browse.servers.length < 2);
+  servers.replaceChildren(...browse.servers.map(server => {
+    const option = el("option", null, server.name);
+    option.value = server.id;
+    option.selected = server.id === browse.server;
+    return option;
+  }));
+  servers.onchange = () => choosePlexServer(servers.value);
+  const browsing = signedIn && Boolean(browse.server);
+  $("activity-plex-places").classList.toggle("hidden", !browsing);
+  $("activity-plex-search").classList.toggle("hidden", !browsing);
+  $("activity-plex-items").classList.toggle("hidden", !browsing);
+  $("activity-plex-places").replaceChildren(
+    plexPlaceTab(t("ui.continue-watching"), { at: "continue" }),
+    ...browse.sections.map(section => plexPlaceTab(section.title, { at: "library", key: section.key, start: 0 })),
+  );
+  const items = browse.items.map(plexItemRow);
+  $("activity-plex-items").replaceChildren(...items);
+  let note = t("ui.plex-each-viewer-note");
+  if (web) note = t("ui.plex-plays-in-the-desktop-and-phone-apps");
+  else if (browse.error) note = browse.error;
+  else if (browse.busy) note = t("ui.loading-from-plex");
+  else if (signedIn && !browse.servers.length) note = t("ui.no-plex-servers-on-this-account");
+  else if (browsing && !items.length) note = t("ui.nothing-here-yet");
+  $("activity-plex-note").textContent = note;
+}
+
+function pickedPlexActivity(now, id) {
+  const pick = activityUi.plexPick;
+  if (!pick || $("activity-link-input").value.trim() || activityUi.chip) return null;
+  return makeActivity("watch", activityMe(), now, id, watchPlexSource(pick.library, pick.item, pick.title));
 }
 
 function allowYouTubeForRun() {
@@ -20706,11 +21051,13 @@ async function loadActivityVideo(run) {
 
 function releaseActivityVideo() {
   releaseYouTube();
+  releasePlexStream();
   const video = $("activity-video");
   if (!video) return;
   activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
   video.pause();
   video.removeAttribute("src");
+  video.removeAttribute("crossorigin");
   video.load();
   activityUi.videoBlob = null;
   activityUi.videoEndedAt = null;
@@ -20739,6 +21086,7 @@ function onActivityVideoChange() {
   const video = $("activity-video");
   if (!run || run.kind !== "watch" || performance.now() < activityUi.settling) return;
   if (!isParticipant(run, activityMe()) || !video.src) return;
+  if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
   sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: Date.now() } });
 }
 
@@ -20749,6 +21097,7 @@ function openActivityPicker() {
   }
   activityUi.pick = "tictactoe";
   activityUi.chip = null;
+  activityUi.plexPick = null;
   $("activity-link-input").value = "";
   renderActivityPicker();
   showModal("modal-activities");
@@ -20768,12 +21117,14 @@ function renderActivityPicker() {
     card.onclick = () => {
       activityUi.pick = kind.key;
       renderActivityPicker();
+      if (kind.key === "watch") openPlexPicker();
     };
     cards.appendChild(card);
   }
   const watch = activityUi.pick === "watch";
   $("activity-setup-game").classList.toggle("hidden", watch);
   $("activity-setup-watch").classList.toggle("hidden", !watch);
+  $("activity-setup").classList.toggle("watching", watch);
   const chips = $("activity-chips");
   chips.innerHTML = "";
   for (const att of channelVideoAttachments(state.renderedMessages)) {
@@ -20785,18 +21136,24 @@ function renderActivityPicker() {
     chip.title = `${att.filename}, ${formatSize(att.size_bytes)}`;
     chip.onclick = () => {
       activityUi.chip = activityUi.chip && activityUi.chip.blob === att.blob ? null : att;
-      if (activityUi.chip) $("activity-link-input").value = "";
+      if (activityUi.chip) {
+        $("activity-link-input").value = "";
+        activityUi.plexPick = null;
+      }
       renderActivityPicker();
     };
     chips.appendChild(chip);
   }
   $("activity-start").textContent = watch ? t("ui.start-watching") : t("ui.start-game");
+  if (watch) renderPlexPicker();
 }
 
 function pickedActivity() {
   const now = Date.now();
   const id = crypto.randomUUID();
   if (activityUi.pick !== "watch") return makeActivity("tictactoe", activityMe(), now, id);
+  const plex = pickedPlexActivity(now, id);
+  if (plex) return plex;
   const url = $("activity-link-input").value.trim();
   if (url) {
     const youtube = youtubeVideoId(url);
@@ -20824,9 +21181,15 @@ function initActivityUi() {
   };
   window.addEventListener("message", onYouTubeMessage);
   $("activity-youtube-allow").onclick = allowYouTubeForRun;
+  $("activity-plex-sign-in").onclick = signInToWatchPlex;
+  $("activity-plex-search").addEventListener("keydown", event => {
+    const text = $("activity-plex-search").value.trim();
+    if (event.key === "Enter" && text) browsePlex({ at: "search", text });
+  });
   $("activity-link-input").addEventListener("input", () => {
     if ($("activity-link-input").value.trim()) {
       activityUi.chip = null;
+      activityUi.plexPick = null;
       renderActivityPicker();
     }
   });
@@ -20861,6 +21224,7 @@ function initActivityUi() {
   setInterval(() => {
     const run = activityUi.run;
     if (run && run.kind === "watch" && run.playback.playing) syncActivityVideo();
+    if (run && watchSourceKind(run.activity) === "plex") reportPlexProgress(false);
   }, ACTIVITY_DRIFT_CHECK_MS);
 }
 
@@ -25814,6 +26178,7 @@ function wireEvents() {
     window.__TAURI__.event.listen("soundboard-play", event => onSoundboardPlay(event.payload));
     window.__TAURI__.event.listen("voice-pack-progress", event => onVoicePackProgress(event.payload));
     window.__TAURI__.event.listen("activity-set", event => onActivitySet(event.payload));
+    window.__TAURI__.event.listen("media-watch-set", event => onMediaWatchSet(event.payload));
     window.__TAURI__.event.listen("activity-input", event => onActivityInput(event.payload));
     window.__TAURI__.event.listen("stream-deck-pair", event => onStreamDeckPair(event.payload));
     window.__TAURI__.event.listen("stream-deck-pair-closed", event => onStreamDeckPairClosed(event.payload));

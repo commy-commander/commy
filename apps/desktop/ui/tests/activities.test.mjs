@@ -12,6 +12,7 @@ const {
   watchTargetPosition, watchNeedsSeek, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
+  PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
 } = require("../scripts/activities.js");
 
 const NOW = Date.parse("2026-10-20T12:00:00Z");
@@ -395,3 +396,32 @@ test("YouTube errors read as plain reasons", () => {
   for (const code of [101, 150, 153, 5]) assert.match(youtubeErrorText(code), /won't play this video here/);
 });
 
+
+const plexWatch = (starter = "m1") => ({ id: "run-9", media: { provider: "plex", library: "5f2c9e1a7b", item: "4512", title: "Night Train (2019)" }, starter, started_at: NOW });
+
+test("a Plex media watch reads as a watch activity with a plex source", () => {
+  const activity = mediaActivity(plexWatch());
+  assert.equal(activityKindKey(activity), "watch");
+  assert.equal(watchSourceKind(activity), "plex");
+  assert.equal(watchTitle(activity), "Night Train (2019)");
+  assert.deepEqual(watchPlex(activity), { library: "5f2c9e1a7b", item: "4512", title: "Night Train (2019)" });
+  assert.equal(activity.starter, "m1");
+  assert.equal(activity.id, "run-9");
+});
+
+test("a Plex activity goes back on the wire as the same media watch", () => {
+  assert.deepEqual(mediaWatchOf(mediaActivity(plexWatch())), plexWatch());
+  assert.equal(mediaWatchOf(film()), null);
+  assert.equal(mediaActivity({ ...plexWatch(), media: { ...plexWatch().media, provider: "other" } }), null);
+  assert.equal(mediaActivity(null), null);
+});
+
+test("Plex sources keep titles plain and short and refuse odd keys", () => {
+  assert.equal(PLEX_PROVIDER, "plex");
+  const long = watchPlexSource("a", "1", "x".repeat(MEDIA_TITLE_MAX_CHARS + 30));
+  assert.equal(long.plex.title.length, MEDIA_TITLE_MAX_CHARS);
+  assert.equal(watchPlexSource("a", "1", " Line\nbreak ").plex.title, "Line break");
+  const odd = makeActivity("watch", "m1", NOW, "run-3", watchPlexSource("../a", "1", "T"));
+  assert.equal(watchPlex(odd), null);
+  assert.equal(mediaWatchOf(odd), null);
+});

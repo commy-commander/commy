@@ -7987,6 +7987,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-card-name { font-family: var(--font-display); font-weight: 700; font-size: 15px; line-height: 20px; color: var(--header-primary); }
 .activity-card-blurb { font-size: 12px; color: var(--text-muted); line-height: 16px; max-height: 32px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .activity-setup { height: 132px; display: flex; flex-direction: column; justify-content: flex-start; }
+.activity-setup.watching { height: auto; max-height: min(56vh, 480px); overflow-y: auto; }
 .activity-setup-game { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius); background: var(--bg-dark); height: 100%; }
 .activity-setup-title { font-weight: 700; color: var(--header-primary); font-size: 14px; }
 .activity-setup-watch { display: flex; flex-direction: column; gap: 8px; height: 100%; }
@@ -8013,6 +8014,64 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-chip > span { overflow: hidden; text-overflow: ellipsis; }
 .activity-chip:hover { background: var(--header-primary); color: var(--bg-darkest); }
 .activity-chip[aria-pressed="true"] { border-color: var(--accent); }
+.activity-plex { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.activity-plex-head { display: flex; align-items: center; gap: 8px; }
+.activity-plex-head .activity-setup-title { flex: 1; }
+.activity-plex-head select { max-width: 180px; }
+.activity-plex-places { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.activity-plex-tab {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.activity-plex-tab[aria-selected="true"] { background: var(--bg-active); color: var(--header-primary); border-color: var(--accent); }
+.activity-plex-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.activity-plex-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--header-primary);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.activity-plex-item:hover { background: var(--bg-active); }
+.activity-plex-item[aria-pressed="true"] { border-color: var(--accent); background: var(--bg-active); }
+.activity-plex-art {
+  aspect-ratio: 2 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--bg-darkest);
+  color: var(--text-faint);
+  overflow: hidden;
+}
+.activity-plex-art img { width: 100%; height: 100%; object-fit: cover; }
+.activity-plex-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .bots-actions { display: flex; align-items: center; gap: 12px; }
 .bots-actions .btn-primary { width: 128px; }

@@ -1204,6 +1204,7 @@ dependencies = [
  "commy-ios-push",
  "commy-media",
  "commy-net",
+ "commy-plex",
  "commy-sync",
  "commy-view",
  "data-encoding",

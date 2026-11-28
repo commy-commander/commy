@@ -3183,6 +3183,22 @@ const LOCALE_EN = {
   "ui.event-place": "{channel} · hosted by {name}",
   "ui.hosted-by": "Hosted by {name}",
   "ui.going-interested": "{going} going · {interested} interested",
+  "ui.sign-in-with-plex": "Sign in with Plex",
+  "ui.sign-out-of-plex": "Sign out of Plex",
+  "ui.waiting-for-plex": "Waiting for Plex",
+  "ui.from-plex": "From Plex",
+  "ui.plex-server": "Plex server",
+  "ui.plex-libraries": "Plex libraries",
+  "ui.plex-each-viewer-note": "Everyone plays it straight from the server with their own Plex sign-in, so each person needs access to that server.",
+  "ui.continue-watching": "Continue watching",
+  "ui.loading-from-plex": "Loading from Plex",
+  "ui.no-plex-servers-on-this-account": "This Plex account has no servers yet.",
+  "ui.nothing-here-yet": "Nothing here yet.",
+  "ui.plex-plays-in-the-desktop-and-phone-apps": "Plex plays in the Commy desktop and phone apps for now.",
+  "ui.sign-in-with-plex-to-watch": "Sign in with Plex to watch. It plays from the host's Plex server, so your Plex account needs access to it.",
+  "ui.join-to-watch-it-plays-from-plex": "Join to watch. It plays from the host's Plex server with your own Plex sign-in.",
+  "ui.plex-sign-in-timed-out": "Plex sign-in timed out. Try again.",
+  "ui.this-device-cant-play-that-stream": "This device can't play that stream.",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

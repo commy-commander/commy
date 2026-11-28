@@ -382,6 +382,7 @@
               <div class="activity-screen-note hidden" id="activity-screen-note">
                 <span id="activity-screen-note-text"></span>
                 <button class="btn-primary btn-small hidden" id="activity-youtube-allow" data-i18n="ui.load-youtube-player">Load YouTube player</button>
+                <button class="btn-primary btn-small hidden" id="activity-plex-sign-in" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
               </div>
               <div class="activity-screen-wait hidden" id="activity-video-wait"><div class="spinner"></div><span data-i18n="ui.loading-video">Loading video</span></div>
             </div>
@@ -775,6 +776,17 @@
           </label>
           <div class="activity-chips" id="activity-chips"></div>
           <div class="setting-sub" data-i18n="ui.youtube-loads-for-each-person-only-after">YouTube loads for each person only after they join and choose to load it. Video files are fetched by each viewer's computer, like a link preview.</div>
+          <div class="activity-plex" id="activity-plex">
+            <div class="activity-plex-head">
+              <span class="activity-setup-title" data-i18n="ui.from-plex">From Plex</span>
+              <select class="hidden" id="activity-plex-server" aria-label="Plex server" data-i18n-aria-label="ui.plex-server"></select>
+              <button class="btn-secondary btn-small" id="activity-plex-connect" type="button" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
+            </div>
+            <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
+            <input class="hidden" id="activity-plex-search" type="search" placeholder="Search this server" data-i18n-placeholder="ui.search-this-server" spellcheck="false" autocomplete="off" />
+            <ul class="activity-plex-items hidden" id="activity-plex-items"></ul>
+            <div class="setting-sub" id="activity-plex-note" data-i18n="ui.plex-each-viewer-note">Everyone plays it straight from the server with their own Plex sign-in, so each person needs access to that server.</div>
+          </div>
         </div>
       </div>
       <div class="modal-actions">

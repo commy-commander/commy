@@ -55,6 +55,7 @@ mod persist;
 mod picker;
 mod pictures;
 mod pins;
+mod plex;
 mod drive;
 mod profile_images;
 mod notify_anyway;
@@ -8959,6 +8960,12 @@ pub fn run() {
                 responder.respond(account::media_image(&app, &uri).await);
             });
         })
+        .register_asynchronous_uri_scheme_protocol(plex::SCHEME, |ctx, request, responder| {
+            let handle = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(plex::serve(handle, request).await);
+            });
+        })
         .plugin(tauri_plugin_notification::init());
     #[cfg(mobile)]
     let builder = builder
@@ -9244,6 +9251,15 @@ pub fn run() {
             play_soundboard,
             set_activity,
             set_media_watch,
+            plex::plex_status,
+            plex::plex_sign_in,
+            plex::plex_sign_in_check,
+            plex::plex_sign_out,
+            plex::plex_servers,
+            plex::plex_browse,
+            plex::plex_play,
+            plex::plex_report,
+            plex::plex_stop,
             send_activity_input,
             send_activity_queue,
             stream_deck::get_stream_deck,
