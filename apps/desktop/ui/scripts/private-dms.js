@@ -1,6 +1,9 @@
 const PRIVATE_DM_STATES = ["plain", "private", "waiting_for_them", "waiting_for_us", "older_app"];
+const PRIVACY_HIDDEN = "hidden";
+const NO_PRIVACY_VIEW = { mark: false, title: "", notice: null, open: "" };
 
 function privateDmView(stateName, name) {
+  if (stateName === PRIVACY_HIDDEN) return { ...NO_PRIVACY_VIEW };
   const known = PRIVATE_DM_STATES.includes(stateName) ? stateName : "plain";
   if (known === "private") return { mark: true, title: t("ui.private-conversation-mark"), notice: null, open: "" };
   if (known === "waiting_for_them") {
@@ -14,6 +17,7 @@ function privateDmView(stateName, name) {
 }
 
 function privateGroupView(stateName) {
+  if (stateName === PRIVACY_HIDDEN) return { ...NO_PRIVACY_VIEW };
   const known = PRIVATE_DM_STATES.includes(stateName) ? stateName : "plain";
   if (known === "private") return { mark: true, title: t("ui.private-group-mark"), notice: null, open: "" };
   if (known === "waiting_for_them") return { mark: false, title: "", notice: { title: t("ui.private-group-waiting-title"), text: t("ui.private-group-waiting") }, open: "" };
@@ -38,5 +42,5 @@ function privateBackupRestored(count) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PRIVATE_DM_STATES, privateDmView, privateGroupView, privateDmsAsksFirst, privateBackupView, privateBackupRestored };
+  module.exports = { PRIVATE_DM_STATES, PRIVACY_HIDDEN, privateDmView, privateGroupView, privateDmsAsksFirst, privateBackupView, privateBackupRestored };
 }

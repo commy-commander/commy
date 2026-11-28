@@ -2022,21 +2022,21 @@
               </div>
               <input type="checkbox" id="spam-filter-toggle" class="switch" />
             </label>
-            <label class="setting-row" data-search="private conversations encryption end to end sealed devices keys">
+            <label class="setting-row hidden" data-privacy-mode data-search="private conversations encryption end to end sealed devices keys">
               <div>
                 <div class="setting-title" data-i18n="ui.private-conversations">Private conversations</div>
                 <div class="setting-sub" data-i18n="ui.private-conversations-sub">Each message is locked for your devices and theirs with a key that moves on after every message. It's on for any conversation where you or the other person turns it on, and for groups you start.</div>
               </div>
               <input type="checkbox" id="private-dms-toggle" class="switch" aria-label="Private conversations" data-i18n-aria-label="ui.private-conversations" />
             </label>
-            <div class="setting-row" data-search="backup back up private messages key">
+            <div class="setting-row hidden" data-privacy-mode data-search="backup back up private messages key">
               <div>
                 <div class="setting-title" data-i18n="ui.back-up-private-messages">Back up private messages</div>
                 <div class="setting-sub" id="private-backup-sub" data-i18n="ui.private-backup-off">Keeps a locked copy of your private conversations on the sync service. Only a backup key that you keep can open it.</div>
               </div>
               <button class="btn-secondary btn-small" type="button" id="private-backup-toggle" data-i18n="ui.turn-on">Turn On</button>
             </div>
-            <div class="setting-row" data-search="restore private messages backup key new device">
+            <div class="setting-row hidden" data-privacy-mode data-search="restore private messages backup key new device">
               <div>
                 <div class="setting-title" data-i18n="ui.restore-private-messages">Restore private messages</div>
                 <div class="setting-sub" data-i18n="ui.restore-private-messages-sub">Bring your private conversations back on this device with your backup key.</div>

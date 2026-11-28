@@ -146,6 +146,9 @@ pub fn invite_welcome(dms: &DmStore, safety: &SafetySettings, servers: &HashMap<
         && (dms.has_sent_to(me, from) || safety.friends.contains(&from) || servers.values().any(|s| s.server.is_member(from)))
 }
 
+pub const SEALED_GROUP_PREVIEW: &str = "Private message";
+pub const SEALED_PREVIEW: &str = "Sealed message";
+
 pub fn group_threads<'a>(servers: impl IntoIterator<Item = &'a ServerState>, me: UserId) -> Vec<DmThreadView> {
     servers
         .into_iter()
@@ -164,10 +167,12 @@ pub fn group_threads<'a>(servers: impl IntoIterator<Item = &'a ServerState>, me:
                 last_message: last
                     .map(|m| {
                         let who = if m.author == me { "You".to_string() } else { crate::display_name(state, m.author) };
-                        let text = if m.content.is_empty() {
-                            m.files().next().map(|a| a.filename.clone()).unwrap_or_default()
-                        } else {
-                            safety::truncate(&m.content, 60)
+                        let opened = crate::keys::KeyHolder::new(None).open(state, m);
+                        let text = match opened {
+                            None if commy_core::channel_key::is_private_body(&m.content) => SEALED_GROUP_PREVIEW.to_string(),
+                            None => SEALED_PREVIEW.to_string(),
+                            Some(m) if m.content.is_empty() => m.files().next().map(|a| a.filename.clone()).unwrap_or_default(),
+                            Some(m) => safety::truncate(&m.content, 60),
                         };
                         format!("{who}: {text}")
                     })
@@ -369,6 +374,23 @@ mod tests {
         assert_eq!(views.len(), 1);
         assert_eq!(views[0].kind, "group");
         assert_eq!(views[0].user, state.server.id.to_string());
+    }
+
+    #[test]
+    fn a_private_group_message_never_shows_sealed_text_in_the_conversation_list() {
+        let identity = commy_core::Identity::generate();
+        let mut profile = UserProfile::new("owner");
+        profile.identity = Some(identity.public());
+        let me = profile.id;
+        let mut state = ServerState::new(commy_core::Server::group(me));
+        state.profiles.insert(me, profile);
+        let channel = state.server.channels[0].id;
+        let mut message = commy_core::Message::new(channel, me, "");
+        message.content = commy_core::channel_key::wrap_private_body(b"sealed bytes");
+        message.sign(state.server.id, &identity);
+        state.apply(commy_core::ServerEvent::MessageCreate { message }).unwrap();
+        let views = group_threads([&state], me);
+        assert_eq!(views[0].last_message, format!("You: {SEALED_GROUP_PREVIEW}"));
     }
 
     #[test]

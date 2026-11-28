@@ -38,6 +38,7 @@ struct Held {
     save_key: [u8; 32],
 }
 
+const NOT_OFFERED: &str = "Private conversations aren't available in this version.";
 static KEEPER: Mutex<Option<Held>> = Mutex::new(None);
 static TENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -149,6 +150,9 @@ pub fn set_private(handle: &AppHandle, on: bool) -> bool {
 }
 
 pub fn privacy_with(app: &App, partner: UserId) -> Privacy {
+    if !private_dm::OFFERED {
+        return Privacy::Plain;
+    }
     let Some(key) = dm_sync::partner_key(app, partner) else {
         return match with_keeper(app, |keeper| keeper.own_setting()) {
             None | Some(Some(false)) => Privacy::Plain,
@@ -193,6 +197,10 @@ pub fn tend(handle: &AppHandle) {
     crate::account_session::spawn(async move {
         let Ok(_tending) = TENDING.try_lock() else { return };
         let app = handle.state::<App>();
+        if !private_dm::OFFERED && private_on(&app) {
+            with_keeper(&app, |keeper| keeper.set_private(false));
+            save(&app);
+        }
         let before = private_on(&app);
         publish_own(&app).await;
         refresh_own_list(&app).await;
@@ -301,6 +309,9 @@ pub(crate) async fn refresh_partner(app: &App, partner: UserId, key: IdentityKey
 }
 
 pub async fn prepare(app: &App, partner: UserId) -> Privacy {
+    if !private_dm::OFFERED {
+        return Privacy::Plain;
+    }
     know_own(app).await;
     let Some(key) = dm_sync::partner_key(app, partner) else { return privacy_with(app, partner) };
     let now = now_ms();
@@ -444,11 +455,19 @@ async fn open_after_refresh(handle: &AppHandle, envelope: DmEnvelope, sender: Id
 
 #[tauri::command]
 pub fn private_dms_on(app: tauri::State<'_, App>) -> bool {
-    private_on(&app)
+    private_dm::OFFERED && private_on(&app)
+}
+
+#[tauri::command]
+pub fn privacy_mode_offered() -> bool {
+    private_dm::OFFERED
 }
 
 #[tauri::command]
 pub fn set_private_dms(handle: AppHandle, on: bool) -> Result<bool, String> {
+    if !private_dm::OFFERED && on {
+        return Err(NOT_OFFERED.into());
+    }
     if !set_private(&handle, on) {
         return Err("sign in first to change this".into());
     }
@@ -459,6 +478,9 @@ pub fn set_private_dms(handle: AppHandle, on: bool) -> Result<bool, String> {
 #[tauri::command]
 pub async fn dm_privacy(app: tauri::State<'_, App>, user_id: String) -> Result<&'static str, String> {
     let partner: UserId = user_id.parse().map_err(|_| "unknown person".to_string())?;
+    if !private_dm::OFFERED {
+        return Ok(private_dm::HIDDEN_STATE);
+    }
     Ok(state_name(prepare(&app, partner).await))
 }
 
@@ -584,7 +606,7 @@ fn private_conversations(app: &App) -> Vec<(UserProfile, Vec<DmMessage>)> {
         .into_iter()
         .filter_map(|partner| {
             let key = dm_sync::partner_key(app, partner)?;
-            let private = with_keeper(app, |keeper| keeper.privacy_with(&key) == Privacy::Private).unwrap_or(false);
+            let private = private_dm::OFFERED && with_keeper(app, |keeper| keeper.privacy_with(&key) == Privacy::Private).unwrap_or(false);
             if !private {
                 return None;
             }

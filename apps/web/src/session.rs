@@ -513,6 +513,9 @@ impl Session {
             }
             "group_privacy" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
+                if !commy_net::private_dm::OFFERED {
+                    return Ok(json!(commy_net::private_dm::HIDDEN_STATE));
+                }
                 Ok(json!(private_dms::state_name(self.prepare_private_group(server).await)))
             }
             "delete_message" | "set_reaction" | "pin_message" | "vote_poll" | "close_poll" | "set_thread" => self.act(cmd, args),
@@ -525,6 +528,7 @@ impl Session {
             }
             "list_dm_threads" => self.dm_command(cmd, args).await,
             "private_dms_on" => self.dm_command(cmd, args).await,
+            "privacy_mode_offered" => self.dm_command(cmd, args).await,
             "set_private_dms" => self.dm_command(cmd, args).await,
             "dm_privacy" => self.dm_command(cmd, args).await,
             "private_backup_status" => self.dm_command(cmd, args).await,

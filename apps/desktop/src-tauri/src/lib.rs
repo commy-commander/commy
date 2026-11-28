@@ -9496,6 +9496,7 @@ pub fn run() {
             send_dm,
             private_dms::private_dms_on,
             private_dms::set_private_dms,
+            private_dms::privacy_mode_offered,
             private_dms::dm_privacy,
             private_groups::group_privacy,
             private_dms::private_backup_status,

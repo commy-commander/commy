@@ -66,20 +66,6 @@
   straight to their devices, with offline messages that arrive when the other
   person comes back. Pin the conversations you use most, and the channels too,
   so they stay at the top of the list on that device.
-- **Private conversations.** Turn it on in Settings > Privacy & Safety and each direct
-  message is locked for every device you and the other person use, with a
-  key that moves on after every message. It applies to any conversation where
-  either of you has it on, shows a lock beside the name, and keeps message text
-  out of phone notifications. When the other person is on an older version,
-  messages go out the regular way so you can still talk. A conversation that
-  isn't private says so in a short line above the message box. A device you add later gets earlier private
-  messages copied over from one of your other devices.
-  You can also back them up with a backup key that is shown once and kept
-  only by you, then restore them on any device with that key.
-  Groups follow the setting of the person who started them: when it's on, every
-  message in the group is locked for the devices of the people in it. If
-  someone in the group is on an older version, the group's messages go out the
-  regular way and the group says it isn't private.
 - **Presence and notifications.** Status, Do Not Disturb with a "back at"
   time, appear offline, notification toasts, and a notification level or a
   timed mute for each server and each channel. An optional toast when a

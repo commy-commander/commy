@@ -2043,10 +2043,11 @@ async function mockInvoke(cmd, args = {}) {
       return null;
     }
     case "set_profile_privacy": mockSafety().profile_policy = args.policy; return null;
+    case "privacy_mode_offered": return Boolean(mock.privacyOffered);
     case "private_dms_on": return Boolean(mock.privateDms);
     case "set_private_dms": mock.privateDms = Boolean(args.on); return mock.privateDms;
-    case "dm_privacy": return mock.dmPrivacy || (mock.privateDms ? "private" : "plain");
-    case "group_privacy": return mock.privateDms ? "private" : "plain";
+    case "dm_privacy": return mock.privacyOffered ? mock.dmPrivacy || (mock.privateDms ? "private" : "plain") : "hidden";
+    case "group_privacy": return mock.privacyOffered ? (mock.privateDms ? "private" : "plain") : "hidden";
     case "private_backup_status": return { on: Boolean(mock.privateBackup), last_ms: mock.privateBackup ? Date.now() - 3600000 : null };
     case "turn_on_private_backup": mock.privateBackup = true; return "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567-ABCD-EFGH-IJKL-MNOP-QRST";
     case "turn_off_private_backup": mock.privateBackup = false; return null;
@@ -2423,10 +2424,13 @@ function revealSettingsTab(btn) {
   else scrollSettingsTo(btn, "nearest");
 }
 
+let privacyModeOffered = false;
+
 function hiddenOnThisDevice(node) {
   const onPhone = document.body.classList.contains("mobile-app");
   const browser = document.documentElement.classList.contains("web-app") && node.closest(".native-only");
-  return Boolean((onPhone ? node.closest(".desktop-only") : node.closest(".mobile-only")) || browser);
+  const privacyHidden = !privacyModeOffered && node.closest("[data-privacy-mode]");
+  return Boolean((onPhone ? node.closest(".desktop-only") : node.closest(".mobile-only")) || browser || privacyHidden);
 }
 
 function ownSettingText(node) {
@@ -22874,6 +22878,13 @@ function hideDmPrivacy() {
 }
 
 async function renderPrivateDmsSetting() {
+  try {
+    privacyModeOffered = Boolean(await invoke("privacy_mode_offered"));
+  } catch {
+    privacyModeOffered = false;
+  }
+  for (const row of document.querySelectorAll("[data-privacy-mode]")) row.classList.toggle("hidden", !privacyModeOffered);
+  if (!privacyModeOffered) return;
   try {
     $("private-dms-toggle").checked = Boolean(await invoke("private_dms_on"));
   } catch {}

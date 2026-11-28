@@ -23,6 +23,8 @@ const COPY_AT_MOST: usize = 5_000;
 const OPENED_KEEP: usize = 2_000;
 pub(super) const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
+const NOT_OFFERED: &str = "Private conversations aren't available in this version.";
+
 thread_local! {
     static KEEPER: RefCell<Option<(String, Keeper)>> = const { RefCell::new(None) };
     static TENDING: Cell<bool> = const { Cell::new(false) };
@@ -113,10 +115,13 @@ impl Session {
     }
 
     pub(super) fn private_dms_on(&self) -> bool {
-        self.with_keeper(|keeper| keeper.private_on()).unwrap_or(false)
+        private_dm::OFFERED && self.with_keeper(|keeper| keeper.private_on()).unwrap_or(false)
     }
 
     pub(super) fn set_private_dms(self: &Rc<Self>, on: bool) -> Result<bool, String> {
+        if !private_dm::OFFERED && on {
+            return Err(NOT_OFFERED.into());
+        }
         self.with_keeper(|keeper| keeper.set_private(on)).ok_or("Sign in first")?;
         self.save_keeper();
         self.tend_private_dms();
@@ -127,6 +132,10 @@ impl Session {
     pub(super) fn tend_private_dms(self: &Rc<Self>) {
         if self.own_sync().is_none() || TENDING.with(|tending| tending.replace(true)) {
             return;
+        }
+        if !private_dm::OFFERED && self.with_keeper(|keeper| keeper.private_on()).unwrap_or(false) {
+            self.with_keeper(|keeper| keeper.set_private(false));
+            self.save_keeper();
         }
         let this = self.clone();
         spawn_local(async move {
@@ -202,6 +211,9 @@ impl Session {
     }
 
     pub(super) async fn prepare_private(&self, partner: UserId) -> Privacy {
+        if !private_dm::OFFERED {
+            return Privacy::Plain;
+        }
         self.know_own_setting().await;
         let Some(key) = self.partner_identity(partner) else {
             return match self.with_keeper(|keeper| keeper.own_setting()) {
@@ -444,7 +456,7 @@ impl Session {
             .into_iter()
             .filter_map(|partner| {
                 let key = self.partner_identity(partner)?;
-                let private = self.with_keeper(|keeper| keeper.privacy_with(&key) == Privacy::Private).unwrap_or(false);
+                let private = private_dm::OFFERED && self.with_keeper(|keeper| keeper.privacy_with(&key) == Privacy::Private).unwrap_or(false);
                 if !private {
                     return None;
                 }

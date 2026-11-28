@@ -589,6 +589,7 @@ impl Session {
                 to_json(&self.threads())
             }
             "private_dms_on" => Ok(Value::Bool(self.private_dms_on())),
+            "privacy_mode_offered" => Ok(Value::Bool(commy_net::private_dm::OFFERED)),
             "private_backup_status" => Ok(self.private_backup_status()),
             "turn_on_private_backup" => self.turn_on_private_backup().map(Value::String),
             "turn_off_private_backup" => self.turn_off_private_backup().map(|_| Value::Null),
@@ -596,6 +597,9 @@ impl Session {
             "set_private_dms" => self.set_private_dms(args.on.unwrap_or(false)).map(Value::Bool),
             "dm_privacy" => {
                 let (_, partner) = self.partner(args.user_id.as_ref())?;
+                if !commy_net::private_dm::OFFERED {
+                    return Ok(json!(commy_net::private_dm::HIDDEN_STATE));
+                }
                 Ok(json!(super::private_dms::state_name(self.prepare_private(partner).await)))
             }
             "create_group_dm" => {

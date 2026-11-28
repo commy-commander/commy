@@ -56,7 +56,7 @@ fn open_hook(state: &ServerState, message: &Message) -> Option<Opened> {
 }
 
 fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments: &[Attachment]) -> Option<Result<String, String>> {
-    if !state.server.group {
+    if !state.server.group || !private_dm::OFFERED {
         return None;
     }
     let Some(shape) = GroupShape::of(state) else { return Some(Err(WAITING.to_string())) };
@@ -84,6 +84,9 @@ fn is_group(app: &App, sid: ServerId) -> bool {
 }
 
 pub fn privacy(app: &App, sid: ServerId) -> Privacy {
+    if !private_dm::OFFERED {
+        return Privacy::Plain;
+    }
     let Some(shape) = shape_of(app, sid) else { return if is_group(app, sid) { Privacy::WaitingForThem } else { Privacy::Plain } };
     with_keeper(app, |keeper| keeper.privacy_of(&shape)).unwrap_or(Privacy::Plain)
 }
@@ -114,6 +117,9 @@ async fn refresh_member(app: &App, user: commy_core::UserId, key: IdentityKey, n
 }
 
 pub async fn prepare(app: &App, sid: ServerId) -> Privacy {
+    if !private_dm::OFFERED {
+        return Privacy::Plain;
+    }
     let Some(shape) = shape_of(app, sid) else { return privacy(app, sid) };
     let Some(me) = app.identity().map(|identity| identity.public()) else { return privacy(app, sid) };
     let now = private_dms::now_ms();
@@ -199,5 +205,8 @@ pub fn key_arrived(handle: &AppHandle, group: ServerId) {
 #[tauri::command]
 pub async fn group_privacy(app: tauri::State<'_, App>, server_id: String) -> Result<&'static str, String> {
     let sid: ServerId = server_id.parse().map_err(|_| "unknown group".to_string())?;
+    if !private_dm::OFFERED {
+        return Ok(private_dm::HIDDEN_STATE);
+    }
     Ok(private_dms::state_name(prepare(&app, sid).await))
 }

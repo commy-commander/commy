@@ -52,7 +52,7 @@ fn open_hook(state: &ServerState, message: &Message) -> Option<Opened> {
 }
 
 fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments: &[Attachment]) -> Option<Result<String, String>> {
-    if !state.server.group {
+    if !state.server.group || !private_dm::OFFERED {
         return None;
     }
     let Some(shape) = GroupShape::of(state) else { return Some(Err(WAITING.to_string())) };
@@ -78,6 +78,9 @@ impl Session {
     }
 
     fn group_privacy_now(&self, server: ServerId) -> Privacy {
+        if !private_dm::OFFERED {
+            return Privacy::Plain;
+        }
         let Some(shape) = self.group_shape(server) else {
             return if self.is_group(server) { Privacy::WaitingForThem } else { Privacy::Plain };
         };
@@ -122,6 +125,9 @@ impl Session {
     }
 
     pub(super) async fn prepare_private_group(&self, server: ServerId) -> Privacy {
+        if !private_dm::OFFERED {
+            return Privacy::Plain;
+        }
         let Some(shape) = self.group_shape(server) else { return self.group_privacy_now(server) };
         let Some((_, identity)) = self.me_and_key() else { return self.group_privacy_now(server) };
         let me = identity.public();

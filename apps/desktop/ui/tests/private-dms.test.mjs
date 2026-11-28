@@ -6,9 +6,22 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { PRIVATE_DM_STATES, privateDmView, privateGroupView, privateDmsAsksFirst } = require("../scripts/private-dms.js");
+const { PRIVATE_DM_STATES, PRIVACY_HIDDEN, privateDmView, privateGroupView, privateDmsAsksFirst } = require("../scripts/private-dms.js");
 const en = require("../scripts/locales/en.js");
 const es = require("../scripts/locales/es.js");
+
+test("while privacy mode is hidden, conversations and groups show no lock, notice or line", () => {
+  for (const view of [privateDmView(PRIVACY_HIDDEN, "Sam"), privateGroupView(PRIVACY_HIDDEN)]) {
+    assert.deepEqual(view, { mark: false, title: "", notice: null, open: "" });
+  }
+});
+
+test("the privacy mode settings stay hidden until the app offers them", () => {
+  const html = readFileSync(join(import.meta.dirname, "..", "index.html"), "utf8");
+  const rows = html.match(/<[a-z]+ class="setting-row[^"]*" data-privacy-mode[^>]*>/g) || [];
+  assert.equal(rows.length, 3);
+  for (const row of rows) assert.match(row, /class="setting-row hidden"/);
+});
 
 test("a private conversation shows the lock and no notice", () => {
   const view = privateDmView("private", "Sam");

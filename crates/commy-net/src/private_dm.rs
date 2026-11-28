@@ -12,6 +12,8 @@ use crate::private_backup::{BackupDue, BackupState};
 
 pub const PRIVATE_PLACEHOLDER: &str = "This message is private. Update Commy on this device to read it.";
 pub const HIDDEN_REACTION: &str = "🔒";
+pub const OFFERED: bool = false;
+pub const HIDDEN_STATE: &str = "hidden";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Privacy {
