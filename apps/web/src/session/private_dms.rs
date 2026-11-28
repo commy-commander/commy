@@ -2,11 +2,13 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use chrono::Utc;
-use commy_core::{Identity, IdentityKey, UserId};
+use commy_core::{at_rest, DmMessage, Identity, IdentityKey, UserId, UserProfile};
 use commy_net::private_dm::{self, Keeper, Opened, Privacy};
+use commy_net::private_history;
 use commy_net::DmEnvelope;
 use commy_privacy::DeviceKey;
 use commy_sync::key_directory::{self, KeyAsk, KeyDirectoryError};
+use commy_sync::{SyncClient, SyncEvent};
 use data_encoding::BASE64;
 use serde_json::json;
 use wasm_bindgen_futures::spawn_local;
@@ -14,10 +16,17 @@ use wasm_bindgen_futures::spawn_local;
 use super::Session;
 
 const WAITING_RECHECK_MS: i64 = 5 * 60 * 1000;
+const OWN_LIST_EVERY_MS: i64 = 15 * 60 * 1000;
+const COPY_AT_MOST: usize = 5_000;
+const OPENED_KEEP: usize = 2_000;
+const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 thread_local! {
     static KEEPER: RefCell<Option<(String, Keeper)>> = const { RefCell::new(None) };
     static TENDING: Cell<bool> = const { Cell::new(false) };
+    static OPENED: RefCell<Option<(String, Vec<DmMessage>)>> = const { RefCell::new(None) };
+    static OWN_CHECKED_MS: Cell<i64> = const { Cell::new(0) };
+    static MAILBOX: RefCell<Option<DeviceKey>> = const { RefCell::new(None) };
 }
 
 fn now_ms() -> i64 {
@@ -26,6 +35,14 @@ fn now_ms() -> i64 {
 
 fn save_key(identity: &Identity) -> Option<[u8; 32]> {
     Some(private_dm::save_key(identity))
+}
+
+fn opened_key(account: &str) -> String {
+    format!("commy.private-messages.{account}")
+}
+
+fn opened_save_key(identity: &Identity) -> [u8; 32] {
+    commy_privacy::save_key_for(&private_dm::save_key(identity))
 }
 
 fn storage_key(account: &str) -> String {
@@ -73,6 +90,9 @@ impl Session {
 
     pub(super) fn forget_private_dms() {
         KEEPER.with(|cell| *cell.borrow_mut() = None);
+        OPENED.with(|cell| *cell.borrow_mut() = None);
+        OWN_CHECKED_MS.with(|cell| cell.set(0));
+        MAILBOX.with(|cell| *cell.borrow_mut() = None);
     }
 
     fn own_sync(&self) -> Option<String> {
@@ -104,7 +124,10 @@ impl Session {
         let this = self.clone();
         spawn_local(async move {
             this.publish_own_keys().await;
+            this.refresh_own_list().await;
             this.meet_own_devices().await;
+            this.watch_history_mailbox();
+            this.copy_history().await;
             TENDING.with(|tending| tending.set(false));
         });
     }
@@ -204,7 +227,10 @@ impl Session {
                 let sealed = self.with_keeper(|keeper| keeper.seal(&identity, &node, &key, &envelope));
                 self.save_keeper();
                 match sealed {
-                    Some(Ok(sealed)) => Some(sealed),
+                    Some(Ok(sealed)) => {
+                        self.remember_opened(&envelope.message);
+                        Some(sealed)
+                    }
                     _ => None,
                 }
             }
@@ -216,10 +242,15 @@ impl Session {
             then(self, envelope);
             return;
         }
+        if let Some(inner) = self.cached_inner(&envelope) {
+            then(self, inner);
+            return;
+        }
         match self.with_keeper(|keeper| keeper.open(&envelope)).unwrap_or(Opened::Unreadable) {
             Opened::Plain(plain) => then(self, plain),
             Opened::Private(inner) => {
                 self.save_keeper();
+                self.remember_opened(&inner.message);
                 then(self, inner);
             }
             Opened::Unreadable => {}
@@ -234,10 +265,175 @@ impl Session {
                     this.emit("private-dms-changed", json!({ "user": partner.to_string() }));
                     if let Some(Opened::Private(inner)) = this.with_keeper(|keeper| keeper.open(&envelope)) {
                         this.save_keeper();
+                        this.remember_opened(&inner.message);
                         then(&this, inner);
                     }
                 });
             }
         }
+    }
+
+    fn with_opened<R>(&self, f: impl FnOnce(&mut Vec<DmMessage>) -> R) -> Option<R> {
+        let account = self.account().ok()?.id;
+        let (_, identity) = self.me_and_key()?;
+        OPENED.with(|cell| {
+            let mut held = cell.borrow_mut();
+            if held.as_ref().is_none_or(|(id, _)| *id != account) {
+                let key = opened_save_key(&identity);
+                let loaded = self
+                    .host
+                    .load(&opened_key(&account))
+                    .and_then(|raw| BASE64.decode(raw.as_bytes()).ok())
+                    .filter(|bytes| at_rest::is_sealed(bytes))
+                    .and_then(|bytes| at_rest::open_with(Some(&key), bytes).ok())
+                    .and_then(|plain| commy_core::wire_layout::decode::<Vec<DmMessage>>(&plain).ok());
+                *held = Some((account, loaded.unwrap_or_default()));
+            }
+            held.as_mut().map(|(_, opened)| f(opened))
+        })
+    }
+
+    fn remember_opened(&self, inner: &DmMessage) {
+        let added = self.with_opened(|opened| {
+            if opened.iter().any(|known| known.id == inner.id) {
+                return false;
+            }
+            opened.push(inner.clone());
+            let extra = opened.len().saturating_sub(OPENED_KEEP);
+            opened.drain(..extra);
+            true
+        });
+        if added != Some(true) {
+            return;
+        }
+        let (Ok(account), Some((_, identity))) = (self.account(), self.me_and_key()) else { return };
+        let Some(Ok(plain)) = self.with_opened(|opened| commy_core::wire_layout::encode(&*opened)) else { return };
+        let sealed = at_rest::seal_with(&opened_save_key(&identity), &plain);
+        self.host.save(&opened_key(&account.id), &BASE64.encode(&sealed));
+    }
+
+    fn cached_inner(&self, outer: &DmEnvelope) -> Option<DmEnvelope> {
+        let found = self.with_opened(|opened| opened.iter().find(|known| known.id == outer.message.id).cloned()).flatten()?;
+        let fits = found.from == outer.message.from && found.to == outer.message.to;
+        fits.then(|| DmEnvelope { message: found, sender: outer.sender.clone(), note: outer.note.clone() })
+    }
+
+    async fn refresh_own_list(&self) {
+        let now = now_ms();
+        if now - OWN_CHECKED_MS.with(Cell::get) < OWN_LIST_EVERY_MS {
+            return;
+        }
+        OWN_CHECKED_MS.with(|cell| cell.set(now));
+        let (Some(url), Some((_, identity))) = (self.own_sync(), self.me_and_key()) else { return };
+        self.claim_into(&url, identity.public(), &[]).await;
+    }
+
+    fn watch_history_mailbox(self: &Rc<Self>) {
+        let (Some(url), Some(device)) = (self.own_sync(), self.with_keeper(|keeper| keeper.device_key())) else { return };
+        if MAILBOX.with(|cell| *cell.borrow() == Some(device)) {
+            return;
+        }
+        MAILBOX.with(|cell| *cell.borrow_mut() = Some(device));
+        let this = self.clone();
+        spawn_local(async move {
+            let keys = private_history::mailbox(&device);
+            let stream = keys.id;
+            let (client, mut events) = SyncClient::spawn(url);
+            client.follow_tail(keys, 0, Some(private_history::MAILBOX_TAIL));
+            while let Some(event) = events.recv().await {
+                if MAILBOX.with(|cell| *cell.borrow() != Some(device)) {
+                    break;
+                }
+                if let SyncEvent::Entry { stream: from, plain, .. } = event {
+                    if from == stream {
+                        this.take_history(&plain);
+                    }
+                }
+            }
+        });
+    }
+
+    fn take_history(&self, sealed: &[u8]) {
+        let Some(plain) = self.with_keeper(|keeper| keeper.open_from_own_device(sealed)).flatten() else { return };
+        self.save_keeper();
+        let Some(chunk) = private_history::decode(&plain) else { return };
+        let Some((me, _)) = self.me_and_key() else { return };
+        let partner = chunk.partner.id;
+        if partner == me.id {
+            return;
+        }
+        let mut changed = false;
+        {
+            let mut book = self.dms.borrow_mut();
+            changed |= book.store.remember_contact(chunk.partner);
+            for message in chunk.messages {
+                let ours = message.from == me.id && message.to == partner;
+                let theirs = message.from == partner && message.to == me.id;
+                if ours || theirs {
+                    self.remember_opened(&message);
+                    changed |= book.store.apply(partner, message);
+                }
+            }
+        }
+        if changed {
+            self.emit("dm-changed", json!(partner.to_string()));
+        }
+    }
+
+    fn private_conversations(&self) -> Vec<(UserProfile, Vec<DmMessage>)> {
+        let partners = self.dms.borrow().store.partners();
+        partners
+            .into_iter()
+            .filter_map(|partner| {
+                let key = self.partner_identity(partner)?;
+                let private = self.with_keeper(|keeper| keeper.privacy_with(&key) == Privacy::Private).unwrap_or(false);
+                if !private {
+                    return None;
+                }
+                let profile = {
+                    let client = self.client.borrow();
+                    let servers = client.servers.lock().unwrap();
+                    self.dms.borrow().partner_profile(&servers, partner)
+                }?;
+                let book = self.dms.borrow();
+                let all = book.store.conversation(partner);
+                Some((profile, all[all.len().saturating_sub(COPY_AT_MOST)..].to_vec()))
+            })
+            .collect()
+    }
+
+    async fn copy_history(&self) {
+        let targets = self.with_keeper(|keeper| keeper.copy_targets()).unwrap_or_default();
+        if targets.is_empty() {
+            return;
+        }
+        let Some(url) = self.own_sync() else { return };
+        let chunks: Vec<Vec<u8>> =
+            self.private_conversations().iter().flat_map(|(profile, messages)| private_history::chunks(profile, messages)).collect();
+        for target in targets {
+            if self.copy_to(&url, target, &chunks).await {
+                self.with_keeper(|keeper| keeper.mark_copied(target));
+                self.save_keeper();
+            }
+        }
+    }
+
+    async fn copy_to(&self, url: &str, target: DeviceKey, chunks: &[Vec<u8>]) -> bool {
+        if chunks.is_empty() {
+            return true;
+        }
+        let keys = private_history::mailbox(&target);
+        let stream = keys.id;
+        let (client, _events) = SyncClient::spawn(url.to_string());
+        client.follow_tail(keys, 0, Some(0));
+        for chunk in chunks {
+            let sealed = self.with_keeper(|keeper| keeper.seal_for_own_device(target, chunk));
+            self.save_keeper();
+            let Some(Ok(sealed)) = sealed else { return false };
+            if !matches!(n0_future::time::timeout(APPEND_WAIT, client.append(stream, sealed)).await, Ok(Ok(_))) {
+                return false;
+            }
+        }
+        true
     }
 }

@@ -3,11 +3,13 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use chrono::Utc;
-use commy_core::{at_rest, Identity, IdentityKey, UserId};
+use commy_core::{at_rest, DmMessage, Identity, IdentityKey, UserId, UserProfile};
 use commy_net::private_dm::{self, Keeper, Opened, Privacy};
+use commy_net::private_history;
 use commy_net::DmEnvelope;
 use commy_privacy::DeviceKey;
 use commy_sync::key_directory::{self, KeyAsk, KeyDirectoryError};
+use commy_sync::{SyncClient, SyncEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::App;
@@ -15,6 +17,18 @@ use crate::{dm_sync, sync_link};
 
 pub const FILE: &str = "private-device.bin";
 const WAITING_RECHECK_MS: i64 = 5 * 60 * 1000;
+const OWN_LIST_EVERY_MS: i64 = 15 * 60 * 1000;
+const COPY_AT_MOST: usize = 5_000;
+const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+struct Mailbox {
+    url: String,
+    device: DeviceKey,
+    task: tauri::async_runtime::JoinHandle<()>,
+}
+
+static MAILBOX: Mutex<Option<Mailbox>> = Mutex::new(None);
+static OWN_CHECKED_MS: Mutex<i64> = Mutex::new(0);
 
 struct Held {
     dir: PathBuf,
@@ -90,6 +104,10 @@ fn save(app: &App) {
 
 pub fn forget() {
     *KEEPER.lock_or_recover() = None;
+    *OWN_CHECKED_MS.lock_or_recover() = 0;
+    if let Some(old) = MAILBOX.lock_or_recover().take() {
+        old.task.abort();
+    }
 }
 
 pub fn private_on(app: &App) -> bool {
@@ -130,7 +148,10 @@ pub fn tend(handle: &AppHandle) {
         let app = handle.state::<App>();
         let before = private_on(&app);
         publish_own(&app).await;
+        refresh_own_list(&app).await;
         meet_own_devices(&app).await;
+        watch_mailbox(&handle);
+        copy_history(&app).await;
         if private_on(&app) != before {
             handle.emit("private-dms-changed", serde_json::Value::Null).ok();
         }
@@ -378,4 +399,135 @@ pub fn set_private_dms(handle: AppHandle, on: bool) -> Result<bool, String> {
 pub async fn dm_privacy(app: tauri::State<'_, App>, user_id: String) -> Result<&'static str, String> {
     let partner: UserId = user_id.parse().map_err(|_| "unknown person".to_string())?;
     Ok(state_name(prepare(&app, partner).await))
+}
+
+async fn refresh_own_list(app: &App) {
+    let now = now_ms();
+    {
+        let mut checked = OWN_CHECKED_MS.lock_or_recover();
+        if now - *checked < OWN_LIST_EVERY_MS {
+            return;
+        }
+        *checked = now;
+    }
+    let (Some(url), Some(identity)) = (sync_link::url(), app.identity()) else { return };
+    claim_into(app, &url, identity.public(), &[]).await;
+}
+
+fn watch_mailbox(handle: &AppHandle) {
+    let app = handle.state::<App>();
+    let (Some(url), Some(device)) = (sync_link::url(), with_keeper(&app, |keeper| keeper.device_key())) else { return };
+    let mut live = MAILBOX.lock_or_recover();
+    if live.as_ref().is_some_and(|live| live.url == url && live.device == device && !live.task.inner().is_finished()) {
+        return;
+    }
+    if let Some(old) = live.take() {
+        old.task.abort();
+    }
+    let task = crate::account_session::spawn(read_mailbox(handle.clone(), url.clone(), device));
+    *live = Some(Mailbox { url, device, task });
+}
+
+async fn read_mailbox(handle: AppHandle, url: String, device: DeviceKey) {
+    let keys = private_history::mailbox(&device);
+    let stream = keys.id;
+    let (client, mut events) = SyncClient::spawn(url);
+    client.follow_tail(keys, 0, Some(private_history::MAILBOX_TAIL));
+    while let Some(event) = events.recv().await {
+        if let SyncEvent::Entry { stream: from, plain, .. } = event {
+            if from == stream {
+                take_history(&handle, &plain);
+            }
+        }
+    }
+}
+
+fn take_history(handle: &AppHandle, sealed: &[u8]) {
+    let app = handle.state::<App>();
+    let Some(plain) = with_keeper(&app, |keeper| keeper.open_from_own_device(sealed)).flatten() else { return };
+    save(&app);
+    let Some(chunk) = private_history::decode(&plain) else { return };
+    let partner = chunk.partner.id;
+    let me = app.profile.lock_or_recover().as_ref().map(|profile| profile.id);
+    if Some(partner) == me {
+        return;
+    }
+    let changed = {
+        let mut dms = app.dms.lock_or_recover();
+        let mut changed = dms.remember_contact(chunk.partner);
+        for message in chunk.messages {
+            let ours = Some(message.from) == me && message.to == partner;
+            let theirs = message.from == partner && Some(message.to) == me;
+            if ours || theirs {
+                changed |= dms.apply(partner, message);
+            }
+        }
+        changed
+    };
+    if changed {
+        app.persist_dms();
+        handle.emit("dm-changed", partner.to_string()).ok();
+        tracing::info!("copied private messages with {partner} from another of our devices");
+    }
+}
+
+fn private_conversations(app: &App) -> Vec<(UserProfile, Vec<DmMessage>)> {
+    let partners = app.dms.lock_or_recover().partners();
+    partners
+        .into_iter()
+        .filter_map(|partner| {
+            let key = dm_sync::partner_key(app, partner)?;
+            let private = with_keeper(app, |keeper| keeper.privacy_with(&key) == Privacy::Private).unwrap_or(false);
+            if !private {
+                return None;
+            }
+            let profile = dm_sync::partner_profile(app, partner)?;
+            let dms = app.dms.lock_or_recover();
+            let all = dms.conversation(partner);
+            let recent = all[all.len().saturating_sub(COPY_AT_MOST)..].to_vec();
+            Some((profile, recent))
+        })
+        .collect()
+}
+
+async fn copy_history(app: &App) {
+    let targets = with_keeper(app, |keeper| keeper.copy_targets()).unwrap_or_default();
+    if targets.is_empty() {
+        return;
+    }
+    let Some(url) = sync_link::url() else { return };
+    let chunks: Vec<Vec<u8>> = private_conversations(app)
+        .iter()
+        .flat_map(|(profile, messages)| private_history::chunks(profile, messages))
+        .collect();
+    for target in targets {
+        if copy_to(app, &url, target, &chunks).await {
+            with_keeper(app, |keeper| keeper.mark_copied(target));
+            save(app);
+            tracing::info!(chunks = chunks.len(), "copied private conversations to a newly added device");
+        }
+    }
+}
+
+async fn copy_to(app: &App, url: &str, target: DeviceKey, chunks: &[Vec<u8>]) -> bool {
+    if chunks.is_empty() {
+        return true;
+    }
+    let keys = private_history::mailbox(&target);
+    let stream = keys.id;
+    let (client, _events) = SyncClient::spawn(url.to_string());
+    client.follow_tail(keys, 0, Some(0));
+    for chunk in chunks {
+        let sealed = with_keeper(app, |keeper| keeper.seal_for_own_device(target, chunk));
+        save(app);
+        let Some(Ok(sealed)) = sealed else { return false };
+        match tokio::time::timeout(APPEND_WAIT, client.append(stream, sealed)).await {
+            Ok(Ok(_)) => {}
+            _ => {
+                tracing::info!("could not leave private history for a newly added device; trying again later");
+                return false;
+            }
+        }
+    }
+    true
 }

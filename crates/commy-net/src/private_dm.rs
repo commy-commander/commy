@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use commy_core::{DmAction, DmMessage, Identity, IdentityKey};
 use commy_privacy::{
@@ -130,6 +130,7 @@ pub struct Keeper {
     published_ms: Option<i64>,
     fallback_ms: Option<i64>,
     wanted: Option<bool>,
+    copied_to: BTreeSet<DeviceKey>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -142,6 +143,7 @@ struct SavedKeeper {
     published_ms: Option<i64>,
     fallback_ms: Option<i64>,
     wanted: Option<bool>,
+    copied_to: BTreeSet<DeviceKey>,
 }
 
 impl Keeper {
@@ -155,6 +157,7 @@ impl Keeper {
             published_ms: None,
             fallback_ms: None,
             wanted: None,
+            copied_to: BTreeSet::new(),
         }
     }
 
@@ -327,6 +330,42 @@ impl Keeper {
         }
     }
 
+    pub fn copy_targets(&self) -> Vec<DeviceKey> {
+        let Some(own) = self.own.as_ref() else { return Vec::new() };
+        let me = self.device_key();
+        let Some(mine) = own.list.device(&me) else { return Vec::new() };
+        own.list
+            .devices
+            .iter()
+            .filter(|device| device.key != me && device.added_ms > mine.added_ms)
+            .filter(|device| !self.copied_to.contains(&device.key) && self.device.has_session_with(&device.key))
+            .map(|device| device.key)
+            .collect()
+    }
+
+    pub fn mark_copied(&mut self, device: DeviceKey) {
+        self.copied_to.insert(device);
+    }
+
+    pub fn seal_for_own_device(&mut self, device: DeviceKey, plain: &[u8]) -> Result<Vec<u8>, PrivacyError> {
+        let own = self.own.as_ref().ok_or(PrivacyError::NoDeviceList)?;
+        if own.list.device(&device).is_none() || device == self.device_key() {
+            return Err(PrivacyError::Misaddressed);
+        }
+        let to = [Recipient { account: self.me, device }];
+        self.device.seal(&self.me, &to, plain)?.to_bytes()
+    }
+
+    pub fn open_from_own_device(&mut self, bytes: &[u8]) -> Option<Vec<u8>> {
+        let sealed = Envelope::from_bytes(bytes).ok()?;
+        if sealed.from_account != self.me || sealed.from_device == self.device_key() {
+            return None;
+        }
+        let own = self.own.clone()?;
+        own.list.device(&sealed.from_device)?;
+        self.device.open(&self.me, &own, &sealed).ok()
+    }
+
     pub fn save(&self, base_key: &[u8; 32]) -> Result<Vec<u8>, PrivacyError> {
         let saved = SavedKeeper {
             me: self.me,
@@ -337,6 +376,7 @@ impl Keeper {
             published_ms: self.published_ms,
             fallback_ms: self.fallback_ms,
             wanted: self.wanted,
+            copied_to: self.copied_to.clone(),
         };
         commy_core::wire_layout::encode(&saved).map_err(|_| PrivacyError::Encoding)
     }
@@ -352,6 +392,7 @@ impl Keeper {
             published_ms: saved.published_ms,
             fallback_ms: saved.fallback_ms,
             wanted: saved.wanted,
+            copied_to: saved.copied_to,
         })
     }
 }
@@ -784,5 +825,48 @@ mod tests {
         let plain = alice.post(&bob, "after a restart");
         let outer = restored.seal(&alice.identity, NODE, &bob_key, &plain).unwrap();
         assert_eq!(bob.keeper.open(&outer), Opened::Private(plain));
+    }
+
+    #[test]
+    fn an_older_device_copies_history_to_a_newer_one_only_once() {
+        let mut directory = Directory::new();
+        let mut phone = Side::new("alice");
+        phone.tend(&mut directory, 1_000);
+        let mut laptop = phone.linked();
+        laptop.tend(&mut directory, 2_000);
+        let me = phone.identity.public();
+        phone.meet(&me, &mut directory, 3_000);
+        laptop.meet(&me, &mut directory, 3_000);
+
+        let targets = phone.keeper.copy_targets();
+        assert_eq!(targets, vec![laptop.keeper.device_key()]);
+        assert!(laptop.keeper.copy_targets().is_empty(), "the newer device has nothing to give the older one");
+
+        let sealed = phone.keeper.seal_for_own_device(targets[0], b"history").unwrap();
+        assert_eq!(laptop.keeper.open_from_own_device(&sealed), Some(b"history".to_vec()));
+        assert_eq!(laptop.keeper.open_from_own_device(&sealed), None);
+
+        phone.keeper.mark_copied(targets[0]);
+        assert!(phone.keeper.copy_targets().is_empty());
+        let saved = phone.keeper.save(&[3; 32]).unwrap();
+        assert!(Keeper::load(&saved, &[3; 32]).unwrap().copy_targets().is_empty());
+    }
+
+    #[test]
+    fn history_from_someone_else_is_refused() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let mut bob = Side::new("bob");
+        alice.tend(&mut directory, 1_000);
+        bob.tend(&mut directory, 1_000);
+        let bob_key = bob.identity.public();
+        alice.meet(&bob_key, &mut directory, 2_000);
+        assert!(alice.keeper.seal_for_own_device(bob.keeper.device_key(), b"x").is_err());
+        let alice_key = alice.identity.public();
+        let sealed = alice.keeper.seal(&alice.identity, NODE, &bob_key, &alice.post(&bob, "hi"));
+        assert!(sealed.is_ok());
+        bob.meet(&alice_key, &mut directory, 2_000);
+        let envelope = sealed.unwrap();
+        assert_eq!(bob.keeper.open_from_own_device(&envelope.message.private_copy), None);
     }
 }

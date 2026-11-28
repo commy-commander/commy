@@ -71,7 +71,8 @@
   key that moves on after every message. It applies to any conversation where
   either of you has it on, shows a lock beside the name, keeps message text
   out of phone notifications, and holds messages until the other person is on
-  a version that can read them.
+  a version that can read them. A device you add later gets earlier private
+  messages copied over from one of your other devices.
 - **Presence and notifications.** Status, Do Not Disturb with a "back at"
   time, appear offline, notification toasts, and a notification level or a
   timed mute for each server and each channel. An optional toast when a

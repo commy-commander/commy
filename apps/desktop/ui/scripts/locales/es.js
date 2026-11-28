@@ -3209,7 +3209,7 @@ const LOCALE_ES = {
   "ui.turn-on-private-conversations": "¿Activar las conversaciones privadas?",
   "ui.private-note-keys": "Solo tus dispositivos y los de la otra persona pueden abrir estos mensajes. Quien consiga más adelante una clave o un dispositivo no podrá abrir los anteriores.",
   "ui.private-note-previews": "Las notificaciones del teléfono avisan de que tienes un mensaje nuevo, pero no muestran lo que dice.",
-  "ui.private-note-new-devices": "Un dispositivo en el que inicies sesión más adelante no podrá leer los mensajes privados enviados antes de que se uniera.",
+  "ui.private-note-new-devices": "Un dispositivo en el que inicies sesión más adelante recibe los mensajes privados anteriores desde otro de tus dispositivos la próxima vez que ese dispositivo esté abierto.",
   "ui.private-note-older-apps": "Si alguien usa una versión anterior de Commy, tus mensajes esperan hasta que actualice. Nunca se envían de la forma anterior.",
   "ui.turn-on": "Activar",
   "ui.private-conversation-mark": "Conversación privada. Solo tus dispositivos y los suyos pueden abrir estos mensajes.",

@@ -44,6 +44,9 @@ deploy                  Self-hosting stack and deploy pipeline
   the other person's devices, opens a ratcheting session with each, and puts
   one sealed copy per device inside the direct message. Older apps see a note
   to update in place of the message.
+- When a device joins an account, an older device of the same account seals
+  its private conversations for the new device in small parts and leaves them
+  in a mailbox on the sync service that only the new device can open.
 - Invites are self-contained tickets. Short invite links store the ticket
   sealed with a key that only the link carries, so the account server cannot
   read it.

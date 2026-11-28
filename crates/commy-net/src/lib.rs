@@ -15,6 +15,7 @@ pub mod media;
 pub mod mirror;
 pub mod node;
 pub mod private_dm;
+pub mod private_history;
 pub mod protocol;
 pub mod relays;
 pub mod sealed;
