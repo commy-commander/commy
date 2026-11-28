@@ -8980,27 +8980,12 @@ html[data-theme="light"] #startup.sync-cover { --sync-fill-b: #3a48c4; --sync-gl
 #startup .sync-copy { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(440px, 100%); text-align: center; }
 #startup .sync-title { margin: 0; font: 650 26px/1.15 var(--font-display); letter-spacing: -.025em; color: var(--header-primary); text-wrap: balance; }
 #startup .sync-lead { margin: 0; min-height: 2.9em; max-width: 34ch; font: 400 14.5px/1.45 var(--font); color: var(--text-muted); font-variant-numeric: tabular-nums; text-wrap: balance; }
-#startup .sync-steps { list-style: none; display: flex; gap: 8px; width: 100%; margin: 10px 0 0; padding: 0; }
-#startup .sync-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
-#startup .sync-track { position: relative; display: block; width: 100%; height: 4px; border-radius: var(--radius-pill); background: var(--sync-track); overflow: hidden; }
-#startup .sync-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--sync-fill-a), var(--sync-fill-b)); box-shadow: 0 0 10px var(--sync-glow); transition: width 260ms var(--ease-out); }
-#startup .sync-shim { position: absolute; inset: 0 auto 0 0; width: 45%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--sync-fill-b), transparent); opacity: 0; animation: sync-sweep 1.25s cubic-bezier(.45, 0, .55, 1) infinite; }
-#startup .sync-step.busy[data-state="working"] .sync-shim { opacity: .9; }
-#startup .sync-step:is([data-state="skipped"], [data-state="failed"]) .sync-fill { width: 100%; background: var(--sync-track); box-shadow: none; }
-#startup .sync-step[data-state="failed"] .sync-fill { background: color-mix(in srgb, var(--sync-warn) 55%, transparent); }
-@keyframes sync-sweep { from { transform: translateX(-100%); } to { transform: translateX(240%); } }
-#startup .sync-name { display: flex; align-items: center; gap: 6px; min-width: 0; font: 500 12.5px/1 var(--font); color: var(--text-faint); white-space: nowrap; }
-#startup .sync-step[data-state="working"] .sync-name { color: var(--header-primary); }
-#startup .sync-step[data-state="done"] .sync-name { color: var(--text-normal); }
-#startup .sync-mark { position: relative; flex: none; width: 14px; height: 14px; display: grid; place-items: center; }
-#startup .sync-mark::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); opacity: .6; }
-#startup .sync-step[data-state="working"] .sync-mark::before { background: var(--sync-fill-b); opacity: 1; box-shadow: 0 0 8px var(--sync-glow); }
-#startup .sync-step:is([data-state="done"], [data-state="skipped"], [data-state="failed"]) .sync-mark::before { display: none; }
-#startup .sync-icon { display: none; width: 14px; height: 14px; grid-area: 1 / 1; }
-#startup .sync-step[data-state="done"] .sync-icon-done, #startup .sync-step[data-state="skipped"] .sync-icon-skipped, #startup .sync-step[data-state="failed"] .sync-icon-failed { display: block; }
-#startup .sync-step[data-state="done"] .sync-mark { color: var(--sync-fill-b); }
-#startup .sync-step[data-state="failed"] .sync-mark { color: var(--sync-warn); }
-.mobile-app #startup #startup-update, .web-app #startup #startup-update { display: none; }
+#startup .sync-bar { position: relative; display: block; width: min(360px, 100%); height: 6px; margin-top: 14px; border-radius: var(--radius-pill); background: var(--sync-track); overflow: hidden; }
+#startup .sync-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--sync-fill-a), var(--sync-fill-b)); box-shadow: 0 0 12px var(--sync-glow); transition: width 900ms var(--ease-out); }
+#startup .sync-shim { position: absolute; inset: 0 auto 0 0; width: 30%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--sync-fill-b), transparent); opacity: 0; animation: sync-sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite; }
+#startup .sync-bar.busy .sync-shim { opacity: .55; }
+#startup.offline .sync-fill { background: var(--text-faint); box-shadow: none; }
+@keyframes sync-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 #startup .sync-skip { margin-top: 16px; height: 36px; padding: 0 18px; border: 0; border-radius: var(--radius-pill); background: var(--bg-raised); color: var(--header-primary); font: 500 13.5px/1 var(--font); cursor: pointer; visibility: hidden; opacity: 0; transition: opacity 300ms var(--ease-out), background 140ms var(--ease-out); }
 #startup .sync-skip:hover { background: var(--bg-hover); }
 #startup .sync-skip.shown { visibility: visible; opacity: 1; }
@@ -9010,7 +8995,7 @@ html[data-fit="slim"] #startup .sync-copy { width: min(320px, 100%); }
 html[data-fit="slim"] #startup .sync-title { font-size: 25px; }
 html[data-fit="slim"] #startup .sync-skip { width: 100%; height: 48px; margin-top: 22px; font-size: 15px; }
 html[data-reduced-motion] #startup .sync-shim { animation: none; left: 0; width: 100%; background: repeating-linear-gradient(90deg, var(--sync-fill-b) 0 6px, transparent 6px 12px); }
-html[data-reduced-motion] #startup .sync-step.busy[data-state="working"] .sync-shim { opacity: .45; }
+html[data-reduced-motion] #startup .sync-bar.busy .sync-shim { opacity: .3; }
 html[data-reduced-motion] #startup .sync-fill, html[data-reduced-motion] #startup .sync-skip, html[data-reduced-motion] #startup.sync-cover::before { transition: none; }
 .offline-chip { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 185; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--panel); border: 1px solid var(--line); box-shadow: none; font-size: 12px; line-height: 16px; color: var(--header-primary); white-space: nowrap; pointer-events: none; }
 body.has-titlebar .offline-chip { top: 42px; }
@@ -9018,7 +9003,7 @@ body.has-titlebar .offline-chip { top: 42px; }
 @media (prefers-reduced-motion: reduce) {
   .startup { transition: none; }
   html #startup .sync-shim { animation: none; left: 0; width: 100%; background: repeating-linear-gradient(90deg, var(--sync-fill-b) 0 6px, transparent 6px 12px); }
-  html #startup .sync-step.busy[data-state="working"] .sync-shim { opacity: .45; }
+  html #startup .sync-bar.busy .sync-shim { opacity: .3; }
   html #startup .sync-fill, html #startup .sync-skip, html #startup.sync-cover::before { transition: none; }
 }
 

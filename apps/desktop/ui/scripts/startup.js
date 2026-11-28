@@ -43,14 +43,8 @@ function startupLead(view, keys) {
   const working = keys.map(key => view[key]).filter(step => step.state === "working");
   const counted = working.find(step => step.progress != null);
   if (counted) return counted.detail;
-  if (working.length) return working[working.length - 1].detail;
+  if (working.length) return working[0].detail;
   return view[keys[keys.length - 1]].detail;
-}
-
-function startupFill(step) {
-  if (step.state === "working") return step.progress == null ? { width: 0, busy: true } : { width: step.progress, busy: false };
-  if (step.state === "waiting") return { width: 0, busy: false };
-  return { width: 100, busy: false };
 }
 
 const STARTUP_BUSY_SHARE = 0.3;
@@ -61,9 +55,19 @@ function startupStepShare(step) {
   return 1;
 }
 
+function startupShare(view, keys) {
+  return keys.reduce((sum, key) => sum + startupStepShare(view[key]), 0) / keys.length;
+}
+
+function startupBar(view, keys) {
+  const settled = keys.every(key => startupStepSettled(view[key]));
+  const busy = !settled && keys.some(key => view[key].state === "working" && view[key].progress == null);
+  return { percent: settled ? 100 : Math.round(startupShare(view, keys) * 100), busy };
+}
+
 function startupStarLook(view, keys) {
   const settled = keys.every(key => startupStepSettled(view[key]));
-  const share = keys.reduce((sum, key) => sum + startupStepShare(view[key]), 0) / keys.length;
+  const share = startupShare(view, keys);
   return {
     hue: view.offline ? 0.1 : share,
     energy: view.restarting ? 1.4 : settled ? 0.55 : 0.9,
@@ -71,8 +75,8 @@ function startupStarLook(view, keys) {
   };
 }
 
-const STARTUP_MIN_SHOWN_MS = 2000;
-const STARTUP_STEP_GAP_MS = 500;
+const STARTUP_MIN_SHOWN_MS = 4000;
+const STARTUP_STEP_GAP_MS = 1000;
 
 function emptyStartupPace() {
   return { revealedAt: {}, working: {} };
@@ -165,6 +169,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     STARTUP_STEPS, STARTUP_STATES, STARTUP_MIN_SHOWN_MS, STARTUP_STEP_GAP_MS,
     readStartupStep, readStartup, startupTitle, startupPreview, emptyStartupPace, pacedStartup,
-    startupShownSteps, startupLead, startupFill, startupStarLook, STARTUP_BUSY_SHARE,
+    startupShownSteps, startupLead, startupBar, startupStarLook, STARTUP_BUSY_SHARE,
   };
 }

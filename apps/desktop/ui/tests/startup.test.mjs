@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const {
   STARTUP_STEPS, STARTUP_MIN_SHOWN_MS, STARTUP_STEP_GAP_MS,
   readStartup, readStartupStep, startupTitle, startupPreview, emptyStartupPace, pacedStartup,
-  startupShownSteps, startupLead, startupFill, startupStarLook, STARTUP_BUSY_SHARE,
+  startupShownSteps, startupLead, startupBar, startupStarLook, STARTUP_BUSY_SHARE,
 } = require("../scripts/startup.js");
 
 const ui = join(import.meta.dirname, "..");
@@ -48,17 +48,14 @@ test("the title says what is happening", () => {
   assert.equal(startupTitle(readStartup({ ready: true })), "Opening Commy");
 });
 
-test("the page has a row for every step, and the backend sends every step", () => {
-  for (const key of STARTUP_STEPS) {
-    assert.match(page, new RegExp(`id="startup-${key}"`));
-    assert.match(backend, new RegExp(`pub ${key}: Step`));
-  }
+test("the backend sends every step the bar adds up", () => {
+  for (const key of STARTUP_STEPS) assert.match(backend, new RegExp(`pub ${key}: Step`));
 });
 
-test("the backend's step states are ones the page can draw", () => {
-  const block = /pub enum StepState \{([\s\S]*?)\}/.exec(backend)[1];
-  const states = [...block.matchAll(/(\w+),/g)].map(m => m[1].toLowerCase());
-  for (const state of states) assert.match(readFileSync(join(ui, "styles", "styles.css"), "utf8"), new RegExp(`data-state="${state}"`));
+test("the page has one bar instead of a row per step", () => {
+  for (const key of STARTUP_STEPS) assert.doesNotMatch(page, new RegExp(`id="startup-${key}"`));
+  assert.match(page, /<div class="sync-bar" id="startup-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"/);
+  assert.doesNotMatch(readFileSync(join(ui, "styles", "styles.css"), "utf8"), /sync-step/);
 });
 
 test("the loader covers the page before any script runs and offers a way past it", () => {
@@ -122,15 +119,15 @@ function playStartup(backendAt, until = 10000) {
   return { shownSettled, closedAt: null };
 }
 
-test("the pacing waits half a second per step and two seconds before closing", () => {
-  assert.equal(STARTUP_STEP_GAP_MS, 500);
-  assert.equal(STARTUP_MIN_SHOWN_MS, 2000);
+test("the pacing waits a second per step and four seconds before closing", () => {
+  assert.equal(STARTUP_STEP_GAP_MS, 1000);
+  assert.equal(STARTUP_MIN_SHOWN_MS, 4000);
 });
 
-test("a backend that is ready at once still ticks each step half a second apart and closes at two seconds", () => {
+test("a backend that is ready at once still ticks each step a second apart and closes at four seconds", () => {
   const { shownSettled, closedAt, last } = playStartup(() => allDone);
-  assert.deepEqual(shownSettled, { connection: 500, update: 1000, sync: 1500 });
-  assert.equal(closedAt, 2000);
+  assert.deepEqual(shownSettled, { connection: 1000, update: 2000, sync: 3000 });
+  assert.equal(closedAt, 4000);
   assert.equal(last.ready, true);
   assert.equal(startupTitle(last), "Opening Commy");
 });
@@ -167,8 +164,8 @@ test("a late step pushes the ones after it back so they never land together", ()
     sync: ["done", "Everything is up to date"],
   });
   const { shownSettled, closedAt } = playStartup(lateConnection);
-  assert.deepEqual(shownSettled, { connection: 1200, update: 1700, sync: 2200 });
-  assert.equal(closedAt, 2200);
+  assert.deepEqual(shownSettled, { connection: 1200, update: 2200, sync: 3200 });
+  assert.equal(closedAt, 4000);
 });
 
 test("a slow backend closes as soon as it is ready", () => {
@@ -178,7 +175,7 @@ test("a slow backend closes as soon as it is ready", () => {
     sync: now < 5000 ? ["working", "Loading 1 server"] : ["done", "Everything is up to date"],
   });
   const { shownSettled, closedAt } = playStartup(slowSync);
-  assert.deepEqual(shownSettled, { connection: 500, update: 1000, sync: 5000 });
+  assert.deepEqual(shownSettled, { connection: 1000, update: 2000, sync: 5000 });
   assert.equal(closedAt, 5000);
 });
 
@@ -228,7 +225,7 @@ test("a loader stuck on loading the account closes once a later answer settles s
   let paced = pacedStartup(stale, emptyStartupPace(), shownAt, 10_000);
   assert.equal(paced.canClose, false);
   const later = readStartup({ ...stale, sync: step("skipped", "Still catching up. Commy finishes in the background."), ready: true });
-  for (const now of [10_300, 10_600, 10_900, 11_200]) {
+  for (const now of [10_300, 10_600, 10_900, 11_200, 11_500, 11_800, 12_100, 12_400]) {
     paced = pacedStartup(later, paced.pace, shownAt, now);
   }
   assert.equal(paced.canClose, true);
@@ -263,13 +260,24 @@ test("the one line says what is happening now, preferring a real count", () => {
   assert.equal(startupLead(offline, keys), "Offline. Opening what is saved on this device.");
   const restarting = readStartup({ connection: step("done", "a"), update: step("working", "Restarting into Commy 1.2.1"), sync: step("working", "Loading your account", 50), restarting: true });
   assert.equal(startupLead(restarting, keys), "Restarting into Commy 1.2.1");
+  const inOrder = readStartup({ connection: step("working", "Checking your connection"), update: step("working", "Looking for a new version"), sync: step("working", "Loading your account") });
+  assert.equal(startupLead(inOrder, keys), "Checking your connection");
 });
 
-test("a part fills only by a real number, and shimmers when there is none", () => {
-  assert.deepEqual(startupFill(step("working", "", 42)), { width: 42, busy: false });
-  assert.deepEqual(startupFill(step("working")), { width: 0, busy: true });
-  assert.deepEqual(startupFill(step("waiting")), { width: 0, busy: false });
-  for (const state of ["done", "skipped", "failed"]) assert.deepEqual(startupFill(step(state)), { width: 100, busy: false });
+test("one bar adds up every step, and shimmers while a step has no number", () => {
+  const keys = ["connection", "update", "sync"];
+  assert.deepEqual(startupBar(readStartup({ connection: step("waiting"), update: step("waiting"), sync: step("waiting") }), keys), { percent: 0, busy: false });
+  assert.deepEqual(startupBar(readStartup({ connection: step("working"), update: step("waiting"), sync: step("waiting") }), keys), { percent: 10, busy: true });
+  assert.deepEqual(startupBar(readStartup({ connection: step("done"), update: step("working", "", 50), sync: step("waiting") }), keys), { percent: 50, busy: false });
+  assert.deepEqual(startupBar(readStartup({ connection: step("done"), sync: step("working", "", 40) }), ["connection", "sync"]), { percent: 70, busy: false });
+  assert.deepEqual(startupBar(readStartup({ connection: step("failed"), update: step("skipped"), sync: step("done") }), keys), { percent: 100, busy: false });
+});
+
+test("the bar fills slowly enough to follow and says its number to screen readers", () => {
+  const css = readFileSync(join(ui, "styles", "styles.css"), "utf8");
+  assert.match(css, /#startup \.sync-fill \{[^}]*transition: width 900ms var\(--ease-out\);/);
+  assert.match(app, /\$\("startup-bar"\)\.setAttribute\("aria-valuenow", String\(bar\.percent\)\);/);
+  assert.match(app, /\$\("startup-fill"\)\.style\.width = `\$\{bar\.percent\}%`;/);
 });
 
 test("the star warms as the parts finish, calms when done, and cools offline", () => {
@@ -298,13 +306,13 @@ test("the new device preview counts servers in with real numbers, then opens", (
   assert.equal(done.sync.detail, "Everything is up to date");
 });
 
-test("the cover is the installer star with one line and a part per step", () => {
+test("the cover is the installer star with one line and one bar", () => {
   assert.match(page, /<div class="startup sync-cover" id="startup">/);
   assert.match(page, /<canvas class="sync-sky" id="startup-sky"><\/canvas>/);
   assert.match(page, /id="startup-still" src="images\/commy-star.svg"/);
   assert.match(page, /<p class="sync-lead" id="startup-lead" role="status" aria-live="polite"/);
   assert.ok(page.indexOf("scripts/sync-star.js") < page.indexOf("scripts/startup.js"));
-  for (const key of STARTUP_STEPS) assert.match(page, new RegExp(`<li class="sync-step[^"]*" id="startup-${key}"`));
+  assert.match(page, /<span class="sync-fill" id="startup-fill"><\/span><span class="sync-shim"><\/span><\/div>/);
   const star = readFileSync(join(ui, "scripts", "sync-star.js"), "utf8");
   const installer = readFileSync(join(ui, "..", "..", "installer", "ui", "star.js"), "utf8");
   for (const part of ["const COUNT = 15000;", "const HALO_SHARE = 0.15;", "function shellSpot()", "float ripple = noise(dir * 4.0 - vec3(uTime * 0.5));"]) {

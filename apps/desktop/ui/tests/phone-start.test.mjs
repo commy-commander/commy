@@ -37,8 +37,8 @@ test("the phone covers that still use the card wear the new look: the star, the 
   assert.match(rule(" .reopen-text"), /font: 400 16px\/1\.45 var\(--font\);/);
 });
 
-test("the phone apps never show the Updates step, because the store updates them", () => {
-  assert.match(read("styles", "styles.css"), /\.mobile-app #startup #startup-update, \.web-app #startup #startup-update \{ display: none; \}/);
-  assert.match(html, /id="startup-update"/);
+test("the phone apps leave updates out of the bar, because the store updates them", () => {
+  assert.match(read("scripts", "app.js"), /startupShownSteps\(\{ phone: root\.classList\.contains\("mobile-app"\), browser: root\.classList\.contains\("web-app"\) \}\)/);
+  assert.doesNotMatch(html, /id="startup-update"/);
   assert.doesNotMatch(css, /startup-(steps|step|mark|name|detail|skip)\b/);
 });

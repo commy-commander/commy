@@ -431,7 +431,7 @@ test("controls for things only the desktop app does are hidden in the browser", 
     assert.ok(found, `index.html has ${attr}`);
     return found[0];
   };
-  for (const attr of ['id="vp-game-share"', 'id="entry-sync"', 'id="stream-deck-card"', 'id="tab-game-database"', 'data-tab="integrations"', 'data-search="game status playing activity"', 'data-tab="storage"', 'data-tab="overlay"', 'data-tab="updates"', 'data-i18n="appearance.appIcon"', 'data-i18n="appearance.trayIcon"', 'id="startup-update"']) {
+  for (const attr of ['id="vp-game-share"', 'id="entry-sync"', 'id="stream-deck-card"', 'id="tab-game-database"', 'data-tab="integrations"', 'data-search="game status playing activity"', 'data-tab="storage"', 'data-tab="overlay"', 'data-tab="updates"', 'data-i18n="appearance.appIcon"', 'data-i18n="appearance.trayIcon"']) {
     assert.match(opener(attr), /class="[^"]*\bnative-only\b/, attr);
   }
   assert.match(read("apps", "web", "ui", "web.css"), /\.web-app \.native-only \{ display: none !important; \}/);

@@ -29011,13 +29011,10 @@ function paintStartup(view) {
   const lead = startupLead(view, keys);
   if ($("startup-lead").textContent !== lead) $("startup-lead").textContent = lead;
   $("startup").classList.toggle("offline", view.offline);
-  for (const key of STARTUP_STEPS) {
-    const row = $(`startup-${key}`);
-    const fill = startupFill(view[key]);
-    row.dataset.state = view[key].state;
-    row.classList.toggle("busy", fill.busy);
-    row.querySelector(".sync-fill").style.width = `${fill.width}%`;
-  }
+  const bar = startupBar(view, keys);
+  $("startup-bar").classList.toggle("busy", bar.busy);
+  $("startup-bar").setAttribute("aria-valuenow", String(bar.percent));
+  $("startup-fill").style.width = `${bar.percent}%`;
   $("startup-skip").classList.toggle("shown", view.canSkip);
   paintStartupStar(view, keys);
 }
