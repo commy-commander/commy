@@ -21832,9 +21832,11 @@ function lockPhoneViewport() {
     root.style.setProperty("--app-height", `${frame.height}px`);
     root.style.setProperty("--app-top", `${frame.top}px`);
     root.style.setProperty("--keyboard-height", `${frame.lift}px`);
+    const rising = frame.keyboard > 0 && !root.classList.contains("keyboard-up");
     root.classList.toggle("keyboard-up", frame.keyboard > 0);
     root.classList.toggle("viewport-shifted", frame.top > 0);
     for (const log of atEnd) log.scrollTop = log.scrollHeight;
+    if (rising) requestAnimationFrame(revealTypingField);
   };
   const fit = () => {
     if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
@@ -21861,7 +21863,9 @@ function lockPhoneViewport() {
     }, KEYBOARD_GUESS_MS);
   };
   document.addEventListener("focusin", e => {
-    if (e.target.matches && e.target.matches(TYPING_FIELDS)) guessOpen();
+    if (!e.target.matches || !e.target.matches(TYPING_FIELDS)) return;
+    if (root.classList.contains("keyboard-up")) requestAnimationFrame(revealTypingField);
+    else guessOpen();
   });
   document.addEventListener("focusout", () => {
     setTimeout(() => {
@@ -21880,6 +21884,15 @@ function lockPhoneViewport() {
   view.addEventListener("scroll", fit);
   holdPageStillWhileTyping(root);
   fit();
+}
+
+const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker";
+
+function revealTypingField() {
+  const field = document.activeElement;
+  if (!field || !field.matches || !field.matches(TYPING_FIELDS) || !field.closest(SHEET_FIELDS)) return;
+  field.scrollIntoView({ block: "nearest" });
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
 }
 
 function dragScrollsInside(start, dy) {

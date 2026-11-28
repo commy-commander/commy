@@ -2302,6 +2302,7 @@ const LOCALE_ES = {
   "ui.speaker": "Altavoz",
   "ui.sound-headphones": "Auriculares",
   "ui.sound-output-is": "Salida de sonido: {place}",
+  "ui.sound-output": "Salida de sonido",
   "ui.sound-phone": "Teléfono",
   "ui.play-sound-through": "Reproducir el sonido en",
   "ui.speakers-changed": "Altavoces cambiados",

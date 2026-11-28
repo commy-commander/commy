@@ -896,7 +896,7 @@ test("the room header is the guide's: a chevron, the name, who is here, and the 
 
 test("the quality mark opens a Voice sheet with the connection and the app's own device choices", () => {
   assert.match(glue, /<h3>Voice<\/h3>/);
-  for (const [caret, word] of [["mute-caret", "Microphone"], ["deafen-caret", "Speaker"], ["camera-caret", "Camera"]]) {
+  for (const [caret, word] of [["mute-caret", "Microphone"], ["deafen-caret", "Sound output"], ["camera-caret", "Camera"]]) {
     assert.match(glue, new RegExp(`data-caret="${caret}"><i data-i="[a-z-]+"></i><span class="l">${word}</span><small id="pt-voice-[a-z]+"></small>`));
   }
   assert.match(glue, /\$\(row\.dataset\.caret \|\| row\.dataset\.press\)\.click\(\);/);

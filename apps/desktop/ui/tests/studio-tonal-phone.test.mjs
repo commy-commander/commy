@@ -1,0 +1,108 @@
+import { englishSource } from "./i18n-global.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { micChoices, micWord } = require("../scripts/phone-touch.js");
+const read = (...parts) => englishSource(readFileSync(new URL(`../${parts.join("/")}`, import.meta.url), "utf8").replace(/\r\n/g, "\n"));
+const css = read("styles", "studio-tonal-phone.css");
+const tonal = read("styles", "studio-tonal.css");
+const html = read("index.html");
+const app = read("scripts", "app.js");
+const glue = read("scripts", "studio-phone.js");
+const P = 'html[data-look="studio"][data-fit="slim"]:root';
+const K = 'html[data-look="studio"][data-fit="slim"].keyboard-up:root';
+
+const rule = selector => {
+  const start = css.indexOf(`${selector} {`);
+  assert.ok(start >= 0, selector);
+  return css.slice(start, css.indexOf("}", start));
+};
+
+const speaker = { id: "speaker", place: "speaker", name: "", on: true };
+const phone = { id: "phone", place: "phone", name: "", on: false };
+const pods = { id: "air", place: "bluetooth", name: "AirPods Pro", on: false };
+const cable = { id: "jack", place: "wired", name: "", on: false };
+
+test("the phone's tonal sheet loads right after the tonal sheet and before the contrast sheet", () => {
+  const tonalAt = html.indexOf('id="studio-tonal" href="styles/studio-tonal.css"');
+  const phoneAt = html.indexOf('<link rel="stylesheet" id="studio-tonal-phone" href="styles/studio-tonal-phone.css" media="not all" />');
+  assert.ok(tonalAt > 0 && phoneAt > tonalAt);
+  assert.ok(phoneAt < html.indexOf('id="studio-contrast"'));
+  assert.equal(/\/\*|\/\//.test(css.replace(/url\("[^"]*"\)/g, "")), false);
+});
+
+test("the tab bar sits closer to the home bar and stands on the website's glow, with stars only at night", () => {
+  assert.ok(css.includes(`${P} { --hz-line: calc(var(--hz-safe) + 30px); }`));
+  const night = rule(`${P} .hzn-ground`);
+  assert.match(night, /radial-gradient\(75% 150% at 50% 135%, rgba\(118, 134, 255, \.3\)/);
+  assert.match(night, /url\("\.\.\/images\/stars-a\.svg"\) 0 0 \/ 620px 620px/);
+  assert.match(night, /url\("\.\.\/images\/stars-b\.svg"\) 310px 40px \/ 910px 910px/);
+  const day = rule('html[data-look="studio"][data-fit="slim"][data-theme="light"]:root .hzn-ground');
+  assert.equal(day.includes("stars"), false);
+  for (const file of ["stars-a.svg", "stars-b.svg"]) assert.match(read("images", file), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+});
+
+test("the picked tab keeps its icon on the line and wears a tinted pill instead", () => {
+  assert.match(rule(`${P} .hzn .tab .ic`), /translate: none;/);
+  assert.match(rule(`${P} .hzn .tab .ic::before`), /width: 60px;\n  height: 34px;[\s\S]*border-radius: 999px;\n  background: transparent;/);
+  assert.ok(css.includes(`${P} .hzn .tab.on .ic::before { background: var(--pick); }`));
+  assert.ok(css.includes(`${P} .hzn .tab.on .ic { color: var(--accent-lit); }`));
+});
+
+test("the voice room's Mic key is the same size and height as the keys beside it", () => {
+  assert.ok(css.includes(`${P} .hzn-room .k.big { width: 52px; }`));
+  assert.ok(css.includes(`${P} .hzn-room .k.big .key { bottom: 49px; width: 52px; height: 52px; }`));
+  assert.ok(css.includes(`${P} .hzn-room .k.big .key .i { width: 22px; height: 22px; }`));
+});
+
+test("Night and Day share one track, and only the picked side fills in", () => {
+  assert.match(rule(`${P} .pt-you .set .seg`), /gap: 0; padding: 4px; border-radius: 999px; background: var\(--input-bg\);/);
+  assert.match(rule(`${P} .pt-you .set .seg > .key.key:not(.is-down)`), /background: transparent !important;/);
+});
+
+test("in Day the pencil key stands off the page and avatars keep a dark ground so faces read", () => {
+  assert.match(rule('html[data-look="studio"][data-fit="slim"][data-theme="light"]:root .acct .edit.key.key'), /background: var\(--sheet-bg\) !important; box-shadow: 0 0 0 1px var\(--line\), var\(--shadow-1\) !important;/);
+  const day = tonal.slice(tonal.indexOf(':root[data-theme="light"],'));
+  assert.match(day.slice(0, day.indexOf("}")), /--a-ground: #262c4a;/);
+});
+
+test("search opens as one sheet, and its words stay above the keyboard", () => {
+  assert.ok(css.includes(`${P} .pt-search-body > .search-pop { background: none !important; box-shadow: none !important; }`));
+  assert.ok(css.includes(`${K} .app.pt-search-open > .pt-search { padding-bottom: var(--keyboard-height, 0px); }`));
+  assert.ok(css.includes(`${K} .pt-search-body .search-empty > .pins-empty-mark { display: none; }`));
+});
+
+test("Create Event scrolls above the keyboard and the field being typed in comes into view", () => {
+  const sheet = rule(`${K} #modal-event`);
+  assert.match(sheet, /height: auto;/);
+  assert.match(sheet, /padding-bottom: calc\(var\(--keyboard-height, 0px\) \+ 16px\);/);
+  assert.match(sheet, /overflow: hidden auto;/);
+  assert.match(sheet, /scroll-padding-bottom: calc\(var\(--keyboard-height, 0px\) \+ 16px\);/);
+  assert.ok(css.includes(`${K} #modal-event > .modal-actions { position: static; margin-top: 18px; }`));
+  assert.match(app, /const rising = frame\.keyboard > 0 && !root\.classList\.contains\("keyboard-up"\);/);
+  assert.match(app, /if \(rising\) requestAnimationFrame\(revealTypingField\);/);
+  assert.match(app, /if \(!field \|\| !field\.matches \|\| !field\.matches\(TYPING_FIELDS\) \|\| !field\.closest\(SHEET_FIELDS\)\) return;\n\s+field\.scrollIntoView\(\{ block: "nearest" \}\);/);
+});
+
+test("the microphone choices are the phone's own mic and each headset", () => {
+  const route = { now: "speaker", name: "", choices: [pods, cable, speaker, phone] };
+  assert.deepEqual(micChoices(route).map(choice => [choice.id, choice.on]), [["speaker", true], ["air", false], ["jack", false]]);
+  assert.equal(micWord(route), "Phone");
+  const onEarpiece = { now: "phone", name: "", choices: [{ ...speaker, on: false }, { ...phone, on: true }] };
+  assert.equal(micChoices(onEarpiece)[0].id, "phone");
+  const onPods = { now: "bluetooth", name: "AirPods Pro", choices: [{ ...pods, on: true }, { ...speaker, on: false }, phone] };
+  assert.equal(micChoices(onPods)[0].on, false);
+  assert.equal(micWord(onPods), "AirPods Pro");
+  assert.deepEqual(micChoices(null), []);
+});
+
+test("on a phone the Voice sheet lists the phone's own sound places instead of the device dropdowns", () => {
+  assert.match(glue, /const ROUTED_CARETS = \["mute-caret", "deafen-caret"\];/);
+  assert.match(glue, /if \(ROUTED_CARETS\.includes\(row\.dataset\.caret\) && state\.soundRoute\) pickRouteFromSheet\(row\.dataset\.caret\);/);
+  assert.match(glue, /if \(caret === "mute-caret"\) openPickSheet\("Microphone", micRows\);\n\s+else openPickSheet\("Play sound through", soundRows\);/);
+  assert.match(glue, /\$\("pt-voice-mic"\)\.textContent = route \? micWord\(route\) :/);
+  assert.match(glue, /\$\("pt-voice-out"\)\.textContent = route \? speakerKeyState\(route\)\.word :/);
+});

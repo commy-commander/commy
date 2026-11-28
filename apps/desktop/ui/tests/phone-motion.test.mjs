@@ -100,7 +100,7 @@ test("the app follows the keyboard: it shrinks at once, follows a panned page, a
   assert.match(app, /const frame = viewportFrame\(\{ fullHeight: seen\.full, layoutHeight: window\.innerHeight, visibleHeight: view\.height, offsetTop: view\.offsetTop \}\);/);
   assert.match(app, /root\.style\.setProperty\("--app-top", `\$\{frame\.top\}px`\);\n\s+root\.style\.setProperty\("--keyboard-height", `\$\{frame\.lift\}px`\);/);
   assert.match(app, /root\.classList\.toggle\("viewport-shifted", frame\.top > 0\);\n\s+for \(const log of atEnd\) log\.scrollTop = log\.scrollHeight;/);
-  assert.match(app, /if \(e\.target\.matches && e\.target\.matches\(TYPING_FIELDS\)\) guessOpen\(\);/);
+  assert.match(app, /if \(!e\.target\.matches \|\| !e\.target\.matches\(TYPING_FIELDS\)\) return;\n\s+if \(root\.classList\.contains\("keyboard-up"\)\) requestAnimationFrame\(revealTypingField\);\n\s+else guessOpen\(\);/);
   assert.match(app, /seen\.softKeys = seen\.full - view\.height >= MOTION\.keyboardMin;/);
   assert.ok(base.includes("html.viewport-shifted body.mobile-app { translate: 0 var(--app-top, 0px); }"));
 });

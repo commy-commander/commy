@@ -6,6 +6,7 @@ const STUDIO_TABS = [
 ];
 const STUDIO_TITLES = { get messages() { return t("ui.messages"); }, get live() { return t("ui.live-2"); }, get you() { return t("settings.group.you"); } };
 const STUDIO_LIVE_REFRESH_MS = 15000;
+const ROUTED_CARETS = ["mute-caret", "deafen-caret"];
 const ROOM_WANTED_MS = 60000;
 const STUDIO_HOME_WORDS = { "Server Rules": "Rules", "Text Channels": "Text channels", "Voice Channels": "Voice channels" };
 
@@ -109,7 +110,7 @@ function voiceSheetMarkup() {
   return `<h3 data-i18n="settings.tab.voice">Voice</h3>
 <div class="arow conn" id="pt-voice-conn">${studioDockSignalMarkup()}<span class="l"><b></b><small></small></span></div>
 <button type="button" class="arow" data-caret="mute-caret"><i data-i="mic"></i><span class="l" data-i18n="ui.microphone">Microphone</span><small id="pt-voice-mic"></small></button>
-<button type="button" class="arow" data-caret="deafen-caret"><i data-i="headphones"></i><span class="l" data-i18n="ui.speaker">Speaker</span><small id="pt-voice-out"></small></button>
+<button type="button" class="arow" data-caret="deafen-caret"><i data-i="headphones"></i><span class="l" data-i18n="ui.sound-output">Sound output</span><small id="pt-voice-out"></small></button>
 <button type="button" class="arow" data-caret="camera-caret"><i data-i="video"></i><span class="l" data-i18n="settings.tab.camera">Camera</span><small id="pt-voice-cam"></small></button>
 <button type="button" class="arow" id="pt-voice-share" data-press="share-btn"><i data-i="monitor-up"></i><span class="l"></span></button>
 <button type="button" class="arow" id="pt-voice-ink" role="switch" aria-checked="false"><i data-i="pencil"></i><span class="l" data-i18n="ui.let-viewers-draw">Let viewers draw</span><i class="tog"></i></button>
@@ -2476,6 +2477,20 @@ function soundRows() {
   return (state.soundRoute ? state.soundRoute.choices : []).map(soundChoiceRow);
 }
 
+function micRows() {
+  return micChoices(state.soundRoute).map(soundChoiceRow);
+}
+
+async function pickRouteFromSheet(caret) {
+  const route = await loadSoundRoute();
+  if (!route) {
+    $(caret).click();
+    return;
+  }
+  if (caret === "mute-caret") openPickSheet(t("ui.microphone"), micRows);
+  else openPickSheet(t("ui.play-sound-through"), soundRows);
+}
+
 async function pickSound() {
   const route = await loadSoundRoute();
   if (!route) return;
@@ -2845,8 +2860,9 @@ function paintVoiceOptions() {
   conn.dataset.quality = quality;
   conn.querySelector("b").textContent = words.line;
   conn.querySelector("small").textContent = words.sub;
-  $("pt-voice-mic").textContent = chosenDevice(null, state.voice && state.voice.input_device);
-  $("pt-voice-out").textContent = chosenDevice(null, state.voice && state.voice.output_device);
+  const route = state.soundRoute;
+  $("pt-voice-mic").textContent = route ? micWord(route) : chosenDevice(null, state.voice && state.voice.input_device);
+  $("pt-voice-out").textContent = route ? speakerKeyState(route).word : chosenDevice(null, state.voice && state.voice.output_device);
   $("pt-voice-cam").textContent = chosenDevice($("camera-device"), "");
   const body = document.body.classList;
   const share = $("pt-voice-share");
@@ -2888,7 +2904,8 @@ function wireRoom() {
     const row = e.target.closest("[data-caret], [data-press]");
     if (!row) return;
     closeVoiceOptions();
-    $(row.dataset.caret || row.dataset.press).click();
+    if (ROUTED_CARETS.includes(row.dataset.caret) && state.soundRoute) pickRouteFromSheet(row.dataset.caret);
+    else $(row.dataset.caret || row.dataset.press).click();
   };
   $("pt-watch").addEventListener("click", e => {
     const key = e.target.closest("[data-room-key]");

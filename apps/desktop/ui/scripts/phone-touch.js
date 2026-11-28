@@ -418,6 +418,22 @@ function soundTapGoesTo(route) {
   return next ? next.id : "speaker";
 }
 
+function builtInSoundNow(route) {
+  return Boolean(route) && (route.now === "speaker" || route.now === "phone");
+}
+
+function micChoices(route) {
+  if (!route) return [];
+  const builtIn = { id: route.now === "phone" ? "phone" : "speaker", place: "phone", name: "", on: builtInSoundNow(route) };
+  const headsets = route.choices.filter(choice => choice.place !== "speaker" && choice.place !== "phone");
+  return [builtIn, ...headsets];
+}
+
+function micWord(route) {
+  const on = micChoices(route).find(choice => choice.on);
+  return on ? soundWord(on.place, on.name) : soundWord("phone", "");
+}
+
 function soundCanMove(route) {
   return Boolean(route) && route.choices.length > 1;
 }
@@ -547,6 +563,8 @@ if (typeof module !== "undefined" && module.exports) {
     soundNeedsList,
     soundTapGoesTo,
     soundCanMove,
+    micChoices,
+    micWord,
     roomFaces,
     horizonY,
     horizonPath,
