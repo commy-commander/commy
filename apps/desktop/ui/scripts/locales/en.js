@@ -134,6 +134,7 @@ const LOCALE_EN = {
   "signin.google": "Continue with Google",
   "signin.twitch": "Continue with Twitch",
   "signin.passkey": "Sign in with a passkey",
+  "signin.forgot": "Forgot password?",
   "signin.apple.create": "Create a new account",
   "signin.apple.existing": "I already have an account",
   "signin.adult": "I am 18 or older and agree to the",

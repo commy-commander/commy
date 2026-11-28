@@ -16,6 +16,7 @@ const {
   inAppRetry,
   signInStepView,
   readCaptchaMessage,
+  passwordResetUrl,
 } = require("../scripts/signin-flow.js");
 
 const browserOnly = { form: false, password: false, apple: false, google: false, twitch: false, passkey: false, passkeyInBrowser: false, browserSheet: false, buttons: false, socialIcons: false, signUp: false, captchaUrl: null };
@@ -67,19 +68,20 @@ test("on iPhone, Apple stays a full button and Google and Twitch shrink to icons
 test("the email comes first and the password only shows after it", () => {
   const view = inAppSignIn({ password: true, passkey: true, captcha_url: "https://commy.chat/check" }, true);
   const signInOnly = { name: false, adult: false, inbox: false, socials: true };
-  assert.deepEqual(signInFormParts(view, "email"), { email: true, password: false, ...signInOnly, submitLabel: "signin.continue", passkeyLink: false, captchaUrl: null });
+  assert.deepEqual(signInFormParts(view, "email"), { email: true, password: false, ...signInOnly, submitLabel: "signin.continue", passkeyLink: false, forgotLink: false, captchaUrl: null });
   assert.deepEqual(signInFormParts(view, "password"), {
     email: true,
     password: true,
     ...signInOnly,
     submitLabel: "signin.submit",
     passkeyLink: true,
+    forgotLink: true,
     captchaUrl: "https://commy.chat/check",
   });
   const noPasskey = inAppSignIn({ password: true }, true);
   assert.equal(signInFormParts(noPasskey, "password").passkeyLink, false);
   const noPassword = inAppSignIn({ password: false, apple: true }, true);
-  assert.deepEqual(signInFormParts(noPassword, "password"), { email: false, password: false, ...signInOnly, submitLabel: "signin.continue", passkeyLink: false, captchaUrl: null });
+  assert.deepEqual(signInFormParts(noPassword, "password"), { email: false, password: false, ...signInOnly, submitLabel: "signin.continue", passkeyLink: false, forgotLink: false, captchaUrl: null });
 });
 
 test("email sign-up asks for the email, then the details, then waits for the inbox", () => {
@@ -93,6 +95,7 @@ test("email sign-up asks for the email, then the details, then waits for the inb
   assert.equal(details.submitLabel, "signup.submit");
   assert.equal(details.captchaUrl, "https://commy.chat/check");
   assert.equal(details.passkeyLink, false);
+  assert.equal(details.forgotLink, false);
   const inbox = signInFormParts(view, "inbox", "signup");
   assert.deepEqual([inbox.email, inbox.password, inbox.inbox, inbox.socials], [false, false, true, false]);
   assert.equal(inbox.captchaUrl, "https://commy.chat/check", "signing in after confirming needs a fresh safety check");
@@ -188,4 +191,9 @@ test("only the account server's check page can hand over a check token", () => {
   assert.equal(from("https://commy.chat", { type: "other", token: "t1" }), null);
   assert.equal(from("https://commy.chat", "commy-captcha"), null);
   assert.equal(readCaptchaMessage({ origin: "https://commy.chat", data: { type: "commy-captcha", token: "t" } }, null), null);
+});
+
+test("forgot password opens the account server's reset page with the typed email", () => {
+  assert.equal(passwordResetUrl("https://commy.chat", " ana@example.test "), "https://commy.chat/account?mode=forgot&email=ana%40example.test");
+  assert.equal(passwordResetUrl("https://staging.commy.chat/", ""), "https://staging.commy.chat/account?mode=forgot");
 });

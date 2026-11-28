@@ -48,6 +48,7 @@ function signInFormParts(view, stage, mode = "signin") {
     socials: true,
     submitLabel: askPassword ? "signin.submit" : "signin.continue",
     passkeyLink: askPassword && Boolean(view.passkey || view.passkeyInBrowser),
+    forgotLink: askPassword,
     captchaUrl: askPassword ? view.captchaUrl : null,
   };
 }
@@ -65,8 +66,16 @@ function signUpFormParts(view, stage) {
     socials: !details && !inbox,
     submitLabel: details ? "signup.submit" : "signin.continue",
     passkeyLink: false,
+    forgotLink: false,
     captchaUrl: details || inbox ? view.captchaUrl : null,
   };
+}
+
+function passwordResetUrl(server, email) {
+  const query = new URLSearchParams({ mode: "forgot" });
+  const typed = String(email || "").trim();
+  if (typed) query.set("email", typed);
+  return `${String(server || "").replace(/\/+$/, "")}/account?${query}`;
 }
 
 const RETURN_RETRY_MS = 15000;
@@ -128,6 +137,7 @@ function readCaptchaMessage(event, captchaUrl) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
+    passwordResetUrl,
     SIGNIN_STEPS,
     SHEET_PROVIDERS,
     inAppSignIn,

@@ -50,7 +50,7 @@ function SignedOutNotice() {
   );
 }
 
-function SignedOut({ providers, next, errorMessage, signedOut }) {
+function SignedOut({ providers, next, errorMessage, signedOut, startMode, startEmail }) {
   const { name } = useSite();
   if (signedOut && !errorMessage) return <SignedOutNotice />;
   return (
@@ -61,7 +61,7 @@ function SignedOut({ providers, next, errorMessage, signedOut }) {
         messages, calls, or files.
       </p>
       <Messages errorMessage={errorMessage} />
-      <SignInPanel providers={providers} callbackURL={next} />
+      <SignInPanel providers={providers} callbackURL={next} initialMode={startMode} initialEmail={startEmail} />
     </main>
   );
 }

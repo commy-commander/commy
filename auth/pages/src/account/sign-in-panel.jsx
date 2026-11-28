@@ -131,11 +131,12 @@ export default function SignInPanel({
   providers,
   callbackURL,
   initialMode = "signin",
+  initialEmail = "",
 }) {
   const { links } = useSite();
   const [mode, setMode] = useState(initialMode);
   const [step, setStep] = useState("email");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [sent, setSent] = useState(null);
   const { busy, error, setError, run: runAction } = useAction();

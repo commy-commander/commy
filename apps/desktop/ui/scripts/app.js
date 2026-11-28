@@ -24917,6 +24917,7 @@ function wireEvents() {
   $("signin-apple-create").onclick = () => retryInApp();
   $("signin-adult").addEventListener("change", syncAdultConfirmation);
   $("signin-terms").onclick = () => invoke("open_url", { url: `${account.server}/terms` }).catch(e => toast(String(e)));
+  $("signin-forgot").onclick = () => invoke("open_url", { url: passwordResetUrl(account.server, $("signin-email").value) }).catch(e => toast(String(e)));
   $("signin-apple-existing").onclick = async () => {
     await leaveInAppStep();
     showInAppNote(t("signin.apple.use.email"));
@@ -29483,6 +29484,7 @@ function showSignInFormParts() {
   submit.classList.toggle("hidden", !parts.email);
   setI18nText(submit, parts.submitLabel);
   $("signin-passkey").classList.toggle("hidden", !parts.passkeyLink);
+  $("signin-forgot").classList.toggle("hidden", !parts.forgotLink);
   $("signin-inbox").classList.toggle("hidden", !parts.inbox);
   for (const id of ["signin-or", "signin-apple", "signin-socials"]) $(id).classList.toggle("signup-away", !parts.socials);
   $("modal-signin").classList.toggle("signin-inbox-open", parts.inbox);

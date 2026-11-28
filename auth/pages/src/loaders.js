@@ -46,6 +46,16 @@ function known(table, key) {
   return Object.hasOwn(table, key ?? "") ? table[key] : "";
 }
 
+const MAX_EMAIL = 254;
+
+export function signInStart(query, providers) {
+  const typed = String(query.get("email") ?? "").trim();
+  return {
+    startMode: query.get("mode") === "forgot" && providers.passwordReset ? "forgot" : "signin",
+    startEmail: typed.length <= MAX_EMAIL && typed.includes("@") ? typed : "",
+  };
+}
+
 export function providersFrom(discovery, { adultsOnly = false } = {}) {
   const providers = discovery?.providers ?? {};
   const features = discovery?.features ?? {};
@@ -88,7 +98,7 @@ export function createLoaders(server) {
     if (user && next !== "/account") return { redirect: next };
     const errorMessage = accountError(query.get("error"));
     const page = { page: "account", title: `Account - ${name}` };
-    if (!user) return { ...page, props: { user: null, providers, next, errorMessage, signedOut: query.get("notice") === "signed-out" } };
+    if (!user) return { ...page, props: { user: null, providers, next, errorMessage, signedOut: query.get("notice") === "signed-out", ...signInStart(query, providers) } };
     const [linked, ways, keys] = await Promise.all([devices(), accounts(), passkeys()]);
     const notice = known(ACCOUNT_NOTICES, query.get("notice"));
     return { ...page, props: { user, providers, next, errorMessage, notice, devices: linked, accounts: ways, passkeys: keys } };
