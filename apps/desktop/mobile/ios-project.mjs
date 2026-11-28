@@ -12,10 +12,17 @@ export function keychainGroup(bundleId) {
   return `$(AppIdentifierPrefix)${bundleId}.shared`;
 }
 
+export const STORE_INVITE_LINKS = "applinks:commy.chat";
+
 export function appEntitlements(plist, bundleId) {
   const storeGroup = `<string>${keychainGroup(STORE_BUNDLE_ID)}</string>`;
   if (!plist.includes(storeGroup)) throw new Error(`Entitlements.ios.plist has no ${keychainGroup(STORE_BUNDLE_ID)} keychain group`);
-  return plist.replace(storeGroup, `<string>${keychainGroup(bundleId)}</string>`);
+  const own = plist.replace(storeGroup, `<string>${keychainGroup(bundleId)}</string>`);
+  return bundleId === STORE_BUNDLE_ID ? own : withoutStoreInviteLinks(own);
+}
+
+function withoutStoreInviteLinks(plist) {
+  return plist.replace(new RegExp(`^\\s*<string>${STORE_INVITE_LINKS}</string>\\n`, "m"), "");
 }
 
 export function appBundleId(config, env = process.env) {

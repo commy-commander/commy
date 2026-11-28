@@ -333,7 +333,10 @@ test("the phone apps are tied to the site for passkeys", () => {
   const fingerprint = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0").toUpperCase()).join(":");
   const config = loadConfig({ ...BASE_ENV, ANDROID_APP_CERT_SHA256: fingerprint.toLowerCase() });
   const files = wellKnownFiles(config);
-  assert.deepEqual(JSON.parse(files["/.well-known/apple-app-site-association"]), { webcredentials: { apps: ["U5SWV4RDXH.chat.commy.mobile"] } });
+  assert.deepEqual(JSON.parse(files["/.well-known/apple-app-site-association"]), {
+    applinks: { details: [{ appIDs: ["U5SWV4RDXH.chat.commy.mobile"], components: [{ "/": "/i/*" }] }] },
+    webcredentials: { apps: ["U5SWV4RDXH.chat.commy.mobile"] },
+  });
   const links = JSON.parse(files["/.well-known/assetlinks.json"]);
   assert.deepEqual(links[0].target, { namespace: "android_app", package_name: "chat.commy.mobile", sha256_cert_fingerprints: [fingerprint] });
   const origins = passkeyOrigins(config);

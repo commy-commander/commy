@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appTarget, appBundleId, appEntitlements, developmentTeam, keychainGroup, notificationSpec, withInclude, versionScript, EXTENSION, SPEC, SOUNDS, STORE_BUNDLE_ID } from "./ios-project.mjs";
+import { appTarget, appBundleId, appEntitlements, developmentTeam, keychainGroup, notificationSpec, withInclude, versionScript, EXTENSION, SPEC, SOUNDS, STORE_BUNDLE_ID, STORE_INVITE_LINKS } from "./ios-project.mjs";
 
 const generated = `name: Commy
 options:
@@ -52,6 +52,16 @@ test("the app entitlements share the same keychain group", async () => {
   const plist = readFileSync(new URL("../src-tauri/Entitlements.ios.plist", import.meta.url), "utf8");
   assert.ok(plist.includes(`<string>${keychainGroup(STORE_BUNDLE_ID)}</string>`));
   assert.equal(appEntitlements(plist, STORE_BUNDLE_ID), plist);
+});
+
+test("only the store app opens commy.chat invite links", async () => {
+  const { readFileSync } = await import("node:fs");
+  const plist = readFileSync(new URL("../src-tauri/Entitlements.ios.plist", import.meta.url), "utf8");
+  assert.ok(appEntitlements(plist, STORE_BUNDLE_ID).includes(`<string>${STORE_INVITE_LINKS}</string>`));
+  const beta = appEntitlements(plist, "chat.commy.mobile.beta");
+  assert.ok(!beta.includes(STORE_INVITE_LINKS));
+  assert.ok(beta.includes("<string>webcredentials:commy.chat</string>"));
+  assert.match(beta, /<array>\s*<string>webcredentials:commy\.chat<\/string>\s*<\/array>/);
 });
 
 test("the beta app and its extension keep their own keychain group apart from the store app", async () => {

@@ -642,6 +642,7 @@ mod tests {
         assert_eq!(app_link("commy://signed-in?handoff=h&code=c"), Some(AppLink::SignedIn));
         assert_eq!(app_link("commy://i/commy.chat/AB23CD45"), Some(AppLink::Invite));
         assert_eq!(app_link("commy-beta://i/staging.commy.chat/AB23CD45"), Some(AppLink::Invite), "the beta app hears its own invite links");
+        assert_eq!(app_link("https://commy.chat/i/AB23CD45"), Some(AppLink::Invite), "a commy.chat invite link opened on the phone");
         assert_eq!(app_link("commy://elsewhere"), None);
         assert!(matches!(handoff(&launch_request(Some("commy://signed-in?handoff=h&code=c"), false)), Some(Handoff::Link(_))));
         hold_resolved(held("commy://i/one"));

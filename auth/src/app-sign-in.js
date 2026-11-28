@@ -22,8 +22,13 @@ export function androidOrigin(fingerprint) {
   return `android:apk-key-hash:${Buffer.from(fingerprint.replace(/:/g, ""), "hex").toString("base64url")}`;
 }
 
+export const INVITE_LINK_PATHS = [{ "/": "/i/*" }];
+
 export function appleAppSiteAssociation(iosAppIds) {
-  return { webcredentials: { apps: iosAppIds } };
+  return {
+    applinks: { details: [{ appIDs: iosAppIds, components: INVITE_LINK_PATHS }] },
+    webcredentials: { apps: iosAppIds },
+  };
 }
 
 export function assetLinks(android) {

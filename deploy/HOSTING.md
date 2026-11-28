@@ -321,7 +321,8 @@ Email and password works with no extra setup. The rest are optional:
   `/.well-known/apple-app-site-association` (the Commy iPhone app by default;
   `IOS_APP_IDS` lists others or `off`) and, when `ANDROID_APP_CERT_SHA256` is
   set to the Android app's signing certificate fingerprints,
-  `/.well-known/assetlinks.json`.
+  `/.well-known/assetlinks.json`. The same Apple file lets the store iPhone app
+  open `commy.chat/i/...` invite links straight in the app.
 - **Email** (verification, password reset, magic links): set `SMTP_HOST`,
   `SMTP_PORT` (587 for STARTTLS, 465 for TLS), `SMTP_USER`, `SMTP_PASSWORD`
   and `EMAIL_FROM`, or a single `SMTP_URL`. Many providers want an
