@@ -2383,6 +2383,7 @@ function selectSettingsTab(id, tab) {
   if (tab === "camera") prepareAvatarStage();
   if (id === "user-settings" && tab === "commy-account") refreshAccountServerMark();
   if (id === "user-settings" && tab === "storage") loadDataFolder();
+  if (id === "user-settings" && tab === "privacy") renderPlexConnection();
 }
 
 const SETTINGS_HIT_MS = 1600;
@@ -20802,10 +20803,35 @@ async function signInToWatchPlex() {
 }
 
 async function signOutOfPlex() {
-  await invoke("plex_sign_out").catch(() => {});
+  try {
+    await invoke("plex_sign_out");
+  } catch (e) {
+    toast(String(e));
+    return false;
+  }
+  releasePlexStream();
   activityUi.plexBrowse = { ...freshPlexBrowse(), signedIn: false };
   activityUi.plexPick = null;
   renderPlexPicker();
+  if (activityUi.run) renderActivityUi();
+  renderPlexConnection();
+  toast(t("ui.plex-disconnected"));
+  return true;
+}
+
+async function renderPlexConnection() {
+  const sub = $("plex-connection-sub");
+  const button = $("plex-disconnect");
+  if (!sub || !button) return;
+  const connected = await invoke("plex_status").catch(() => false);
+  sub.textContent = connected ? t("ui.plex-connected") : t("ui.plex-not-connected");
+  button.classList.toggle("hidden", !connected);
+  button.disabled = false;
+  button.onclick = async () => {
+    button.disabled = true;
+    await signOutOfPlex();
+    button.disabled = false;
+  };
 }
 
 async function openPlexPicker() {
@@ -20899,7 +20925,7 @@ function renderPlexPicker() {
   const signedIn = Boolean(browse.signedIn);
   const connect = $("activity-plex-connect");
   connect.disabled = browse.signingIn;
-  connect.textContent = browse.signingIn ? t("ui.waiting-for-plex") : signedIn ? t("ui.sign-out-of-plex") : t("ui.sign-in-with-plex");
+  connect.textContent = browse.signingIn ? t("ui.waiting-for-plex") : signedIn ? t("ui.disconnect-plex") : t("ui.sign-in-with-plex");
   connect.onclick = () => (signedIn ? signOutOfPlex() : signInWithPlex().then(ok => ok && openPlexPicker()));
   const servers = $("activity-plex-server");
   servers.classList.toggle("hidden", !signedIn || browse.servers.length < 2);
