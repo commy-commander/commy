@@ -20148,6 +20148,7 @@ const activityUi = {
   settling: 0,
   yt: freshYouTubeView(),
   youtubeAllowedRun: null,
+  playPromptRun: null,
   queue: freshQueue(),
   duck: { on: loadActivityDuck(), ducked: false, timer: null, base: FULL_VOLUME, setAt: -Infinity },
   endedRun: null,
@@ -20503,9 +20504,13 @@ function renderVoicePanelActivity() {
   btn.onclick = () => (run ? toggleActivityPanel() : openActivityPicker());
 }
 
+function activityVideoLoaded(video) {
+  return Boolean(video && (video.getAttribute("src") || video.querySelector("source") || video.currentSrc));
+}
+
 function activityPlaysHere(run, me) {
   if (!run || run.kind !== "watch" || !isParticipant(run, me)) return false;
-  return Boolean(activityUi.yt.frame) || Boolean($("activity-video").getAttribute("src"));
+  return Boolean(activityUi.yt.frame) || activityVideoLoaded($("activity-video"));
 }
 
 function renderActivityPanel() {
@@ -20865,7 +20870,7 @@ async function loadPlexVideo(run, plex) {
 function reportPlexProgress(force) {
   const view = activityUi.plex;
   const video = $("activity-video");
-  if (!view.server || !video.getAttribute("src") || view.loading) return;
+  if (!view.server || !activityVideoLoaded(video) || view.loading) return;
   const now = Date.now();
   if (!force && now - view.reportedAt < PLEX_REPORT_MS) return;
   view.reportedAt = now;
@@ -21254,7 +21259,7 @@ function renderActivitySyncLabel(run) {
     return;
   }
   const video = $("activity-video");
-  if (!video.src || !isParticipant(run, activityMe())) {
+  if (!activityVideoLoaded(video) || !isParticipant(run, activityMe())) {
     label.textContent = isParticipant(run, activityMe()) ? "" : t("ui.join-to-control-playback");
     label.className = "activity-sync";
     return;
@@ -21314,7 +21319,7 @@ function syncActivityVideo() {
   const video = $("activity-video");
   if (!run || run.kind !== "watch") return;
   if (watchSourceKind(run.activity) === "youtube") return syncActivityYouTube();
-  if (!video.src) return;
+  if (!activityVideoLoaded(video)) return;
   if (video.ended && holdsAtEnd(activityUi.videoEndedAt, run.playback)) {
     renderActivitySyncLabel(run);
     return;
@@ -21322,16 +21327,22 @@ function syncActivityVideo() {
   const target = watchTargetPosition(run.playback, Date.now());
   activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
   if (Number.isFinite(video.duration) && watchNeedsSeek(video.currentTime, target)) video.currentTime = target;
-  if (run.playback.playing && video.paused) video.play().catch(() => {});
+  if (run.playback.playing && video.paused) video.play().catch(() => askToPressPlay(run));
   else if (!run.playback.playing && !video.paused) video.pause();
   renderActivitySyncLabel(run);
+}
+
+function askToPressPlay(run) {
+  if (activityUi.playPromptRun === run.id) return;
+  activityUi.playPromptRun = run.id;
+  toast(t("ui.press-play-to-catch-up-with-everyone"));
 }
 
 function onActivityVideoChange() {
   const run = activityUi.run;
   const video = $("activity-video");
   if (!run || run.kind !== "watch" || performance.now() < activityUi.settling) return;
-  if (!isParticipant(run, activityMe()) || !video.src) return;
+  if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
   if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
   sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: Date.now() } });
 }

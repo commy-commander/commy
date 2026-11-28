@@ -3208,6 +3208,7 @@ const LOCALE_ES = {
   "ui.this-device-cant-play-that-stream": "Este dispositivo no puede reproducir esa transmisión.",
   "ui.plex-couldnt-play-this-title": "Plex no pudo reproducir este título. Vuelve a iniciarlo o elige otro.",
   "ui.plex-server-turned-down-this-stream": "El servidor de Plex rechazó esta transmisión. Puede que haya llegado a su límite, así que espera un minuto y vuelve a iniciarla.",
+  "ui.press-play-to-catch-up-with-everyone": "Pulsa reproducir para ponerte al día con los demás.",
   "ui.private-conversations": "Conversaciones privadas",
   "ui.private-conversations-sub": "Cada mensaje se cierra para tus dispositivos y los suyos con una clave que cambia después de cada mensaje. Está activado en cualquier conversación en la que tú o la otra persona lo activéis, y en los grupos que creas.",
   "ui.turn-on-private-conversations": "¿Activar las conversaciones privadas?",

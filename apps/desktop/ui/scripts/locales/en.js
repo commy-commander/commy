@@ -3208,6 +3208,7 @@ const LOCALE_EN = {
   "ui.this-device-cant-play-that-stream": "This device can't play that stream.",
   "ui.plex-couldnt-play-this-title": "Plex couldn't play this title. Start it again or pick another one.",
   "ui.plex-server-turned-down-this-stream": "The Plex server turned down this stream. It may be at its stream limit, so wait a minute and start it again.",
+  "ui.press-play-to-catch-up-with-everyone": "Press play to catch up with everyone.",
   "ui.private-conversations": "Private conversations",
   "ui.private-conversations-sub": "Each message is locked for your devices and theirs with a key that moves on after every message. It's on for any conversation where you or the other person turns it on, and for groups you start.",
   "ui.turn-on-private-conversations": "Turn on private conversations?",
