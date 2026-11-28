@@ -20622,9 +20622,27 @@ function plexMediaUrl(path) {
   return `${window.__TAURI__.core.convertFileSrc("", "commy-plex")}${path}`;
 }
 
+function failPlexStream(key) {
+  const view = activityUi.plex;
+  if (!key || view.key !== key || view.error) return;
+  view.error = t("ui.plex-couldnt-play-this-title");
+  const hls = view.hls;
+  view.hls = null;
+  if (hls) hls.destroy();
+  const video = $("activity-video");
+  if (video) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+  showPlexState(view);
+}
+
 async function attachPlexStream(video, stream) {
   const url = plexMediaUrl(stream.path);
+  const key = activityUi.plex.key;
   if (!inBrowserApp()) video.crossOrigin = "anonymous";
+  video.addEventListener("error", () => failPlexStream(key), { once: true });
   if (!stream.hls) {
     video.src = url;
     return tapWatchSound(video);
@@ -20633,6 +20651,9 @@ async function attachPlexStream(video, stream) {
   if (Hls && Hls.isSupported()) {
     const hls = new Hls({ enableWorker: !inBrowserApp() });
     activityUi.plex.hls = hls;
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data && data.fatal) failPlexStream(key);
+    });
     hls.loadSource(url);
     hls.attachMedia(video);
     return tapWatchSound(video);

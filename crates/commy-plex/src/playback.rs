@@ -4,6 +4,7 @@ use crate::library::Item;
 
 const DIRECT_CONTAINERS: [&str; 3] = ["mp4", "m4v", "mov"];
 const DIRECT_AUDIO: [&str; 3] = ["aac", "mp3", "opus"];
+const HLS_CLIENT_PROFILE: &str = "Generic";
 const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,mp3)";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -80,6 +81,7 @@ pub fn hls_url(device: &Device, base: &str, token: &str, rating_key: &str, sessi
         ("X-Plex-Client-Identifier", device.client_id.as_str()),
         ("X-Plex-Product", device.product.as_str()),
         ("X-Plex-Platform", device.platform.as_str()),
+        ("X-Plex-Client-Profile-Name", HLS_CLIENT_PROFILE),
         ("X-Plex-Client-Profile-Extra", HLS_PROFILE),
     ];
     if let Some(kbps) = bitrate.as_deref() {
@@ -149,6 +151,7 @@ mod tests {
         assert!(url.starts_with("https://a.plex.direct:32400/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F4512&protocol=hls"));
         assert!(url.contains("&maxVideoBitrate=3000&"));
         assert!(url.contains("&session=s2&"));
+        assert!(url.contains("&X-Plex-Client-Profile-Name=Generic&"));
         assert!(url.contains("X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DvideoProfile"));
         assert!(url.ends_with("&X-Plex-Token=t"));
     }

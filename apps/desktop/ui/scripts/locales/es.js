@@ -3206,6 +3206,7 @@ const LOCALE_ES = {
   "ui.join-to-watch-it-plays-from-plex": "Únete para verlo. Se reproduce desde el servidor de Plex del anfitrión con tu propia cuenta de Plex.",
   "ui.plex-sign-in-timed-out": "Se agotó el tiempo para iniciar sesión en Plex. Inténtalo de nuevo.",
   "ui.this-device-cant-play-that-stream": "Este dispositivo no puede reproducir esa transmisión.",
+  "ui.plex-couldnt-play-this-title": "Plex no pudo reproducir este título. Vuelve a iniciarlo o elige otro.",
   "ui.private-conversations": "Conversaciones privadas",
   "ui.private-conversations-sub": "Cada mensaje se cierra para tus dispositivos y los suyos con una clave que cambia después de cada mensaje. Está activado en cualquier conversación en la que tú o la otra persona lo activéis, y en los grupos que creas.",
   "ui.turn-on-private-conversations": "¿Activar las conversaciones privadas?",

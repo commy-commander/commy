@@ -3206,6 +3206,7 @@ const LOCALE_EN = {
   "ui.join-to-watch-it-plays-from-plex": "Join to watch. It plays from the host's Plex server with your own Plex sign-in.",
   "ui.plex-sign-in-timed-out": "Plex sign-in timed out. Try again.",
   "ui.this-device-cant-play-that-stream": "This device can't play that stream.",
+  "ui.plex-couldnt-play-this-title": "Plex couldn't play this title. Start it again or pick another one.",
   "ui.private-conversations": "Private conversations",
   "ui.private-conversations-sub": "Each message is locked for your devices and theirs with a key that moves on after every message. It's on for any conversation where you or the other person turns it on, and for groups you start.",
   "ui.turn-on-private-conversations": "Turn on private conversations?",
