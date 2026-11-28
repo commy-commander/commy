@@ -518,3 +518,6 @@ html[data-look="studio"]:root[data-theme="light"] {
 html[data-look="studio"]:root body { background: var(--sky-glow), var(--sky-stars), var(--sky-ground); }
 html[data-look="studio"]:not([data-fit="slim"]):root .app::before,
 html[data-look="studio"]:not([data-fit="slim"]):root :is(.members, .thread-panel, .dm-profile) { background: var(--sky-pane); }
+html[data-look="studio"]:root :is(.count-badge, .server-icon.active + .count-badge, .pin-count, .studio-more-badge) { background: var(--accent); color: #ffffff; }
+html[data-look="studio"]:not([data-fit="slim"]):root .header-actions > #studio-more-btn[data-dot]::after { background: var(--accent); }
+html[data-look="studio"][data-fit="slim"][data-stack="on"]:root .app[data-pane] .rail-btn.strip-tile .strip-badge { background: var(--accent); color: #ffffff; }

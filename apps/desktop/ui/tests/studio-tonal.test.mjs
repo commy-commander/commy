@@ -86,3 +86,9 @@ test("the app sits on the website's sky: a deep navy with stars and two periwink
   assert.match(css, /html\[data-look="studio"\]:root body \{ background: var\(--sky-glow\), var\(--sky-stars\), var\(--sky-ground\); \}/);
   assert.match(css, /:is\(\.members, \.thread-panel, \.dm-profile\) \{ background: var\(--sky-pane\); \}/);
 });
+
+test("unread and pin counts wear periwinkle with white ink on desktop and web, like the phone", () => {
+  assert.match(css, /:root :is\(\.count-badge, \.server-icon\.active \+ \.count-badge, \.pin-count, \.studio-more-badge\) \{ background: var\(--accent\); color: #ffffff; \}/);
+  assert.match(css, /:root \.header-actions > #studio-more-btn\[data-dot\]::after \{ background: var\(--accent\); \}/);
+  assert.match(css, /:root \.app\[data-pane\] \.rail-btn\.strip-tile \.strip-badge \{ background: var\(--accent\); color: #ffffff; \}/);
+});
