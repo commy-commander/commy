@@ -357,7 +357,10 @@ impl Session {
             "account_status" => self.account_status().await,
             "verify_account_server" => self.account_status().await,
             "account_sign_out" => self.sign_out().await,
-            "web_check_session" => self.check_session().await,
+            "web_check_session" => {
+                spawn_local(self.clone().follow_kept_list());
+                self.check_session().await
+            }
             "account_moved_to" => Ok(self.moved_view()),
             "account_delete_start" => self.delete_account_start().await,
             "account_delete_finish" => self.delete_account_finish(args.code.as_deref(), args.password.as_deref()).await,
@@ -521,6 +524,7 @@ impl Session {
             "delete_message" | "set_reaction" | "pin_message" | "vote_poll" | "close_poll" | "set_thread" => self.act(cmd, args),
             "web_nudge" => {
                 self.nudge_sync();
+                spawn_local(self.clone().follow_kept_list());
                 if self.said_goodbye() {
                     self.say_here_everywhere();
                 }
@@ -1216,6 +1220,17 @@ impl Session {
         let changed = status.sealed.as_deref() != Some(sealed.as_str());
         status.sealed = Some(sealed);
         changed
+    }
+
+    async fn follow_kept_list(self: Rc<Self>) {
+        let Some(key) = self.status.borrow().key.clone().filter(|_| self.status.borrow().unlock == Unlock::Unlocked) else { return };
+        if !self.refresh_list().await {
+            return;
+        }
+        let list = self.status.borrow().sealed.as_deref().and_then(|sealed| EntryList::open(&key, sealed).ok());
+        if let Some(list) = list {
+            self.take_kept_list(list);
+        }
     }
 
     async fn earlier(&self, name: &str) -> Result<commy_net::entry_list::EarlierCopies, String> {

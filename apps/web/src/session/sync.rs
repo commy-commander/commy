@@ -858,6 +858,13 @@ impl Session {
         self.emit("web-server-look-back", json!({ "server": server.to_string(), "seq": seq }));
     }
 
+    pub(super) fn take_kept_list(self: &Rc<Self>, list: EntryList) {
+        let change = self.sync.borrow_mut().as_mut().map(|live| live.book.fold(Record::Servers { list: Box::new(list) }));
+        if let Some(change) = change {
+            self.on_account_change(change);
+        }
+    }
+
     fn on_account_change(self: &Rc<Self>, change: Change) {
         match change {
             Change::Nothing => {}
