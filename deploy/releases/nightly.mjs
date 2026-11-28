@@ -49,8 +49,13 @@ export function nightliesToPrune(versions, keep = KEEP_NIGHTLIES) {
   return newestFirst.slice(Math.max(keep, 1));
 }
 
+export function fullRef(ref) {
+  const name = String(ref ?? "").trim();
+  return name === "" || name.startsWith("refs/") ? name : `refs/heads/${name}`;
+}
+
 export function buildPlan({ event, ref, enabled, asked, sha, lastCommit, date }) {
-  const onMain = ref === "refs/heads/main";
+  const onMain = fullRef(ref) === "refs/heads/main";
   if (asked) {
     if (!onMain || !enabled) throw new Error("nightly builds run only from main, with the NIGHTLY_BUILDS variable set to true");
     return { build: true, nightly: true, reason: "a nightly was asked for" };
@@ -76,11 +81,12 @@ async function fetchManifest(url) {
 export async function planFromEnv({ env = process.env, date = new Date(), fetchJson = fetchManifest, readText = (path) => readFile(path, "utf8") } = {}) {
   const asked = env.NIGHTLY_INPUT === "true";
   const enabled = env.NIGHTLY_BUILDS === "true";
-  const wantsNightly = asked || (env.GITHUB_EVENT_NAME === "schedule" && enabled && env.GITHUB_REF === "refs/heads/main");
+  const ref = fullRef(env.GITHUB_REF);
+  const wantsNightly = asked || (env.GITHUB_EVENT_NAME === "schedule" && enabled && ref === "refs/heads/main");
   const last = wantsNightly && !asked ? await fetchJson(`${RELEASES}/${NIGHTLY}/latest.json`) : null;
   const plan = buildPlan({
     event: env.GITHUB_EVENT_NAME,
-    ref: env.GITHUB_REF,
+    ref,
     enabled,
     asked,
     sha: env.GITHUB_SHA,
@@ -96,6 +102,8 @@ export async function planFromEnv({ env = process.env, date = new Date(), fetchJ
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
+  const { GITHUB_EVENT_NAME, GITHUB_REF, NIGHTLY_BUILDS } = process.env;
+  console.log(`Event ${GITHUB_EVENT_NAME}, ref ${JSON.stringify(GITHUB_REF ?? "")}, NIGHTLY_BUILDS ${JSON.stringify(NIGHTLY_BUILDS ?? "")}`);
   planFromEnv()
     .then(async (plan) => {
       console.log(`${plan.build ? "Building" : "Not building"}: ${plan.reason}${plan.version ? ` (${plan.version})` : ""}`);

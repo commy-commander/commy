@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlan, isNightlyVersion, nightliesToPrune, nightlyVersion, planFromEnv } from "./nightly.mjs";
+import { buildPlan, fullRef, isNightlyVersion, nightliesToPrune, nightlyVersion, planFromEnv } from "./nightly.mjs";
 
 const date = new Date("2026-11-18T04:17:00Z");
 const monday = new Date("2026-11-16T04:17:00Z");
@@ -69,4 +69,19 @@ test("the plan reads the feeds and the app config it needs", async () => {
   assert.equal(plan.version, "1.0.1-nightly.20261118.42");
   const unchanged = await planFromEnv({ env: { ...env, GITHUB_SHA: "old" }, date, fetchJson: async (url) => feeds[url] ?? null, readText: async () => "{}" });
   assert.deepEqual(unchanged, { build: false, nightly: false, reason: "main has not changed since the last nightly", version: "" });
+});
+
+test("a scheduled run that names the branch without refs/heads still counts as main", () => {
+  assert.equal(fullRef("main"), "refs/heads/main");
+  assert.equal(fullRef("refs/tags/v1.0.0"), "refs/tags/v1.0.0");
+  assert.equal(fullRef(undefined), "");
+  assert.deepEqual(buildPlan({ ...main, ref: "main" }), { build: true, nightly: true, reason: "main changed since the last nightly" });
+  assert.equal(buildPlan({ ...main, ref: "feat/x" }).nightly, false);
+});
+
+test("the plan treats a bare main ref from the schedule as main", async () => {
+  const env = { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "main", NIGHTLY_BUILDS: "true", GITHUB_SHA: "new", GITHUB_RUN_NUMBER: "7" };
+  const plan = await planFromEnv({ env, date, fetchJson: async () => null, readText: async () => '{"version":"1.2.0"}' });
+  assert.equal(plan.nightly, true);
+  assert.equal(plan.version, "1.2.0-nightly.20261118.7");
 });
