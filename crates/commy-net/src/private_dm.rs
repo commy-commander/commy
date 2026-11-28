@@ -19,13 +19,20 @@ pub enum Privacy {
     Private,
     WaitingForThem,
     WaitingForUs,
+    OlderApp,
+}
+
+impl Privacy {
+    pub fn sends_plainly(self) -> bool {
+        matches!(self, Privacy::Plain | Privacy::OlderApp)
+    }
 }
 
 pub fn privacy(mine: Option<&DeviceList>, theirs: Option<&DeviceList>) -> Privacy {
     let wanted = mine.is_some_and(|list| list.private_dms) || theirs.is_some_and(|list| list.private_dms);
     match (wanted, mine, theirs) {
         (false, _, _) => Privacy::Plain,
-        (true, _, None) => Privacy::WaitingForThem,
+        (true, _, None) => Privacy::OlderApp,
         (true, None, Some(_)) => Privacy::WaitingForUs,
         (true, Some(_), Some(_)) => Privacy::Private,
     }
@@ -286,8 +293,7 @@ impl Keeper {
         let answered = !matches!(checked, Some(Err(_)));
         let (list, keys) = match checked {
             Some(Ok((list, keys))) => (Some(list), keys),
-            Some(Err(_)) => (held, Vec::new()),
-            None => (None, Vec::new()),
+            Some(Err(_)) | None => (held, Vec::new()),
         };
         if *account == self.me {
             if list.is_some() {
@@ -315,7 +321,7 @@ impl Keeper {
         let wanted = mine || theirs.is_some_and(|list| list.private_dms);
         match (wanted, self.own.is_some(), theirs.is_some() || *partner == self.me) {
             (false, _, _) => Privacy::Plain,
-            (true, _, false) => Privacy::WaitingForThem,
+            (true, _, false) => Privacy::OlderApp,
             (true, false, true) => Privacy::WaitingForUs,
             (true, true, true) => Privacy::Private,
         }
@@ -536,7 +542,7 @@ pub(crate) mod tests {
         assert_eq!(privacy(Some(&off.list.list), Some(&off.list.list)), Privacy::Plain);
         assert_eq!(privacy(Some(&on.list.list), Some(&off.list.list)), Privacy::Private);
         assert_eq!(privacy(Some(&off.list.list), Some(&on.list.list)), Privacy::Private);
-        assert_eq!(privacy(Some(&on.list.list), None), Privacy::WaitingForThem);
+        assert_eq!(privacy(Some(&on.list.list), None), Privacy::OlderApp);
         assert_eq!(privacy(None, Some(&on.list.list)), Privacy::WaitingForUs);
         assert_eq!(privacy(Some(&off.list.list), None), Privacy::Plain);
         assert_eq!(privacy(None, None), Privacy::Plain);
@@ -812,7 +818,7 @@ pub(crate) mod tests {
         alice.tend(&mut directory, 1_000);
         let bob_key = bob.identity.public();
         alice.meet(&bob_key, &mut directory, 2_000);
-        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::WaitingForThem);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::OlderApp);
         assert!(alice.keeper.seal(&alice.identity, NODE, &bob_key, &alice.post(&bob, "x")).is_err());
         assert!(!alice.keeper.partner_needs_refresh(&bob_key, 2_000 + PARTNER_FRESH_MS - 1));
         assert!(alice.keeper.partner_needs_refresh(&bob_key, 2_000 + PARTNER_FRESH_MS));
@@ -890,6 +896,24 @@ pub(crate) mod tests {
         assert!(!bob.keeper.own_known());
         bob.tend(&mut directory, 1_000);
         assert!(bob.keeper.own_known());
+    }
+
+    #[test]
+    fn someone_seen_with_keys_stays_private_when_the_service_forgets_them() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let mut bob = Side::new("bob");
+        alice.keeper.set_private(true);
+        alice.tend(&mut directory, 1_000);
+        bob.tend(&mut directory, 1_000);
+        let bob_key = bob.identity.public();
+        alice.meet(&bob_key, &mut directory, 2_000);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::Private);
+        alice.keeper.note_claimed(&bob_key, None, 3_000);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::Private);
+        assert_eq!(alice.keeper.partner_checked_ms(&bob_key), Some(3_000));
+        assert!(Privacy::OlderApp.sends_plainly() && Privacy::Plain.sends_plainly());
+        assert!(!Privacy::WaitingForThem.sends_plainly() && !Privacy::WaitingForUs.sends_plainly() && !Privacy::Private.sends_plainly());
     }
 
     #[test]

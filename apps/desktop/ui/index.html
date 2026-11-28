@@ -534,6 +534,10 @@
         <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <span id="typing-text"></span>
       </div>
+      <div class="not-private-line hidden" id="dm-not-private" role="note">
+        <span class="not-private-icon" id="dm-not-private-icon"></span>
+        <span class="not-private-text"><strong data-i18n="ui.not-private">Not private.</strong> <span id="dm-not-private-text"></span></span>
+      </div>
       <div class="composer">
         <div class="link-draft hidden" id="link-draft" role="status">
           <span class="link-draft-thumb" id="link-draft-thumb"></span>
@@ -1227,7 +1231,7 @@
         <li data-i18n="ui.private-note-previews">Phone notifications say you have a new message but don't show what it says.</li>
         <li data-i18n="ui.private-note-new-devices">A device you sign in on later gets earlier private messages copied over from one of your other devices the next time that device is open.</li>
         <li data-i18n="ui.private-note-groups">Groups you start are private too. In a group someone else started, their setting decides.</li>
-        <li data-i18n="ui.private-note-older-apps">If someone is on an older version of Commy, your messages to them wait until they update. They never go out the old way.</li>
+        <li data-i18n="ui.private-note-older-apps">If someone is on an older version of Commy, messages with them go out the regular way, and the conversation shows that it isn't private.</li>
       </ul>
       <div class="modal-actions">
         <button class="btn-secondary" id="private-dms-cancel" data-i18n="signin.cancel">Cancel</button>

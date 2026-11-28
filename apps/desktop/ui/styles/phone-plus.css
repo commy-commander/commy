@@ -15,6 +15,7 @@ html[data-look="studio"][data-fit="slim"] .main > .composer.pt-plus-open .compos
 html[data-look="studio"][data-fit="slim"] .main > .composer.pt-plus-open .composer-send { translate: 0 22px; opacity: 0; pointer-events: none; }
 html[data-look="studio"][data-fit="slim"] .main > .typing-strip { transition: opacity 140ms var(--ease-out); }
 html[data-look="studio"][data-fit="slim"] .main > .typing-strip:has(~ .composer.pt-plus-open) { opacity: 0; }
+html[data-look="studio"][data-fit="slim"] .main > .not-private-line:has(~ .composer.pt-plus-open) { opacity: 0; }
 html[data-look="studio"][data-fit="slim"] .main > .composer > .pt-plus {
   position: absolute;
   left: 56px;

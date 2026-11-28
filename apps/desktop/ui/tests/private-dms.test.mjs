@@ -17,25 +17,46 @@ test("a private conversation shows the lock and no notice", () => {
   assert.equal(view.notice, null);
 });
 
-test("waiting on the other person names them and says messages wait", () => {
+test("checking the other person names them and says messages wait", () => {
   const view = privateDmView("waiting_for_them", "Sam");
   assert.ok(!view.mark);
-  assert.match(view.notice.title, /Waiting for them to update/);
+  assert.match(view.notice.title, /Checking this conversation/);
   assert.match(view.notice.text, /Sam/);
   assert.match(view.notice.text, /wait here/);
+  assert.equal(view.open, "");
 });
 
 test("waiting on this device says so", () => {
   assert.match(privateDmView("waiting_for_us", "Sam").notice.title, /Getting this device ready/);
 });
 
-test("a plain or unknown state shows nothing", () => {
+test("a plain or unknown state says the conversation is not private", () => {
   for (const name of ["plain", "something new", undefined]) {
     const view = privateDmView(name, "Sam");
     assert.ok(!view.mark);
     assert.equal(view.notice, null);
+    assert.match(view.open, /Turn on private conversations in Settings/);
   }
-  assert.deepEqual(PRIVATE_DM_STATES, ["plain", "private", "waiting_for_them", "waiting_for_us"]);
+  assert.equal(privateDmView("private", "Sam").open, "");
+  assert.deepEqual(PRIVATE_DM_STATES, ["plain", "private", "waiting_for_them", "waiting_for_us", "older_app"]);
+});
+
+test("someone on an older app gets regular messages with a note that names them", () => {
+  const view = privateDmView("older_app", "Sam");
+  assert.ok(!view.mark);
+  assert.equal(view.notice, null);
+  assert.equal(view.open, "Sam is on an older version of Commy, so messages go out the regular way.");
+  assert.match(privateGroupView("older_app").open, /Someone here is on an older version/);
+  assert.equal(privateGroupView("older_app").notice, null);
+});
+
+test("the not private line sits with the composer and has both languages", () => {
+  const html = readFileSync(join(import.meta.dirname, "..", "index.html"), "utf8");
+  const line = html.indexOf('id="dm-not-private"');
+  assert.ok(line > html.indexOf('id="typing-strip"') && line < html.indexOf('<div class="composer">'));
+  for (const key of ["ui.not-private", "ui.not-private-dm", "ui.not-private-older", "ui.not-private-group", "ui.not-private-group-older"]) {
+    assert.ok(en[key] && es[key], key);
+  }
 });
 
 test("turning it on asks first and turning it off does not", () => {
@@ -79,13 +100,14 @@ test("the backup key is shown once and Done waits for the saved box", () => {
   assert.ok(modal.includes("readonly"));
 });
 
-test("a private group shows its own lock text and waits for everyone to update", () => {
+test("a private group shows its own lock text and waits while it checks", () => {
   const view = privateGroupView("private");
   assert.ok(view.mark);
   assert.match(view.title, /people in this group/);
   const waiting = privateGroupView("waiting_for_them");
   assert.ok(!waiting.mark);
-  assert.match(waiting.notice.title, /Waiting for everyone to update/);
+  assert.match(waiting.notice.title, /Checking this group/);
   assert.equal(privateGroupView("plain").notice, null);
+  assert.match(privateGroupView("plain").open, /person who started this group/);
   assert.equal(privateGroupView("something new").mark, false);
 });

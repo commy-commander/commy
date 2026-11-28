@@ -152,7 +152,7 @@ pub fn privacy_with(app: &App, partner: UserId) -> Privacy {
     let Some(key) = dm_sync::partner_key(app, partner) else {
         return match with_keeper(app, |keeper| keeper.own_setting()) {
             None | Some(Some(false)) => Privacy::Plain,
-            Some(Some(true)) => Privacy::WaitingForThem,
+            Some(Some(true)) => Privacy::OlderApp,
             Some(None) => Privacy::WaitingForUs,
         };
     };
@@ -181,6 +181,7 @@ pub fn state_name(privacy: Privacy) -> &'static str {
         Privacy::Private => "private",
         Privacy::WaitingForThem => "waiting_for_them",
         Privacy::WaitingForUs => "waiting_for_us",
+        Privacy::OlderApp => "older_app",
     }
 }
 
@@ -308,7 +309,7 @@ pub async fn prepare(app: &App, partner: UserId) -> Privacy {
     })
     .unwrap_or((Privacy::Plain, None, Vec::new()));
     let fresh_for = match privacy {
-        Privacy::WaitingForThem | Privacy::WaitingForUs => WAITING_RECHECK_MS,
+        Privacy::WaitingForThem | Privacy::WaitingForUs | Privacy::OlderApp => WAITING_RECHECK_MS,
         _ => private_dm::PARTNER_FRESH_MS,
     };
     let stale = checked.is_none_or(|at| now - at >= fresh_for);
@@ -326,6 +327,10 @@ pub async fn outgoing(app: &App, partner: UserId, envelope: DmEnvelope) -> Optio
     }
     match prepare(app, partner).await {
         Privacy::Plain => Some(envelope),
+        Privacy::OlderApp => {
+            tracing::info!("sending a regular message to {partner}: they are on an app without private conversations");
+            Some(envelope)
+        }
         privacy @ (Privacy::WaitingForThem | Privacy::WaitingForUs) => {
             tracing::info!("holding a message for {partner}: private conversations are {}", state_name(privacy));
             None

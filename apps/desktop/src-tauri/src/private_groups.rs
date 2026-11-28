@@ -61,7 +61,7 @@ fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments:
     }
     let Some(shape) = GroupShape::of(state) else { return Some(Err(WAITING.to_string())) };
     let sealed = with_loaded_keeper(|keeper| match keeper.privacy_of(&shape) {
-        Privacy::Plain => None,
+        Privacy::Plain | Privacy::OlderApp => None,
         Privacy::WaitingForThem | Privacy::WaitingForUs => Some(Err(WAITING.to_string())),
         Privacy::Private => Some(keeper.seal_group(state.server.id, message, content, attachments).map_err(|e| {
             tracing::info!("could not seal a private group message: {e}");
@@ -89,7 +89,7 @@ pub fn privacy(app: &App, sid: ServerId) -> Privacy {
 }
 
 pub fn is_private(app: &App, sid: ServerId) -> bool {
-    privacy(app, sid) != Privacy::Plain
+    !privacy(app, sid).sends_plainly()
 }
 
 pub fn url_of_account(app: &App, account: &IdentityKey) -> Option<String> {
@@ -135,7 +135,7 @@ pub async fn prepare(app: &App, sid: ServerId) -> Privacy {
 
 pub async fn ready(app: &App, sid: ServerId) -> Result<(), String> {
     match prepare(app, sid).await {
-        Privacy::Plain => Ok(()),
+        Privacy::Plain | Privacy::OlderApp => Ok(()),
         Privacy::WaitingForThem | Privacy::WaitingForUs => Err(WAITING.into()),
         Privacy::Private => share(app, sid).await,
     }

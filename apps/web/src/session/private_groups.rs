@@ -57,7 +57,7 @@ fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments:
     }
     let Some(shape) = GroupShape::of(state) else { return Some(Err(WAITING.to_string())) };
     with_loaded_keeper(|keeper| match keeper.privacy_of(&shape) {
-        Privacy::Plain => None,
+        Privacy::Plain | Privacy::OlderApp => None,
         Privacy::WaitingForThem | Privacy::WaitingForUs => Some(Err(WAITING.to_string())),
         Privacy::Private => Some(keeper.seal_group(state.server.id, message, content, attachments).map_err(|_| NOT_READY.to_string())),
     })
@@ -144,7 +144,7 @@ impl Session {
 
     pub(super) async fn private_group_ready(&self, server: ServerId) -> Result<(), String> {
         match self.prepare_private_group(server).await {
-            Privacy::Plain => Ok(()),
+            Privacy::Plain | Privacy::OlderApp => Ok(()),
             Privacy::WaitingForThem | Privacy::WaitingForUs => Err(WAITING.into()),
             Privacy::Private => self.share_group_key(server).await,
         }

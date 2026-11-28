@@ -43,7 +43,10 @@ deploy                  Self-hosting stack and deploy pipeline
   service. A device that wants to talk privately takes one key for each of
   the other person's devices, opens a ratcheting session with each, and puts
   one sealed copy per device inside the direct message. Older apps see a note
-  to update in place of the message. Until a device has read both its own
+  to update in place of the message. A person who has never published a
+  device list is on an older version, so messages to them go out the regular
+  way. Once a device has seen someone's list, it keeps sealing for them even
+  if the sync service later stops returning it. Until a device has read both its own
   setting and the other person's from the sync service, it holds messages
   rather than sending them plainly.
 - When a device joins an account, an older device of the same account seals

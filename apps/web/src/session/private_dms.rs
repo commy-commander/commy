@@ -57,6 +57,7 @@ pub(super) fn state_name(privacy: Privacy) -> &'static str {
         Privacy::Private => "private",
         Privacy::WaitingForThem => "waiting_for_them",
         Privacy::WaitingForUs => "waiting_for_us",
+        Privacy::OlderApp => "older_app",
     }
 }
 
@@ -205,7 +206,7 @@ impl Session {
         let Some(key) = self.partner_identity(partner) else {
             return match self.with_keeper(|keeper| keeper.own_setting()) {
                 None | Some(Some(false)) => Privacy::Plain,
-                Some(Some(true)) => Privacy::WaitingForThem,
+                Some(Some(true)) => Privacy::OlderApp,
                 Some(None) => Privacy::WaitingForUs,
             };
         };
@@ -216,7 +217,7 @@ impl Session {
             return Privacy::Plain;
         };
         let fresh_for = match privacy {
-            Privacy::WaitingForThem | Privacy::WaitingForUs => WAITING_RECHECK_MS,
+            Privacy::WaitingForThem | Privacy::WaitingForUs | Privacy::OlderApp => WAITING_RECHECK_MS,
             _ => private_dm::PARTNER_FRESH_MS,
         };
         let stale = checked.is_none_or(|at| now - at >= fresh_for);
@@ -240,7 +241,7 @@ impl Session {
             return Some(envelope);
         }
         match self.prepare_private(partner).await {
-            Privacy::Plain => Some(envelope),
+            Privacy::Plain | Privacy::OlderApp => Some(envelope),
             Privacy::WaitingForThem | Privacy::WaitingForUs => None,
             Privacy::Private => {
                 let (Some((_, identity)), Some(key), Some(node)) = (self.me_and_key(), self.partner_identity(partner), self.node_hex()) else {

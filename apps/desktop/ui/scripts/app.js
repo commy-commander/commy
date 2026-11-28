@@ -2043,7 +2043,7 @@ async function mockInvoke(cmd, args = {}) {
     case "set_profile_privacy": mockSafety().profile_policy = args.policy; return null;
     case "private_dms_on": return Boolean(mock.privateDms);
     case "set_private_dms": mock.privateDms = Boolean(args.on); return mock.privateDms;
-    case "dm_privacy": return mock.privateDms ? "private" : "plain";
+    case "dm_privacy": return mock.dmPrivacy || (mock.privateDms ? "private" : "plain");
     case "group_privacy": return mock.privateDms ? "private" : "plain";
     case "private_backup_status": return { on: Boolean(mock.privateBackup), last_ms: mock.privateBackup ? Date.now() - 3600000 : null };
     case "turn_on_private_backup": mock.privateBackup = true; return "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567-ABCD-EFGH-IJKL-MNOP-QRST";
@@ -2312,6 +2312,7 @@ const STROKE_ICONS = {
   emojiHeart: "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z",
   emojiFlag: "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7",
   globe: "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20",
+  lockOpen: "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 9.9-1",
 };
 
 function svgIcon(name, size = 20) {
@@ -22705,6 +22706,11 @@ function paintPrivacy(view) {
   if (view.mark) mark.appendChild(svgIcon("lock", 14));
   mark.title = view.title;
   mark.setAttribute("aria-label", view.title);
+  const line = $("dm-not-private");
+  line.classList.toggle("hidden", !view.open);
+  line.title = view.open ? `${t("ui.not-private")} ${view.open}` : "";
+  $("dm-not-private-icon").replaceChildren(svgIcon("lockOpen", 14));
+  $("dm-not-private-text").textContent = view.open || "";
   const bar = $("dm-private-waiting");
   bar.classList.toggle("hidden", !view.notice);
   if (!view.notice) return;
@@ -22716,6 +22722,7 @@ function paintPrivacy(view) {
 function hideDmPrivacy() {
   $("dm-private-mark").classList.add("hidden");
   $("dm-private-waiting").classList.add("hidden");
+  $("dm-not-private").classList.add("hidden");
 }
 
 async function renderPrivateDmsSetting() {

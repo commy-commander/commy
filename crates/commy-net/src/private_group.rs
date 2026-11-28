@@ -92,15 +92,19 @@ impl Keeper {
         if self.own.is_none() {
             return Privacy::WaitingForUs;
         }
-        if !self.group_waiting_for(members).is_empty() {
+        let without_keys = self.group_waiting_for(members);
+        if without_keys.iter().any(|member| !self.partner_known(member)) {
             return Privacy::WaitingForThem;
+        }
+        if !without_keys.is_empty() {
+            return Privacy::OlderApp;
         }
         Privacy::Private
     }
 
     pub fn privacy_of(&self, shape: &GroupShape) -> Privacy {
         match self.group_privacy(&shape.owner.1, &shape.accounts()) {
-            Privacy::Private if shape.missing_identity => Privacy::WaitingForThem,
+            Privacy::Private if shape.missing_identity => Privacy::OlderApp,
             privacy => privacy,
         }
     }
@@ -308,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn the_owners_setting_makes_a_group_private_and_waits_for_members_without_keys() {
+    fn the_owners_setting_makes_a_group_private_and_goes_plainly_while_a_member_is_on_an_older_app() {
         let mut directory = Directory::new();
         let mut owner = Side::new("owner");
         let mut member = Side::new("member");
@@ -319,10 +323,10 @@ mod tests {
         let group = Group::of(&[&owner, &member, &late]);
         assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForThem);
         meet_all(&mut member, &group, &mut directory, 2_000);
-        assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForThem);
+        assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::OlderApp);
         assert_eq!(member.keeper.group_waiting_for(&group.members), vec![late.identity.public()]);
         meet_all(&mut owner, &group, &mut directory, 2_000);
-        assert_eq!(owner.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForThem);
+        assert_eq!(owner.keeper.group_privacy(&group.owner, &group.members), Privacy::OlderApp);
         let two = Group { members: group.members[..2].to_vec(), ..Group::of(&[&owner, &member]) };
         assert_eq!(owner.keeper.group_privacy(&two.owner, &two.members), Privacy::Private);
         assert_eq!(member.keeper.group_privacy(&owner.identity.public(), &two.members), Privacy::Private);
