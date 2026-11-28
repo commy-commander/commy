@@ -12,6 +12,14 @@ function privateDmView(stateName, name) {
   return { mark: false, title: "", notice: null };
 }
 
+function privateGroupView(stateName) {
+  const known = PRIVATE_DM_STATES.includes(stateName) ? stateName : "plain";
+  if (known === "private") return { mark: true, title: t("ui.private-group-mark"), notice: null };
+  if (known === "waiting_for_them") return { mark: false, title: "", notice: { title: t("ui.private-group-waiting-title"), text: t("ui.private-group-waiting") } };
+  if (known === "waiting_for_us") return { mark: false, title: "", notice: { title: t("ui.private-waiting-for-us-title"), text: t("ui.private-waiting-for-us") } };
+  return { mark: false, title: "", notice: null };
+}
+
 function privateDmsAsksFirst(turningOn) {
   return Boolean(turningOn);
 }
@@ -28,5 +36,5 @@ function privateBackupRestored(count) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PRIVATE_DM_STATES, privateDmView, privateDmsAsksFirst, privateBackupView, privateBackupRestored };
+  module.exports = { PRIVATE_DM_STATES, privateDmView, privateGroupView, privateDmsAsksFirst, privateBackupView, privateBackupRestored };
 }

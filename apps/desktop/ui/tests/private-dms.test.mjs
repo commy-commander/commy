@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { PRIVATE_DM_STATES, privateDmView, privateDmsAsksFirst } = require("../scripts/private-dms.js");
+const { PRIVATE_DM_STATES, privateDmView, privateGroupView, privateDmsAsksFirst } = require("../scripts/private-dms.js");
 const en = require("../scripts/locales/en.js");
 const es = require("../scripts/locales/es.js");
 
@@ -77,4 +77,15 @@ test("the backup key is shown once and Done waits for the saved box", () => {
   assert.ok(modal.includes('id="private-backup-done" data-i18n="ui.done" disabled'));
   assert.ok(modal.includes('id="private-backup-saved"'));
   assert.ok(modal.includes("readonly"));
+});
+
+test("a private group shows its own lock text and waits for everyone to update", () => {
+  const view = privateGroupView("private");
+  assert.ok(view.mark);
+  assert.match(view.title, /people in this group/);
+  const waiting = privateGroupView("waiting_for_them");
+  assert.ok(!waiting.mark);
+  assert.match(waiting.notice.title, /Waiting for everyone to update/);
+  assert.equal(privateGroupView("plain").notice, null);
+  assert.equal(privateGroupView("something new").mark, false);
 });

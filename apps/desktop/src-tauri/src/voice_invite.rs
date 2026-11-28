@@ -49,6 +49,7 @@ pub async fn send_voice_invite(
     }
     let mut message = Message::new(to_cid, profile.id, "");
     message.attachments.push(invite.into_attachment());
+    crate::private_groups::ready(&app, to_sid).await?;
     let _signing = app.signing.read().await;
     seal_and_sign(&app, to_sid, &mut message)?;
     if !signed_fits_one_gossip_frame(&message) {

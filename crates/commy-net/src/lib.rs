@@ -16,6 +16,7 @@ pub mod mirror;
 pub mod node;
 pub mod private_backup;
 pub mod private_dm;
+pub mod private_group;
 pub mod private_history;
 pub mod protocol;
 pub mod relays;

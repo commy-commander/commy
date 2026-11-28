@@ -1,9 +1,9 @@
 use std::collections::{BTreeSet, HashMap};
 
-use commy_core::{DmAction, DmMessage, Identity, IdentityKey};
+use commy_core::{DmAction, DmMessage, Identity, IdentityKey, ServerId};
 use commy_privacy::{
-    ClaimedKeys, DeviceKey, DeviceList, Envelope, KeyUpload, LocalDevice, OneTimeKey, PrivacyError, Recipient, SignedDeviceList,
-    ONE_TIME_KEYS_TO_PUBLISH,
+    ClaimedKeys, DeviceKey, DeviceList, Envelope, InboundSenderKeys, KeyUpload, LocalDevice, OneTimeKey, OutboundSenderKey,
+    PrivacyError, Recipient, SignedDeviceList, ONE_TIME_KEYS_TO_PUBLISH,
 };
 use serde::{Deserialize, Serialize};
 
@@ -123,9 +123,9 @@ pub struct PendingUpload {
 }
 
 pub struct Keeper {
-    me: IdentityKey,
-    device: LocalDevice,
-    own: Option<SignedDeviceList>,
+    pub(crate) me: IdentityKey,
+    pub(crate) device: LocalDevice,
+    pub(crate) own: Option<SignedDeviceList>,
     partners: HashMap<IdentityKey, Known>,
     left: Option<u32>,
     published_ms: Option<i64>,
@@ -133,6 +133,8 @@ pub struct Keeper {
     wanted: Option<bool>,
     copied_to: BTreeSet<DeviceKey>,
     backup: Option<BackupState>,
+    pub(crate) group_out: HashMap<ServerId, OutboundSenderKey>,
+    pub(crate) group_in: InboundSenderKeys,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -147,6 +149,10 @@ struct SavedKeeper {
     wanted: Option<bool>,
     copied_to: BTreeSet<DeviceKey>,
     backup: Option<BackupState>,
+    #[serde(default, with = "commy_core::wire_layout::later::keeper_group_out")]
+    group_out: Vec<Vec<u8>>,
+    #[serde(default, with = "commy_core::wire_layout::later::keeper_group_in")]
+    group_in: Vec<u8>,
 }
 
 impl Keeper {
@@ -162,6 +168,8 @@ impl Keeper {
             wanted: None,
             copied_to: BTreeSet::new(),
             backup: None,
+            group_out: HashMap::new(),
+            group_in: InboundSenderKeys::new(),
         }
     }
 
@@ -400,6 +408,8 @@ impl Keeper {
             wanted: self.wanted,
             copied_to: self.copied_to.clone(),
             backup: self.backup.clone(),
+            group_out: self.group_out.values().map(|key| key.save(base_key)).collect::<Result<_, _>>()?,
+            group_in: if self.group_in.is_empty() { Vec::new() } else { self.group_in.save(base_key)? },
         };
         commy_core::wire_layout::encode(&saved).map_err(|_| PrivacyError::Encoding)
     }
@@ -417,6 +427,13 @@ impl Keeper {
             wanted: saved.wanted,
             copied_to: saved.copied_to,
             backup: saved.backup,
+            group_out: saved
+                .group_out
+                .iter()
+                .filter_map(|bytes| OutboundSenderKey::load(bytes, base_key).ok())
+                .map(|key| (key.group(), key))
+                .collect(),
+            group_in: if saved.group_in.is_empty() { InboundSenderKeys::new() } else { InboundSenderKeys::load(&saved.group_in, base_key)? },
         })
     }
 }
@@ -429,7 +446,7 @@ fn newest(a: Option<SignedDeviceList>, b: Option<SignedDeviceList>) -> Option<Si
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use commy_core::{MessageId, UserProfile};
 
@@ -602,7 +619,7 @@ mod tests {
         assert_eq!(to.len(), 3);
     }
 
-    struct Directory {
+    pub(crate) struct Directory {
         lists: HashMap<IdentityKey, SignedDeviceList>,
         keys: Vec<OneTimeKey>,
         fallbacks: HashMap<DeviceKey, OneTimeKey>,
@@ -610,11 +627,11 @@ mod tests {
     }
 
     impl Directory {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self { lists: HashMap::new(), keys: Vec::new(), fallbacks: HashMap::new(), last_at: HashMap::new() }
         }
 
-        fn publish(&mut self, upload: &KeyUpload, now: i64) -> Result<u32, PrivacyError> {
+        pub(crate) fn publish(&mut self, upload: &KeyUpload, now: i64) -> Result<u32, PrivacyError> {
             let checked = upload.check(self.lists.get(&upload.account), self.last_at.get(&upload.device).copied(), now)?;
             if let Some(list) = checked.list {
                 self.lists.insert(upload.account, list);
@@ -628,12 +645,12 @@ mod tests {
             Ok(self.keys.iter().filter(|key| key.device == upload.device).count() as u32)
         }
 
-        fn list_of(&self, account: &IdentityKey) -> Option<Vec<u8>> {
+        pub(crate) fn list_of(&self, account: &IdentityKey) -> Option<Vec<u8>> {
             let list = self.lists.get(account)?.clone();
             Some(ClaimedKeys { list: Some(list), keys: Vec::new() }.to_bytes().unwrap())
         }
 
-        fn claim(&mut self, account: &IdentityKey) -> Option<Vec<u8>> {
+        pub(crate) fn claim(&mut self, account: &IdentityKey) -> Option<Vec<u8>> {
             let list = self.lists.get(account)?.clone();
             let mut keys = Vec::new();
             for device in list.list.keys() {
@@ -646,14 +663,14 @@ mod tests {
         }
     }
 
-    struct Side {
-        identity: Identity,
-        profile: UserProfile,
-        keeper: Keeper,
+    pub(crate) struct Side {
+        pub(crate) identity: Identity,
+        pub(crate) profile: UserProfile,
+        pub(crate) keeper: Keeper,
     }
 
     impl Side {
-        fn new(name: &str) -> Self {
+        pub(crate) fn new(name: &str) -> Self {
             let identity = Identity::generate();
             let mut profile = UserProfile::new(name);
             profile.identity = Some(identity.public());
@@ -661,11 +678,11 @@ mod tests {
             Self { identity, profile, keeper }
         }
 
-        fn linked(&self) -> Self {
+        pub(crate) fn linked(&self) -> Self {
             Self { identity: self.identity.clone(), profile: self.profile.clone(), keeper: Keeper::new(self.identity.public()) }
         }
 
-        fn tend(&mut self, directory: &mut Directory, now: i64) {
+        pub(crate) fn tend(&mut self, directory: &mut Directory, now: i64) {
             let me = self.identity.public();
             let fetched = directory.list_of(&me);
             let pending = self.keeper.upload(&self.identity, fetched.as_deref(), now).unwrap();
@@ -673,7 +690,7 @@ mod tests {
             self.keeper.published(pending, left, now);
         }
 
-        fn meet(&mut self, account: &IdentityKey, directory: &mut Directory, now: i64) {
+        pub(crate) fn meet(&mut self, account: &IdentityKey, directory: &mut Directory, now: i64) {
             let found = directory.claim(account);
             let keys = self.keeper.note_claimed(account, found.as_deref(), now);
             self.keeper.start_sessions(account, &keys);

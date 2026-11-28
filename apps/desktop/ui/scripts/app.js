@@ -2044,6 +2044,7 @@ async function mockInvoke(cmd, args = {}) {
     case "private_dms_on": return Boolean(mock.privateDms);
     case "set_private_dms": mock.privateDms = Boolean(args.on); return mock.privateDms;
     case "dm_privacy": return mock.privateDms ? "private" : "plain";
+    case "group_privacy": return mock.privateDms ? "private" : "plain";
     case "private_backup_status": return { on: Boolean(mock.privateBackup), last_ms: mock.privateBackup ? Date.now() - 3600000 : null };
     case "turn_on_private_backup": mock.privateBackup = true; return "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567-ABCD-EFGH-IJKL-MNOP-QRST";
     case "turn_off_private_backup": mock.privateBackup = false; return null;
@@ -22063,7 +22064,8 @@ function setViewMode(mode) {
   paintNarrowRail();
   $("members-btn").classList.toggle("hidden", dm);
   $("member-list").classList.toggle("hidden", dm);
-  if (!dm) hideDmPrivacy();
+  if (group) renderGroupPrivacy(state.currentServer.id);
+  else if (!dm) hideDmPrivacy();
   $("invite-btn").classList.toggle("hidden", home);
   $("server-settings-btn").classList.toggle("hidden", home);
   $("server-name").classList.toggle("hidden", home);
@@ -22684,7 +22686,19 @@ async function renderDmPrivacy(userId, name) {
     stateName = await invoke("dm_privacy", { userId });
   } catch {}
   if (!state.currentDm || state.currentDm.user !== userId || state.view !== "dm") return;
-  const view = privateDmView(stateName, name);
+  paintPrivacy(privateDmView(stateName, name));
+}
+
+async function renderGroupPrivacy(serverId) {
+  let stateName = "plain";
+  try {
+    stateName = await invoke("group_privacy", { serverId });
+  } catch {}
+  if (state.view !== "server" || !state.currentServer || state.currentServer.id !== serverId) return;
+  paintPrivacy(privateGroupView(stateName));
+}
+
+function paintPrivacy(view) {
   const mark = $("dm-private-mark");
   mark.classList.toggle("hidden", !view.mark);
   mark.replaceChildren();
@@ -22787,7 +22801,12 @@ async function savePrivateDms(on) {
     toast(String(e));
   }
   await renderPrivateDmsSetting();
+  renderOpenPrivacy();
+}
+
+function renderOpenPrivacy() {
   if (state.view === "dm" && state.currentDm) renderDmPrivacy(state.currentDm.user, state.currentDm.name);
+  else if (state.view === "server" && state.currentServer && state.currentServer.group) renderGroupPrivacy(state.currentServer.id);
 }
 
 function wirePrivateDms() {
@@ -26569,7 +26588,7 @@ function wireEvents() {
     });
     window.__TAURI__.event.listen("private-dms-changed", async () => {
       renderPrivateDmsSetting();
-      if (state.view === "dm" && state.currentDm) renderDmPrivacy(state.currentDm.user, state.currentDm.name);
+      renderOpenPrivacy();
     });
     window.__TAURI__.event.listen("dm-changed", async event => {
       if (state.view !== "dm") return;

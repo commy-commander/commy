@@ -52,6 +52,11 @@ deploy                  Self-hosting stack and deploy pipeline
   neither read nor add to it. A full copy is written every 30 days and new
   messages every few hours, and a restore reads the stream and adds what is
   missing.
+- In a private group each device has its own sender key that moves on with
+  every message. It hands that key to every member device through the same
+  per-device mailboxes, sealed with the session between the two devices, and
+  makes a new one when someone leaves, when a device is removed, and every
+  week. Apps that can't read it see a locked message.
 - Invites are self-contained tickets. Short invite links store the ticket
   sealed with a key that only the link carries, so the account server cannot
   read it.

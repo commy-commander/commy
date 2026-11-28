@@ -5,9 +5,45 @@ use commy_core::ids::DriveId;
 use commy_core::search_keys::{GameDbKey, GifKey};
 use commy_core::{Attachment, ChannelId, Identity, Message, MessageId, Permissions, ServerEvent, ServerState, UserId};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 
 pub const KEY_PENDING: &str = "this channel's key has not reached you yet; try again in a moment";
+
+pub const SENT_PRIVATELY: &str = "this message was sent privately, so it can only be edited while the group is private";
+
+pub type OpenedBody = (String, Vec<Attachment>);
+pub type OpenPrivate = fn(&ServerState, &Message) -> Option<OpenedBody>;
+pub type SealPrivate = fn(&ServerState, &Message, &str, &[Attachment]) -> Option<Result<String, String>>;
+
+#[derive(Debug, Clone, Copy)]
+pub struct PrivateGroups {
+    pub open: OpenPrivate,
+    pub seal: SealPrivate,
+}
+
+static PRIVATE_GROUPS: RwLock<Option<PrivateGroups>> = RwLock::new(None);
+
+pub fn set_private_groups(hooks: Option<PrivateGroups>) {
+    if let Ok(mut held) = PRIVATE_GROUPS.write() {
+        *held = hooks;
+    }
+}
+
+fn private_groups() -> Option<PrivateGroups> {
+    *PRIVATE_GROUPS.read().ok()?
+}
+
+fn open_private(state: &ServerState, message: &Message) -> Option<Message> {
+    let (content, attachments) = (private_groups()?.open)(state, message)?;
+    Some(Message { content, attachments, ..message.clone() })
+}
+
+fn seal_private(state: &ServerState, message: &Message, content: &str, attachments: &[Attachment]) -> Option<Result<String, String>> {
+    if !state.server.group {
+        return None;
+    }
+    (private_groups()?.seal)(state, message, content, attachments)
+}
 
 #[derive(Debug, Default)]
 pub struct KeyHolder {
@@ -39,8 +75,10 @@ impl KeyHolder {
         if !channel_key::is_sealed(&message.content) {
             return Some(message.clone());
         }
-        let mut opened =
-            self.with_ring(state, message.channel, |ring| channel_key::read_message(state.server.id, message, ring))??;
+        let mut opened = match channel_key::is_private_body(&message.content) {
+            true => open_private(state, message)?,
+            false => self.with_ring(state, message.channel, |ring| channel_key::read_message(state.server.id, message, ring))??,
+        };
         let perms = state.server.permissions_for(opened.author);
         if !perms.allows(Permissions::ATTACH_FILES) {
             opened.attachments.retain(|a| !a.is_plain_file());
@@ -180,6 +218,11 @@ impl KeyHolder {
     }
 
     pub fn seal_outgoing(&self, state: &ServerState, message: &mut Message) -> Result<(), String> {
+        if let Some(sealed) = seal_private(state, message, &message.content, &message.attachments) {
+            message.content = sealed?;
+            message.attachments.clear();
+            return Ok(());
+        }
         if !is_private(state, message.channel) {
             return Ok(());
         }
@@ -190,6 +233,13 @@ impl KeyHolder {
     }
 
     pub fn seal_edit(&self, state: &ServerState, original: &Message, content: String) -> Result<String, String> {
+        if channel_key::is_private_body(&original.content) {
+            let attachments = open_private(state, original).ok_or(KEY_PENDING)?.attachments;
+            return seal_private(state, original, &content, &attachments).unwrap_or(Err(SENT_PRIVATELY.into()));
+        }
+        if let Some(sealed) = seal_private(state, original, &content, &original.attachments) {
+            return sealed;
+        }
         let sealed_before = channel_key::is_sealed(&original.content);
         if !sealed_before && !is_private(state, original.channel) {
             return Ok(content);
@@ -312,6 +362,45 @@ fn task_for(state: &ServerState, scope: KeyScope, me: UserId, ring: &Keyring) ->
 mod tests {
     use super::*;
     use commy_core::{Identity, Server, UserProfile};
+
+    static TEST_GROUP: std::sync::OnceLock<commy_core::ServerId> = std::sync::OnceLock::new();
+
+    fn test_open(state: &ServerState, message: &Message) -> Option<(String, Vec<Attachment>)> {
+        if Some(&state.server.id) != TEST_GROUP.get() {
+            return None;
+        }
+        let bytes = channel_key::private_body(&message.content)?;
+        Some((String::from_utf8(bytes).ok()?, Vec::new()))
+    }
+
+    fn test_seal(state: &ServerState, _message: &Message, content: &str, _attachments: &[Attachment]) -> Option<Result<String, String>> {
+        (Some(&state.server.id) == TEST_GROUP.get()).then(|| Ok(channel_key::wrap_private_body(content.as_bytes())))
+    }
+
+    #[test]
+    fn a_private_group_seals_and_opens_through_the_app_hooks() {
+        let identity = Identity::generate();
+        let mut profile = UserProfile::new("owner");
+        profile.identity = Some(identity.public());
+        let owner = profile.id;
+        let mut state = ServerState::new(Server::group(owner));
+        state.profiles.insert(owner, profile);
+        TEST_GROUP.set(state.server.id).unwrap();
+        set_private_groups(Some(PrivateGroups { open: test_open, seal: test_seal }));
+        let keys = KeyHolder::as_user(owner, identity);
+        let channel = state.server.channels[0].id;
+        let mut message = Message::new(channel, owner, "just us");
+        keys.seal_outgoing(&state, &mut message).unwrap();
+        assert!(channel_key::is_private_body(&message.content));
+        assert_eq!(keys.open(&state, &message).unwrap().content, "just us");
+        let edited = keys.seal_edit(&state, &message, "just us two".into()).unwrap();
+        assert!(channel_key::is_private_body(&edited));
+
+        let plain = ServerState::new(Server::new("s", owner));
+        let mut elsewhere = Message::new(plain.server.channels[0].id, owner, "hello");
+        keys.seal_outgoing(&plain, &mut elsewhere).unwrap();
+        assert_eq!(elsewhere.content, "hello");
+    }
 
     #[test]
     fn an_owner_can_move_the_community_to_a_fresh_key_on_demand() {

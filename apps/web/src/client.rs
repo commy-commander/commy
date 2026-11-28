@@ -918,7 +918,10 @@ impl Client {
         let state = servers.get(&server)?;
         let private = state.server.channel(message.channel).is_some_and(|c| c.is_private());
         let opened = keys.open(state, message)?;
-        let text = server_wake::wake_text(&opened.content, &message.attachments);
+        let text = match commy_net::private_group::is_private(message) {
+            true => String::new(),
+            false => server_wake::wake_text(&opened.content, &message.attachments),
+        };
         Some((private, server_wake::ring_plan(state, me, message.channel, &opened.content, due()), text))
     }
 }

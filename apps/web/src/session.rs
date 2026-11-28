@@ -48,6 +48,7 @@ mod links;
 mod moved;
 mod passes;
 mod private_dms;
+mod private_groups;
 mod pictures;
 mod plex;
 mod profile;
@@ -305,6 +306,7 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<Value, String> {
 
 impl Session {
     pub fn new(host: Host, origin: String, relays: Option<String>) -> Rc<Self> {
+        commy_view::keys::set_private_groups(Some(private_groups::hooks()));
         Rc::new(Self {
             host,
             origin,
@@ -497,9 +499,18 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
-            "edit_message" | "delete_message" | "set_reaction" | "pin_message" | "vote_poll" | "close_poll" | "set_thread" => {
-                self.act(cmd, args)
+            "edit_message" => {
+                let server: ServerId = parse(args.server_id.as_ref(), "server")?;
+                self.private_group_ready(server).await?;
+                let done = self.act(cmd, args);
+                self.save_private_group(server);
+                done
             }
+            "group_privacy" => {
+                let server: ServerId = parse(args.server_id.as_ref(), "server")?;
+                Ok(json!(private_dms::state_name(self.prepare_private_group(server).await)))
+            }
+            "delete_message" | "set_reaction" | "pin_message" | "vote_poll" | "close_poll" | "set_thread" => self.act(cmd, args),
             "web_nudge" => {
                 self.nudge_sync();
                 if self.said_goodbye() {
@@ -1468,7 +1479,9 @@ impl Session {
         commy_view::sync_host::refuse_when_blocked(self.sync_host_blocked(server))?;
         let channel: ChannelId = parse(args.channel_id.as_ref(), "channel")?;
         let reply_to: Option<MessageId> = args.reply_to.as_ref().map(|r| parse(Some(r), "message")).transpose()?;
+        self.private_group_ready(server).await?;
         let (message, view) = self.client.borrow().compose(server, channel, args.content.as_deref().unwrap_or(""), reply_to, args.tts.unwrap_or(false))?;
+        self.save_private_group(server);
         self.deliver(server, message, view).await
     }
 
@@ -1483,7 +1496,9 @@ impl Session {
             multi: args.multi.unwrap_or(false),
             hours: args.hours,
         };
+        self.private_group_ready(server).await?;
         let (message, view) = self.client.borrow().compose_poll(server, channel, form)?;
+        self.save_private_group(server);
         self.deliver(server, message, view).await
     }
 

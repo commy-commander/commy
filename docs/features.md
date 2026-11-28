@@ -75,6 +75,9 @@
   messages copied over from one of your other devices.
   You can also back them up with a backup key that is shown once and kept
   only by you, then restore them on any device with that key.
+  Groups follow the setting of the person who started them: when it's on, every
+  message in the group is locked for the devices of the people in it, and
+  sending waits until everyone is on a version that can read it.
 - **Presence and notifications.** Status, Do Not Disturb with a "back at"
   time, appear offline, notification toasts, and a notification level or a
   timed mute for each server and each channel. An optional toast when a

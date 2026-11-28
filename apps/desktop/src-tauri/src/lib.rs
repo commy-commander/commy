@@ -53,6 +53,7 @@ mod panic_log;
 mod stream_ink;
 mod persist;
 mod private_dms;
+mod private_groups;
 mod picker;
 mod pictures;
 mod pins;
@@ -965,10 +966,14 @@ async fn send_message(
         let state = servers.get(&sid).ok_or("unknown server")?;
         view::forum::inside_post(state, cid, message.reply_to)?;
     }
-    let card = preview_card(&app, sid, &message, preview_url.as_deref()).await;
+    let card = match private_groups::is_private(&app, sid) {
+        true => None,
+        false => preview_card(&app, sid, &message, preview_url.as_deref()).await,
+    };
     let carries_card = card.is_some();
     let draft = message.clone();
     message.attachments.extend(card);
+    private_groups::ready(&app, sid).await?;
     let _signing = app.signing.read().await;
     seal_and_sign(&app, sid, &mut message)?;
     if carries_card && !signed_fits_one_gossip_frame(&message) {
@@ -1002,6 +1007,7 @@ async fn send_poll(
     };
     let mut message = Message::new(cid, profile.id, "");
     message.attachments.push(poll.into_attachment());
+    private_groups::ready(&app, sid).await?;
     let _signing = app.signing.read().await;
     seal_and_sign(&app, sid, &mut message)?;
     if !signed_fits_one_gossip_frame(&message) {
@@ -1180,6 +1186,7 @@ async fn edit_message(
     let mid: MessageId = message_id.parse().map_err(err_to_string)?;
     let me = current_profile(&app)?;
     let content = expressions_for_server(&app, sid, me.id, content).await?;
+    private_groups::ready(&app, sid).await?;
     let keys = channel_lock::holder_of(&app);
     let _signing = app.signing.read().await;
     let identity = signing_key(&app)?;
@@ -1289,6 +1296,7 @@ async fn send_attachment(
         provider,
     });
     add_video_poster(app, &mut message.attachments, poster).await;
+    private_groups::ready(app, sid).await?;
     let _signing = app.signing.read().await;
     seal_and_sign(app, sid, &mut message)?;
     commit_message(app, handle, sid, message).await
@@ -1386,6 +1394,7 @@ async fn send_voice_message(
     offer_to_file_store(&app, sid, &blob, Some(&shared));
     let mut message = Message::new(cid, profile.id, String::new());
     message.attachments.push(Attachment::voice_message(blob, size_bytes, provider));
+    private_groups::ready(&app, sid).await?;
     let _signing = app.signing.read().await;
     seal_and_sign(&app, sid, &mut message)?;
     commit_message(&app, &handle, sid, message).await
@@ -1823,6 +1832,7 @@ pub(crate) fn forget_account_statics() {
     account_log::forget();
     community_sync::forget();
     private_dms::forget();
+    private_groups::forget();
 }
 
 async fn stop_voice_here(app: &App, sid: ServerId, profile: &UserProfile) {
@@ -5640,6 +5650,7 @@ async fn post_forum(
     }
     let content = expressions_for_server(&app, sid, profile.id, content).await?;
     let mut message = Message::new(cid, profile.id, content);
+    private_groups::ready(&app, sid).await?;
     let _signing = app.signing.read().await;
     seal_and_sign(&app, sid, &mut message)?;
     if !signed_fits_one_gossip_frame(&message) {
@@ -8962,6 +8973,7 @@ pub fn run() {
     data_location::finish_scheduled_before_start();
 
     instance::apply_webview_data_dir_before_any_window();
+    commy_view::keys::set_private_groups(Some(private_groups::hooks()));
     #[cfg(target_os = "linux")]
     camera_fix::apply_before_any_window();
 
@@ -9461,6 +9473,7 @@ pub fn run() {
             private_dms::private_dms_on,
             private_dms::set_private_dms,
             private_dms::dm_privacy,
+            private_groups::group_privacy,
             private_dms::private_backup_status,
             private_dms::turn_on_private_backup,
             private_dms::turn_off_private_backup,

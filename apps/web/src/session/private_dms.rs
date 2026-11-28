@@ -5,6 +5,7 @@ use chrono::Utc;
 use commy_core::{at_rest, DmMessage, Identity, IdentityKey, UserId, UserProfile};
 use commy_net::private_dm::{self, Keeper, Opened, Privacy};
 use commy_net::private_backup::{self, BackupDue, BackupKey, BackupState};
+use commy_net::private_group::MailboxItem;
 use commy_net::private_history;
 use commy_net::DmEnvelope;
 use commy_privacy::DeviceKey;
@@ -20,7 +21,7 @@ const WAITING_RECHECK_MS: i64 = 5 * 60 * 1000;
 const OWN_LIST_EVERY_MS: i64 = 15 * 60 * 1000;
 const COPY_AT_MOST: usize = 5_000;
 const OPENED_KEEP: usize = 2_000;
-const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+pub(super) const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 thread_local! {
     static KEEPER: RefCell<Option<(String, Keeper)>> = const { RefCell::new(None) };
@@ -30,7 +31,7 @@ thread_local! {
     static MAILBOX: RefCell<Option<DeviceKey>> = const { RefCell::new(None) };
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
 
@@ -59,8 +60,12 @@ pub(super) fn state_name(privacy: Privacy) -> &'static str {
     }
 }
 
+pub(super) fn with_loaded_keeper<R>(f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
+    KEEPER.with(|cell| cell.try_borrow_mut().ok()?.as_mut().map(|(_, keeper)| f(keeper)))
+}
+
 impl Session {
-    fn with_keeper<R>(&self, f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
+    pub(super) fn with_keeper<R>(&self, f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
         let account = self.account().ok()?.id;
         let (_, identity) = self.me_and_key()?;
         let me = identity.public();
@@ -80,7 +85,7 @@ impl Session {
         })
     }
 
-    fn save_keeper(&self) {
+    pub(super) fn save_keeper(&self) {
         let Some((_, identity)) = self.me_and_key() else { return };
         let Some(key) = save_key(&identity) else { return };
         let saved = KEEPER.with(|cell| cell.borrow().as_ref().and_then(|(account, keeper)| keeper.save(&key).ok().map(|bytes| (account.clone(), bytes))));
@@ -96,7 +101,7 @@ impl Session {
         MAILBOX.with(|cell| *cell.borrow_mut() = None);
     }
 
-    fn own_sync(&self) -> Option<String> {
+    pub(super) fn own_sync(&self) -> Option<String> {
         self.sync.borrow().as_ref().map(|live| live.home().to_string())
     }
 
@@ -154,7 +159,7 @@ impl Session {
         }
     }
 
-    async fn meet_own_devices(&self) {
+    pub(super) async fn meet_own_devices(&self) {
         let Some((_, identity)) = self.me_and_key() else { return };
         let me = identity.public();
         let missing = self.with_keeper(|keeper| keeper.missing_sessions(&me).0).unwrap_or_default();
@@ -165,7 +170,7 @@ impl Session {
         self.claim_into(&url, me, &missing).await;
     }
 
-    async fn claim_into(&self, url: &str, account: IdentityKey, devices: &[DeviceKey]) -> bool {
+    pub(super) async fn claim_into(&self, url: &str, account: IdentityKey, devices: &[DeviceKey]) -> bool {
         let ask = KeyAsk { account: account.0, devices: devices.iter().map(|device| device.0).collect() };
         let found = match key_directory::claim(url, &[ask]).await {
             Ok(answers) => answers.into_iter().find(|answer| answer.account == account.0).and_then(|answer| answer.found),
@@ -181,7 +186,7 @@ impl Session {
         true
     }
 
-    fn partner_keys_url(&self, partner: UserId) -> Option<String> {
+    pub(super) fn partner_keys_url(&self, partner: UserId) -> Option<String> {
         self.partner_sync(partner).or_else(|| self.own_sync())
     }
 
@@ -348,18 +353,43 @@ impl Session {
                 }
                 if let SyncEvent::Entry { stream: from, plain, .. } = event {
                     if from == stream {
-                        this.take_history(&plain);
+                        this.take_mailbox(&plain);
                     }
                 }
             }
         });
     }
 
-    fn take_history(&self, sealed: &[u8]) {
-        let Some(plain) = self.with_keeper(|keeper| keeper.open_from_own_device(sealed)).flatten() else { return };
-        self.save_keeper();
-        if let Some(chunk) = private_history::decode(&plain) {
-            self.apply_chunk(chunk);
+    fn take_mailbox(self: &Rc<Self>, sealed: &[u8]) {
+        match self.with_keeper(|keeper| keeper.open_mailbox(sealed)).unwrap_or(MailboxItem::Nothing) {
+            MailboxItem::NeedsList(account) => {
+                let (this, sealed) = (self.clone(), sealed.to_vec());
+                spawn_local(async move {
+                    let me = this.me_and_key().map(|(_, identity)| identity.public());
+                    let url = if Some(account) == me { this.own_sync() } else { this.account_keys_url(&account) };
+                    let Some(url) = url else { return };
+                    this.claim_into(&url, account, &[]).await;
+                    let again = this.with_keeper(|keeper| keeper.open_mailbox(&sealed)).unwrap_or(MailboxItem::Nothing);
+                    this.take_opened(again);
+                });
+            }
+            item => self.take_opened(item),
+        }
+    }
+
+    fn take_opened(&self, item: MailboxItem) {
+        match item {
+            MailboxItem::History(plain) => {
+                self.save_keeper();
+                if let Some(chunk) = private_history::decode(&plain) {
+                    self.apply_chunk(chunk);
+                }
+            }
+            MailboxItem::SenderKey(group) => {
+                self.save_keeper();
+                self.emit("server-event", json!(group.to_string()));
+            }
+            MailboxItem::NeedsList(_) | MailboxItem::Nothing => {}
         }
     }
 

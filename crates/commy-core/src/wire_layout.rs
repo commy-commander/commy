@@ -204,6 +204,8 @@ later_fields! {
     sync_response_layout_sigs = 11,
     catchup_hello_reads_days = 12,
     dm_private_copy = 13,
+    keeper_group_out = 14,
+    keeper_group_in = 15,
 }
 
 pub fn last_key() -> u16 {

@@ -6,6 +6,7 @@ use chrono::Utc;
 use commy_core::{at_rest, DmMessage, Identity, IdentityKey, UserId, UserProfile};
 use commy_net::private_dm::{self, Keeper, Opened, Privacy};
 use commy_net::private_backup::{self, BackupDue, BackupKey, BackupState};
+use commy_net::private_group::MailboxItem;
 use commy_net::private_history;
 use commy_net::DmEnvelope;
 use commy_privacy::DeviceKey;
@@ -20,7 +21,7 @@ pub const FILE: &str = "private-device.bin";
 const WAITING_RECHECK_MS: i64 = 5 * 60 * 1000;
 const OWN_LIST_EVERY_MS: i64 = 15 * 60 * 1000;
 const COPY_AT_MOST: usize = 5_000;
-const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+pub(crate) const APPEND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 struct Mailbox {
     url: String,
@@ -34,12 +35,13 @@ static OWN_CHECKED_MS: Mutex<i64> = Mutex::new(0);
 struct Held {
     dir: PathBuf,
     keeper: Keeper,
+    save_key: [u8; 32],
 }
 
 static KEEPER: Mutex<Option<Held>> = Mutex::new(None);
 static TENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
 
@@ -71,18 +73,39 @@ fn load(dir: &std::path::Path, identity: &Identity) -> Keeper {
     }
 }
 
-fn with_keeper<R>(app: &App, f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
+pub(crate) fn with_keeper<R>(app: &App, f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
     let dir = app.data_dir()?.clone();
     let identity = app.identity()?;
     let me = identity.public();
     let mut held = KEEPER.lock_or_recover();
     if held.as_ref().is_none_or(|held| held.dir != dir || held.keeper.me() != me) {
-        *held = Some(Held { keeper: load(&dir, &identity), dir });
+        *held = Some(Held { keeper: load(&dir, &identity), dir, save_key: save_key(&identity) });
     }
     held.as_mut().map(|held| f(&mut held.keeper))
 }
 
-fn save(app: &App) {
+pub(crate) fn with_loaded_keeper<R>(f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
+    KEEPER.lock_or_recover().as_mut().map(|held| f(&mut held.keeper))
+}
+
+pub(crate) fn save_loaded() {
+    let saved = {
+        let held = KEEPER.lock_or_recover();
+        let Some(held) = held.as_ref() else { return };
+        match held.keeper.save(&held.save_key) {
+            Ok(bytes) => (held.dir.join(FILE), bytes),
+            Err(e) => {
+                tracing::warn!("could not save the private conversation keys: {e}");
+                return;
+            }
+        }
+    };
+    if let Err(e) = crate::persist::write_secret(&saved.0, &saved.1) {
+        tracing::warn!("could not save the private conversation keys: {e}");
+    }
+}
+
+pub(crate) fn save(app: &App) {
     let Some(identity) = app.identity() else { return };
     let saved = {
         let held = KEEPER.lock_or_recover();
@@ -205,7 +228,7 @@ async fn publish_own(app: &App) {
     }
 }
 
-async fn meet_own_devices(app: &App) {
+pub(crate) async fn meet_own_devices(app: &App) {
     let Some(me) = app.identity().map(|identity| identity.public()) else { return };
     let missing = with_keeper(app, |keeper| keeper.missing_sessions(&me).0).unwrap_or_default();
     if missing.is_empty() {
@@ -215,7 +238,7 @@ async fn meet_own_devices(app: &App) {
     claim_into(app, &url, me, &missing).await;
 }
 
-async fn claim_into(app: &App, url: &str, account: IdentityKey, devices: &[DeviceKey]) -> bool {
+pub(crate) async fn claim_into(app: &App, url: &str, account: IdentityKey, devices: &[DeviceKey]) -> bool {
     let ask = KeyAsk { account: account.0, devices: devices.iter().map(|device| device.0).collect() };
     let found = match key_directory::claim(url, &[ask]).await {
         Ok(answers) => answers.into_iter().find(|answer| answer.account == account.0).and_then(|answer| answer.found),
@@ -234,11 +257,11 @@ async fn claim_into(app: &App, url: &str, account: IdentityKey, devices: &[Devic
     true
 }
 
-fn partner_url(app: &App, partner: UserId) -> Option<String> {
+pub(crate) fn partner_url(app: &App, partner: UserId) -> Option<String> {
     dm_sync::partner_sync(app, partner).or_else(sync_link::url)
 }
 
-async fn refresh_partner(app: &App, partner: UserId, key: IdentityKey) {
+pub(crate) async fn refresh_partner(app: &App, partner: UserId, key: IdentityKey) {
     let Some(url) = partner_url(app, partner) else { return };
     let missing = with_keeper(app, |keeper| keeper.missing_sessions(&key).1).unwrap_or_default();
     if claim_into(app, &url, key, &missing).await {
@@ -438,17 +461,54 @@ async fn read_mailbox(handle: AppHandle, url: String, device: DeviceKey) {
     while let Some(event) = events.recv().await {
         if let SyncEvent::Entry { stream: from, plain, .. } = event {
             if from == stream {
-                take_history(&handle, &plain);
+                take_mailbox(&handle, &plain);
             }
         }
     }
 }
 
-fn take_history(handle: &AppHandle, sealed: &[u8]) {
+fn take_mailbox(handle: &AppHandle, sealed: &[u8]) {
     let app = handle.state::<App>();
-    let Some(plain) = with_keeper(&app, |keeper| keeper.open_from_own_device(sealed)).flatten() else { return };
-    save(&app);
-    if let Some(chunk) = private_history::decode(&plain) {
+    match with_keeper(&app, |keeper| keeper.open_mailbox(sealed)).unwrap_or(MailboxItem::Nothing) {
+        MailboxItem::History(plain) => {
+            save(&app);
+            take_history(handle, &plain);
+        }
+        MailboxItem::SenderKey(group) => {
+            save(&app);
+            crate::private_groups::key_arrived(handle, group);
+        }
+        MailboxItem::NeedsList(account) => {
+            let (handle, sealed) = (handle.clone(), sealed.to_vec());
+            crate::account_session::spawn(async move {
+                let app = handle.state::<App>();
+                let me = app.identity().map(|identity| identity.public());
+                let url = match me == Some(account) {
+                    true => sync_link::url(),
+                    false => crate::private_groups::url_of_account(&app, &account),
+                };
+                let Some(url) = url else { return };
+                claim_into(&app, &url, account, &[]).await;
+                let again = with_keeper(&app, |keeper| keeper.open_mailbox(&sealed)).unwrap_or(MailboxItem::Nothing);
+                match again {
+                    MailboxItem::History(plain) => {
+                        save(&app);
+                        take_history(&handle, &plain);
+                    }
+                    MailboxItem::SenderKey(group) => {
+                        save(&app);
+                        crate::private_groups::key_arrived(&handle, group);
+                    }
+                    _ => {}
+                }
+            });
+        }
+        MailboxItem::Nothing => {}
+    }
+}
+
+fn take_history(handle: &AppHandle, plain: &[u8]) {
+    if let Some(chunk) = private_history::decode(plain) {
         if let Some(partner) = apply_chunk(handle, chunk) {
             tracing::info!("copied private messages with {partner} from another of our devices");
         }

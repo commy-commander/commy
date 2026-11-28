@@ -49,7 +49,10 @@ pub fn ring(app: &App, server: ServerId, message: &Message) {
         servers.get(&server).and_then(|state| {
             let private = state.server.channel(message.channel).is_some_and(|c| c.is_private());
             let opened = channel_lock::holder_of(app).open(state, message)?;
-            let text = wake_text(&opened.content, &message.attachments);
+            let text = match commy_net::private_group::is_private(message) {
+                true => String::new(),
+                false => wake_text(&opened.content, &message.attachments),
+            };
             let whos = ring_plan(state, me, message.channel, &opened.content, ring_due(server, message.channel));
             Some((private, whos, member_homes(app, state), text))
         })

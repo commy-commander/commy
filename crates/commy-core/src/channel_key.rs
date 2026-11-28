@@ -559,6 +559,29 @@ pub fn is_sealed(content: &str) -> bool {
     content.starts_with(SEALED_PREFIX)
 }
 
+pub const PRIVATE_BODY_KEY: KeyId = KeyId(*b"commy-private-gr");
+
+pub fn wrap_private_body(payload: &[u8]) -> String {
+    let mut bytes = Vec::with_capacity(PRIVATE_BODY_KEY.0.len() + payload.len());
+    bytes.extend_from_slice(&PRIVATE_BODY_KEY.0);
+    bytes.extend_from_slice(payload);
+    format!("{SEALED_PREFIX}{}", BASE64URL_NOPAD.encode(&bytes))
+}
+
+pub fn private_body(content: &str) -> Option<Vec<u8>> {
+    if !is_private_body(content) {
+        return None;
+    }
+    let bytes = BASE64URL_NOPAD.decode(content.strip_prefix(SEALED_PREFIX)?.as_bytes()).ok()?;
+    bytes.get(PRIVATE_BODY_KEY.0.len()..).map(<[u8]>::to_vec)
+}
+
+pub fn is_private_body(content: &str) -> bool {
+    content.strip_prefix(SEALED_PREFIX).is_some_and(|encoded| {
+        encoded.len() >= 24 && BASE64URL_NOPAD.decode(&encoded.as_bytes()[..24]).is_ok_and(|head| head.starts_with(&PRIVATE_BODY_KEY.0))
+    })
+}
+
 pub fn seal_body(
     server: ServerId,
     message: &Message,
@@ -706,6 +729,22 @@ mod tests {
     use crate::permissions::Permissions;
     use crate::server::Role;
     use crate::test_support::{fixture, identity_for, join, post};
+
+    #[test]
+    fn a_private_body_reads_as_sealed_to_apps_without_its_key() {
+        let payload = vec![7u8; 200];
+        let content = wrap_private_body(&payload);
+        assert!(is_sealed(&content));
+        assert!(is_private_body(&content));
+        assert_eq!(private_body(&content), Some(payload));
+        let author = UserId::new();
+        let mut message = Message::new(ChannelId::new(), author, content);
+        message.attachments.clear();
+        assert!(read_message(ServerId::new(), &message, &Keyring::default()).is_none());
+        assert!(!is_private_body("commy-sealed:v1:AAAA"));
+        assert!(!is_private_body("hello"));
+        assert_eq!(private_body("hello"), None);
+    }
 
     fn private_channel(state: &mut ServerState, channel: ChannelId) -> RoleId {
         let server = state.server.id;
