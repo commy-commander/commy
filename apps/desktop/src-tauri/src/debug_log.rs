@@ -13,7 +13,7 @@ pub const PREVIOUS_LOG_FILE: &str = "commy.previous.log";
 const VERBOSE_FLAG: &str = "verbose";
 pub const MAX_LOG_BYTES: u64 = 4 * 1024 * 1024;
 const EARLY_LINES: usize = 500;
-pub const QUIET_FILTER: &str = "info,iroh=warn,iroh_net=warn";
+pub const QUIET_FILTER: &str = "info,iroh=warn,iroh_net=warn,iroh::socket::transports::relay::actor=info,iroh::_events::relay=debug";
 pub const VERBOSE_FILTER: &str = "debug,iroh=debug,hyper=info,hyper_util=info,reqwest=info,rustls=info,h2=info,tungstenite=info,tokio_tungstenite=info,tao=info,wry=info,mio=info,want=info";
 const HIDDEN: &str = "[hidden]";
 const SECRET_NAMES: [&str; 9] =
@@ -264,6 +264,13 @@ mod tests {
 
     fn clean(line: &str) -> String {
         scrub(line, &[])
+    }
+
+    #[test]
+    fn the_quiet_log_names_the_relay_behind_each_relay_warning() {
+        assert!(EnvFilter::builder().parse(QUIET_FILTER).is_ok());
+        assert!(QUIET_FILTER.split(',').any(|d| d == "iroh::socket::transports::relay::actor=info"));
+        assert!(QUIET_FILTER.split(',').any(|d| d == "iroh=warn"), "the rest of iroh stays quiet");
     }
 
     #[test]
