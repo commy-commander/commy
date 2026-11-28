@@ -7,6 +7,7 @@ members = [
     "crates/commy-media",
     "crates/commy-bot",
     "crates/commy-view",
+    "crates/commy-plex",
     "apps/desktop/src-tauri",
     "apps/installer",
     "apps/web",
@@ -45,6 +46,7 @@ commy-view = { path = "crates/commy-view" }
 commy-audio = { path = "crates/commy-audio" }
 commy-media = { path = "crates/commy-media" }
 commy-sync = { path = "crates/commy-sync" }
+commy-plex = { path = "crates/commy-plex" }
 
 [profile.release]
 lto = true

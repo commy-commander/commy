@@ -1325,6 +1325,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "commy-plex"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "commy-sync"
 version = "0.1.0"
 dependencies = [

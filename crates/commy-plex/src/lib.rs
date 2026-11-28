@@ -1,0 +1,22 @@
+mod device;
+mod encode;
+mod library;
+mod pin;
+mod playback;
+mod servers;
+
+pub use device::{Device, Method, Request};
+pub use library::{continue_watching, children, image_url, item, items_in, parse_items, parse_sections, search, sections, Item, ItemKind, Media, Part, Section};
+pub use pin::{auth_url, check_pin, create_pin, parse_pin, short_code_url, Pin};
+pub use playback::{choose_stream, direct_url, hls_url, stop_transcode, timeline, Fit, PlayState, Stream};
+pub use servers::{identity, parse_servers, resources, Connection, Server};
+
+pub const PROVIDER: &str = "plex";
+
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum PlexError {
+    #[error("Plex sent something Commy could not read")]
+    Unreadable,
+}
+
+pub type PlexResult<T> = Result<T, PlexError>;
