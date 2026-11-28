@@ -15,6 +15,7 @@ on:
       - "apps/desktop/ui/**"
       - "crates/commy-core/**"
       - "crates/commy-net/**"
+      - "crates/commy-privacy/**"
       - "crates/commy-view/**"
       - "deploy/relay/**"
       - "deploy/relay-tools/**"
@@ -24,6 +25,7 @@ on:
       - "deploy/edge/Caddyfile"
       - "Cargo.toml"
       - "Cargo.lock"
+      - ".cargo/config.toml"
       - ".github/workflows/web.yml"
   workflow_dispatch:
 
@@ -73,6 +75,9 @@ jobs:
         run: |
           version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
           cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Private conversation keys build for the browser
+        run: cargo check -p commy-privacy --target wasm32-unknown-unknown --locked
 
       - name: Build the web client
         run: node apps/web/build.mjs
