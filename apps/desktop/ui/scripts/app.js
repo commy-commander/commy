@@ -20141,7 +20141,7 @@ const HLS_TYPE = "application/vnd.apple.mpegurl";
 const activityUi = {
   run: null,
   open: false,
-  seq: 0,
+  seq: Date.now(),
   pick: "tictactoe",
   chip: null,
   videoBlob: null,
@@ -21325,10 +21325,13 @@ function syncActivityVideo() {
     return;
   }
   const target = watchTargetPosition(run.playback, Date.now());
-  activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
-  if (Number.isFinite(video.duration) && watchNeedsSeek(video.currentTime, target)) video.currentTime = target;
-  if (run.playback.playing && video.paused) video.play().catch(() => askToPressPlay(run));
-  else if (!run.playback.playing && !video.paused) video.pause();
+  const seek = !video.seeking && Number.isFinite(video.duration) && watchNeedsSeek(video.currentTime, target);
+  const play = run.playback.playing && video.paused;
+  const pause = !run.playback.playing && !video.paused;
+  if (seek || play || pause) activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
+  if (seek) video.currentTime = target;
+  if (play) video.play().catch(() => askToPressPlay(run));
+  else if (pause) video.pause();
   renderActivitySyncLabel(run);
 }
 
@@ -21480,7 +21483,7 @@ function initActivityUi() {
 }
 
 function wireActivityVideo(video) {
-  for (const name of ["play", "pause", "seeked"]) video.addEventListener(name, onActivityVideoChange);
+  for (const name of ["play", "pause", "seeking", "seeked"]) video.addEventListener(name, onActivityVideoChange);
   video.addEventListener("loadedmetadata", syncActivityVideo);
   video.addEventListener("ended", () => {
     activityUi.videoEndedAt = Date.now();
