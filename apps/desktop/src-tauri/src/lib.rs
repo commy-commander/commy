@@ -20,6 +20,8 @@ mod entry_list;
 mod flatpak;
 #[cfg(target_os = "linux")]
 mod media_permission;
+#[cfg(target_os = "linux")]
+mod open_files;
 mod catchup;
 mod channel_lock;
 mod community_sync;
@@ -8981,6 +8983,8 @@ pub fn run() {
 
     instance::apply_webview_data_dir_before_any_window();
     commy_view::keys::set_private_groups(Some(private_groups::hooks()));
+    #[cfg(target_os = "linux")]
+    open_files::raise_before_any_window();
     #[cfg(target_os = "linux")]
     camera_fix::apply_before_any_window();
 

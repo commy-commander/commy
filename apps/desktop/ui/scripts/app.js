@@ -9280,6 +9280,7 @@ async function resetSensitiveConfirmations() {
 
 function renderMessages(messages) {
   state.chatLogKey = null;
+  sweepChatVideosSoon();
   const box = $("messages");
   showForumView(false);
   if (state.view === "server" && ageGated(state.currentChannel)) {
@@ -19733,14 +19734,61 @@ function largeImageGate(att) {
 }
 
 const videoUrls = new Map();
+const videoFiles = new Map();
+const videoStills = new Map();
+const videoStillLoads = new Set();
+const videoResumeAt = new Map();
+const oneVideoStillAtATime = oneAtATime();
+const chatVideos = videoPool(releaseVideo);
+let chatVideosInView = null;
+let chatVideoSweep = null;
 
 function videoPlayer(url) {
   const video = el("video", "chat-video-player");
   video.src = url;
   video.controls = true;
-  video.preload = "metadata";
+  video.preload = "none";
   video.playsInline = true;
   return video;
+}
+
+function livePlayer(url, att) {
+  const video = videoPlayer(url);
+  const resumeAt = videoResumeAt.get(att.blob);
+  if (resumeAt) video.addEventListener("loadedmetadata", () => { video.currentTime = resumeAt; }, { once: true });
+  video.addEventListener("play", () => chatVideos.started(video));
+  chatVideos.add(video, att);
+  watchVideoInView(video);
+  return video;
+}
+
+function watchVideoInView(video) {
+  if (typeof IntersectionObserver !== "function") return;
+  if (!chatVideosInView) {
+    chatVideosInView = new IntersectionObserver(entries => {
+      for (const entry of entries) if (!entry.isIntersecting) chatVideos.hidden(entry.target);
+    });
+  }
+  chatVideosInView.observe(video);
+}
+
+function releaseVideo(video, att) {
+  if (video.currentTime > 0 && !video.ended) videoResumeAt.set(att.blob, video.currentTime);
+  else videoResumeAt.delete(att.blob);
+  if (chatVideosInView) chatVideosInView.unobserve(video);
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  const box = video.closest(".chat-video");
+  if (box && box.isConnected) fillVideoTile(box, att);
+}
+
+function sweepChatVideosSoon() {
+  if (chatVideoSweep) return;
+  chatVideoSweep = setTimeout(() => {
+    chatVideoSweep = null;
+    chatVideos.sweep();
+  }, 0);
 }
 
 const videoWaits = new Map();
@@ -19751,13 +19799,9 @@ function showVideoQuietly(att) {
   let pending = quietVideoLoads.get(att.blob);
   if (!pending) {
     pending = fetchVideoUrl(att)
-      .then(url => {
+      .then(() => {
         quietVideoFailures.delete(att.blob);
-        for (const box of videoBoxesOf(att.blob)) {
-          if (box.querySelector("video") || box.classList.contains("loading")) continue;
-          box.title = "";
-          box.replaceChildren(stillFrame(videoPlayer(url)));
-        }
+        makeVideoStill(att);
       })
       .catch(() => quietVideoFailures.set(att.blob, { at: Date.now() }))
       .finally(() => quietVideoLoads.delete(att.blob));
@@ -19781,16 +19825,41 @@ function videoPosterImage(att) {
   return img;
 }
 
-function stillFrame(video) {
-  video.addEventListener("loadedmetadata", () => {
-    if (video.paused && video.currentTime === 0) video.currentTime = 0.001;
-  }, { once: true });
-  return video;
+function videoStillImage(src) {
+  const img = el("img", "chat-video-poster");
+  img.alt = "";
+  img.src = src;
+  return img;
+}
+
+function videoPicture(att) {
+  if (att.poster) return videoPosterImage(att);
+  const still = videoStills.get(att.blob);
+  return still ? videoStillImage(still) : null;
+}
+
+function makeVideoStill(att) {
+  const file = videoFiles.get(att.blob);
+  if (att.poster || !file || videoStills.has(att.blob) || videoStillLoads.has(att.blob)) return;
+  videoStillLoads.add(att.blob);
+  oneVideoStillAtATime(() => (videoBoxesOf(att.blob).length ? videoPosterJpeg(file) : null))
+    .then(jpeg => {
+      if (!jpeg) return;
+      const src = URL.createObjectURL(new Blob([jpeg], { type: "image/jpeg" }));
+      videoStills.set(att.blob, src);
+      for (const box of videoBoxesOf(att.blob)) {
+        if (!box.querySelector("video, .chat-video-poster")) box.prepend(videoStillImage(src));
+      }
+    })
+    .catch(() => {})
+    .finally(() => videoStillLoads.delete(att.blob));
 }
 
 async function fetchVideoUrl(att) {
   const bytes = await invoke("get_attachment_video", { blob: att.blob, provider: att.provider ?? null, sizeBytes: att.size_bytes ?? null, serverId: att.server ?? null, name: att.filename ?? null });
-  const url = URL.createObjectURL(new Blob([bytes], { type: att.mime }));
+  const file = new Blob([bytes], { type: att.mime });
+  const url = URL.createObjectURL(file);
+  videoFiles.set(att.blob, file);
   videoUrls.set(att.blob, url);
   videoWaits.delete(att.blob);
   return url;
@@ -19829,11 +19898,11 @@ async function retryVideo(att) {
     return;
   }
   try {
-    const url = await fetchVideoUrl(att);
+    await fetchVideoUrl(att);
     for (const box of videoBoxesOf(att.blob)) {
-      box.title = "";
-      box.replaceChildren(videoPlayer(url));
+      if (!box.querySelector("video")) fillVideoTile(box, att);
     }
+    makeVideoStill(att);
   } catch (e) {
     showVideoWait(att.blob, videoFailed(att, e));
   }
@@ -19842,11 +19911,21 @@ async function retryVideo(att) {
 function renderInlineVideo(att) {
   const box = el("div", "chat-video");
   box.dataset.blob = att.blob;
-  const cached = videoUrls.get(att.blob);
-  if (cached) {
-    box.appendChild(stillFrame(videoPlayer(cached)));
+  sweepChatVideosSoon();
+  const kept = chatVideos.detached(att.blob);
+  if (kept) {
+    box.appendChild(kept);
     return box;
   }
+  fillVideoTile(box, att);
+  if (videoUrls.has(att.blob)) makeVideoStill(att);
+  else if (!videoWaits.has(att.blob) && loadsVideoOnItsOwn(att) && retriesImageNow(quietVideoFailures.get(att.blob), Date.now())) showVideoQuietly(att);
+  return box;
+}
+
+function fillVideoTile(box, att) {
+  box.classList.remove("loading");
+  box.title = "";
   const play = el("button", "chat-video-play");
   play.type = "button";
   play.title = t("ui.play-video");
@@ -19854,31 +19933,35 @@ function renderInlineVideo(att) {
   const wait = videoWaits.get(att.blob);
   const label = el("span", "chat-video-label", wait ? wait.text.label : t("ui.video", { value: formatSize(att.size_bytes) }));
   if (wait) box.title = wait.text.title;
-  box.append(play, label);
-  if (att.poster) box.prepend(videoPosterImage(att));
-  if (!wait && loadsVideoOnItsOwn(att) && retriesImageNow(quietVideoFailures.get(att.blob), Date.now())) showVideoQuietly(att);
-  play.onclick = async () => {
-    play.disabled = true;
-    box.classList.add("loading");
-    label.textContent = t("ui.loading-video");
-    const earlier = videoWaits.get(att.blob);
-    if (earlier) earlier.left = VIDEO_RETRIES;
-    try {
-      const url = await fetchVideoUrl(att);
-      const player = videoPlayer(url);
-      box.title = "";
-      box.replaceChildren(player);
-      player.play().catch(() => {});
-    } catch (e) {
-      play.disabled = false;
-      box.classList.remove("loading");
-      const text = videoFailed(att, e);
-      label.textContent = text.label;
-      box.title = text.title;
-      if (text.findAgain) offerFindAgain(box, att, play);
-    }
-  };
-  return box;
+  box.replaceChildren(play, label);
+  const picture = videoPicture(att);
+  if (picture) box.prepend(picture);
+  play.onclick = () => playVideo(box, att, play, label);
+}
+
+async function playVideo(box, att, play, label) {
+  play.disabled = true;
+  box.classList.add("loading");
+  label.textContent = t("ui.loading-video");
+  const earlier = videoWaits.get(att.blob);
+  if (earlier) earlier.left = VIDEO_RETRIES;
+  try {
+    const url = videoUrls.get(att.blob) || (await fetchVideoUrl(att));
+    const target = box.isConnected ? box : videoBoxesOf(att.blob).find(other => !other.querySelector("video"));
+    if (!target) return;
+    const player = livePlayer(url, att);
+    target.classList.remove("loading");
+    target.title = "";
+    target.replaceChildren(player);
+    player.play().catch(() => {});
+  } catch (e) {
+    play.disabled = false;
+    box.classList.remove("loading");
+    const text = videoFailed(att, e);
+    label.textContent = text.label;
+    box.title = text.title;
+    if (text.findAgain) offerFindAgain(box, att, play);
+  }
 }
 
 function offerFindAgain(box, att, play) {
