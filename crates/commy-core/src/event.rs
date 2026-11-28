@@ -497,6 +497,12 @@ pub enum ServerEvent {
         user: UserId,
         grant: crate::day_keys::SealedDays,
     },
+    MediaWatchSet {
+        server: ServerId,
+        channel: ChannelId,
+        watch: Option<crate::activity::MediaWatch>,
+        by: UserId,
+    },
 }
 
 #[cfg(test)]
@@ -608,6 +614,7 @@ mod tests {
         assert_eq!(wire_tag(ServerEvent::DayEpochAdd { server, epoch }), 111);
         let grant = crate::day_keys::SealedDays { key: crate::channel_key::KeyId::random(), ephemeral: [0; 32], nonce: [0; 12], sealed: vec![] };
         assert_eq!(wire_tag(ServerEvent::DayKeyGrant { server, user, grant }), 112);
+        assert_eq!(wire_tag(ServerEvent::MediaWatchSet { server, channel, watch: None, by: user }), 113);
     }
 
     #[test]

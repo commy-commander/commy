@@ -1,11 +1,15 @@
 use chrono::{DateTime, Utc};
-use commy_core::activity::{admits_input, admits_queue, admits_set};
-use commy_core::{Activity, ActivityInput, ChannelId, QueueChange, ServerEvent, ServerState, UserId};
+use commy_core::activity::{admits_input, admits_media_set, admits_queue, admits_set};
+use commy_core::{Activity, ActivityInput, ChannelId, MediaWatch, QueueChange, ServerEvent, ServerState, UserId};
 use serde::Serialize;
 
 use crate::act::{not_timed_out, Act};
 
 pub const UNSUPPORTED_SOURCE: &str = "pick a YouTube link or a direct https link to an .mp4, .webm or .ogg file";
+
+pub const UNSUPPORTED_MEDIA: &str = "that title cannot be shared from this media server";
+
+pub const ACTIVITIES_OFF: &str = "Activities are turned off in this server's settings";
 
 pub const QUEUE_NOT_ALLOWED: &str = "that cannot go in the queue right now";
 
@@ -25,24 +29,48 @@ pub struct InputView {
     pub by: String,
 }
 
+fn refusal(starting: bool, running: bool) -> String {
+    match (starting, running) {
+        (true, true) => "another activity is already running in this channel",
+        (false, true) => "only the person who started it or a moderator can end it",
+        (false, false) => "nothing is running in this channel",
+        (true, false) => "you are not in this voice channel",
+    }
+    .into()
+}
+
+fn running_here(state: &ServerState, channel: ChannelId) -> bool {
+    state.activities.contains_key(&channel) || state.media_watches.contains_key(&channel)
+}
+
 pub fn set(state: &ServerState, me: UserId, channel: ChannelId, activity: Option<Activity>, now: DateTime<Utc>) -> Act<ServerEvent> {
     not_timed_out(state, me, now)?;
     if activity.is_some() && !state.server.activities_enabled {
-        return Err("Activities are turned off in this server's settings".into());
+        return Err(ACTIVITIES_OFF.into());
     }
     if activity.as_ref().is_some_and(|a| !a.valid()) {
         return Err(UNSUPPORTED_SOURCE.into());
     }
     if !admits_set(state, me, channel, activity.as_ref()) {
-        return Err(match (&activity, state.activities.get(&channel)) {
-            (Some(_), Some(_)) => "another activity is already running in this channel",
-            (None, Some(_)) => "only the person who started it or a moderator can end it",
-            (None, None) => "nothing is running in this channel",
-            (Some(_), None) => "you are not in this voice channel",
-        }
-        .into());
+        let running = if activity.is_some() { running_here(state, channel) } else { state.activities.contains_key(&channel) };
+        return Err(refusal(activity.is_some(), running));
     }
     Ok(ServerEvent::ActivitySet { server: state.server.id, channel, activity, by: me })
+}
+
+pub fn set_media(state: &ServerState, me: UserId, channel: ChannelId, watch: Option<MediaWatch>, now: DateTime<Utc>) -> Act<ServerEvent> {
+    not_timed_out(state, me, now)?;
+    if watch.is_some() && !state.server.activities_enabled {
+        return Err(ACTIVITIES_OFF.into());
+    }
+    if watch.as_ref().is_some_and(|w| !w.valid()) {
+        return Err(UNSUPPORTED_MEDIA.into());
+    }
+    if !admits_media_set(state, me, channel, watch.as_ref()) {
+        let running = if watch.is_some() { running_here(state, channel) } else { state.media_watches.contains_key(&channel) };
+        return Err(refusal(watch.is_some(), running));
+    }
+    Ok(ServerEvent::MediaWatchSet { server: state.server.id, channel, watch, by: me })
 }
 
 pub fn input(state: &ServerState, me: UserId, channel: ChannelId, seq: u64, input: ActivityInput, now: DateTime<Utc>) -> Act<ServerEvent> {
@@ -153,6 +181,40 @@ mod tests {
         assert!(queue(&state, owner, voice, 5, lineup, now).is_ok());
         let stranger = ServerEvent::ActivityQueue { server: state.server.id, channel: voice, seq: 6, change: queued("dQw4w9WgXcQ"), by: UserId::new() };
         assert_eq!(heard_input(&state, voice, &stranger), None);
+    }
+
+    fn plex_film(starter: UserId) -> MediaWatch {
+        let media = commy_core::MediaItem { provider: "plex".into(), library: "a1b2c3d4e5".into(), item: "4512".into(), title: "Night Train".into() };
+        MediaWatch { id: "run-9".into(), media, starter, started_at: 1 }
+    }
+
+    #[test]
+    fn a_media_watch_starts_ends_and_takes_playback_like_any_watch() {
+        let (mut state, voice, owner, member) = room();
+        let now = Utc::now();
+        assert_eq!(set_media(&state, owner, voice, None, now), Err("nothing is running in this channel".into()));
+        let event = set_media(&state, owner, voice, Some(plex_film(owner)), now).unwrap();
+        assert!(matches!(event, ServerEvent::MediaWatchSet { by, watch: Some(_), .. } if by == owner));
+        state.apply(event).unwrap();
+        let play = ActivityInput::Playback { playing: true, position: 12.0, at: 1 };
+        let heard = input(&state, member, voice, 1, play.clone(), now).unwrap();
+        assert_eq!(heard_input(&state, voice, &heard).unwrap().input, HeardInput::Input(play));
+        assert!(input(&state, member, voice, 2, ActivityInput::Move { cell: 1 }, now).is_err());
+        assert_eq!(set_media(&state, member, voice, Some(plex_film(member)), now), Err("another activity is already running in this channel".into()));
+        assert!(set(&state, member, voice, Some(film(member)), now).is_err(), "a video cannot replace someone else's media watch");
+        assert_eq!(set_media(&state, member, voice, None, now), Err("only the person who started it or a moderator can end it".into()));
+        assert!(set_media(&state, owner, voice, None, now).is_ok());
+    }
+
+    #[test]
+    fn a_media_watch_needs_a_real_title_and_activities_on() {
+        let (mut state, voice, _, member) = room();
+        let now = Utc::now();
+        let mut bad = plex_film(member);
+        bad.media.item = "../etc".into();
+        assert_eq!(set_media(&state, member, voice, Some(bad), now), Err(UNSUPPORTED_MEDIA.into()));
+        state.server.activities_enabled = false;
+        assert_eq!(set_media(&state, member, voice, Some(plex_film(member)), now), Err(ACTIVITIES_OFF.into()));
     }
 
     #[test]

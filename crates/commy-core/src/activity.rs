@@ -14,6 +14,9 @@ pub const VIDEO_LINK_EXTENSIONS: [&str; 3] = ["mp4", "webm", "ogg"];
 pub const YOUTUBE_VIDEO_ID_CHARS: usize = 11;
 pub const MAX_QUEUE_LENGTH: usize = 50;
 pub const MAX_QUEUE_TITLE_CHARS: usize = 120;
+pub const MAX_MEDIA_PROVIDER_CHARS: usize = 16;
+pub const MAX_MEDIA_KEY_CHARS: usize = 64;
+pub const PLEX_PROVIDER: &str = "plex";
 const CELL_EMPTY: u8 = 0;
 const CELL_O: u8 = 2;
 
@@ -77,6 +80,22 @@ pub enum QueueChange {
     Lineup { items: Vec<QueuedWatch> },
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MediaItem {
+    pub provider: String,
+    pub library: String,
+    pub item: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MediaWatch {
+    pub id: String,
+    pub media: MediaItem,
+    pub starter: UserId,
+    pub started_at: i64,
+}
+
 pub fn is_video_link(url: &str) -> bool {
     if url.len() > MAX_WATCH_URL_CHARS || url.chars().any(char::is_whitespace) {
         return false;
@@ -105,6 +124,31 @@ impl WatchSource {
             }
             WatchSource::YouTube { video } => is_youtube_video_id(video),
         }
+    }
+}
+
+fn plain_media_key(key: &str, max: usize) -> bool {
+    !key.is_empty() && key.len() <= max && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+impl MediaItem {
+    pub fn valid(&self) -> bool {
+        plain_media_key(&self.provider, MAX_MEDIA_PROVIDER_CHARS)
+            && self.provider.chars().all(|c| !c.is_ascii_uppercase())
+            && plain_media_key(&self.library, MAX_MEDIA_KEY_CHARS)
+            && plain_media_key(&self.item, MAX_MEDIA_KEY_CHARS)
+            && !self.title.trim().is_empty()
+            && plain_title(&self.title)
+    }
+
+    pub fn is_plex(&self) -> bool {
+        self.provider == PLEX_PROVIDER
+    }
+}
+
+impl MediaWatch {
+    pub fn valid(&self) -> bool {
+        plain_run_id(&self.id) && self.media.valid()
     }
 }
 
@@ -139,7 +183,10 @@ fn finite_position(position: f64) -> bool {
 
 impl ActivityInput {
     pub fn valid_for(&self, kind: &ActivityKind) -> bool {
-        let watch = matches!(kind, ActivityKind::Watch { .. });
+        self.fits(matches!(kind, ActivityKind::Watch { .. }))
+    }
+
+    fn fits(&self, watch: bool) -> bool {
         match self {
             ActivityInput::Join | ActivityInput::Leave => true,
             ActivityInput::Playback { position, .. } => watch && finite_position(*position),
@@ -198,38 +245,68 @@ pub fn moderates_voice(perms: Permissions) -> bool {
     perms.allows(Permissions::MOVE_MEMBERS) || perms.allows(Permissions::MUTE_MEMBERS) || perms.allows(Permissions::DEAFEN_MEMBERS)
 }
 
+fn may_stop(server: &Server, by: UserId, starter: UserId) -> bool {
+    starter == by || moderates_voice(server.permissions_for(by))
+}
+
 pub fn may_end(server: &Server, by: UserId, running: &Activity) -> bool {
-    running.starter == by || moderates_voice(server.permissions_for(by))
+    may_stop(server, by, running.starter)
 }
 
 pub fn present(state: &ServerState, user: UserId, channel: ChannelId) -> bool {
     state.voice_states.get(&user) == Some(&channel)
 }
 
+pub fn may_end_media(server: &Server, by: UserId, running: &MediaWatch) -> bool {
+    may_stop(server, by, running.starter)
+}
+
+fn may_replace_running(state: &ServerState, by: UserId, channel: ChannelId) -> bool {
+    let activity = state.activities.get(&channel).is_none_or(|current| may_end(&state.server, by, current));
+    let media = state.media_watches.get(&channel).is_none_or(|current| may_end_media(&state.server, by, current));
+    activity && media
+}
+
 pub fn admits_set(state: &ServerState, by: UserId, channel: ChannelId, activity: Option<&Activity>) -> bool {
     if !present(state, by, channel) || (activity.is_some() && !state.server.activities_enabled) {
         return false;
     }
-    let running = state.activities.get(&channel);
-    match (activity, running) {
-        (Some(next), Some(current)) => next.starter == by && next.valid() && may_end(&state.server, by, current),
-        (Some(next), None) => next.starter == by && next.valid(),
-        (None, Some(current)) => may_end(&state.server, by, current),
-        (None, None) => false,
+    match activity {
+        Some(next) => next.starter == by && next.valid() && may_replace_running(state, by, channel),
+        None => state.activities.get(&channel).is_some_and(|current| may_end(&state.server, by, current)),
     }
 }
 
+pub fn admits_media_set(state: &ServerState, by: UserId, channel: ChannelId, watch: Option<&MediaWatch>) -> bool {
+    if !present(state, by, channel) || (watch.is_some() && !state.server.activities_enabled) {
+        return false;
+    }
+    match watch {
+        Some(next) => next.starter == by && next.valid() && may_replace_running(state, by, channel),
+        None => state.media_watches.get(&channel).is_some_and(|current| may_end_media(&state.server, by, current)),
+    }
+}
+
+struct Running {
+    watch: bool,
+    starter: UserId,
+}
+
+fn running(state: &ServerState, channel: ChannelId) -> Option<Running> {
+    if let Some(activity) = state.activities.get(&channel) {
+        return Some(Running { watch: matches!(activity.kind, ActivityKind::Watch { .. }), starter: activity.starter });
+    }
+    state.media_watches.get(&channel).map(|media| Running { watch: true, starter: media.starter })
+}
+
 pub fn admits_input(state: &ServerState, by: UserId, channel: ChannelId, input: &ActivityInput) -> bool {
-    let Some(running) = state.activities.get(&channel) else { return false };
-    present(state, by, channel) && input.valid_for(&running.kind) && (!input.starter_only() || running.starter == by)
+    let Some(running) = running(state, channel) else { return false };
+    present(state, by, channel) && input.fits(running.watch) && (!input.starter_only() || running.starter == by)
 }
 
 pub fn admits_queue(state: &ServerState, by: UserId, channel: ChannelId, change: &QueueChange) -> bool {
-    let Some(running) = state.activities.get(&channel) else { return false };
-    matches!(running.kind, ActivityKind::Watch { .. })
-        && present(state, by, channel)
-        && change.valid()
-        && (!change.starter_only() || running.starter == by)
+    let Some(running) = running(state, channel) else { return false };
+    running.watch && present(state, by, channel) && change.valid() && (!change.starter_only() || running.starter == by)
 }
 
 #[cfg(test)]
@@ -405,6 +482,67 @@ mod tests {
         enter_voice(&mut state, user, voice);
         let forged = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(game(UserId::new())), by: user };
         assert_eq!(state.apply(forged), Ok(false));
+    }
+
+    fn plex(starter: UserId, item: &str) -> MediaWatch {
+        let media = MediaItem { provider: PLEX_PROVIDER.into(), library: "5f2c9e1a7b".into(), item: item.into(), title: "Night Train".into() };
+        MediaWatch { id: "run-3".into(), media, starter, started_at: 1_000 }
+    }
+
+    #[test]
+    fn media_items_name_a_provider_a_library_an_item_and_a_plain_title() {
+        let user = UserId::new();
+        assert!(plex(user, "4512").valid());
+        assert!(plex(user, "4512").media.is_plex());
+        let with = |change: fn(&mut MediaItem)| {
+            let mut watch = plex(user, "4512");
+            change(&mut watch.media);
+            watch.valid()
+        };
+        assert!(!with(|m| m.provider = "Plex".into()), "providers are lowercase names");
+        assert!(!with(|m| m.provider = String::new()));
+        assert!(!with(|m| m.library = "a/b".into()));
+        assert!(!with(|m| m.item = "x".repeat(MAX_MEDIA_KEY_CHARS + 1)));
+        assert!(!with(|m| m.item = "../library".into()));
+        assert!(!with(|m| m.title = "   ".into()));
+        assert!(!with(|m| m.title = "line\nbreak".into()));
+        assert!(with(|m| m.provider = "jellyfin".into()));
+        assert!(!MediaWatch { id: "run 3".into(), ..plex(user, "4512") }.valid());
+    }
+
+    #[test]
+    fn a_media_watch_shares_the_channel_slot_with_activities() {
+        let (mut state, _, owner) = fixture();
+        state.server.activities_enabled = true;
+        let sid = state.server.id;
+        let voice = state.server.channels.iter().find(|c| c.kind == crate::server::ChannelKind::Voice).map(|c| c.id).unwrap();
+        let user = join(&mut state, "user");
+        let other = join(&mut state, "other");
+        assert!(!admits_media_set(&state, user, voice, Some(&plex(user, "1"))), "not in the channel yet");
+        for who in [user, other, owner] {
+            enter_voice(&mut state, who, voice);
+        }
+        assert!(!admits_media_set(&state, user, voice, Some(&plex(other, "1"))), "a start names its own starter");
+        let start = ServerEvent::MediaWatchSet { server: sid, channel: voice, watch: Some(plex(user, "1")), by: user };
+        assert_eq!(state.apply(start.clone()), Ok(true));
+        assert_eq!(state.apply(start), Ok(false));
+        assert!(!admits_set(&state, other, voice, Some(&game(other))), "one thing runs per channel");
+        assert!(!admits_media_set(&state, other, voice, Some(&plex(other, "2"))));
+        assert!(!admits_media_set(&state, other, voice, None), "a participant cannot end it");
+        assert!(admits_input(&state, other, voice, &ActivityInput::Playback { playing: true, position: 4.0, at: 1 }));
+        assert!(!admits_input(&state, other, voice, &ActivityInput::Move { cell: 0 }));
+        assert!(admits_queue(&state, other, voice, &QueueChange::Remove { slot: 1 }));
+        let next = ServerEvent::MediaWatchSet { server: sid, channel: voice, watch: Some(plex(user, "2")), by: user };
+        assert_eq!(state.apply(next), Ok(true), "the starter moves on to the next episode");
+        let takeover = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(game(owner)), by: owner };
+        assert_eq!(state.apply(takeover), Ok(true), "a voice moderator may replace it");
+        assert!(state.media_watches.is_empty());
+        let back = ServerEvent::MediaWatchSet { server: sid, channel: voice, watch: Some(plex(owner, "3")), by: owner };
+        assert_eq!(state.apply(back), Ok(true));
+        assert!(state.activities.is_empty(), "the media watch replaced the game");
+        let leave = ServerEvent::VoiceState { user: owner, channel: None, muted: false, deafened: false, since: None };
+        assert_eq!(state.apply(leave), Ok(true));
+        assert!(state.media_watches.is_empty(), "the starter leaving voice ends it");
     }
 
     fn tune(video: &str) -> WatchSource {

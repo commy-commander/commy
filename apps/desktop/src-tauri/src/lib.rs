@@ -6863,6 +6863,18 @@ fn activity_set_view(sid: ServerId, channel: ChannelId, activity: &Option<Activi
     ActivitySetView { server: sid.to_string(), channel: channel.to_string(), activity: activity.clone(), by: by.to_string() }
 }
 
+#[derive(Clone, serde::Serialize)]
+struct MediaWatchSetView {
+    server: String,
+    channel: String,
+    watch: Option<commy_core::MediaWatch>,
+    by: String,
+}
+
+fn media_watch_set_view(sid: ServerId, channel: ChannelId, watch: &Option<commy_core::MediaWatch>, by: UserId) -> MediaWatchSetView {
+    MediaWatchSetView { server: sid.to_string(), channel: channel.to_string(), watch: watch.clone(), by: by.to_string() }
+}
+
 fn my_voice_channel(app: &App, sid: ServerId) -> CmdResult<ChannelId> {
     let session = app.voice_session.lock_or_recover();
     let s = session.as_ref().ok_or("join a voice channel first")?;
@@ -6889,6 +6901,26 @@ async fn set_activity(
     };
     apply_and_broadcast(&app, &handle, sid, event).await?;
     let _ = handle.emit("activity-set", activity_set_view(sid, channel, &activity, me.id));
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_media_watch(
+    app: tauri::State<'_, App>,
+    handle: tauri::AppHandle,
+    server_id: String,
+    watch: Option<commy_core::MediaWatch>,
+) -> CmdResult<()> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    let me = current_profile(&app)?;
+    let channel = my_voice_channel(&app, sid)?;
+    let event = {
+        let servers = app.servers.lock_or_recover();
+        let state = servers.get(&sid).ok_or("unknown server")?;
+        view::activities::set_media(state, me.id, channel, watch.clone(), chrono::Utc::now())?
+    };
+    apply_and_broadcast(&app, &handle, sid, event).await?;
+    let _ = handle.emit("media-watch-set", media_watch_set_view(sid, channel, &watch, me.id));
     Ok(())
 }
 
@@ -7953,6 +7985,10 @@ async fn run_net_loop(
                     ServerEvent::ActivitySet { channel, activity, by, .. } => Some(activity_set_view(server, *channel, activity, *by)),
                     _ => None,
                 };
+                let media_watch_set = match &event {
+                    ServerEvent::MediaWatchSet { channel, watch, by, .. } => Some(media_watch_set_view(server, *channel, watch, *by)),
+                    _ => None,
+                };
                 if matches!(event, ServerEvent::DoorbellSet { .. }) {
                     doorbell::on_announce(&app, server, &event);
                     continue;
@@ -8133,6 +8169,9 @@ async fn run_net_loop(
                         }
                         if let Some(view) = activity_set {
                             let _ = handle.emit("activity-set", view);
+                        }
+                        if let Some(view) = media_watch_set {
+                            let _ = handle.emit("media-watch-set", view);
                         }
                         if access {
                             leave_unseen_voice(&app, &handle, server).await;
@@ -9204,6 +9243,7 @@ pub fn run() {
             set_server_public,
             play_soundboard,
             set_activity,
+            set_media_watch,
             send_activity_input,
             send_activity_queue,
             stream_deck::get_stream_deck,

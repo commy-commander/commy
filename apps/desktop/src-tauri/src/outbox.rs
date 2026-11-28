@@ -55,6 +55,7 @@ pub fn is_transient(event: &ServerEvent) -> bool {
             | ServerEvent::ActivitySet { .. }
             | ServerEvent::ActivityInput { .. }
             | ServerEvent::ActivityQueue { .. }
+            | ServerEvent::MediaWatchSet { .. }
     )
 }
 

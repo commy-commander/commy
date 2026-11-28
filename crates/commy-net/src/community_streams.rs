@@ -209,6 +209,7 @@ pub fn lane_of(event: &ServerEvent) -> Option<Lane> {
         | E::ActivitySet { .. }
         | E::ActivityInput { .. }
         | E::ActivityQueue { .. }
+        | E::MediaWatchSet { .. }
         | E::DoorbellSet { .. }
         | E::DeviceAnnounce { .. }
         | E::ReactionToggle { .. } => None,
@@ -283,6 +284,7 @@ pub fn signals(event: &ServerEvent) -> bool {
             | E::ActivitySet { .. }
             | E::ActivityInput { .. }
             | E::ActivityQueue { .. }
+            | E::MediaWatchSet { .. }
             | E::DeviceAnnounce { .. }
     )
 }

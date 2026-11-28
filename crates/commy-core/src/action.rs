@@ -100,7 +100,8 @@ pub fn actor(event: &ServerEvent) -> Option<UserId> {
         | E::BotCommandsSet { by, .. }
         | E::ActivitySet { by, .. }
         | E::ActivityInput { by, .. }
-        | E::ActivityQueue { by, .. } => Some(*by),
+        | E::ActivityQueue { by, .. }
+        | E::MediaWatchSet { by, .. } => Some(*by),
         _ => None,
     }
 }
@@ -232,7 +233,8 @@ pub fn subject(event: &ServerEvent) -> Option<String> {
         | E::SharedSoundPlay { .. }
         | E::ActivitySet { .. }
         | E::ActivityInput { .. }
-        | E::ActivityQueue { .. } => return None,
+        | E::ActivityQueue { .. }
+        | E::MediaWatchSet { .. } => return None,
     };
     Some(s)
 }
@@ -283,7 +285,8 @@ fn channel_of(event: &ServerEvent) -> Option<crate::ids::ChannelId> {
         | E::HandRaise { channel, .. }
         | E::ActivitySet { channel, .. }
         | E::ActivityInput { channel, .. }
-        | E::ActivityQueue { channel, .. } => Some(*channel),
+        | E::ActivityQueue { channel, .. }
+        | E::MediaWatchSet { channel, .. } => Some(*channel),
         _ => None,
     }
 }
@@ -326,6 +329,9 @@ pub fn authorized(server: &Server, by: UserId, event: &ServerEvent) -> bool {
         }
         E::ActivitySet { activity, .. } => {
             member && speaks && actor(event) == Some(by) && sees(event) && activity.as_ref().is_none_or(|a| a.starter == by && a.valid())
+        }
+        E::MediaWatchSet { watch, .. } => {
+            member && speaks && actor(event) == Some(by) && sees(event) && watch.as_ref().is_none_or(|w| w.starter == by && w.valid())
         }
         E::ActivityInput { .. } | E::ActivityQueue { .. } => member && speaks && actor(event) == Some(by) && sees(event),
         E::MessagePin { .. } => actor(event) == Some(by) && perms.can_pin() && sees(event),

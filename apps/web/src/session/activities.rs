@@ -20,6 +20,14 @@ impl Session {
                 self.emit("server-event", json!(server.to_string()));
                 Ok(Value::Null)
             }
+            "set_media_watch" => {
+                let watch = args.watch;
+                let payload = self.client.borrow().act(server, |state, me, _, _| activities::set_media(state, me.user, channel, watch, Utc::now()))?;
+                self.publish(server, &payload);
+                self.tell_neighbors(server, &payload).await;
+                self.emit("server-event", json!(server.to_string()));
+                Ok(Value::Null)
+            }
             "send_activity_input" => {
                 let seq = args.seq.ok_or("missing input number")?;
                 let input = args.input.ok_or("missing input")?;

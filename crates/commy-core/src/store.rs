@@ -118,6 +118,7 @@ pub struct ServerState {
     pub cameras: HashMap<UserId, ChannelId>,
     pub hands: HashMap<UserId, ChannelId>,
     pub activities: HashMap<ChannelId, crate::activity::Activity>,
+    pub media_watches: HashMap<ChannelId, crate::activity::MediaWatch>,
     devices: Devices,
     deleted_messages: HashSet<MessageId>,
     tombstones: HashMap<MessageId, Vec<StoredProof>>,
@@ -257,6 +258,7 @@ impl ServerState {
             cameras: HashMap::new(),
             hands: HashMap::new(),
             activities: HashMap::new(),
+            media_watches: HashMap::new(),
             devices: Devices::default(),
             deleted_messages: Default::default(),
             tombstones: HashMap::new(),
@@ -1588,9 +1590,21 @@ impl ServerState {
                 if !crate::activity::admits_set(self, by, channel, activity.as_ref()) {
                     return Ok(false);
                 }
+                let replaced = self.media_watches.remove(&channel).is_some();
                 match activity {
-                    Some(next) => Ok(self.activities.insert(channel, next.clone()) != Some(next)),
+                    Some(next) => Ok(self.activities.insert(channel, next.clone()) != Some(next) || replaced),
                     None => Ok(self.activities.remove(&channel).is_some()),
+                }
+            }
+            ServerEvent::MediaWatchSet { server, channel, watch, by } => {
+                self.same_server(server)?;
+                if !crate::activity::admits_media_set(self, by, channel, watch.as_ref()) {
+                    return Ok(false);
+                }
+                let replaced = self.activities.remove(&channel).is_some();
+                match watch {
+                    Some(next) => Ok(self.media_watches.insert(channel, next.clone()) != Some(next) || replaced),
+                    None => Ok(self.media_watches.remove(&channel).is_some()),
                 }
             }
             ServerEvent::StickerAdd { server, sticker } => {
@@ -3028,6 +3042,7 @@ impl ServerState {
         if moved {
             self.hands.remove(&user);
             self.activities.retain(|at, a| a.starter != user || *at == room);
+            self.media_watches.retain(|at, m| m.starter != user || *at == room);
         }
         if moved || !self.voice_since.contains_key(&user) {
             let now = Utc::now().timestamp();
@@ -3141,6 +3156,7 @@ impl ServerState {
         self.voice_flags.remove(&user);
         self.hands.remove(&user);
         self.activities.retain(|_, a| a.starter != user);
+        self.media_watches.retain(|_, m| m.starter != user);
         let left = self.voice_states.remove(&user);
         if let Some(channel) = left {
             self.clear_empty_voice_status(channel);
