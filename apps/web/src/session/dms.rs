@@ -211,9 +211,11 @@ impl Session {
                         }
                     }
                     Some(DmEntry::FromMe(envelope)) if dms::syncable(&envelope.message) => {
-                        if self.dms.borrow_mut().take_mine(partner, envelope.message) {
-                            self.emit("dm-changed", json!(partner.to_string()));
-                        }
+                        self.open_private_then(envelope, move |this, envelope| {
+                            if this.dms.borrow_mut().take_mine(partner, envelope.message) {
+                                this.emit("dm-changed", json!(partner.to_string()));
+                            }
+                        });
                     }
                     _ => {}
                 }
@@ -222,12 +224,17 @@ impl Session {
     }
 
     pub(super) async fn run_dms(self: Rc<Self>, mut incoming: mpsc::UnboundedReceiver<IncomingDm>) {
+        self.tend_private_dms();
         while let Some(IncomingDm { envelope, node }) = incoming.recv().await {
             self.take_dm(envelope, node, true);
         }
     }
 
     pub(super) fn take_dm(self: &Rc<Self>, envelope: DmEnvelope, node: [u8; 32], live_now: bool) {
+        self.open_private_then(envelope, move |this, envelope| this.take_opened_dm(envelope, node, live_now));
+    }
+
+    fn take_opened_dm(self: &Rc<Self>, envelope: DmEnvelope, node: [u8; 32], live_now: bool) {
         let Some((me, _)) = self.me_and_key() else { return };
         let now = Utc::now();
         let rings = dms::should_ring(live_now, envelope.message.created_at, now);
@@ -435,12 +442,19 @@ impl Session {
         let envelope = DmEnvelope::new(message.clone(), self.profile_for(me, partner));
         self.note_partner(partner, true);
         self.refresh_dms();
-        let stored = self.append_pair(&identity, partner, &envelope).await;
+        let envelope = self.outgoing_private(partner, envelope).await;
+        let stored = match &envelope {
+            Some(envelope) => self.append_pair(&identity, partner, envelope).await,
+            None => false,
+        };
         if stored {
             self.dms.borrow_mut().stored(message.id);
         }
         let held = stored && self.dms.borrow().follows(partner, Utc::now().timestamp_millis());
-        let delivered = !held && self.deliver_dm(partner, &envelope).await;
+        let delivered = match &envelope {
+            Some(envelope) => !held && self.deliver_dm(partner, envelope).await,
+            None => false,
+        };
         if delivered {
             self.dms.borrow_mut().delivered(message.id);
         }
@@ -570,7 +584,16 @@ impl Session {
 
     pub(super) async fn dm_command(self: &Rc<Self>, cmd: &str, args: Args) -> Result<Value, String> {
         match cmd {
-            "list_dm_threads" => to_json(&self.threads()),
+            "list_dm_threads" => {
+                self.tend_private_dms();
+                to_json(&self.threads())
+            }
+            "private_dms_on" => Ok(Value::Bool(self.private_dms_on())),
+            "set_private_dms" => self.set_private_dms(args.on.unwrap_or(false)).map(Value::Bool),
+            "dm_privacy" => {
+                let (_, partner) = self.partner(args.user_id.as_ref())?;
+                Ok(json!(super::private_dms::state_name(self.prepare_private(partner).await)))
+            }
             "create_group_dm" => {
                 let users = args.user_ids.unwrap_or_default();
                 if users.is_empty() {

@@ -1,0 +1,788 @@
+use std::collections::HashMap;
+
+use commy_core::{DmAction, DmMessage, Identity, IdentityKey};
+use commy_privacy::{
+    ClaimedKeys, DeviceKey, DeviceList, Envelope, KeyUpload, LocalDevice, OneTimeKey, PrivacyError, Recipient, SignedDeviceList,
+    ONE_TIME_KEYS_TO_PUBLISH,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::dm::DmEnvelope;
+
+pub const PRIVATE_PLACEHOLDER: &str = "This message is private. Update Commy on this device to read it.";
+pub const HIDDEN_REACTION: &str = "🔒";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Privacy {
+    Plain,
+    Private,
+    WaitingForThem,
+    WaitingForUs,
+}
+
+pub fn privacy(mine: Option<&DeviceList>, theirs: Option<&DeviceList>) -> Privacy {
+    let wanted = mine.is_some_and(|list| list.private_dms) || theirs.is_some_and(|list| list.private_dms);
+    match (wanted, mine, theirs) {
+        (false, _, _) => Privacy::Plain,
+        (true, _, None) => Privacy::WaitingForThem,
+        (true, None, Some(_)) => Privacy::WaitingForUs,
+        (true, Some(_), Some(_)) => Privacy::Private,
+    }
+}
+
+pub fn is_private(message: &DmMessage) -> bool {
+    !message.private_copy.is_empty()
+}
+
+pub fn recipients(mine: &DeviceList, theirs: &DeviceList) -> Vec<Recipient> {
+    let devices_of = |list: &DeviceList| list.devices.iter().map(|device| Recipient { account: list.account, device: device.key }).collect::<Vec<_>>();
+    let mut all = devices_of(mine);
+    if theirs.account != mine.account {
+        all.extend(devices_of(theirs));
+    }
+    all
+}
+
+pub fn seal(device: &mut LocalDevice, identity: &Identity, node: &str, to: &[Recipient], envelope: &DmEnvelope) -> Result<DmEnvelope, PrivacyError> {
+    let inner = &envelope.message;
+    let plain = commy_core::wire_layout::encode(inner).map_err(|_| PrivacyError::Encoding)?;
+    let sealed = device.seal(&identity.public(), to, &plain)?;
+    let mut outer = DmMessage {
+        id: inner.id,
+        created_at: inner.created_at,
+        action: shown_to_older_apps(&inner.action),
+        ..DmMessage::new(inner.from, inner.to, placeholder_for(&inner.action))
+    };
+    outer.sign(node, identity);
+    outer.private_copy = sealed.to_bytes()?;
+    Ok(DmEnvelope { message: outer, sender: envelope.sender.clone(), note: envelope.note.clone() })
+}
+
+pub fn open(device: &mut LocalDevice, me: &IdentityKey, sender_list: &SignedDeviceList, outer: &DmEnvelope) -> Result<DmEnvelope, PrivacyError> {
+    let sender_key = outer.sender.identity.ok_or(PrivacyError::BadDeviceList)?;
+    let sealed = Envelope::from_bytes(&outer.message.private_copy)?;
+    if sealed.from_account != sender_key {
+        return Err(PrivacyError::Misaddressed);
+    }
+    let plain = device.open(me, sender_list, &sealed)?;
+    let inner: DmMessage = commy_core::wire_layout::decode(&plain).map_err(|_| PrivacyError::Unreadable)?;
+    let fits = inner.id == outer.message.id
+        && inner.from == outer.message.from
+        && inner.to == outer.message.to
+        && !is_private(&inner)
+        && inner.verify(&sender_key);
+    if !fits {
+        return Err(PrivacyError::Misaddressed);
+    }
+    Ok(DmEnvelope { message: inner, sender: outer.sender.clone(), note: outer.note.clone() })
+}
+
+fn shown_to_older_apps(action: &DmAction) -> DmAction {
+    match action {
+        DmAction::React { target, active, .. } => DmAction::React { target: *target, emoji: HIDDEN_REACTION.to_string(), active: *active },
+        other => other.clone(),
+    }
+}
+
+fn placeholder_for(action: &DmAction) -> &'static str {
+    match action {
+        DmAction::Post | DmAction::Edit { .. } => PRIVATE_PLACEHOLDER,
+        _ => "",
+    }
+}
+
+pub fn save_key(identity: &Identity) -> [u8; 32] {
+    commy_privacy::save_key_for(&identity.to_bytes())
+}
+
+pub const REFILL_BELOW: u32 = 20;
+pub const REPUBLISH_EVERY_MS: i64 = 6 * 60 * 60 * 1000;
+pub const FALLBACK_EVERY_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+pub const PARTNER_FRESH_MS: i64 = 60 * 60 * 1000;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Opened {
+    Plain(DmEnvelope),
+    Private(DmEnvelope),
+    NeedsList(IdentityKey),
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Known {
+    list: Option<SignedDeviceList>,
+    checked_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingUpload {
+    pub upload: KeyUpload,
+    list: Option<SignedDeviceList>,
+    with_fallback: bool,
+}
+
+pub struct Keeper {
+    me: IdentityKey,
+    device: LocalDevice,
+    own: Option<SignedDeviceList>,
+    partners: HashMap<IdentityKey, Known>,
+    left: Option<u32>,
+    published_ms: Option<i64>,
+    fallback_ms: Option<i64>,
+    wanted: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedKeeper {
+    me: IdentityKey,
+    device: Vec<u8>,
+    own: Option<SignedDeviceList>,
+    partners: Vec<(IdentityKey, Known)>,
+    left: Option<u32>,
+    published_ms: Option<i64>,
+    fallback_ms: Option<i64>,
+    wanted: Option<bool>,
+}
+
+impl Keeper {
+    pub fn new(me: IdentityKey) -> Self {
+        Self {
+            me,
+            device: LocalDevice::new(),
+            own: None,
+            partners: HashMap::new(),
+            left: None,
+            published_ms: None,
+            fallback_ms: None,
+            wanted: None,
+        }
+    }
+
+    pub fn me(&self) -> IdentityKey {
+        self.me
+    }
+
+    pub fn device_key(&self) -> DeviceKey {
+        self.device.key()
+    }
+
+    pub fn own_list(&self) -> Option<&SignedDeviceList> {
+        self.own.as_ref()
+    }
+
+    pub fn private_on(&self) -> bool {
+        self.wanted.unwrap_or_else(|| self.own.as_ref().is_some_and(|own| own.list.private_dms))
+    }
+
+    pub fn set_private(&mut self, on: bool) {
+        self.wanted = Some(on);
+    }
+
+    pub fn publish_due(&self, now_ms: i64) -> bool {
+        self.wanted.is_some_and(|on| self.own.as_ref().is_none_or(|own| own.list.private_dms != on))
+            || self.own.as_ref().is_none_or(|own| own.list.device(&self.device_key()).is_none())
+            || self.left.is_none_or(|left| left < REFILL_BELOW)
+            || self.published_ms.is_none_or(|at| now_ms - at >= REPUBLISH_EVERY_MS)
+            || self.fallback_due(now_ms)
+    }
+
+    pub fn upload(&mut self, identity: &Identity, fetched: Option<&[u8]>, now_ms: i64) -> Result<PendingUpload, PrivacyError> {
+        if identity.public() != self.me {
+            return Err(PrivacyError::BadDeviceList);
+        }
+        let on_service = fetched
+            .and_then(|found| ClaimedKeys::from_bytes(found).ok())
+            .and_then(|claimed| claimed.checked(&self.me, None).ok())
+            .map(|(list, _)| list);
+        let newest = newest(self.own.clone(), on_service.clone());
+        let record = self.device.record(&self.me, now_ms);
+        let mut next = match &newest {
+            Some(held) if held.list.device(&record.key).is_some() => held.list.clone(),
+            Some(held) => held.list.with_device(record),
+            None => DeviceList::first(self.me, record),
+        };
+        if let Some(on) = self.wanted.filter(|on| *on != next.private_dms) {
+            next = next.with_private_dms(on);
+        }
+        let list = match &newest {
+            Some(held) if held.list == next && on_service.as_ref() == Some(held) => None,
+            Some(held) if held.list == next => Some(held.clone()),
+            _ => Some(next.sign(identity)?),
+        };
+        let mut keys = match self.left {
+            Some(left) if left >= REFILL_BELOW => Vec::new(),
+            Some(left) => self.device.fresh_one_time_keys(ONE_TIME_KEYS_TO_PUBLISH.saturating_sub(left as usize)),
+            None => self.device.fresh_one_time_keys(ONE_TIME_KEYS_TO_PUBLISH),
+        };
+        let with_fallback = self.fallback_due(now_ms);
+        if with_fallback {
+            keys.extend(self.device.fresh_fallback_key());
+        }
+        let upload = self.device.upload(&self.me, list.clone(), keys, now_ms)?;
+        Ok(PendingUpload { upload, list, with_fallback })
+    }
+
+    pub fn published(&mut self, pending: PendingUpload, left: u32, now_ms: i64) {
+        if let Some(list) = pending.list {
+            if self.wanted == Some(list.list.private_dms) {
+                self.wanted = None;
+            }
+            self.own = Some(list);
+        }
+        self.left = Some(left);
+        self.published_ms = Some(now_ms);
+        if pending.with_fallback {
+            self.fallback_ms = Some(now_ms);
+        }
+    }
+
+    fn fallback_due(&self, now_ms: i64) -> bool {
+        self.fallback_ms.is_none_or(|at| now_ms - at >= FALLBACK_EVERY_MS)
+    }
+
+    pub fn partner_list(&self, partner: &IdentityKey) -> Option<&SignedDeviceList> {
+        self.partners.get(partner).and_then(|known| known.list.as_ref())
+    }
+
+    pub fn partner_needs_refresh(&self, partner: &IdentityKey, now_ms: i64) -> bool {
+        self.partners.get(partner).is_none_or(|known| now_ms - known.checked_ms >= PARTNER_FRESH_MS)
+    }
+
+    pub fn note_claimed(&mut self, account: &IdentityKey, found: Option<&[u8]>, now_ms: i64) -> Vec<OneTimeKey> {
+        let held = if *account == self.me { self.own.clone() } else { self.partner_list(account).cloned() };
+        let checked = found.map(|found| ClaimedKeys::from_bytes(found).and_then(|claimed| claimed.checked(account, held.as_ref())));
+        let (list, keys) = match checked {
+            Some(Ok((list, keys))) => (Some(list), keys),
+            Some(Err(_)) => (held, Vec::new()),
+            None => (None, Vec::new()),
+        };
+        if *account == self.me {
+            if list.is_some() {
+                self.own = newest(self.own.take(), list);
+            }
+        } else {
+            self.partners.insert(*account, Known { list, checked_ms: now_ms });
+        }
+        keys
+    }
+
+    pub fn start_sessions(&mut self, account: &IdentityKey, keys: &[OneTimeKey]) -> usize {
+        let list = if *account == self.me { self.own.clone() } else { self.partner_list(account).cloned() };
+        let Some(list) = list else { return 0 };
+        keys.iter().filter(|key| self.device.start_session(&list, key).is_ok()).count()
+    }
+
+    pub fn privacy_with(&self, partner: &IdentityKey) -> Privacy {
+        let theirs = self.partner_list(partner).map(|list| &list.list);
+        let wanted = self.private_on() || theirs.is_some_and(|list| list.private_dms);
+        match (wanted, self.own.is_some(), theirs.is_some() || *partner == self.me) {
+            (false, _, _) => Privacy::Plain,
+            (true, _, false) => Privacy::WaitingForThem,
+            (true, false, true) => Privacy::WaitingForUs,
+            (true, true, true) => Privacy::Private,
+        }
+    }
+
+    pub fn partner_checked_ms(&self, partner: &IdentityKey) -> Option<i64> {
+        self.partners.get(partner).map(|known| known.checked_ms)
+    }
+
+    pub fn missing_sessions(&self, partner: &IdentityKey) -> (Vec<DeviceKey>, Vec<DeviceKey>) {
+        let missing = |list: Option<&SignedDeviceList>| {
+            list.map(|list| self.device.needs_keys(&list.list.devices.iter().map(|d| Recipient { account: list.list.account, device: d.key }).collect::<Vec<_>>()))
+                .unwrap_or_default()
+        };
+        let own = missing(self.own.as_ref());
+        let theirs = if *partner == self.me { Vec::new() } else { missing(self.partner_list(partner)) };
+        (own, theirs)
+    }
+
+    pub fn seal(&mut self, identity: &Identity, node: &str, partner: &IdentityKey, envelope: &DmEnvelope) -> Result<DmEnvelope, PrivacyError> {
+        let own = self.own.clone().ok_or(PrivacyError::NoDeviceList)?;
+        let theirs = if *partner == self.me { own.clone() } else { self.partner_list(partner).cloned().ok_or(PrivacyError::NoDeviceList)? };
+        let reachable: Vec<Recipient> = recipients(&own.list, &theirs.list)
+            .into_iter()
+            .filter(|recipient| recipient.device == self.device_key() || self.device.has_session_with(&recipient.device))
+            .collect();
+        let reaches_them = *partner == self.me || reachable.iter().any(|recipient| recipient.account == *partner);
+        if !reaches_them {
+            return Err(PrivacyError::NeedsKeys(theirs.list.keys().collect()));
+        }
+        seal(&mut self.device, identity, node, &reachable, envelope)
+    }
+
+    pub fn open(&mut self, envelope: &DmEnvelope) -> Opened {
+        if !is_private(&envelope.message) {
+            return Opened::Plain(envelope.clone());
+        }
+        let Some(sender) = envelope.sender.identity else { return Opened::Unreadable };
+        let Ok(sealed) = Envelope::from_bytes(&envelope.message.private_copy) else { return Opened::Unreadable };
+        let list = if sender == self.me { self.own.clone() } else { self.partner_list(&sender).cloned() };
+        let Some(list) = list.filter(|list| list.list.device(&sealed.from_device).is_some()) else {
+            return Opened::NeedsList(sender);
+        };
+        match open(&mut self.device, &self.me, &list, envelope) {
+            Ok(inner) => Opened::Private(inner),
+            Err(_) => Opened::Unreadable,
+        }
+    }
+
+    pub fn save(&self, base_key: &[u8; 32]) -> Result<Vec<u8>, PrivacyError> {
+        let saved = SavedKeeper {
+            me: self.me,
+            device: self.device.save(base_key)?,
+            own: self.own.clone(),
+            partners: self.partners.iter().map(|(key, known)| (*key, known.clone())).collect(),
+            left: self.left,
+            published_ms: self.published_ms,
+            fallback_ms: self.fallback_ms,
+            wanted: self.wanted,
+        };
+        commy_core::wire_layout::encode(&saved).map_err(|_| PrivacyError::Encoding)
+    }
+
+    pub fn load(bytes: &[u8], base_key: &[u8; 32]) -> Result<Self, PrivacyError> {
+        let saved: SavedKeeper = commy_core::wire_layout::decode(bytes).map_err(|_| PrivacyError::BadSave)?;
+        Ok(Self {
+            me: saved.me,
+            device: LocalDevice::load(&saved.device, base_key)?,
+            own: saved.own,
+            partners: saved.partners.into_iter().collect(),
+            left: saved.left,
+            published_ms: saved.published_ms,
+            fallback_ms: saved.fallback_ms,
+            wanted: saved.wanted,
+        })
+    }
+}
+
+fn newest(a: Option<SignedDeviceList>, b: Option<SignedDeviceList>) -> Option<SignedDeviceList> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(if b.list.version > a.list.version { b } else { a }),
+        (a, b) => a.or(b),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use commy_core::{MessageId, UserProfile};
+
+    const NODE: &str = "abababababababababababababababababababababababababababababababab";
+
+    struct Person {
+        identity: Identity,
+        profile: UserProfile,
+        devices: Vec<LocalDevice>,
+        list: SignedDeviceList,
+    }
+
+    impl Person {
+        fn new(name: &str, devices: usize, private_dms: bool) -> Self {
+            let identity = Identity::generate();
+            let mut profile = UserProfile::new(name);
+            profile.identity = Some(identity.public());
+            let devices: Vec<LocalDevice> = (0..devices).map(|_| LocalDevice::new()).collect();
+            let account = identity.public();
+            let mut list = DeviceList::first(account, devices[0].record(&account, 1));
+            for device in &devices[1..] {
+                list = list.with_device(device.record(&account, 1));
+            }
+            let list = list.with_private_dms(private_dms).sign(&identity).unwrap();
+            Self { identity, profile, devices, list }
+        }
+
+        fn signed(&self, to: &Person, message: DmMessage) -> DmEnvelope {
+            let mut message = DmMessage { from: self.profile.id, to: to.profile.id, ..message };
+            message.sign(NODE, &self.identity);
+            DmEnvelope::new(message, self.profile.clone())
+        }
+
+        fn post(&self, to: &Person, text: &str) -> DmEnvelope {
+            self.signed(to, DmMessage::new(self.profile.id, to.profile.id, text))
+        }
+
+        fn sessions_with(&mut self, other: &mut Person) {
+            let others: Vec<_> = other.devices.iter_mut().map(|device| device.fresh_one_time_keys(1).remove(0)).collect();
+            for key in &others {
+                self.devices[0].start_session(&other.list, key).unwrap();
+            }
+        }
+
+        fn sessions_with_own_devices(&mut self) {
+            let keys: Vec<_> = self.devices[1..].iter_mut().map(|device| device.fresh_one_time_keys(1).remove(0)).collect();
+            for key in &keys {
+                let list = self.list.clone();
+                self.devices[0].start_session(&list, key).unwrap();
+            }
+        }
+
+        fn seal(&mut self, to: &Person, envelope: &DmEnvelope) -> DmEnvelope {
+            let recipients = recipients(&self.list.list, &to.list.list);
+            seal(&mut self.devices[0], &self.identity, NODE, &recipients, envelope).unwrap()
+        }
+    }
+
+    #[test]
+    fn either_persons_setting_makes_the_conversation_private() {
+        let on = Person::new("on", 1, true);
+        let off = Person::new("off", 1, false);
+        assert_eq!(privacy(Some(&off.list.list), Some(&off.list.list)), Privacy::Plain);
+        assert_eq!(privacy(Some(&on.list.list), Some(&off.list.list)), Privacy::Private);
+        assert_eq!(privacy(Some(&off.list.list), Some(&on.list.list)), Privacy::Private);
+        assert_eq!(privacy(Some(&on.list.list), None), Privacy::WaitingForThem);
+        assert_eq!(privacy(None, Some(&on.list.list)), Privacy::WaitingForUs);
+        assert_eq!(privacy(Some(&off.list.list), None), Privacy::Plain);
+        assert_eq!(privacy(None, None), Privacy::Plain);
+    }
+
+    #[test]
+    fn a_private_dm_reaches_the_partner_and_the_senders_other_devices() {
+        let mut alice = Person::new("alice", 2, true);
+        let mut bob = Person::new("bob", 1, false);
+        alice.sessions_with(&mut bob);
+        alice.sessions_with_own_devices();
+        let plain = alice.post(&bob, "only for bob");
+        let outer = alice.seal(&bob, &plain);
+
+        assert!(is_private(&outer.message));
+        assert_eq!(outer.message.content, PRIVATE_PLACEHOLDER);
+        assert!(outer.signed_by_sender(), "older apps still accept the outer message");
+        assert_eq!(outer.message.id, plain.message.id);
+
+        let bob_key = bob.identity.public();
+        let opened = open(&mut bob.devices[0], &bob_key, &alice.list, &outer).unwrap();
+        assert_eq!(opened, plain);
+
+        let alice_key = alice.identity.public();
+        let alice_list = alice.list.clone();
+        let mine = open(&mut alice.devices[1], &alice_key, &alice_list, &outer).unwrap();
+        assert_eq!(mine.message.content, "only for bob");
+    }
+
+    #[test]
+    fn a_private_dm_travels_in_the_wire_format_older_apps_read() {
+        let mut alice = Person::new("alice", 1, true);
+        let mut bob = Person::new("bob", 1, true);
+        alice.sessions_with(&mut bob);
+        let outer = alice.seal(&bob, &alice.post(&bob, "hi"));
+        let bytes = crate::sync_streams::encode_dm(&outer);
+        let older: DmEnvelope = commy_core::wire_layout::read_as_first_layout(&bytes).unwrap();
+        assert_eq!(older.message.content, PRIVATE_PLACEHOLDER);
+        assert!(older.message.private_copy.is_empty());
+        assert!(older.signed_by_sender());
+        let decoded = DmEnvelope::decode(&bytes).unwrap();
+        assert_eq!(decoded, outer);
+        let bob_key = bob.identity.public();
+        assert_eq!(open(&mut bob.devices[0], &bob_key, &alice.list, &decoded).unwrap().message.content, "hi");
+    }
+
+    #[test]
+    fn actions_show_older_apps_nothing_private() {
+        let mut alice = Person::new("alice", 1, true);
+        let mut bob = Person::new("bob", 1, true);
+        alice.sessions_with(&mut bob);
+        let target = MessageId::new();
+        let react = alice.signed(&bob, DmMessage::acting(alice.profile.id, bob.profile.id, DmAction::React { target, emoji: "🎉".into(), active: true }, ""));
+        let outer = alice.seal(&bob, &react);
+        assert_eq!(outer.message.action, DmAction::React { target, emoji: HIDDEN_REACTION.into(), active: true });
+        let edit = alice.signed(&bob, DmMessage::acting(alice.profile.id, bob.profile.id, DmAction::Edit { target }, "secret edit"));
+        let outer_edit = alice.seal(&bob, &edit);
+        assert_eq!(outer_edit.message.content, PRIVATE_PLACEHOLDER);
+        assert_eq!(outer_edit.message.action, DmAction::Edit { target });
+        let bob_key = bob.identity.public();
+        assert_eq!(open(&mut bob.devices[0], &bob_key, &alice.list, &outer).unwrap(), react);
+        assert_eq!(open(&mut bob.devices[0], &bob_key, &alice.list, &outer_edit).unwrap(), edit);
+    }
+
+    #[test]
+    fn a_sealed_copy_moved_onto_another_message_is_refused() {
+        let mut alice = Person::new("alice", 1, true);
+        let mut bob = Person::new("bob", 1, true);
+        alice.sessions_with(&mut bob);
+        let first = alice.seal(&bob, &alice.post(&bob, "first"));
+        let mut moved = alice.post(&bob, "other");
+        moved.message.private_copy = first.message.private_copy.clone();
+        let bob_key = bob.identity.public();
+        assert_eq!(open(&mut bob.devices[0], &bob_key, &alice.list, &moved), Err(PrivacyError::Misaddressed));
+    }
+
+    #[test]
+    fn a_copy_claimed_by_another_sender_is_refused() {
+        let mut alice = Person::new("alice", 1, true);
+        let mut bob = Person::new("bob", 1, true);
+        let mallory = Person::new("mallory", 1, true);
+        alice.sessions_with(&mut bob);
+        let mut outer = alice.seal(&bob, &alice.post(&bob, "from alice"));
+        outer.sender = mallory.profile.clone();
+        let bob_key = bob.identity.public();
+        assert_eq!(open(&mut bob.devices[0], &bob_key, &mallory.list, &outer), Err(PrivacyError::Misaddressed));
+    }
+
+    #[test]
+    fn a_plain_message_is_not_private() {
+        let alice = Person::new("alice", 1, false);
+        let bob = Person::new("bob", 1, false);
+        let plain = alice.post(&bob, "hello");
+        assert!(!is_private(&plain.message));
+        let mut bob = bob;
+        let bob_key = bob.identity.public();
+        assert!(open(&mut bob.devices[0], &bob_key, &alice.list, &plain).is_err());
+    }
+
+    #[test]
+    fn talking_to_yourself_seals_once_per_own_device() {
+        let me = Person::new("me", 3, true);
+        let to = recipients(&me.list.list, &me.list.list);
+        assert_eq!(to.len(), 3);
+    }
+
+    struct Directory {
+        lists: HashMap<IdentityKey, SignedDeviceList>,
+        keys: Vec<OneTimeKey>,
+        fallbacks: HashMap<DeviceKey, OneTimeKey>,
+        last_at: HashMap<DeviceKey, i64>,
+    }
+
+    impl Directory {
+        fn new() -> Self {
+            Self { lists: HashMap::new(), keys: Vec::new(), fallbacks: HashMap::new(), last_at: HashMap::new() }
+        }
+
+        fn publish(&mut self, upload: &KeyUpload, now: i64) -> Result<u32, PrivacyError> {
+            let checked = upload.check(self.lists.get(&upload.account), self.last_at.get(&upload.device).copied(), now)?;
+            if let Some(list) = checked.list {
+                self.lists.insert(upload.account, list);
+            }
+            self.keys.retain(|key| !checked.removed_devices.contains(&key.device));
+            self.keys.extend(checked.one_time_keys);
+            if let Some(fallback) = checked.fallback {
+                self.fallbacks.insert(upload.device, fallback);
+            }
+            self.last_at.insert(upload.device, upload.at);
+            Ok(self.keys.iter().filter(|key| key.device == upload.device).count() as u32)
+        }
+
+        fn list_of(&self, account: &IdentityKey) -> Option<Vec<u8>> {
+            let list = self.lists.get(account)?.clone();
+            Some(ClaimedKeys { list: Some(list), keys: Vec::new() }.to_bytes().unwrap())
+        }
+
+        fn claim(&mut self, account: &IdentityKey) -> Option<Vec<u8>> {
+            let list = self.lists.get(account)?.clone();
+            let mut keys = Vec::new();
+            for device in list.list.keys() {
+                match self.keys.iter().position(|key| key.device == device) {
+                    Some(at) => keys.push(self.keys.remove(at)),
+                    None => keys.extend(self.fallbacks.get(&device).cloned()),
+                }
+            }
+            Some(ClaimedKeys { list: Some(list), keys }.to_bytes().unwrap())
+        }
+    }
+
+    struct Side {
+        identity: Identity,
+        profile: UserProfile,
+        keeper: Keeper,
+    }
+
+    impl Side {
+        fn new(name: &str) -> Self {
+            let identity = Identity::generate();
+            let mut profile = UserProfile::new(name);
+            profile.identity = Some(identity.public());
+            let keeper = Keeper::new(identity.public());
+            Self { identity, profile, keeper }
+        }
+
+        fn linked(&self) -> Self {
+            Self { identity: self.identity.clone(), profile: self.profile.clone(), keeper: Keeper::new(self.identity.public()) }
+        }
+
+        fn tend(&mut self, directory: &mut Directory, now: i64) {
+            let me = self.identity.public();
+            let fetched = directory.list_of(&me);
+            let pending = self.keeper.upload(&self.identity, fetched.as_deref(), now).unwrap();
+            let left = directory.publish(&pending.upload, now).unwrap();
+            self.keeper.published(pending, left, now);
+        }
+
+        fn meet(&mut self, account: &IdentityKey, directory: &mut Directory, now: i64) {
+            let found = directory.claim(account);
+            let keys = self.keeper.note_claimed(account, found.as_deref(), now);
+            self.keeper.start_sessions(account, &keys);
+        }
+
+        fn post(&self, to: &Side, text: &str) -> DmEnvelope {
+            let mut message = DmMessage::new(self.profile.id, to.profile.id, text);
+            message.sign(NODE, &self.identity);
+            DmEnvelope::new(message, self.profile.clone())
+        }
+    }
+
+    #[test]
+    fn a_first_upload_publishes_a_full_set_of_keys_and_a_fallback() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        assert!(alice.keeper.publish_due(1_000));
+        alice.tend(&mut directory, 1_000);
+        assert_eq!(directory.keys.len(), ONE_TIME_KEYS_TO_PUBLISH);
+        assert_eq!(directory.fallbacks.len(), 1);
+        assert!(alice.keeper.own_list().is_some());
+        assert!(!alice.keeper.publish_due(2_000));
+        assert!(alice.keeper.publish_due(1_000 + REPUBLISH_EVERY_MS));
+    }
+
+    #[test]
+    fn turning_private_on_signs_a_new_list() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        alice.tend(&mut directory, 1_000);
+        assert!(!alice.keeper.private_on());
+        alice.keeper.set_private(true);
+        assert!(alice.keeper.private_on());
+        assert!(alice.keeper.publish_due(2_000));
+        alice.tend(&mut directory, 2_000);
+        let me = alice.identity.public();
+        assert!(directory.lists[&me].list.private_dms);
+        assert_eq!(directory.lists[&me].list.version, 2);
+        assert!(!alice.keeper.publish_due(3_000));
+    }
+
+    #[test]
+    fn keys_are_topped_up_when_they_run_low() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        alice.tend(&mut directory, 1_000);
+        let me = alice.identity.public();
+        for _ in 0..(ONE_TIME_KEYS_TO_PUBLISH - REFILL_BELOW as usize + 1) {
+            directory.claim(&me);
+        }
+        alice.tend(&mut directory, 2_000);
+        assert_eq!(alice.keeper.left, Some(REFILL_BELOW - 1));
+        assert!(alice.keeper.publish_due(3_000));
+        alice.tend(&mut directory, 3_000);
+        assert_eq!(directory.keys.len(), ONE_TIME_KEYS_TO_PUBLISH);
+    }
+
+    #[test]
+    fn two_keepers_talk_privately_through_the_directory() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let mut bob = Side::new("bob");
+        alice.keeper.set_private(true);
+        alice.tend(&mut directory, 1_000);
+        bob.tend(&mut directory, 1_000);
+        let bob_key = bob.identity.public();
+        let alice_key = alice.identity.public();
+
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::WaitingForThem);
+        alice.meet(&bob_key, &mut directory, 2_000);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::Private);
+        assert_eq!(alice.keeper.missing_sessions(&bob_key), (Vec::new(), Vec::new()));
+
+        let plain = alice.post(&bob, "just us");
+        let outer = alice.keeper.seal(&alice.identity, NODE, &bob_key, &plain).unwrap();
+        assert!(is_private(&outer.message));
+
+        assert_eq!(bob.keeper.open(&outer), Opened::NeedsList(alice_key));
+        bob.meet(&alice_key, &mut directory, 2_000);
+        assert_eq!(bob.keeper.privacy_with(&alice_key), Privacy::Private);
+        assert_eq!(bob.keeper.open(&outer), Opened::Private(plain.clone()));
+        assert_eq!(bob.keeper.open(&outer), Opened::Unreadable);
+
+        let reply = bob.post(&alice, "got it");
+        let sealed_reply = bob.keeper.seal(&bob.identity, NODE, &alice_key, &reply).unwrap();
+        assert_eq!(alice.keeper.open(&sealed_reply), Opened::Private(reply));
+    }
+
+    #[test]
+    fn a_partner_without_keys_cannot_be_sealed_to() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let bob = Side::new("bob");
+        alice.keeper.set_private(true);
+        alice.tend(&mut directory, 1_000);
+        let bob_key = bob.identity.public();
+        alice.meet(&bob_key, &mut directory, 2_000);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::WaitingForThem);
+        assert!(alice.keeper.seal(&alice.identity, NODE, &bob_key, &alice.post(&bob, "x")).is_err());
+        assert!(!alice.keeper.partner_needs_refresh(&bob_key, 2_000 + PARTNER_FRESH_MS - 1));
+        assert!(alice.keeper.partner_needs_refresh(&bob_key, 2_000 + PARTNER_FRESH_MS));
+    }
+
+    #[test]
+    fn a_second_device_joins_the_same_list_and_reads_what_the_first_sends() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let mut bob = Side::new("bob");
+        let mut alice_laptop = alice.linked();
+        alice.keeper.set_private(true);
+        alice.tend(&mut directory, 1_000);
+        alice_laptop.tend(&mut directory, 1_500);
+        bob.tend(&mut directory, 1_000);
+        let alice_key = alice.identity.public();
+        let bob_key = bob.identity.public();
+        assert_eq!(directory.lists[&alice_key].list.devices.len(), 2);
+        assert!(directory.lists[&alice_key].list.private_dms);
+        assert!(alice_laptop.keeper.private_on());
+
+        alice.meet(&alice_key, &mut directory, 2_000);
+        alice.meet(&bob_key, &mut directory, 2_000);
+        let plain = alice.post(&bob, "both my devices see this");
+        let outer = alice.keeper.seal(&alice.identity, NODE, &bob_key, &plain).unwrap();
+        assert_eq!(Envelope::from_bytes(&outer.message.private_copy).unwrap().copies.len(), 2);
+        assert_eq!(alice_laptop.keeper.open(&outer), Opened::Private(plain));
+    }
+
+    #[test]
+    fn turning_it_on_before_the_list_is_out_waits_rather_than_sending_plainly() {
+        let mut alice = Side::new("alice");
+        let bob = Side::new("bob");
+        alice.keeper.set_private(true);
+        assert_eq!(alice.keeper.privacy_with(&bob.identity.public()), Privacy::WaitingForThem);
+        let mut directory = Directory::new();
+        let mut bob = bob;
+        bob.tend(&mut directory, 1_000);
+        let bob_key = bob.identity.public();
+        alice.meet(&bob_key, &mut directory, 1_000);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::WaitingForUs);
+        alice.tend(&mut directory, 1_000);
+        assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::Private);
+        assert_eq!(alice.keeper.partner_checked_ms(&bob_key), Some(1_000));
+    }
+
+    #[test]
+    fn a_plain_message_opens_as_plain() {
+        let mut alice = Side::new("alice");
+        let bob = Side::new("bob");
+        let plain = alice.post(&bob, "hello");
+        assert_eq!(alice.keeper.open(&plain), Opened::Plain(plain));
+    }
+
+    #[test]
+    fn a_saved_keeper_keeps_its_sessions() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let mut bob = Side::new("bob");
+        alice.keeper.set_private(true);
+        alice.tend(&mut directory, 1_000);
+        bob.tend(&mut directory, 1_000);
+        let alice_key = alice.identity.public();
+        let bob_key = bob.identity.public();
+        alice.meet(&bob_key, &mut directory, 2_000);
+        bob.meet(&alice_key, &mut directory, 2_000);
+
+        let base = [7u8; 32];
+        let saved = alice.keeper.save(&base).unwrap();
+        assert!(Keeper::load(&saved, &[8u8; 32]).is_err());
+        let mut restored = Keeper::load(&saved, &base).unwrap();
+        assert_eq!(restored.device_key(), alice.keeper.device_key());
+        assert!(restored.private_on());
+        assert!(!restored.publish_due(2_000));
+        let plain = alice.post(&bob, "after a restart");
+        let outer = restored.seal(&alice.identity, NODE, &bob_key, &plain).unwrap();
+        assert_eq!(bob.keeper.open(&outer), Opened::Private(plain));
+    }
+}

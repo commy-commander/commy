@@ -62,7 +62,7 @@ fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
 
-fn partner_key(app: &App, user: UserId) -> Option<IdentityKey> {
+pub(crate) fn partner_key(app: &App, user: UserId) -> Option<IdentityKey> {
     let pinned = app.dms.lock_or_recover().pinned_key(user);
     pinned.or_else(|| outbox::member_profile(&app.servers.lock_or_recover(), user).and_then(|p| p.identity))
 }
@@ -259,7 +259,7 @@ fn away_cursor(stream: StreamId, url: &str) -> String {
     commy_view::away::cursor_key(&stream.to_hex(), url)
 }
 
-fn partner_sync(app: &App, partner: UserId) -> Option<String> {
+pub(crate) fn partner_sync(app: &App, partner: UserId) -> Option<String> {
     let home = partner_profile(app, partner).and_then(|profile| away_homes::away_home(app, &profile))?;
     away_homes::known_sync(&home)
 }
@@ -287,6 +287,7 @@ fn own_inboxes(app: &App, me: UserId) -> Vec<(Option<ServerId>, StreamKeys)> {
 }
 
 pub fn tend(handle: &AppHandle) {
+    crate::private_dms::tend(handle);
     if LIVE.lock_or_recover().is_none() {
         start(handle);
     } else {
@@ -500,6 +501,9 @@ fn ring_phones(app: &App, message: &DmMessage, tag: [u8; 32], preview: Option<St
 }
 
 fn wake_preview(app: &App, keys: &StreamKeys, message: &DmMessage) -> Option<String> {
+    if commy_net::private_dm::is_private(message) {
+        return None;
+    }
     push_wake::preview(app, keys, &message.from.to_string(), None, &commy_view::dms::wake_text(message), is_call(message), commy_view::dms::call_ended(message))
 }
 
@@ -635,7 +639,10 @@ fn on_event(handle: &AppHandle, event: SyncEvent) {
                         crate::calls::settled_elsewhere(&app, handle, partner, call, signal);
                     }
                 }
-                Route::Mine => take_mine(handle, partner, entry.into_envelope().message),
+                Route::Mine => {
+                    let opened = handle.clone();
+                    crate::private_dms::open_then(handle, entry.into_envelope(), move |envelope| take_mine(&opened, partner, envelope.message));
+                }
                 Route::Skip => {}
             }
             account_log::set_dm_cursor(&app, stream.to_hex(), seq, live_now);
@@ -681,6 +688,11 @@ impl AppAccess for Quiet {
 
 
 fn receive(handle: &AppHandle, envelope: DmEnvelope, live_now: bool) {
+    let opened = handle.clone();
+    crate::private_dms::open_then(handle, envelope, move |envelope| receive_opened(&opened, envelope, live_now));
+}
+
+fn receive_opened(handle: &AppHandle, envelope: DmEnvelope, live_now: bool) {
     let Ok(node) = data_encoding::HEXLOWER_PERMISSIVE.decode(envelope.message.from_node.trim().as_bytes()) else { return };
     let Ok(node) = <[u8; 32]>::try_from(node) else { return };
     let ring = should_ring(live_now, envelope.message.created_at, Utc::now());

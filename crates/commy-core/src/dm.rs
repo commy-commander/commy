@@ -77,6 +77,8 @@ pub struct DmMessage {
     pub edited_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub reactions: Vec<Reaction>,
+    #[serde(default, with = "crate::wire_layout::later::dm_private_copy")]
+    pub private_copy: Vec<u8>,
 }
 
 const DM_DOMAIN: &str = "commy-dm/v1";
@@ -97,6 +99,7 @@ impl DmMessage {
             action: DmAction::Post,
             edited_at: None,
             reactions: Vec::new(),
+            private_copy: Vec::new(),
         }
     }
 

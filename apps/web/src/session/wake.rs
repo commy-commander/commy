@@ -22,6 +22,9 @@ pub(super) fn dm_wake_tag(keys: &StreamKeys, partner: UserId) -> [u8; 32] {
 }
 
 pub(super) fn dm_wake_preview(identity: &Identity, keys: &StreamKeys, message: &DmMessage) -> Option<String> {
+    if commy_net::private_dm::is_private(message) {
+        return None;
+    }
     let day = wake_day(Utc::now().timestamp_millis());
     sealed_preview(keys, day, |msg| identity.sign(msg).0, &message.from.to_string(), None, &commy_view::dms::wake_text(message), commy_view::dms::is_call(message), commy_view::dms::call_ended(message))
 }

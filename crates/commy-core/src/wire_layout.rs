@@ -203,6 +203,7 @@ later_fields! {
     snapshot_newer_audit = 10,
     sync_response_layout_sigs = 11,
     catchup_hello_reads_days = 12,
+    dm_private_copy = 13,
 }
 
 pub fn last_key() -> u16 {

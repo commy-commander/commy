@@ -815,6 +815,7 @@ where
         };
         message.sign(&node, &identity);
         let envelope = DmEnvelope::new(message, app.profile_for(&me, partner));
+        let Some(envelope) = crate::private_dms::outgoing(app, partner, envelope).await else { break };
         let syncs = commy_view::dms::syncable(&envelope.message);
         if syncs && !unstored && !app.outbox.lock_or_recover().is_dm_stored(partner, id) {
             if crate::dm_sync::publish(app, partner, &envelope).await {

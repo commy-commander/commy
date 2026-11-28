@@ -52,6 +52,7 @@ mod overlay;
 mod panic_log;
 mod stream_ink;
 mod persist;
+mod private_dms;
 mod picker;
 mod pictures;
 mod pins;
@@ -1821,6 +1822,7 @@ pub(crate) fn forget_account_statics() {
     read_state::forget();
     account_log::forget();
     community_sync::forget();
+    private_dms::forget();
 }
 
 async fn stop_voice_here(app: &App, sid: ServerId, profile: &UserProfile) {
@@ -3579,13 +3581,20 @@ where
     outbox::queue_dm(app, partner, message.id);
     app.persist_dms();
     access.emit("dm-sending", partner.to_string().into());
-    let stored = dm_sync::publish(app, partner, &envelope).await;
+    let envelope = private_dms::outgoing(app, partner, envelope).await;
+    let stored = match &envelope {
+        Some(envelope) => dm_sync::publish(app, partner, envelope).await,
+        None => false,
+    };
     if stored {
         outbox::dm_held(app, partner, message.id);
     }
     let held = stored && dm_sync::partner_follows(app, partner);
     let jumps = !commy_view::dms::syncable(&message);
-    let delivered = !held && (!waiting || jumps) && send(envelope).await;
+    let delivered = match envelope {
+        Some(envelope) => !held && (!waiting || jumps) && send(envelope).await,
+        None => false,
+    };
     if delivered {
         outbox::dm_delivered(app, partner, message.id);
     } else if waiting || held {
@@ -8596,6 +8605,9 @@ async fn run_dm_loop(
 
 pub(crate) async fn take_dm(handle: &tauri::AppHandle, dm: commy_net::node::IncomingDm, ring: bool) {
     let app = handle.state::<App>();
+    let node = dm.node;
+    let Some(envelope) = private_dms::open(handle, dm.envelope).await else { return };
+    let dm = commy_net::node::IncomingDm { envelope, node };
     let sender = dm.envelope.message.from;
     let received = if ring { outbox::receive_dm(handle, dm) } else { outbox::receive_dm(&dm_sync::Quiet(handle.clone()), dm) };
     match received {
@@ -9446,6 +9458,9 @@ pub fn run() {
             get_dm_messages,
             open_dm,
             send_dm,
+            private_dms::private_dms_on,
+            private_dms::set_private_dms,
+            private_dms::dm_privacy,
             edit_dm,
             delete_dm,
             set_dm_reaction,

@@ -1,0 +1,381 @@
+use crate::lock_or_recover::LockOrRecover;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use chrono::Utc;
+use commy_core::{at_rest, Identity, IdentityKey, UserId};
+use commy_net::private_dm::{self, Keeper, Opened, Privacy};
+use commy_net::DmEnvelope;
+use commy_privacy::DeviceKey;
+use commy_sync::key_directory::{self, KeyAsk, KeyDirectoryError};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::state::App;
+use crate::{dm_sync, sync_link};
+
+pub const FILE: &str = "private-device.bin";
+const WAITING_RECHECK_MS: i64 = 5 * 60 * 1000;
+
+struct Held {
+    dir: PathBuf,
+    keeper: Keeper,
+}
+
+static KEEPER: Mutex<Option<Held>> = Mutex::new(None);
+static TENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn now_ms() -> i64 {
+    Utc::now().timestamp_millis()
+}
+
+fn save_key(identity: &Identity) -> [u8; 32] {
+    private_dm::save_key(identity)
+}
+
+fn load(dir: &std::path::Path, identity: &Identity) -> Keeper {
+    let me = identity.public();
+    let path = dir.join(FILE);
+    match at_rest::read(&path) {
+        Ok(bytes) => match Keeper::load(&bytes, &save_key(identity)) {
+            Ok(keeper) if keeper.me() == me => keeper,
+            Ok(_) => {
+                tracing::info!("the private conversation keys on this device belong to another identity; starting fresh");
+                Keeper::new(me)
+            }
+            Err(e) => {
+                tracing::warn!("could not read the private conversation keys on this device: {e}");
+                Keeper::new(me)
+            }
+        },
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("could not read the private conversation keys on this device: {e}");
+            }
+            Keeper::new(me)
+        }
+    }
+}
+
+fn with_keeper<R>(app: &App, f: impl FnOnce(&mut Keeper) -> R) -> Option<R> {
+    let dir = app.data_dir()?.clone();
+    let identity = app.identity()?;
+    let me = identity.public();
+    let mut held = KEEPER.lock_or_recover();
+    if held.as_ref().is_none_or(|held| held.dir != dir || held.keeper.me() != me) {
+        *held = Some(Held { keeper: load(&dir, &identity), dir });
+    }
+    held.as_mut().map(|held| f(&mut held.keeper))
+}
+
+fn save(app: &App) {
+    let Some(identity) = app.identity() else { return };
+    let saved = {
+        let held = KEEPER.lock_or_recover();
+        let Some(held) = held.as_ref().filter(|held| held.keeper.me() == identity.public()) else { return };
+        match held.keeper.save(&save_key(&identity)) {
+            Ok(bytes) => (held.dir.join(FILE), bytes),
+            Err(e) => {
+                tracing::warn!("could not save the private conversation keys: {e}");
+                return;
+            }
+        }
+    };
+    if app.data_dir().is_none() {
+        return;
+    }
+    if let Err(e) = crate::persist::write_secret(&saved.0, &saved.1) {
+        tracing::warn!("could not save the private conversation keys: {e}");
+    }
+}
+
+pub fn forget() {
+    *KEEPER.lock_or_recover() = None;
+}
+
+pub fn private_on(app: &App) -> bool {
+    with_keeper(app, |keeper| keeper.private_on()).unwrap_or(false)
+}
+
+pub fn set_private(handle: &AppHandle, on: bool) -> bool {
+    let app = handle.state::<App>();
+    if with_keeper(&app, |keeper| keeper.set_private(on)).is_none() {
+        return false;
+    }
+    save(&app);
+    tend(handle);
+    true
+}
+
+pub fn privacy_with(app: &App, partner: UserId) -> Privacy {
+    let Some(key) = dm_sync::partner_key(app, partner) else { return if private_on(app) { Privacy::WaitingForThem } else { Privacy::Plain } };
+    with_keeper(app, |keeper| keeper.privacy_with(&key)).unwrap_or(Privacy::Plain)
+}
+
+pub fn state_name(privacy: Privacy) -> &'static str {
+    match privacy {
+        Privacy::Plain => "plain",
+        Privacy::Private => "private",
+        Privacy::WaitingForThem => "waiting_for_them",
+        Privacy::WaitingForUs => "waiting_for_us",
+    }
+}
+
+pub fn tend(handle: &AppHandle) {
+    if sync_link::url().is_none() {
+        return;
+    }
+    let handle = handle.clone();
+    crate::account_session::spawn(async move {
+        let Ok(_tending) = TENDING.try_lock() else { return };
+        let app = handle.state::<App>();
+        let before = private_on(&app);
+        publish_own(&app).await;
+        meet_own_devices(&app).await;
+        if private_on(&app) != before {
+            handle.emit("private-dms-changed", serde_json::Value::Null).ok();
+        }
+    });
+}
+
+async fn publish_own(app: &App) {
+    let (Some(url), Some(identity)) = (sync_link::url(), app.identity()) else { return };
+    let now = now_ms();
+    if !with_keeper(app, |keeper| keeper.publish_due(now)).unwrap_or(false) {
+        return;
+    }
+    let me = identity.public();
+    let ask = KeyAsk { account: me.0, devices: Vec::new() };
+    let fetched = match key_directory::claim(&url, &[ask]).await {
+        Ok(answers) => answers.into_iter().find(|answer| answer.account == me.0).and_then(|answer| answer.found),
+        Err(KeyDirectoryError::TooOld) => {
+            tracing::debug!("the sync service does not keep device keys yet");
+            return;
+        }
+        Err(e) => {
+            tracing::debug!("could not fetch our own device list: {e:?}");
+            return;
+        }
+    };
+    let pending = match with_keeper(app, |keeper| keeper.upload(&identity, fetched.as_deref(), now)) {
+        Some(Ok(pending)) => pending,
+        Some(Err(e)) => {
+            tracing::warn!("could not prepare our device keys: {e}");
+            return;
+        }
+        None => return,
+    };
+    save(app);
+    let bytes = match pending.upload.to_bytes() {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            tracing::warn!("could not encode our device keys: {e}");
+            return;
+        }
+    };
+    match key_directory::publish(&url, bytes).await {
+        Ok(left) => {
+            with_keeper(app, |keeper| keeper.published(pending, left, now));
+            save(app);
+            tracing::info!(left, "published this device's keys for private conversations");
+        }
+        Err(e) => tracing::info!("the sync service did not take this device's keys: {e:?}"),
+    }
+}
+
+async fn meet_own_devices(app: &App) {
+    let Some(me) = app.identity().map(|identity| identity.public()) else { return };
+    let missing = with_keeper(app, |keeper| keeper.missing_sessions(&me).0).unwrap_or_default();
+    if missing.is_empty() {
+        return;
+    }
+    let Some(url) = sync_link::url() else { return };
+    claim_into(app, &url, me, &missing).await;
+}
+
+async fn claim_into(app: &App, url: &str, account: IdentityKey, devices: &[DeviceKey]) -> bool {
+    let ask = KeyAsk { account: account.0, devices: devices.iter().map(|device| device.0).collect() };
+    let found = match key_directory::claim(url, &[ask]).await {
+        Ok(answers) => answers.into_iter().find(|answer| answer.account == account.0).and_then(|answer| answer.found),
+        Err(KeyDirectoryError::TooOld) => None,
+        Err(e) => {
+            tracing::debug!("could not fetch device keys: {e:?}");
+            return false;
+        }
+    };
+    let now = now_ms();
+    with_keeper(app, |keeper| {
+        let keys = keeper.note_claimed(&account, found.as_deref(), now);
+        keeper.start_sessions(&account, &keys);
+    });
+    save(app);
+    true
+}
+
+fn partner_url(app: &App, partner: UserId) -> Option<String> {
+    dm_sync::partner_sync(app, partner).or_else(sync_link::url)
+}
+
+async fn refresh_partner(app: &App, partner: UserId, key: IdentityKey) {
+    let Some(url) = partner_url(app, partner) else { return };
+    let missing = with_keeper(app, |keeper| keeper.missing_sessions(&key).1).unwrap_or_default();
+    if claim_into(app, &url, key, &missing).await {
+        let still = with_keeper(app, |keeper| keeper.missing_sessions(&key).1).unwrap_or_default();
+        if !still.is_empty() && still != missing {
+            claim_into(app, &url, key, &still).await;
+        }
+    }
+}
+
+pub async fn prepare(app: &App, partner: UserId) -> Privacy {
+    let Some(key) = dm_sync::partner_key(app, partner) else { return privacy_with(app, partner) };
+    let now = now_ms();
+    let (privacy, checked, missing) = with_keeper(app, |keeper| {
+        (keeper.privacy_with(&key), keeper.partner_checked_ms(&key), keeper.missing_sessions(&key).1)
+    })
+    .unwrap_or((Privacy::Plain, None, Vec::new()));
+    let fresh_for = match privacy {
+        Privacy::WaitingForThem | Privacy::WaitingForUs => WAITING_RECHECK_MS,
+        _ => private_dm::PARTNER_FRESH_MS,
+    };
+    let stale = checked.is_none_or(|at| now - at >= fresh_for);
+    let wants_sessions = privacy == Privacy::Private && !missing.is_empty();
+    if stale || wants_sessions {
+        refresh_partner(app, partner, key).await;
+        meet_own_devices(app).await;
+    }
+    with_keeper(app, |keeper| keeper.privacy_with(&key)).unwrap_or(Privacy::Plain)
+}
+
+pub async fn outgoing(app: &App, partner: UserId, envelope: DmEnvelope) -> Option<DmEnvelope> {
+    if !commy_view::dms::syncable(&envelope.message) || private_dm::is_private(&envelope.message) {
+        return Some(envelope);
+    }
+    match prepare(app, partner).await {
+        Privacy::Plain => Some(envelope),
+        Privacy::WaitingForThem | Privacy::WaitingForUs => None,
+        Privacy::Private => {
+            let (Some(identity), Some(key)) = (app.identity(), dm_sync::partner_key(app, partner)) else { return None };
+            let node = app.node_hex.lock_or_recover().clone().unwrap_or_default();
+            let sealed = with_keeper(app, |keeper| keeper.seal(&identity, &node, &key, &envelope));
+            save(app);
+            match sealed {
+                Some(Ok(sealed)) => Some(sealed),
+                Some(Err(e)) => {
+                    tracing::info!("could not seal a private message yet: {e}");
+                    None
+                }
+                None => None,
+            }
+        }
+    }
+}
+
+pub fn is_private(envelope: &DmEnvelope) -> bool {
+    private_dm::is_private(&envelope.message)
+}
+
+fn open_now(app: &App, envelope: &DmEnvelope) -> Opened {
+    let opened = with_keeper(app, |keeper| keeper.open(envelope)).unwrap_or(Opened::Unreadable);
+    if matches!(opened, Opened::Private(_)) {
+        save(app);
+    }
+    opened
+}
+
+fn already_have(app: &App, envelope: &DmEnvelope, partner: UserId) -> bool {
+    app.dms.lock_or_recover().conversation(partner).iter().any(|message| message.id == envelope.message.id)
+}
+
+fn conversation_of(app: &App, envelope: &DmEnvelope) -> UserId {
+    let me = app.profile.lock_or_recover().as_ref().map(|profile| profile.id);
+    if Some(envelope.message.from) == me {
+        envelope.message.to
+    } else {
+        envelope.message.from
+    }
+}
+
+fn unreadable(app: &App, envelope: &DmEnvelope) {
+    let partner = conversation_of(app, envelope);
+    if !already_have(app, envelope, partner) {
+        tracing::info!("a private message from {partner} could not be opened on this device");
+    }
+}
+
+fn learned_their_setting(handle: &AppHandle, partner: UserId) {
+    handle.emit("private-dms-changed", serde_json::json!({ "user": partner.to_string() })).ok();
+}
+
+pub fn open_then(handle: &AppHandle, envelope: DmEnvelope, then: impl FnOnce(DmEnvelope) + Send + 'static) {
+    if !is_private(&envelope) {
+        then(envelope);
+        return;
+    }
+    let app = handle.state::<App>();
+    match open_now(&app, &envelope) {
+        Opened::Plain(plain) => then(plain),
+        Opened::Private(inner) => then(inner),
+        Opened::Unreadable => unreadable(&app, &envelope),
+        Opened::NeedsList(sender) => {
+            let handle = handle.clone();
+            crate::account_session::spawn(async move {
+                if let Some(inner) = open_after_refresh(&handle, envelope, sender).await {
+                    then(inner);
+                }
+            });
+        }
+    }
+}
+
+pub async fn open(handle: &AppHandle, envelope: DmEnvelope) -> Option<DmEnvelope> {
+    if !is_private(&envelope) {
+        return Some(envelope);
+    }
+    let app = handle.state::<App>();
+    match open_now(&app, &envelope) {
+        Opened::Plain(plain) => Some(plain),
+        Opened::Private(inner) => Some(inner),
+        Opened::Unreadable => {
+            unreadable(&app, &envelope);
+            None
+        }
+        Opened::NeedsList(sender) => open_after_refresh(handle, envelope, sender).await,
+    }
+}
+
+async fn open_after_refresh(handle: &AppHandle, envelope: DmEnvelope, sender: IdentityKey) -> Option<DmEnvelope> {
+    let app = handle.state::<App>();
+    let me = app.identity()?.public();
+    let partner = conversation_of(&app, &envelope);
+    let url = if sender == me { sync_link::url() } else { partner_url(&app, partner) }?;
+    claim_into(&app, &url, sender, &[]).await;
+    learned_their_setting(handle, partner);
+    match open_now(&app, &envelope) {
+        Opened::Private(inner) => Some(inner),
+        Opened::Plain(plain) => Some(plain),
+        _ => {
+            unreadable(&app, &envelope);
+            None
+        }
+    }
+}
+
+#[tauri::command]
+pub fn private_dms_on(app: tauri::State<'_, App>) -> bool {
+    private_on(&app)
+}
+
+#[tauri::command]
+pub fn set_private_dms(handle: AppHandle, on: bool) -> Result<bool, String> {
+    if !set_private(&handle, on) {
+        return Err("sign in first to change this".into());
+    }
+    handle.emit("private-dms-changed", serde_json::Value::Null).ok();
+    Ok(on)
+}
+
+#[tauri::command]
+pub async fn dm_privacy(app: tauri::State<'_, App>, user_id: String) -> Result<&'static str, String> {
+    let partner: UserId = user_id.parse().map_err(|_| "unknown person".to_string())?;
+    Ok(state_name(prepare(&app, partner).await))
+}

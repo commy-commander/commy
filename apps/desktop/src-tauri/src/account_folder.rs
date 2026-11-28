@@ -26,6 +26,7 @@ pub const SEALED_FILES: &[&str] = &[
     "node.key",
     "outbox.json",
     "pins.json",
+    "private-device.bin",
     "profile-banner.img",
     "profile.json",
     "read-state.json",

@@ -3204,6 +3204,21 @@ const LOCALE_EN = {
   "ui.join-to-watch-it-plays-from-plex": "Join to watch. It plays from the host's Plex server with your own Plex sign-in.",
   "ui.plex-sign-in-timed-out": "Plex sign-in timed out. Try again.",
   "ui.this-device-cant-play-that-stream": "This device can't play that stream.",
+  "ui.private-conversations": "Private conversations",
+  "ui.private-conversations-sub": "Each message is locked for your devices and theirs with a key that moves on after every message. It's on for any conversation where you or the other person turns it on.",
+  "ui.turn-on-private-conversations": "Turn on private conversations?",
+  "ui.private-note-keys": "Only your devices and the other person's can open these messages. Someone who later gets hold of a key or a device can't open earlier ones.",
+  "ui.private-note-previews": "Phone notifications say you have a new message but don't show what it says.",
+  "ui.private-note-new-devices": "A device you sign in on later can't read private messages sent before it joined.",
+  "ui.private-note-older-apps": "If someone is on an older version of Commy, your messages to them wait until they update. They never go out the old way.",
+  "ui.turn-on": "Turn On",
+  "ui.private-conversation-mark": "Private conversation. Only your devices and theirs can open these messages.",
+  "ui.private-waiting-for-them-title": "Waiting for them to update",
+  "ui.private-waiting-for-them": "This conversation is private, but {name} isn't on a version of Commy that can read private messages yet. Your messages wait here and go out once they update.",
+  "ui.private-waiting-for-us-title": "Getting this device ready",
+  "ui.private-waiting-for-us": "This conversation is private. Your messages go out as soon as this device has its keys ready.",
+  "ui.private-turned-on": "Private conversations are on.",
+  "ui.private-turned-off": "Private conversations are off. Conversations stay private while the other person keeps it on.",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

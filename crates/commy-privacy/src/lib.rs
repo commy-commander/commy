@@ -9,7 +9,7 @@ mod upload;
 pub use device::{LocalDevice, Recipient, MAX_SESSIONS_PER_DEVICE};
 pub use device_list::{DeviceList, DeviceRecord, SignedDeviceList};
 pub use envelope::{Envelope, SealedCopy};
-pub use keys::DeviceKey;
+pub use keys::{save_key_for, DeviceKey};
 pub use one_time_keys::{OneTimeKey, ONE_TIME_KEYS_TO_PUBLISH};
 pub use sender_key::{
     GroupSealed, InboundSenderKeys, OutboundSenderKey, SenderKeyShare, SENDER_KEY_MAX_AGE_MS,

@@ -47,6 +47,7 @@ mod homes;
 mod links;
 mod moved;
 mod passes;
+mod private_dms;
 mod pictures;
 mod plex;
 mod profile;
@@ -507,6 +508,9 @@ impl Session {
                 Ok(Value::Null)
             }
             "list_dm_threads" => self.dm_command(cmd, args).await,
+            "private_dms_on" => self.dm_command(cmd, args).await,
+            "set_private_dms" => self.dm_command(cmd, args).await,
+            "dm_privacy" => self.dm_command(cmd, args).await,
             "create_group_dm" => self.dm_command(cmd, args).await,
             "add_group_members" => self.dm_command(cmd, args).await,
             "get_dm_messages" => self.dm_command(cmd, args).await,
@@ -734,6 +738,7 @@ impl Session {
 
     async fn sign_out(&self) -> Result<Value, String> {
         self.leave_account().await;
+        Self::forget_private_dms();
         let _ = self.request("POST", account::SIGN_OUT_PATH, Some(json!({}))).await;
         self.host.remove(account::ENTRY_KEY_KEY);
         self.account_status().await

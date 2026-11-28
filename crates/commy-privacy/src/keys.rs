@@ -52,6 +52,10 @@ pub(crate) fn as_commy_signature(sig: Ed25519Signature) -> Signature {
     Signature(sig.to_bytes())
 }
 
+pub fn save_key_for(secret: &[u8; 32]) -> [u8; 32] {
+    derived_key(secret, b"commy-privacy/device-save/v1")
+}
+
 pub(crate) fn derived_key(base: &[u8; 32], label: &[u8]) -> [u8; 32] {
     let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(base).expect("HMAC takes any key length");
     mac.update(label);

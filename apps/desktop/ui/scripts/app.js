@@ -2041,6 +2041,9 @@ async function mockInvoke(cmd, args = {}) {
       return null;
     }
     case "set_profile_privacy": mockSafety().profile_policy = args.policy; return null;
+    case "private_dms_on": return Boolean(mock.privateDms);
+    case "set_private_dms": mock.privateDms = Boolean(args.on); return mock.privateDms;
+    case "dm_privacy": return mock.privateDms ? "private" : "plain";
     case "accept_dm_request": if (mock.dms[args.userId]) mock.dms[args.userId].kind = "inbox"; return null;
     case "decline_dm_request": delete mock.dms[args.userId]; return null;
     case "report_user": console.info("report", args); return { owner: true, host: { id: "r1", operator: "Commy.chat", contact: "commy.cmd@commy.chat" }, host_problem: null };
@@ -16481,6 +16484,7 @@ async function saveProfilePrivacy() {
 
 function renderSafetySettings() {
   renderProfilePrivacy();
+  renderPrivateDmsSetting();
   $("dm-policy").value = safety.dm_policy;
   $("spam-filter-toggle").checked = safety.spam_filter;
   const list = $("blocked-list");
@@ -22055,6 +22059,7 @@ function setViewMode(mode) {
   paintNarrowRail();
   $("members-btn").classList.toggle("hidden", dm);
   $("member-list").classList.toggle("hidden", dm);
+  if (!dm) hideDmPrivacy();
   $("invite-btn").classList.toggle("hidden", home);
   $("server-settings-btn").classList.toggle("hidden", home);
   $("server-name").classList.toggle("hidden", home);
@@ -22528,6 +22533,7 @@ async function selectDm(userId, name) {
   $("chat-hash").textContent = "@";
   $("channel-name").textContent = name;
   renderDmHeader(userId, name);
+  renderDmPrivacy(userId, name);
   $("message-input").placeholder = t("ui.message-2", { name });
   $("dm-profile-btn").classList.remove("hidden");
   renderCallButton();
@@ -22666,6 +22672,66 @@ function renderDmHeader(userId, name) {
   $("chat-presence").title = presenceLabel({ ...(person || {}), presence });
   setEmojiText($("channel-topic"), (person && subLine(person)) || "");
   renderDmProfile(userId, name);
+}
+
+async function renderDmPrivacy(userId, name) {
+  let stateName = "plain";
+  try {
+    stateName = await invoke("dm_privacy", { userId });
+  } catch {}
+  if (!state.currentDm || state.currentDm.user !== userId || state.view !== "dm") return;
+  const view = privateDmView(stateName, name);
+  const mark = $("dm-private-mark");
+  mark.classList.toggle("hidden", !view.mark);
+  mark.replaceChildren();
+  if (view.mark) mark.appendChild(svgIcon("lock", 14));
+  mark.title = view.title;
+  mark.setAttribute("aria-label", view.title);
+  const bar = $("dm-private-waiting");
+  bar.classList.toggle("hidden", !view.notice);
+  if (!view.notice) return;
+  $("dm-private-waiting-icon").replaceChildren(svgIcon("lock", 18));
+  $("dm-private-waiting-title").textContent = view.notice.title;
+  $("dm-private-waiting-text").textContent = view.notice.text;
+}
+
+function hideDmPrivacy() {
+  $("dm-private-mark").classList.add("hidden");
+  $("dm-private-waiting").classList.add("hidden");
+}
+
+async function renderPrivateDmsSetting() {
+  try {
+    $("private-dms-toggle").checked = Boolean(await invoke("private_dms_on"));
+  } catch {}
+}
+
+async function savePrivateDms(on) {
+  try {
+    await invoke("set_private_dms", { on });
+    toast(t(on ? "ui.private-turned-on" : "ui.private-turned-off"));
+  } catch (e) {
+    toast(String(e));
+  }
+  await renderPrivateDmsSetting();
+  if (state.view === "dm" && state.currentDm) renderDmPrivacy(state.currentDm.user, state.currentDm.name);
+}
+
+function wirePrivateDms() {
+  $("private-dms-toggle").addEventListener("change", e => {
+    const on = e.target.checked;
+    if (privateDmsAsksFirst(on)) {
+      e.target.checked = false;
+      showModal("modal-private-dms");
+      return;
+    }
+    savePrivateDms(on);
+  });
+  $("private-dms-cancel").onclick = hideModals;
+  $("private-dms-go").onclick = () => {
+    hideModals();
+    savePrivateDms(true);
+  };
 }
 
 function renderDmProfile(userId, name) {
@@ -25480,6 +25546,7 @@ function wireEvents() {
   $("keep-default").addEventListener("change", e => setHistoryWindow(null, e.target.value));
   $("store-for-others").addEventListener("change", e => setStoreForOthers(Number(e.target.value)));
   $("spam-filter-toggle").addEventListener("change", saveDmSettings);
+  wirePrivateDms();
   $("block-cancel").onclick = hideModals;
   $("block-go").onclick = async () => {
     hideModals();
@@ -26425,6 +26492,10 @@ function wireEvents() {
     window.__TAURI__.event.listen("safety-changed", async () => {
       await loadSafety();
       afterSafetyChange();
+    });
+    window.__TAURI__.event.listen("private-dms-changed", async () => {
+      renderPrivateDmsSetting();
+      if (state.view === "dm" && state.currentDm) renderDmPrivacy(state.currentDm.user, state.currentDm.name);
     });
     window.__TAURI__.event.listen("dm-changed", async event => {
       if (state.view !== "dm") return;

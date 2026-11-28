@@ -3204,6 +3204,21 @@ const LOCALE_ES = {
   "ui.join-to-watch-it-plays-from-plex": "Únete para verlo. Se reproduce desde el servidor de Plex del anfitrión con tu propia cuenta de Plex.",
   "ui.plex-sign-in-timed-out": "Se agotó el tiempo para iniciar sesión en Plex. Inténtalo de nuevo.",
   "ui.this-device-cant-play-that-stream": "Este dispositivo no puede reproducir esa transmisión.",
+  "ui.private-conversations": "Conversaciones privadas",
+  "ui.private-conversations-sub": "Cada mensaje se cierra para tus dispositivos y los suyos con una clave que cambia después de cada mensaje. Está activado en cualquier conversación en la que tú o la otra persona lo activéis.",
+  "ui.turn-on-private-conversations": "¿Activar las conversaciones privadas?",
+  "ui.private-note-keys": "Solo tus dispositivos y los de la otra persona pueden abrir estos mensajes. Quien consiga más adelante una clave o un dispositivo no podrá abrir los anteriores.",
+  "ui.private-note-previews": "Las notificaciones del teléfono avisan de que tienes un mensaje nuevo, pero no muestran lo que dice.",
+  "ui.private-note-new-devices": "Un dispositivo en el que inicies sesión más adelante no podrá leer los mensajes privados enviados antes de que se uniera.",
+  "ui.private-note-older-apps": "Si alguien usa una versión anterior de Commy, tus mensajes esperan hasta que actualice. Nunca se envían de la forma anterior.",
+  "ui.turn-on": "Activar",
+  "ui.private-conversation-mark": "Conversación privada. Solo tus dispositivos y los suyos pueden abrir estos mensajes.",
+  "ui.private-waiting-for-them-title": "Esperando a que actualice",
+  "ui.private-waiting-for-them": "Esta conversación es privada, pero {name} todavía no usa una versión de Commy que pueda leer mensajes privados. Tus mensajes esperan aquí y se envían cuando actualice.",
+  "ui.private-waiting-for-us-title": "Preparando este dispositivo",
+  "ui.private-waiting-for-us": "Esta conversación es privada. Tus mensajes se envían en cuanto este dispositivo tenga sus claves listas.",
+  "ui.private-turned-on": "Las conversaciones privadas están activadas.",
+  "ui.private-turned-off": "Las conversaciones privadas están desactivadas. Una conversación sigue siendo privada mientras la otra persona lo tenga activado.",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

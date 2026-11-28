@@ -238,6 +238,7 @@
         </button>
         <span class="hash" id="chat-hash">#</span>
         <span id="channel-name" data-i18n="ui.welcome">welcome</span>
+        <span class="dm-private-mark hidden" id="dm-private-mark" role="img"></span>
         <span class="presence-dot inline hidden" id="chat-presence"></span>
         <span class="topic" id="channel-topic"></span>
         <div class="header-actions">
@@ -509,6 +510,13 @@
         <div class="dm-request-text">
           <strong id="announce-gate-title" data-i18n="ui.only-announcers-post-here">Only announcers post here</strong>
           <span id="announce-gate-text"></span>
+        </div>
+      </div>
+      <div class="dm-request-bar dm-private-waiting hidden" id="dm-private-waiting" role="status">
+        <span class="announce-gate-icon" id="dm-private-waiting-icon"></span>
+        <div class="dm-request-text">
+          <strong id="dm-private-waiting-title"></strong>
+          <span id="dm-private-waiting-text"></span>
         </div>
       </div>
       <div class="dm-request-bar hidden" id="dm-request-bar">
@@ -1209,6 +1217,20 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="move-data-cancel" data-i18n="signin.cancel">Cancel</button>
         <button class="btn-primary" id="move-data-go" data-i18n="ui.move-and-restart">Move and Restart</button>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="modal-private-dms">
+      <h2 data-i18n="ui.turn-on-private-conversations">Turn on private conversations?</h2>
+      <ul class="modal-list">
+        <li data-i18n="ui.private-note-keys">Only your devices and the other person's can open these messages. Someone who later gets hold of a key or a device can't open earlier ones.</li>
+        <li data-i18n="ui.private-note-previews">Phone notifications say you have a new message but don't show what it says.</li>
+        <li data-i18n="ui.private-note-new-devices">A device you sign in on later can't read private messages sent before it joined.</li>
+        <li data-i18n="ui.private-note-older-apps">If someone is on an older version of Commy, your messages to them wait until they update. They never go out the old way.</li>
+      </ul>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="private-dms-cancel" data-i18n="signin.cancel">Cancel</button>
+        <button class="btn-primary" id="private-dms-go" data-i18n="ui.turn-on">Turn On</button>
       </div>
     </div>
 
@@ -1963,6 +1985,13 @@
                 <div class="setting-sub" data-i18n="ui.message-requests-with-lots-of-links-or">Message requests with lots of links or the same text over and over go to a Spam folder without a notification. Strangers sending more than 5 messages a minute are dropped.</div>
               </div>
               <input type="checkbox" id="spam-filter-toggle" class="switch" />
+            </label>
+            <label class="setting-row" data-search="private conversations encryption end to end sealed devices keys">
+              <div>
+                <div class="setting-title" data-i18n="ui.private-conversations">Private conversations</div>
+                <div class="setting-sub" data-i18n="ui.private-conversations-sub">Each message is locked for your devices and theirs with a key that moves on after every message. It's on for any conversation where you or the other person turns it on.</div>
+              </div>
+              <input type="checkbox" id="private-dms-toggle" class="switch" aria-label="Private conversations" data-i18n-aria-label="ui.private-conversations" />
             </label>
           </div>
           <h2 class="settings-subhead" data-i18n="settings.tab.profile">Profile</h2>
@@ -3971,6 +4000,7 @@
   <script src="scripts/sensitive.js"></script>
   <script src="scripts/audit-log.js"></script>
   <script src="scripts/message-privacy.js"></script>
+  <script src="scripts/private-dms.js"></script>
   <script src="scripts/invites.js"></script>
   <script src="scripts/directory.js"></script>
   <script src="scripts/automod.js"></script>

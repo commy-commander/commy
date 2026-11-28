@@ -17,6 +17,8 @@ crates/commy-audio      Voice processing: noise cancellation, mute gate,
 crates/commy-media      Device I/O: microphone, playback mixing with jitter
                         buffers, screen and window capture
 crates/commy-bot        Headless member that enforces auto moderation
+crates/commy-privacy    Per-device keys for private conversations: device
+                        lists, one-time keys and ratcheting sessions
 crates/commy-sync       Sealed sync streams: key derivation, padding, wire
                         format and a native client
 crates/commy-sync-server
@@ -36,6 +38,12 @@ deploy                  Self-hosting stack and deploy pipeline
 - Messages and server state also go through the sync service as sealed
   entries, so they reach members who were offline. The service orders and
   fans them out without being able to read them.
+- Private conversations add a key for each device. Each account signs the
+  list of its devices, and each device leaves one-time keys with the sync
+  service. A device that wants to talk privately takes one key for each of
+  the other person's devices, opens a ratcheting session with each, and puts
+  one sealed copy per device inside the direct message. Older apps see a note
+  to update in place of the message.
 - Invites are self-contained tickets. Short invite links store the ticket
   sealed with a key that only the link carries, so the account server cannot
   read it.

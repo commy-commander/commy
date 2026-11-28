@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 commy-core = { workspace = true }
 commy-net = { workspace = true }
+commy-privacy = { workspace = true }
 commy-view = { workspace = true }
 commy-sync = { workspace = true }
 commy-audio = { workspace = true }

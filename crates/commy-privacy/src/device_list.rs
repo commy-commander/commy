@@ -30,6 +30,8 @@ pub struct DeviceList {
     pub account: IdentityKey,
     pub version: u64,
     pub devices: Vec<DeviceRecord>,
+    #[serde(default)]
+    pub private_dms: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,7 +42,7 @@ pub struct SignedDeviceList {
 
 impl DeviceList {
     pub fn first(account: IdentityKey, device: DeviceRecord) -> Self {
-        Self { account, version: 1, devices: vec![device] }
+        Self { account, version: 1, devices: vec![device], private_dms: false }
     }
 
     pub fn with_device(&self, device: DeviceRecord) -> Self {
@@ -54,6 +56,10 @@ impl DeviceList {
         let mut next = self.next_version();
         next.devices.retain(|known| known.key != *key);
         next
+    }
+
+    pub fn with_private_dms(&self, on: bool) -> Self {
+        Self { private_dms: on, ..self.next_version() }
     }
 
     pub fn device(&self, key: &DeviceKey) -> Option<&DeviceRecord> {
@@ -73,7 +79,7 @@ impl DeviceList {
     }
 
     fn next_version(&self) -> Self {
-        Self { account: self.account, version: self.version + 1, devices: self.devices.clone() }
+        Self { account: self.account, version: self.version + 1, devices: self.devices.clone(), private_dms: self.private_dms }
     }
 
     fn every_device_joined(&self) -> bool {

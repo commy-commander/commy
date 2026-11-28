@@ -9228,3 +9228,14 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .avatar-crop-zoom input { flex: 1; min-width: 0; }
 .avatar-crop-stage.wide + .avatar-crop-zoom { width: min(360px, 100%); }
 .avatar-crop-zoom-icon { display: grid; place-items: center; width: 20px; }
+
+.dm-private-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
+.dm-private-mark.hidden {
+  display: none;
+}
