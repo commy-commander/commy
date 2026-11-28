@@ -4,7 +4,7 @@ import { createHash, createHmac, generateKeyPairSync, randomBytes, verify } from
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { accessToken } from "../src/access.js";
-import { captchaPage } from "../src/app-sign-in.js";
+import { backPage, captchaPage } from "../src/app-sign-in.js";
 import { appleClientSecret, signAppleClientSecret } from "../src/apple.js";
 import { sealedAtRest } from "../src/at-rest.js";
 import { buildAuthOptions, passkeyOrigins } from "../src/auth.js";
@@ -402,4 +402,14 @@ test("a sheet that lost its state cookie comes back as a timed-out sign-in", asy
     const done = await sheetThroughGoogle({});
     assert.equal(done.status, 200, JSON.stringify(done.json));
   });
+});
+
+test("the page that hands sign-in back to the app sits on the night sky with a periwinkle key", () => {
+  const page = backPage("commy://signed-in?handoff=h&code=c");
+  assert.match(page, /Going back to Commy/);
+  assert.match(page, /href="commy:\/\/signed-in\?handoff=h&amp;code=c"/);
+  assert.ok(page.includes("linear-gradient(180deg,#7686ff,#5466f0)"));
+  assert.ok(page.includes("#0b0e24"));
+  assert.ok(page.includes("data:image/svg+xml;base64,"));
+  assert.equal(/#ff4d4d|#0b0d17/i.test(page), false);
 });

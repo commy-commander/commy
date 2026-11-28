@@ -104,6 +104,10 @@ test("the email link opens the settings page and changes nothing by itself", asy
   assert.match(page.text, /name="choice" value="off"/);
   assert.equal((page.text.match(/<form/g) ?? []).length, 1, "only marketing has a switch");
   assert.equal(marketingOff("reader@example.test"), false);
+  assert.ok(page.text.includes("linear-gradient(180deg,#7686ff,#5466f0)"));
+  assert.ok(page.text.includes("data:image/svg+xml;base64,"));
+  assert.match(page.headers.get("content-security-policy"), /img-src data:/);
+  assert.equal(/#ff4d4d|Figtree|Space Grotesk/i.test(page.text), false);
 });
 
 test("the unsubscribe button turns marketing emails off", async () => {

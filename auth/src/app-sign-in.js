@@ -4,6 +4,7 @@ import { deleteSessionCookie } from "better-auth/cookies";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ACCESS_COOKIE, accessToken, normalizeAccessCode } from "./access.js";
 import { CAPTCHA_PATH } from "./config.js";
+import { COLOR, DISPLAY_FONT, KEY_STYLE, PANE_RADIUS, SKY_BACKGROUND, TEXT_FONT } from "./look.js";
 
 export const APP_RETURN_URL = "commy://signed-in";
 export const APP_RETURN_SCHEMES = ["commy", "commy-beta"];
@@ -114,6 +115,14 @@ function backToApp(id, code, scheme) {
   return url.toString();
 }
 
+const BACK_PAGE_STYLE = [
+  `html{background:${SKY_BACKGROUND}}`,
+  `body{margin:0;min-height:100vh;color:${COLOR.heading};font:16px/24px ${TEXT_FONT};display:grid;place-items:center;text-align:center}`,
+  `main{margin:16px;padding:28px 32px;border-radius:${PANE_RADIUS};background:${COLOR.pane}}`,
+  `p{margin:0;font-family:${DISPLAY_FONT};font-size:20px;line-height:28px;font-weight:600}`,
+  `a{display:inline-block;margin-top:18px;padding:12px 24px;${KEY_STYLE};color:${COLOR.keyInk};font-weight:600;text-decoration:none}`,
+].join("");
+
 export function backPage(url) {
   const target = JSON.stringify(url).replace(/</g, "\\u003c");
   const href = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -123,10 +132,10 @@ export function backPage(url) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Commy</title>
-<style>html,body{margin:0;min-height:100vh;background:#0b0d17;color:#f2efe6;font:16px system-ui,sans-serif;display:grid;place-items:center;text-align:center}a{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:10px;background:#ff4d4d;color:#0b0d17;font-weight:600;text-decoration:none}</style>
+<style>${BACK_PAGE_STYLE}</style>
 </head>
 <body>
-<div><p>Going back to Commy…</p><a id="back" href="${href}">Back to Commy</a></div>
+<main><p>Going back to Commy…</p><a id="back" href="${href}">Back to Commy</a></main>
 <script>location.replace(${target});</script>
 </body>
 </html>`;

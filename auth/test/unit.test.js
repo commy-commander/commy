@@ -133,6 +133,22 @@ test("emails carry their own icon and load nothing from other servers", () => {
   assert.match(text, /Sent by Commy from commy\.chat/);
 });
 
+test("emails wear the periwinkle key on the night sky", () => {
+  const { html } = renderEmail({
+    instanceName: "Commy",
+    siteUrl: "https://commy.chat",
+    heading: "Verify your email",
+    body: "Confirm this address.",
+    actionLabel: "Verify email",
+    url: "https://commy.chat/api/auth/verify-email?token=t",
+  });
+  assert.ok(html.includes("linear-gradient(180deg,#7686ff,#5466f0)"));
+  assert.ok(html.includes('bgcolor="#0b0e24"'));
+  assert.ok(html.includes('bgcolor="#1a2042"'));
+  assert.match(html, /font-family:Onest,/);
+  assert.equal(/#ff4d4d|Figtree|Space Grotesk/i.test(html), false);
+});
+
 test("email footers carry the email settings link and postal address", () => {
   const preferencesUrl = "https://commy.chat/api/auth/commy/email/preferences?a=x&t=y";
   const { html, text } = renderEmail({

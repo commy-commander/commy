@@ -1,24 +1,10 @@
 import { readFileSync } from "node:fs";
 import nodemailer from "nodemailer";
 import { preferencesUrlMaker } from "./email-links.js";
+import { COLOR, DISPLAY_FONT, KEY_STYLE, PANE_RADIUS, SKY_GLOW, TEXT_FONT } from "./look.js";
 
 const ICON_CID = "icon@commy";
 const ICON = readFileSync(new URL("../assets/email-icon.png", import.meta.url));
-
-export const COLOR = {
-  ground: "#0b0d17",
-  panel: "#151929",
-  line: "#1f2438",
-  heading: "#f2efe6",
-  text: "#e2e0da",
-  muted: "#a9aebf",
-  faint: "#878da5",
-  accent: "#ff4d4d",
-  accentInk: "#ffffff",
-};
-
-export const TEXT_FONT = "Figtree,'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif";
-export const DISPLAY_FONT = "'Space Grotesk',Figtree,'Segoe UI',Helvetica,Arial,sans-serif";
 
 const IGNORE_NOTE = "If you didn't ask for this, you can ignore this email and nothing will change.";
 
@@ -59,15 +45,15 @@ function header(instanceName) {
   return `<tr><td style="padding:0 4px 20px">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="vertical-align:middle"><img src="cid:${ICON_CID}" width="36" height="36" alt="" style="display:block;border:0;border-radius:9px"></td>
-<td style="vertical-align:middle;padding-left:12px;font-family:${DISPLAY_FONT};font-size:22px;line-height:28px;font-weight:700;color:${COLOR.heading}">${escapeHtml(instanceName)}</td>
+<td style="vertical-align:middle;padding-left:12px;font-family:${DISPLAY_FONT};font-size:22px;line-height:28px;font-weight:600;color:${COLOR.heading}">${escapeHtml(instanceName)}</td>
 </tr></table>
 </td></tr>`;
 }
 
 function button(actionLabel, href) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td bgcolor="${COLOR.accent}" style="background:${COLOR.accent};border-radius:999px">
-<a href="${href}" style="display:inline-block;padding:13px 24px;font-family:${TEXT_FONT};font-size:16px;line-height:20px;font-weight:700;color:${COLOR.accentInk};text-decoration:none;border-radius:999px">${escapeHtml(actionLabel)}</a>
+<td bgcolor="${COLOR.key}" style="${KEY_STYLE}">
+<a href="${href}" style="display:inline-block;padding:13px 26px;font-family:${TEXT_FONT};font-size:16px;line-height:20px;font-weight:600;color:${COLOR.keyInk};text-decoration:none;border-radius:999px">${escapeHtml(actionLabel)}</a>
 </td>
 </tr></table>`;
 }
@@ -81,13 +67,13 @@ function action(actionLabel, url) {
   return `<div style="height:28px;line-height:28px;font-size:0">&nbsp;</div>
 ${button(actionLabel, href)}
 <p style="margin:28px 0 6px;font-family:${TEXT_FONT};font-size:13px;line-height:20px;color:${COLOR.muted}">If the button doesn't work, paste this link into your browser:</p>
-<p style="margin:0;font-family:${TEXT_FONT};font-size:13px;line-height:20px;word-break:break-all"><a href="${href}" style="color:${COLOR.heading};text-decoration:underline">${href}</a></p>`;
+<p style="margin:0;font-family:${TEXT_FONT};font-size:13px;line-height:20px;word-break:break-all"><a href="${href}" style="color:${COLOR.link};text-decoration:underline">${href}</a></p>`;
 }
 
 function card({ heading, body, actionLabel, url }) {
   const texts = paragraphs(body);
-  return `<tr><td bgcolor="${COLOR.panel}" style="background:${COLOR.panel};border:1px solid ${COLOR.line};border-radius:16px;padding:32px 28px">
-<h1 style="margin:0 0 12px;font-family:${DISPLAY_FONT};font-size:24px;line-height:30px;font-weight:700;color:${COLOR.heading}">${escapeHtml(heading)}</h1>
+  return `<tr><td bgcolor="${COLOR.pane}" style="background:${COLOR.pane};border-radius:${PANE_RADIUS};padding:32px 28px">
+<h1 style="margin:0 0 12px;font-family:${DISPLAY_FONT};font-size:24px;line-height:30px;font-weight:600;color:${COLOR.heading}">${escapeHtml(heading)}</h1>
 ${texts.map((text, i) => paragraphHtml(text, i === texts.length - 1)).join("\n")}
 ${url ? action(actionLabel, url) : ""}
 </td></tr>`;
@@ -119,9 +105,9 @@ function renderHtml(message) {
 <meta name="supported-color-schemes" content="dark">
 <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background:${COLOR.ground}">
+<body style="margin:0;padding:0;background-color:${COLOR.sky};background-image:${SKY_GLOW}">
 <div style="display:none;max-height:0;overflow:hidden">${escapeHtml(paragraphs(body)[0] ?? heading)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLOR.ground}" style="background:${COLOR.ground}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLOR.sky}" style="background-color:${COLOR.sky};background-image:${SKY_GLOW}">
 <tr><td align="center" style="padding:40px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px">
 ${header(instanceName)}

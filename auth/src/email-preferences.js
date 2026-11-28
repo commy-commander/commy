@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { createAuthEndpoint } from "better-auth/api";
-import { COLOR, DISPLAY_FONT, TEXT_FONT, escapeHtml } from "./mailer.js";
+import { escapeHtml } from "./mailer.js";
+import { COLOR, DISPLAY_FONT, KEY_STYLE, PANE_RADIUS, SKY_BACKGROUND, TEXT_FONT } from "./look.js";
 import { PREFERENCES_PATH, emailLinkSigner } from "./email-links.js";
 
 export const MARKETING_OFF_FIELD = "emailMarketingOff";
@@ -12,7 +13,7 @@ const PAGE_HEADERS = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
   "x-robots-tag": "noindex",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 const ACCOUNT_EMAILS =
@@ -44,7 +45,7 @@ const INVALID_VIEW = {
 function formHtml(formAction, choice, actionLabel) {
   return `<form method="post" action="${escapeHtml(formAction)}" style="margin:16px 0 0">
 <input type="hidden" name="choice" value="${choice}">
-<button type="submit" style="cursor:pointer;border:0;background:${COLOR.accent};color:${COLOR.accentInk};border-radius:999px;padding:13px 24px;font-family:${TEXT_FONT};font-size:16px;line-height:20px;font-weight:700">${escapeHtml(actionLabel)}</button>
+<button type="submit" style="cursor:pointer;border:0;${KEY_STYLE};color:${COLOR.keyInk};padding:13px 26px;font-family:${TEXT_FONT};font-size:16px;line-height:20px;font-weight:600">${escapeHtml(actionLabel)}</button>
 </form>`;
 }
 
@@ -54,12 +55,12 @@ function textHtml(text, color = COLOR.text) {
 
 function statusHtml(status) {
   if (!status) return "";
-  return `<p role="status" style="margin:0 0 20px;padding:12px 16px;border-radius:12px;background:${COLOR.line};font-family:${TEXT_FONT};font-size:15px;line-height:22px;font-weight:700;color:${COLOR.heading}">${escapeHtml(status)}</p>`;
+  return `<p role="status" style="margin:0 0 20px;padding:12px 16px;border-radius:14px;background:${COLOR.well};font-family:${TEXT_FONT};font-size:15px;line-height:22px;font-weight:600;color:${COLOR.heading}">${escapeHtml(status)}</p>`;
 }
 
 function sectionHtml(section, formAction) {
-  return `<div style="margin:24px 0 0;padding:24px 0 0;border-top:1px solid ${COLOR.line}">
-<h2 style="margin:0 0 6px;font-family:${DISPLAY_FONT};font-size:18px;line-height:24px;font-weight:700;color:${COLOR.heading}">${escapeHtml(section.title)}</h2>
+  return `<div style="margin:20px 0 0;padding:20px;border-radius:18px;background:${COLOR.well}">
+<h2 style="margin:0 0 6px;font-family:${DISPLAY_FONT};font-size:18px;line-height:24px;font-weight:600;color:${COLOR.heading}">${escapeHtml(section.title)}</h2>
 ${textHtml(section.text, COLOR.muted)}
 ${section.choice ? formHtml(formAction, section.choice, section.actionLabel) : ""}
 </div>`;
@@ -74,12 +75,12 @@ function pageHtml(instanceName, view, formAction) {
 <meta name="color-scheme" content="dark">
 <title>${escapeHtml(`${view.heading} · ${instanceName}`)}</title>
 </head>
-<body style="margin:0;min-height:100vh;background:${COLOR.ground};display:flex;align-items:center;justify-content:center;padding:40px 16px;box-sizing:border-box">
+<body style="margin:0;min-height:100vh;background:${SKY_BACKGROUND};display:flex;align-items:center;justify-content:center;padding:40px 16px;box-sizing:border-box">
 <main style="width:100%;max-width:480px">
-<p style="margin:0 0 20px 4px;font-family:${DISPLAY_FONT};font-size:22px;line-height:28px;font-weight:700;color:${COLOR.heading}">${escapeHtml(instanceName)}</p>
-<section style="background:${COLOR.panel};border:1px solid ${COLOR.line};border-radius:16px;padding:32px 28px">
+<p style="margin:0 0 20px 4px;font-family:${DISPLAY_FONT};font-size:22px;line-height:28px;font-weight:600;color:${COLOR.heading}">${escapeHtml(instanceName)}</p>
+<section style="background:${COLOR.pane};border-radius:${PANE_RADIUS};padding:32px 28px">
 ${statusHtml(view.status)}
-<h1 style="margin:0 0 12px;font-family:${DISPLAY_FONT};font-size:24px;line-height:30px;font-weight:700;color:${COLOR.heading}">${escapeHtml(view.heading)}</h1>
+<h1 style="margin:0 0 12px;font-family:${DISPLAY_FONT};font-size:24px;line-height:30px;font-weight:600;color:${COLOR.heading}">${escapeHtml(view.heading)}</h1>
 ${textHtml(view.intro)}
 ${view.sections.map((section) => sectionHtml(section, formAction)).join("\n")}
 </section>
