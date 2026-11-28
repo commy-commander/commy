@@ -20,7 +20,7 @@ test("the browser shows the sync cover instead of opening blank", () => {
 });
 
 test("it opens the account first, then counts servers in with real numbers", () => {
-  const opening = webStartupView({ signedIn: true, unlock: "asking" });
+  const opening = webStartupView({ signedIn: true, unlock: null });
   assert.equal(opening.sync.state, "working");
   assert.equal(opening.sync.detail, "Opening your account");
   assert.equal(opening.sync.progress, null);
@@ -38,6 +38,7 @@ test("it opens the account first, then counts servers in with real numbers", () 
 
 test("it steps aside when the person has to do something", () => {
   assert.equal(webStartupView({ signedIn: false }), null);
+  assert.equal(webStartupView({ signedIn: true, unlock: "asking" }), null);
   assert.equal(webStartupView({ signedIn: true, unlock: "locked" }), null);
   assert.equal(webStartupView({ signedIn: true, unlock: "signed_out" }), null);
 });

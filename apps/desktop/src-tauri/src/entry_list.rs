@@ -459,20 +459,31 @@ async fn sync(handle: &AppHandle) -> Result<(), String> {
                 generated = true;
                 (key, EntryList::default())
             }
-            (None, Some(_)) if !local.servers.is_empty() => {
-                set_status(handle, "waiting", REBUILDING, 0, false);
-                rebuild_unless_a_device_answers(handle);
-                return Ok(());
-            }
-            (None, Some(_)) => {
-                set_status(handle, "waiting", approve_hint(&app), 0, false);
-                ask_other_devices(handle);
+            (None, Some(data)) => {
+                if let Some(key) = account_copy(&app, &s, data).await {
+                    save_key(&dir, &s.server, &s.account, &key);
+                    continue;
+                }
+                if local.servers.is_empty() {
+                    set_status(handle, "waiting", approve_hint(&app), 0, false);
+                    ask_other_devices(handle);
+                } else {
+                    set_status(handle, "waiting", REBUILDING, 0, false);
+                    rebuild_unless_a_device_answers(handle);
+                }
                 return Ok(());
             }
             (Some(key), None) => (key, EntryList::default()),
             (Some(key), Some(data)) => match EntryList::open(&key, data) {
-                Ok(list) => (key, list),
+                Ok(list) => {
+                    escrow(&app, &s, &key).await;
+                    (key, list)
+                }
                 Err(_) => {
+                    if let Some(newer) = account_copy(&app, &s, data).await {
+                        save_key(&dir, &s.server, &s.account, &newer);
+                        continue;
+                    }
                     set_status(handle, "waiting", approve_hint(&app), 0, true);
                     ask_other_devices(handle);
                     return Ok(());
@@ -534,6 +545,7 @@ async fn sync(handle: &AppHandle) -> Result<(), String> {
         }
         match put(&app, &s, VAULT_ITEM, merged.seal(&key), item.version).await? {
             Put::Done => {
+                escrow(&app, &s, &key).await;
                 return finish(handle, "synced", "", merged.servers.len(), true).await;
             }
             Put::Conflict => {
@@ -558,6 +570,31 @@ async fn finish(handle: &AppHandle, state: &str, detail: &str, servers: usize, h
     }
     crate::settle::settle_key(handle).await;
     Ok(())
+}
+
+async fn wrapping_key(app: &App, s: &Session) -> Option<SealKey> {
+    let hex = crate::account::server_folder_key(app, &s.server, &s.token, commy_net::entry_escrow::LOCK_ID).await.ok()?;
+    commy_net::entry_escrow::wrapping_key(&hex)
+}
+
+async fn account_copy(app: &App, s: &Session, list: &str) -> Option<SealKey> {
+    let Ok(Fetched::Item(VaultItem { data: Some(sealed), .. })) = fetch(app, s, commy_net::entry_escrow::VAULT_ITEM).await else {
+        return None;
+    };
+    let key = commy_net::entry_escrow::unwrap(&wrapping_key(app, s).await?, &sealed)?;
+    EntryList::open(&key, list).is_ok().then_some(key)
+}
+
+async fn escrow(app: &App, s: &Session, key: &SealKey) {
+    let Ok(Fetched::Item(item)) = fetch(app, s, commy_net::entry_escrow::VAULT_ITEM).await else { return };
+    let Some(wrapping) = wrapping_key(app, s).await else { return };
+    if item.data.as_deref().and_then(|data| commy_net::entry_escrow::unwrap(&wrapping, data)).as_ref() == Some(key) {
+        return;
+    }
+    let sealed = commy_net::entry_escrow::wrap(&wrapping, key);
+    if let Err(e) = put(app, s, commy_net::entry_escrow::VAULT_ITEM, sealed, item.version).await {
+        tracing::warn!("could not keep the server list key with the account: {e}");
+    }
 }
 
 const KEY_WAIT_RETRY: std::time::Duration = std::time::Duration::from_secs(120);
@@ -675,7 +712,12 @@ async fn opened_account_list(app: &App, dir: &Path, s: &Session) -> Result<Optio
     let Fetched::Item(item) = fetch(app, s, VAULT_ITEM).await? else { return Ok(None) };
     let Some(data) = item.data.as_deref() else { return Ok(None) };
     let own = own_key(app.base_dir().map(|b| b.as_path()), dir, s, Some(data));
-    Ok(own.and_then(|key| EntryList::open(&key, data).ok()))
+    if let Some(list) = own.and_then(|key| EntryList::open(&key, data).ok()) {
+        return Ok(Some(list));
+    }
+    let Some(key) = account_copy(app, s, data).await else { return Ok(None) };
+    save_key(dir, &s.server, &s.account, &key);
+    Ok(EntryList::open(&key, data).ok())
 }
 
 #[tauri::command]
@@ -818,8 +860,22 @@ async fn earlier_copies(app: &App, s: &Session, name: &str) -> Result<EarlierCop
     res.json().await.map_err(|_| "Your account server sent an invalid reply".to_string())
 }
 
-fn keys_that_may_open(dir: &Path, s: &Session) -> Vec<SealKey> {
-    load_key(dir, &s.server, &s.account).into_iter().collect()
+async fn keys_that_may_open(app: &App, dir: &Path, s: &Session) -> Vec<SealKey> {
+    let mut keys: Vec<SealKey> = load_key(dir, &s.server, &s.account).into_iter().collect();
+    let Some(wrapping) = wrapping_key(app, s).await else { return keys };
+    let current = match fetch(app, s, commy_net::entry_escrow::VAULT_ITEM).await {
+        Ok(Fetched::Item(VaultItem { data: Some(sealed), .. })) => vec![sealed],
+        _ => Vec::new(),
+    };
+    let earlier = earlier_copies(app, s, commy_net::entry_escrow::VAULT_ITEM).await.unwrap_or_default();
+    for sealed in current.into_iter().chain(earlier.items.into_iter().map(|copy| copy.data)) {
+        if let Some(key) = commy_net::entry_escrow::unwrap(&wrapping, &sealed) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    keys
 }
 
 fn present_servers(app: &App) -> BTreeSet<ServerId> {
@@ -831,7 +887,7 @@ pub async fn entry_list_earlier(handle: AppHandle) -> Result<Vec<EarlierView>, S
     let app = handle.state::<App>();
     let (dir, s) = signed_in(&app)?;
     let copies = earlier_copies(&app, &s, VAULT_ITEM).await?;
-    let keys = keys_that_may_open(&dir, &s);
+    let keys = keys_that_may_open(&app, &dir, &s).await;
     Ok(commy_net::entry_list::earlier_views(&copies.items, &keys, &present_servers(&app)))
 }
 
@@ -847,7 +903,7 @@ pub async fn entry_list_bring_back(handle: AppHandle, version: u64) -> Result<Br
     let (dir, s) = signed_in(&app)?;
     let copies = earlier_copies(&app, &s, VAULT_ITEM).await?;
     let copy = copies.items.iter().find(|copy| copy.version == version).ok_or("That earlier list is gone. Open the list again.")?;
-    let keys = keys_that_may_open(&dir, &s);
+    let keys = keys_that_may_open(&app, &dir, &s).await;
     let list = commy_net::entry_list::open_with_any(&keys, &copy.data).ok_or("None of your keys open that earlier list.")?;
     let mut result = BroughtBack::default();
     for (id, entry) in list.missing_from(&present_servers(&app)) {

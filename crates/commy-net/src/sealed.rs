@@ -18,6 +18,7 @@ pub enum Purpose {
     InviteBackground,
     ReadState,
     KeyHandoff,
+    EntryKeyEscrow,
     BrowserCopy,
     BrowserKeyLock,
 }
@@ -30,6 +31,7 @@ impl Purpose {
             Purpose::InviteBackground => b"commy-invite-bg-v1",
             Purpose::ReadState => b"commy-read-state-v1",
             Purpose::KeyHandoff => b"commy-key-handoff-v1",
+            Purpose::EntryKeyEscrow => b"commy-entry-key-escrow-v1",
             Purpose::BrowserCopy => b"commy-browser-copy-v1",
             Purpose::BrowserKeyLock => b"commy-browser-key-lock-v1",
         }

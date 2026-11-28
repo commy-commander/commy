@@ -32,7 +32,7 @@ const WEB_DEFAULTS = {
 const WEB_SERVER_WAIT_MS = 20000;
 const WEB_SESSION_CHECK_MS = 45_000;
 const WEB_START_SKIP_AFTER_MS = 4000;
-const WEB_WAITS_FOR_YOU = ["locked", "signed_out"];
+const WEB_WAITS_FOR_YOU = ["asking", "locked", "signed_out"];
 
 function webStartupStep(state, detail, progress = null) {
   return { state, detail, progress };

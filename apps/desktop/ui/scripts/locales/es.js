@@ -676,7 +676,7 @@ const LOCALE_ES = {
   "ui.to-use-a-different-account-server-sign": "Para usar otro servidor de cuentas, cierra sesión y elígelo en la pantalla de inicio de sesión.",
   "ui.your-servers-on-every-device": "Tus servidores en cada dispositivo",
   "ui.sync-now": "Sincronizar ahora",
-  "ui.your-devices-share-your-server-list-and": "Tus dispositivos comparten tu lista de servidores y tu identidad, bloqueadas con una clave que solo tienen tus dispositivos. Tu servidor de cuentas guarda una copia que no puede leer, así que nunca sabe en qué servidores estás.",
+  "ui.your-devices-share-your-server-list-and": "Tus dispositivos comparten tu lista de servidores y tu identidad, bloqueadas con una clave. Tu servidor de cuentas guarda una copia bloqueada de esa clave, así que al iniciar sesión en un navegador o dispositivo nuevo se abren tus servidores.",
   "ui.show-recovery-code": "Mostrar código de recuperación",
   "ui.keep-this-somewhere-safe-if-you-lose": "Guárdalo en un lugar seguro. Si pierdes todos tus dispositivos, es la única forma de recuperar tu lista de servidores.",
   "ui.paste-your-recovery-code": "Pega tu código de recuperación",

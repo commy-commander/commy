@@ -112,6 +112,10 @@ pub fn other_devices(reply: &Reply, own_node: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub fn escrow_path() -> String {
+    format!("/api/auth/commy/vault?name={}", commy_net::entry_escrow::VAULT_ITEM)
+}
+
 pub fn asking_note(code: &str) -> String {
     format!("Open Commy on one of your other devices and choose Allow when it shows the code {code}, or paste your recovery code.")
 }
@@ -547,6 +551,16 @@ mod tests {
             assert!(!note.to_lowercase().contains("saved with your account"));
         }
         assert!(key_not_here("x").contains("Try again"));
+    }
+
+    #[test]
+    fn the_account_copy_of_the_list_key_opens_with_the_folder_key_the_account_hands_out() {
+        assert_eq!(escrow_path(), "/api/auth/commy/vault?name=entry-key");
+        let key = SealKey::generate();
+        let wrapping = folder_key(&reply(200, &format!(r#"{{"key":"{}"}}"#, "cd".repeat(32)))).unwrap();
+        let held = commy_net::entry_escrow::wrap(&wrapping, &key);
+        assert_eq!(commy_net::entry_escrow::unwrap(&wrapping, &held), Some(key));
+        assert_eq!(commy_net::entry_escrow::unwrap(&SealKey::generate(), &held), None);
     }
 
     #[test]

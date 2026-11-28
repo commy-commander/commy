@@ -676,7 +676,7 @@ const LOCALE_EN = {
   "ui.to-use-a-different-account-server-sign": "To use a different account server, sign out and choose it on the sign-in screen.",
   "ui.your-servers-on-every-device": "Your servers on every device",
   "ui.sync-now": "Sync now",
-  "ui.your-devices-share-your-server-list-and": "Your devices share your server list and identity, locked with a key that only your devices have. Your account server keeps a copy it cannot read, so it never learns which servers you are in.",
+  "ui.your-devices-share-your-server-list-and": "Your devices share your server list and identity, locked with a key. Your account server keeps a locked copy of that key, so signing in on a new browser or device opens your servers.",
   "ui.show-recovery-code": "Show recovery code",
   "ui.keep-this-somewhere-safe-if-you-lose": "Keep this somewhere safe. If you lose every device, it is the only way to get your server list back.",
   "ui.paste-your-recovery-code": "Paste your recovery code",
