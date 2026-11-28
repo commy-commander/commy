@@ -20079,7 +20079,7 @@ const activityUi = {
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false };
+  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false };
 }
 
 function freshPlexBrowse() {
@@ -20368,7 +20368,7 @@ async function startActivity(activity) {
     if (watch) await invoke("set_media_watch", { serverId: state.voiceServer.id, watch });
     else await invoke("set_activity", { serverId: state.voiceServer.id, activity });
     hideModals();
-    adoptActivity(activity, activityMe());
+    if (!activityUi.run || activityUi.run.id !== activity.id) adoptActivity(activity, activityMe());
     activityUi.open = true;
     renderActivityUi();
     if (state.currentServer && state.currentServer.id === state.voiceServer.id) await refreshCurrentServer();
@@ -20622,9 +20622,13 @@ function plexMediaUrl(path) {
   return `${window.__TAURI__.core.convertFileSrc("", "commy-plex")}${path}`;
 }
 
-function failPlexStream(key) {
+function stopPlexSession(server, session) {
+  if (session) invoke("plex_stop", { server, session }).catch(() => {});
+}
+
+function failPlexStream(load) {
   const view = activityUi.plex;
-  if (!key || view.key !== key || view.error) return;
+  if (!load || view.load !== load || view.error) return;
   view.error = t("ui.plex-couldnt-play-this-title");
   const hls = view.hls;
   view.hls = null;
@@ -20638,29 +20642,36 @@ function failPlexStream(key) {
   showPlexState(view);
 }
 
-async function attachPlexStream(video, stream) {
+async function attachPlexStream(video, stream, load) {
   const url = plexMediaUrl(stream.path);
-  const key = activityUi.plex.key;
-  if (!inBrowserApp()) video.crossOrigin = "anonymous";
-  video.addEventListener("error", () => failPlexStream(key), { once: true });
   if (!stream.hls) {
+    if (!inBrowserApp()) video.crossOrigin = "anonymous";
+    video.addEventListener("error", () => failPlexStream(load), { once: true });
     video.src = url;
-    return tapWatchSound(video);
+    tapWatchSound(video);
+    return true;
   }
   const Hls = await loadHlsLibrary();
+  if (activityUi.plex.load !== load) return false;
+  if (!inBrowserApp()) video.crossOrigin = "anonymous";
+  video.addEventListener("error", () => failPlexStream(load), { once: true });
   if (Hls && Hls.isSupported()) {
     const hls = new Hls({ enableWorker: !inBrowserApp() });
     activityUi.plex.hls = hls;
     hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data && data.fatal) failPlexStream(key);
+      if (!data || !data.fatal) return;
+      if (activityUi.plex.hls === hls) failPlexStream(load);
+      else hls.destroy();
     });
     hls.loadSource(url);
     hls.attachMedia(video);
-    return tapWatchSound(video);
+    tapWatchSound(video);
+    return true;
   }
   if (!video.canPlayType(HLS_TYPE)) throw new Error(t("ui.this-device-cant-play-that-stream"));
   activityUi.plex.nativeHls = true;
   video.src = url;
+  return true;
 }
 
 function watchSoundWanted(video) {
@@ -20736,24 +20747,28 @@ async function loadPlexVideo(run, plex) {
   }
   if (activityUi.plex.key === key) return showPlexState(activityUi.plex);
   releasePlexStream();
-  activityUi.plex = { ...freshPlexView(), key, server: plex.library, item: plex.item, loading: true };
+  const load = {};
+  activityUi.plex = { ...freshPlexView(), key, load, server: plex.library, item: plex.item, loading: true };
+  const current = () => activityUi.plex.load === load;
   const signedIn = await invoke("plex_status").catch(() => false);
-  if (activityUi.plex.key !== key) return;
+  if (!current()) return;
   if (!signedIn) {
     activityUi.plex = { ...activityUi.plex, loading: false, needsSignIn: true };
     return showPlexState(activityUi.plex);
   }
   $("activity-video-wait").classList.remove("hidden");
+  let stream = null;
   try {
-    const stream = await invoke("plex_play", { server: plex.library, item: plex.item, maxKbps: null });
-    if (activityUi.plex.key !== key) return;
+    stream = await invoke("plex_play", { server: plex.library, item: plex.item, maxKbps: null });
+    if (!current()) return stopPlexSession(plex.library, stream.session);
     activityUi.plex.session = stream.session || null;
-    await attachPlexStream($("activity-video"), stream);
+    if (!(await attachPlexStream($("activity-video"), stream, load))) stopPlexSession(plex.library, stream.session);
   } catch (e) {
-    if (activityUi.plex.key === key) activityUi.plex.error = e && e.message ? e.message : String(e);
+    if (current()) activityUi.plex.error = e && e.message ? e.message : String(e);
+    else if (stream) stopPlexSession(plex.library, stream.session);
   } finally {
-    $("activity-video-wait").classList.add("hidden");
-    if (activityUi.plex.key === key) {
+    if (current()) $("activity-video-wait").classList.add("hidden");
+    if (current()) {
       activityUi.plex.loading = false;
       showPlexState(activityUi.plex);
     }
@@ -20782,7 +20797,7 @@ function releasePlexStream() {
   }
   if (view.hls) view.hls.destroy();
   untapWatchSound();
-  if (view.session) invoke("plex_stop", { server: view.server, session: view.session }).catch(() => {});
+  stopPlexSession(view.server, view.session);
   activityUi.plex = freshPlexView();
 }
 
