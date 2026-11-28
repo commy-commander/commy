@@ -46,6 +46,7 @@ const studioPhone = {
   railOn: null,
   chatBar: { up: false, run: 0 },
   tabNext: null,
+  tabWait: null,
   rowOpen: null,
   swipedAt: 0,
   railTimer: 0,
@@ -597,6 +598,8 @@ function studioRailServer() {
 async function setPhoneTab(tab) {
   const again = tab === studioPhone.tab;
   studioPhone.tab = tab;
+  const server = !again && homeNeedsServer(tab) ? studioRailServer() : null;
+  if (server) return enterHomeTab(server);
   $("app").dataset.tab = tab;
   paintHorizonTab(again);
   paintStudioTitle();
@@ -608,10 +611,23 @@ async function setPhoneTab(tab) {
     return;
   }
   if (tab === "messages" && state.view !== "dm") await enterDmMode(false);
-  if (tab === "home" && (state.view !== "server" || (state.currentServer && state.currentServer.group))) {
-    const server = studioRailServer();
-    if (server) await selectServer(server.id);
+}
+
+function homeNeedsServer(tab) {
+  return tab === "home" && (state.view !== "server" || Boolean(state.currentServer && state.currentServer.group));
+}
+
+async function enterHomeTab(server) {
+  studioPhone.tabWait = "home";
+  paintHorizonTab(false);
+  try {
+    await selectServer(server.id);
+  } finally {
+    if (studioPhone.tabWait === "home") studioPhone.tabWait = null;
   }
+  if (studioPhone.tab !== "home" || $("app").dataset.tab === "home") return;
+  $("app").dataset.tab = "home";
+  paintStudioTitle();
 }
 
 function openPhoneTab(tab) {
@@ -680,7 +696,8 @@ function syncPhoneTab() {
   const view = app.classList.contains("dm-mode") ? "dm" : "server";
   if (view === "server" && state.currentServer && !state.currentServer.group) studioPhone.lastServer = state.currentServer.id;
   const next = phoneTabAfter(studioPhone.tab, { pane: phonePane(), view, hasServers: Boolean(studioRailServer()) });
-  if (next !== studioPhone.tab || app.dataset.tab !== next) {
+  const waiting = studioPhone.tabWait === studioPhone.tab && phonePane() === "list" && view === "dm";
+  if (!waiting && (next !== studioPhone.tab || app.dataset.tab !== next)) {
     studioPhone.tab = next;
     app.dataset.tab = next;
     paintHorizonTab(false);

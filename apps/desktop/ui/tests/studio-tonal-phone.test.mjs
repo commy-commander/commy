@@ -175,3 +175,13 @@ test("on a phone the Voice sheet lists the phone's own sound places instead of t
   assert.match(glue, /\$\("pt-voice-mic"\)\.textContent = route \? micWord\(route\) :/);
   assert.match(glue, /\$\("pt-voice-out"\)\.textContent = route \? speakerKeyState\(route\)\.word :/);
 });
+
+test("tapping Home from Messages keeps the Messages page until the server is ready, so the server list never shows on the Messages page", () => {
+  const set = glue.slice(glue.indexOf("async function setPhoneTab(tab) {"), glue.indexOf("function homeNeedsServer("));
+  assert.ok(set.indexOf("if (server) return enterHomeTab(server);") < set.indexOf('$("app").dataset.tab = tab;'));
+  const enter = glue.slice(glue.indexOf("async function enterHomeTab(server) {"), glue.indexOf("function openPhoneTab("));
+  assert.match(enter, /studioPhone\.tabWait = "home";\n\s+paintHorizonTab\(false\);/);
+  assert.ok(enter.indexOf("await selectServer(server.id);") < enter.indexOf('$("app").dataset.tab = "home";'));
+  const sync = glue.slice(glue.indexOf("function syncPhoneTab() {"), glue.indexOf("if (phonePane() !== \"chat\" || app.classList.contains(\"thread-open\")) lowerChatBar();"));
+  assert.match(sync, /const waiting = studioPhone\.tabWait === studioPhone\.tab && phonePane\(\) === "list" && view === "dm";\n\s+if \(!waiting && /);
+});
