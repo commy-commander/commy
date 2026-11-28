@@ -729,7 +729,8 @@ pub fn topic_for(server_id: ServerId) -> [u8; 32] {
 }
 
 #[cfg(any(wasm_browser, test))]
-pub(crate) fn reachable_from_browser(mut addr: EndpointAddr, relays: &[RelayUrl]) -> EndpointAddr {
+pub(crate) fn reachable_from_browser(addr: EndpointAddr, relays: &[RelayUrl]) -> EndpointAddr {
+    let mut addr = crate::relays::canonical_addr(addr);
     addr.addrs.retain(|a| matches!(a, iroh::TransportAddr::Relay(url) if relays.contains(url)));
     if addr.addrs.is_empty() {
         addr.addrs.extend(relays.iter().cloned().map(iroh::TransportAddr::Relay));
@@ -738,7 +739,7 @@ pub(crate) fn reachable_from_browser(mut addr: EndpointAddr, relays: &[RelayUrl]
 }
 
 pub(crate) fn addr_via_relays(node: EndpointId, relays: &[RelayUrl]) -> EndpointAddr {
-    EndpointAddr::from_parts(node, relays.iter().cloned().map(iroh::TransportAddr::Relay))
+    EndpointAddr::from_parts(node, relays.iter().map(crate::relays::canonical_relay).map(iroh::TransportAddr::Relay))
 }
 
 fn hint_relays(lookup: &MemoryLookup, endpoint: &Endpoint, node: EndpointId, relays: &[RelayUrl]) {
@@ -1714,6 +1715,7 @@ impl CommyNode {
     }
 
     fn learn(&self, addr: EndpointAddr) {
+        let addr = crate::relays::canonical_addr(addr);
         #[cfg(wasm_browser)]
         let addr = reachable_from_browser(addr, &self.relays.hints());
         if addr.id != self.router.endpoint().id() {

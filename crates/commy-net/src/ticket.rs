@@ -67,11 +67,7 @@ impl NodeAddr {
 }
 
 fn relay_url(text: &str) -> Option<RelayUrl> {
-    let mut url = (*text.parse::<RelayUrl>().ok()?).clone();
-    if let Some(host) = url.host_str().and_then(|h| h.strip_suffix('.')).map(str::to_owned) {
-        url.set_host(Some(&host)).ok()?;
-    }
-    Some(url.into())
+    Some(crate::relays::canonical_relay(&text.parse::<RelayUrl>().ok()?))
 }
 
 impl From<&EndpointAddr> for NodeAddr {
@@ -330,6 +326,17 @@ mod tests {
     fn node_at(byte: u8, ips: usize) -> NodeAddr {
         let direct_addresses = (0..ips).map(|i| SocketAddr::from(([192, 0, 2, byte], 7000 + i as u16))).collect();
         NodeAddr { node_id: [byte; 32], info: AddrInfo { relay_url: Some("https://relay.commy.chat./".into()), direct_addresses } }
+    }
+
+    #[test]
+    fn a_ticket_names_a_public_relay_the_way_our_relay_list_does() {
+        let public = crate::relays::public_relay_urls()[1].clone();
+        let bare = format!("https://{}/", public.host_str().unwrap().trim_end_matches('.'));
+        let node = *SecretKey::from_bytes(&[7u8; 32]).public().as_bytes();
+        let addr = NodeAddr::via_relay(node, Some(bare)).endpoint_addr().unwrap();
+        assert_eq!(addr.relay_urls().next(), Some(&public));
+        let own = NodeAddr::via_relay(node, Some("https://relay.commy.chat.:8443/".into())).endpoint_addr().unwrap();
+        assert_eq!(own.relay_urls().next().unwrap().as_str(), "https://relay.commy.chat:8443/");
     }
 
     #[test]

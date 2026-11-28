@@ -48,7 +48,7 @@ pub fn relay_map(own: &[String]) -> Result<RelayMap> {
 pub fn relay_map_with(own: &[String], address_discovery_port: u16) -> Result<RelayMap> {
     let map = RelayMap::empty();
     for url in own {
-        let url: RelayUrl = url.parse().with_context(|| format!("invalid relay url {url}"))?;
+        let url: RelayUrl = canonical_relay(&url.parse().with_context(|| format!("invalid relay url {url}"))?);
         let quic = RelayQuicConfig::new(address_discovery_port);
         map.insert(url.clone(), Arc::new(RelayConfig::new(url, Some(quic))));
     }
@@ -141,7 +141,7 @@ pub fn room_relay_url(text: &str) -> Result<RelayUrl> {
         && url.query().is_none()
         && url.fragment().is_none();
     anyhow::ensure!(plain, "a community relay must be an https:// address with nothing after the domain");
-    Ok(RelayUrl::from(url))
+    Ok(canonical_relay(&RelayUrl::from(url)))
 }
 
 pub fn room_relay_config(url: RelayUrl) -> Arc<RelayConfig> {
@@ -154,6 +154,41 @@ pub fn public_relays() -> Vec<Arc<RelayConfig>> {
 
 pub fn public_relay_urls() -> Vec<RelayUrl> {
     iroh::defaults::prod::default_relay_map().urls::<Vec<RelayUrl>>()
+}
+
+fn bare_host(url: &url::Url) -> Option<String> {
+    url.host_str().map(|host| host.trim_end_matches('.').to_ascii_lowercase())
+}
+
+fn same_place(a: &url::Url, b: &url::Url) -> bool {
+    a.scheme() == b.scheme() && bare_host(a) == bare_host(b) && a.port_or_known_default() == b.port_or_known_default() && a.path() == b.path()
+}
+
+pub fn canonical_relay(url: &RelayUrl) -> RelayUrl {
+    if let Some(public) = public_relay_urls().into_iter().find(|public| same_place(public, url)) {
+        return public;
+    }
+    let Some(bare) = bare_host(url) else { return url.clone() };
+    if url.host_str() == Some(bare.as_str()) {
+        return url.clone();
+    }
+    let mut plain: url::Url = (**url).clone();
+    if plain.set_host(Some(&bare)).is_err() {
+        return url.clone();
+    }
+    plain.into()
+}
+
+pub fn canonical_addr(mut addr: iroh::EndpointAddr) -> iroh::EndpointAddr {
+    addr.addrs = addr
+        .addrs
+        .into_iter()
+        .map(|a| match a {
+            iroh::TransportAddr::Relay(url) => iroh::TransportAddr::Relay(canonical_relay(&url)),
+            other => other,
+        })
+        .collect();
+    addr
 }
 
 #[derive(Clone)]
@@ -431,6 +466,29 @@ mod tests {
         assert!(public.iter().all(|url| relays.dial_hints().contains(url)), "someone from another home waits on a public relay");
         relays.set_rooms(public.clone());
         assert_eq!(relays.dial_hints().len(), public.len() + 1, "each relay is hinted once");
+    }
+
+    #[test]
+    fn one_relay_has_one_address_whatever_the_spelling() {
+        let public = public_relay_urls();
+        let dotted = public[0].clone();
+        assert!(dotted.host_str().unwrap().ends_with('.'), "iroh names its public relays with a trailing dot");
+        let bare: RelayUrl = format!("https://{}/", dotted.host_str().unwrap().trim_end_matches('.').to_ascii_uppercase()).parse().unwrap();
+        assert_ne!(bare, dotted);
+        assert_eq!(canonical_relay(&bare), dotted, "a peer's undotted public relay meets ours");
+        assert_eq!(canonical_relay(&dotted), dotted);
+        let own: RelayUrl = DEFAULT_COMMY_RELAY.parse().unwrap();
+        let own_dotted: RelayUrl = format!("https://{}.:{}/", own.host_str().unwrap(), own.port().unwrap()).parse().unwrap();
+        assert_eq!(canonical_relay(&own_dotted), own);
+        assert_eq!(canonical_relay(&own), own);
+        assert_eq!(relay_map(&[format!("https://{}.:{}", own.host_str().unwrap(), own.port().unwrap())]).unwrap().urls::<Vec<RelayUrl>>(), vec![own.clone()]);
+        let other_port: RelayUrl = format!("https://{}:443/", dotted.host_str().unwrap()).parse().unwrap();
+        assert_eq!(canonical_relay(&other_port), dotted, "443 is the https port");
+        let elsewhere: RelayUrl = format!("https://{}:8443/", dotted.host_str().unwrap()).parse().unwrap();
+        assert_ne!(canonical_relay(&elsewhere), dotted);
+        let id = iroh::SecretKey::from_bytes(&[4; 32]).public();
+        let addr = canonical_addr(iroh::EndpointAddr::from_parts(id, [iroh::TransportAddr::Relay(bare)]));
+        assert_eq!(addr.relay_urls().next(), Some(&dotted));
     }
 
     #[test]

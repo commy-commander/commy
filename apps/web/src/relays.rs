@@ -5,7 +5,7 @@ use iroh::{RelayConfig, RelayMap, RelayUrl};
 pub fn relay_map_of(relays: &[String]) -> Result<RelayMap, String> {
     let map = RelayMap::empty();
     for url in relays {
-        let url: RelayUrl = url.parse().map_err(|_| format!("invalid relay {url}"))?;
+        let url: RelayUrl = commy_net::relays::canonical_relay(&url.parse().map_err(|_| format!("invalid relay {url}"))?);
         map.insert(url.clone(), Arc::new(RelayConfig::new(url, None)));
     }
     Ok(map)
