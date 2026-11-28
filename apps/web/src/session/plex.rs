@@ -1,0 +1,193 @@
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use commy_plex as plex;
+use commy_plex::view::{self, BrowseView, Place, PlayView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
+use serde_json::Value;
+use wasm_bindgen::JsValue;
+
+use super::{to_json, Args, Session};
+use crate::plex_browser::{browser_connections, headers_json, usable_device_id, DEVICE_KEY, TOKEN_KEY};
+
+const PRODUCT: &str = "Commy";
+const PLATFORM: &str = "Web";
+const REQUEST_WAIT_MS: u32 = 12_000;
+const PROBE_WAIT_MS: u32 = 4_000;
+
+#[derive(Clone)]
+pub(super) struct Reached {
+    base: String,
+    token: String,
+}
+
+#[derive(Default)]
+pub(super) struct PlexReach {
+    reached: HashMap<String, Reached>,
+}
+
+fn method_name(method: plex::Method) -> &'static str {
+    match method {
+        plex::Method::Get => "GET",
+        plex::Method::Post => "POST",
+    }
+}
+
+fn field(value: &JsValue, name: &str) -> JsValue {
+    js_sys::Reflect::get(value, &JsValue::from_str(name)).unwrap_or(JsValue::NULL)
+}
+
+impl Session {
+    pub(super) async fn plex_command(self: &Rc<Self>, cmd: &str, args: Args) -> Result<Value, String> {
+        match cmd {
+            "plex_status" => Ok(Value::Bool(self.plex_token().is_some())),
+            "plex_sign_in" => to_json(&self.plex_sign_in().await?),
+            "plex_sign_in_check" => Ok(Value::Bool(self.plex_sign_in_check(args.pin.ok_or("missing sign-in code")?).await?)),
+            "plex_sign_out" => {
+                self.plex.borrow_mut().reached.clear();
+                self.host.remove(TOKEN_KEY);
+                Ok(Value::Null)
+            }
+            "plex_servers" => {
+                let device = self.plex_device();
+                let token = self.plex_token().ok_or(SIGNED_OUT)?;
+                to_json(&view::server_views(self.plex_servers(&device, &token).await?))
+            }
+            "plex_browse" => {
+                let server = args.server.ok_or("missing Plex server")?;
+                let place = args.place.ok_or("missing place in the library")?;
+                let first = self.plex_browse(&server, &place).await;
+                to_json(&if self.worth_retrying(&first, &server) { self.plex_browse(&server, &place).await? } else { first? })
+            }
+            "plex_play" => {
+                let server = args.server.ok_or("missing Plex server")?;
+                let item = args.item.ok_or("missing Plex title")?;
+                let fit = plex::Fit { hevc: false, max_kbps: args.max_kbps };
+                let first = self.plex_play(&server, &item, fit).await;
+                to_json(&if self.worth_retrying(&first, &server) { self.plex_play(&server, &item, fit).await? } else { first? })
+            }
+            "plex_report" => {
+                let server = args.server.ok_or("missing Plex server")?;
+                let item = args.item.ok_or("missing Plex title")?;
+                let state = view::play_state(args.state.as_deref().unwrap_or("stopped"));
+                let device = self.plex_device();
+                let at = self.plex_reach(&device, &server).await?;
+                let found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, &item), REQUEST_WAIT_MS).await?)?;
+                self.plex_send(plex::timeline(&device, &at.base, &at.token, &found, state, args.position_ms.unwrap_or(0)), REQUEST_WAIT_MS).await?;
+                Ok(Value::Null)
+            }
+            "plex_stop" => {
+                let server = args.server.ok_or("missing Plex server")?;
+                let session = args.session.ok_or("missing Plex session")?;
+                let device = self.plex_device();
+                let at = self.plex_reach(&device, &server).await?;
+                self.plex_send(plex::stop_transcode(&device, &at.base, &at.token, &session), REQUEST_WAIT_MS).await?;
+                Ok(Value::Null)
+            }
+            _ => Err(format!("{cmd} is not available in the web app yet")),
+        }
+    }
+
+    fn plex_token(&self) -> Option<String> {
+        self.host.load(TOKEN_KEY).filter(|token| !token.is_empty())
+    }
+
+    fn plex_device(&self) -> plex::Device {
+        let client_id = usable_device_id(self.host.load(DEVICE_KEY)).unwrap_or_else(|| {
+            let id = data_encoding::HEXLOWER.encode(&rand::random::<[u8; 16]>());
+            self.host.save(DEVICE_KEY, &id);
+            id
+        });
+        plex::Device {
+            client_id,
+            product: PRODUCT.into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            platform: PLATFORM.into(),
+            device_name: format!("{PRODUCT} in a browser"),
+        }
+    }
+
+    async fn plex_send(&self, request: plex::Request, wait_ms: u32) -> Result<String, String> {
+        let answer = self
+            .host
+            .storage_request(method_name(request.method), &request.url, &headers_json(&request.headers), &[], wait_ms)
+            .await
+            .map_err(|_| UNREACHABLE.to_string())?;
+        let status = field(&answer, "status").as_f64().unwrap_or(0.0) as u16;
+        if status == 0 {
+            return Err(UNREACHABLE.into());
+        }
+        if !(200..300).contains(&status) {
+            return Err(view::failure(status));
+        }
+        let body = field(&answer, "body");
+        let bytes = if body.is_null() || body.is_undefined() { Vec::new() } else { js_sys::Uint8Array::new(&body).to_vec() };
+        String::from_utf8(bytes).map_err(|_| UNREACHABLE.to_string())
+    }
+
+    async fn plex_sign_in(&self) -> Result<SignInStart, String> {
+        let device = self.plex_device();
+        let body = self.plex_send(plex::create_pin(&device), REQUEST_WAIT_MS).await?;
+        let pin = plex::parse_pin(&body).map_err(|e| e.to_string())?;
+        Ok(SignInStart { pin: pin.id, url: plex::auth_url(&device, &pin.code) })
+    }
+
+    async fn plex_sign_in_check(&self, pin: u64) -> Result<bool, String> {
+        let device = self.plex_device();
+        let body = self.plex_send(plex::check_pin(&device, pin), REQUEST_WAIT_MS).await?;
+        let Some(token) = plex::parse_pin(&body).map_err(|e| e.to_string())?.claimed_token().map(str::to_string) else { return Ok(false) };
+        self.plex.borrow_mut().reached.clear();
+        self.host.save(TOKEN_KEY, &token);
+        Ok(true)
+    }
+
+    async fn plex_servers(&self, device: &plex::Device, token: &str) -> Result<Vec<plex::Server>, String> {
+        let body = self.plex_send(plex::resources(device, token), REQUEST_WAIT_MS).await?;
+        plex::parse_servers(&body).map_err(|e| e.to_string())
+    }
+
+    async fn plex_reach(&self, device: &plex::Device, server_id: &str) -> Result<Reached, String> {
+        if let Some(known) = self.plex.borrow().reached.get(server_id).cloned() {
+            return Ok(known);
+        }
+        let account = self.plex_token().ok_or(SIGNED_OUT)?;
+        let all = self.plex_servers(device, &account).await?;
+        let server = all.iter().find(|s| s.id == server_id).ok_or(NOT_SHARED)?;
+        let token = server.token(&account).to_string();
+        for connection in browser_connections(server) {
+            if self.plex_send(plex::identity(device, &connection.uri, &token), PROBE_WAIT_MS).await.is_ok() {
+                let found = Reached { base: connection.uri.trim_end_matches('/').to_string(), token };
+                self.plex.borrow_mut().reached.insert(server_id.to_string(), found.clone());
+                return Ok(found);
+            }
+        }
+        Err(UNREACHABLE.into())
+    }
+
+    fn worth_retrying<T>(&self, result: &Result<T, String>, server: &str) -> bool {
+        let stale = matches!(result, Err(e) if e == UNREACHABLE);
+        if stale {
+            self.plex.borrow_mut().reached.remove(server);
+        }
+        stale
+    }
+
+    async fn plex_browse(&self, server: &str, place: &Place) -> Result<BrowseView, String> {
+        let device = self.plex_device();
+        let at = self.plex_reach(&device, server).await?;
+        let body = self.plex_send(view::place_request(&device, &at.base, &at.token, place), REQUEST_WAIT_MS).await?;
+        view::browse_view(&body, place, |thumb| Some(plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
+    }
+
+    async fn plex_play(&self, server: &str, item: &str, fit: plex::Fit) -> Result<PlayView, String> {
+        let device = self.plex_device();
+        let at = self.plex_reach(&device, server).await?;
+        let found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, item), REQUEST_WAIT_MS).await?)?;
+        let session = data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>());
+        let title = found.display_title();
+        let (path, session) = match plex::choose_stream(&device, &at.base, &at.token, &found, &session, fit) {
+            plex::Stream::Direct { url } => (url, None),
+            plex::Stream::Hls { url, session } => (url, Some(session)),
+        };
+        Ok(PlayView { path, hls: session.is_some(), session, title, duration_ms: found.duration })
+    }
+}

@@ -6,6 +6,7 @@ pub mod dm_book;
 pub mod files;
 pub mod knocks;
 pub mod mic_gate;
+pub mod plex_browser;
 pub mod recording;
 pub mod relays;
 pub mod sharing;

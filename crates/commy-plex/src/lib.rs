@@ -4,6 +4,7 @@ mod library;
 mod pin;
 mod playback;
 mod servers;
+pub mod view;
 
 pub use device::{Device, Method, Request};
 pub use library::{continue_watching, children, image_url, item, items_in, parse_items, parse_sections, search, sections, Item, ItemKind, Media, Part, Section};

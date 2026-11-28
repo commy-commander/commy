@@ -67,6 +67,12 @@ only while the tab is in the background. Clicking one opens that channel or DM.
   devices online, and messages you send are also added to the channel's
   stream. The stream keys come from your server list key and the community
   keys; the page's session is never sent to the sync service.
+- Watch together plays Plex titles straight from the browser: the page talks
+  to `plex.tv`, `clients.plex.tv` and each server's secure `*.plex.direct`
+  addresses (including Plex's relay), which the page policy allows. A server
+  that only answers over plain http on the home network can't be reached from
+  the page. The Plex sign-in key stays in this browser's local storage and is
+  never sent to the account server or the sync service.
 - Between visits the browser keeps a copy in IndexedDB (`commy-web-copy`):
   each server as it last saw it, how far it read each stream, and your account
   log. Every record is sealed with your server list key, so the copy opens only

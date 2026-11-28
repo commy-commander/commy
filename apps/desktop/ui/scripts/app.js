@@ -20612,14 +20612,14 @@ function plexMediaUrl(path) {
 
 async function attachPlexStream(video, stream) {
   const url = plexMediaUrl(stream.path);
-  video.crossOrigin = "anonymous";
+  if (!inBrowserApp()) video.crossOrigin = "anonymous";
   if (!stream.hls) {
     video.src = url;
     return tapWatchSound(video);
   }
   const Hls = await loadHlsLibrary();
   if (Hls && Hls.isSupported()) {
-    const hls = new Hls({ enableWorker: true });
+    const hls = new Hls({ enableWorker: !inBrowserApp() });
     activityUi.plex.hls = hls;
     hls.loadSource(url);
     hls.attachMedia(video);
@@ -20686,7 +20686,6 @@ function untapWatchSound() {
 }
 
 function showPlexState(view) {
-  if (inBrowserApp()) return showActivityScreenNote(t("ui.plex-plays-in-the-desktop-and-phone-apps"), false);
   if (view.needsSignIn) return showActivityScreenNote(t("ui.sign-in-with-plex-to-watch"), true, "plex");
   showActivityScreenNote(view.error || "", false);
 }
@@ -20698,7 +20697,6 @@ function plexRunKey(run, plex) {
 async function loadPlexVideo(run, plex) {
   if (!plex) return;
   const key = plexRunKey(run, plex);
-  if (inBrowserApp()) return showPlexState(activityUi.plex);
   if (!isParticipant(run, activityMe())) {
     if (activityUi.plex.key) releasePlexStream();
     return showActivityScreenNote(t("ui.join-to-watch-it-plays-from-plex"), false);
@@ -20763,9 +20761,11 @@ async function signInWithPlex() {
   const browse = activityUi.plexBrowse;
   if (browse.signingIn) return false;
   browse.signingIn = true;
+  const tab = inBrowserApp() ? window.open("about:blank", "_blank") : null;
   renderPlexPicker();
   try {
     const start = await invoke("plex_sign_in");
+    showPlexSignInPage(tab, start.url);
     for (let attempt = 0; attempt < PLEX_SIGN_IN_TRIES; attempt++) {
       await waitMs(PLEX_SIGN_IN_POLL_MS);
       if (await invoke("plex_sign_in_check", { pin: start.pin })) {
@@ -20776,12 +20776,23 @@ async function signInWithPlex() {
     toast(t("ui.plex-sign-in-timed-out"));
     return false;
   } catch (e) {
+    if (tab && !tab.closed) tab.close();
     toast(String(e));
     return false;
   } finally {
     activityUi.plexBrowse.signingIn = false;
     renderPlexPicker();
   }
+}
+
+function showPlexSignInPage(tab, url) {
+  if (!inBrowserApp()) return;
+  if (tab && !tab.closed) {
+    tab.opener = null;
+    tab.location.href = url;
+    return;
+  }
+  invoke("open_url", { url }).catch(() => {});
 }
 
 async function signInToWatchPlex() {
@@ -20799,7 +20810,6 @@ async function signOutOfPlex() {
 
 async function openPlexPicker() {
   const browse = activityUi.plexBrowse;
-  if (inBrowserApp()) return renderPlexPicker();
   if (browse.signedIn === null) browse.signedIn = await invoke("plex_status").catch(() => false);
   if (browse.signedIn && !browse.servers.length) {
     try {
@@ -20886,10 +20896,8 @@ function plexItemRow(item) {
 
 function renderPlexPicker() {
   const browse = activityUi.plexBrowse;
-  const web = inBrowserApp();
-  const signedIn = Boolean(browse.signedIn) && !web;
+  const signedIn = Boolean(browse.signedIn);
   const connect = $("activity-plex-connect");
-  connect.classList.toggle("hidden", web);
   connect.disabled = browse.signingIn;
   connect.textContent = browse.signingIn ? t("ui.waiting-for-plex") : signedIn ? t("ui.sign-out-of-plex") : t("ui.sign-in-with-plex");
   connect.onclick = () => (signedIn ? signOutOfPlex() : signInWithPlex().then(ok => ok && openPlexPicker()));
@@ -20913,8 +20921,7 @@ function renderPlexPicker() {
   const items = browse.items.map(plexItemRow);
   $("activity-plex-items").replaceChildren(...items);
   let note = t("ui.plex-each-viewer-note");
-  if (web) note = t("ui.plex-plays-in-the-desktop-and-phone-apps");
-  else if (browse.error) note = browse.error;
+  if (browse.error) note = browse.error;
   else if (browse.busy) note = t("ui.loading-from-plex");
   else if (signedIn && !browse.servers.length) note = t("ui.no-plex-servers-on-this-account");
   else if (browsing && !items.length) note = t("ui.nothing-here-yet");

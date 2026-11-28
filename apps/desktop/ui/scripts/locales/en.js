@@ -3195,7 +3195,6 @@ const LOCALE_EN = {
   "ui.loading-from-plex": "Loading from Plex",
   "ui.no-plex-servers-on-this-account": "This Plex account has no servers yet.",
   "ui.nothing-here-yet": "Nothing here yet.",
-  "ui.plex-plays-in-the-desktop-and-phone-apps": "Plex plays in the Commy desktop and phone apps for now.",
   "ui.sign-in-with-plex-to-watch": "Sign in with Plex to watch. It plays from the host's Plex server, so your Plex account needs access to it.",
   "ui.join-to-watch-it-plays-from-plex": "Join to watch. It plays from the host's Plex server with your own Plex sign-in.",
   "ui.plex-sign-in-timed-out": "Plex sign-in timed out. Try again.",

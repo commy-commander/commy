@@ -3195,7 +3195,6 @@ const LOCALE_ES = {
   "ui.loading-from-plex": "Cargando desde Plex",
   "ui.no-plex-servers-on-this-account": "Esta cuenta de Plex aún no tiene servidores.",
   "ui.nothing-here-yet": "Aún no hay nada aquí.",
-  "ui.plex-plays-in-the-desktop-and-phone-apps": "Por ahora, Plex se reproduce en las apps de Commy para escritorio y teléfono.",
   "ui.sign-in-with-plex-to-watch": "Inicia sesión con Plex para verlo. Se reproduce desde el servidor de Plex del anfitrión, así que tu cuenta de Plex necesita acceso.",
   "ui.join-to-watch-it-plays-from-plex": "Únete para verlo. Se reproduce desde el servidor de Plex del anfitrión con tu propia cuenta de Plex.",
   "ui.plex-sign-in-timed-out": "Se agotó el tiempo para iniciar sesión en Plex. Inténtalo de nuevo.",

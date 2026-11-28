@@ -1,6 +1,7 @@
 use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
 use commy_plex as plex;
+use commy_plex::view::{self, BrowseView, Place, PlayView, ServerView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,13 +13,6 @@ const DEVICE_FILE: &str = "plex-device.txt";
 const PRODUCT: &str = "Commy";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
-const ART_WIDTH: u32 = 240;
-const ART_HEIGHT: u32 = 360;
-const SIGNED_OUT: &str = "Sign in with Plex first";
-const SIGN_IN_EXPIRED: &str = "Your Plex sign-in has expired. Sign in with Plex again.";
-const NO_ACCESS: &str = "Plex won't let this account stream from that server right now. Away from the server's home network, Plex asks for the server owner's Plex Pass or your own Remote Watch Pass.";
-const UNREACHABLE: &str = "Commy couldn't reach that Plex server";
-const NOT_SHARED: &str = "This Plex account can't see that server. Ask the host to share the library with you in Plex.";
 pub const SCHEME: &str = "commy-plex";
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(30);
 const PART_CHUNK: u64 = 4 * 1024 * 1024;
@@ -94,14 +88,6 @@ fn account_token(dir: &Path) -> Result<String, String> {
     saved_token(dir).ok_or_else(|| SIGNED_OUT.to_string())
 }
 
-fn failure(status: reqwest::StatusCode) -> String {
-    match status.as_u16() {
-        401 => SIGN_IN_EXPIRED.into(),
-        403 => NO_ACCESS.into(),
-        code => format!("Plex answered with error {code}"),
-    }
-}
-
 async fn send(http: &reqwest::Client, request: plex::Request, timeout: Duration) -> Result<String, String> {
     let builder = match request.method {
         plex::Method::Get => http.get(&request.url),
@@ -110,7 +96,7 @@ async fn send(http: &reqwest::Client, request: plex::Request, timeout: Duration)
     let builder = request.headers.iter().fold(builder.timeout(timeout), |b, (name, value)| b.header(name, value));
     let response = builder.send().await.map_err(|_| UNREACHABLE.to_string())?;
     if !response.status().is_success() {
-        return Err(failure(response.status()));
+        return Err(view::failure(response.status().as_u16()));
     }
     response.text().await.map_err(|_| UNREACHABLE.to_string())
 }
@@ -140,72 +126,6 @@ async fn reach(http: &reqwest::Client, device: &plex::Device, dir: &Path, server
 
 fn forget_reached(server_id: &str) {
     reached().lock_or_recover().remove(server_id);
-}
-
-#[derive(Serialize)]
-pub struct SignInStart {
-    pin: u64,
-    url: String,
-}
-
-#[derive(Serialize)]
-pub struct ServerView {
-    id: String,
-    name: String,
-    owned: bool,
-}
-
-#[derive(Serialize)]
-pub struct SectionView {
-    key: String,
-    title: String,
-    kind: String,
-}
-
-#[derive(Serialize)]
-pub struct ItemView {
-    key: String,
-    title: String,
-    kind: &'static str,
-    playable: bool,
-    art: Option<String>,
-    duration_ms: Option<u64>,
-    offset_ms: Option<u64>,
-}
-
-#[derive(Serialize, Default)]
-pub struct BrowseView {
-    sections: Vec<SectionView>,
-    items: Vec<ItemView>,
-}
-
-#[derive(Serialize)]
-pub struct PlayView {
-    path: String,
-    hls: bool,
-    session: Option<String>,
-    title: String,
-    duration_ms: Option<u64>,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "at", rename_all = "snake_case")]
-pub enum Place {
-    Libraries,
-    Library { key: String, start: Option<u32> },
-    Continue,
-    Children { key: String },
-    Search { text: String },
-}
-
-fn kind_name(kind: plex::ItemKind) -> &'static str {
-    match kind {
-        plex::ItemKind::Movie => "movie",
-        plex::ItemKind::Show => "show",
-        plex::ItemKind::Season => "season",
-        plex::ItemKind::Episode => "episode",
-        plex::ItemKind::Other => "other",
-    }
 }
 
 fn without_token(query: &str) -> Option<String> {
@@ -314,49 +234,9 @@ pub async fn serve(handle: tauri::AppHandle, request: tauri::http::Request<Vec<u
     media_reply(status, headers, body.to_vec())
 }
 
-fn item_view(item: &plex::Item, at: &Reached, server: &str) -> ItemView {
-    ItemView {
-        key: item.rating_key.clone(),
-        title: item.display_title(),
-        kind: kind_name(item.kind()),
-        playable: item.playable(),
-        art: item.artwork().and_then(|thumb| proxied(server, at, &plex::image_url(&at.base, &at.token, thumb, ART_WIDTH, ART_HEIGHT))),
-        duration_ms: item.duration,
-        offset_ms: item.view_offset,
-    }
-}
-
-fn place_request(device: &plex::Device, at: &Reached, place: &Place) -> plex::Request {
-    match place {
-        Place::Libraries => plex::sections(device, &at.base, &at.token),
-        Place::Library { key, start } => plex::items_in(device, &at.base, &at.token, key, start.unwrap_or(0)),
-        Place::Continue => plex::continue_watching(device, &at.base, &at.token),
-        Place::Children { key } => plex::children(device, &at.base, &at.token, key),
-        Place::Search { text } => plex::search(device, &at.base, &at.token, text),
-    }
-}
-
-fn browse_view(body: &str, place: &Place, at: &Reached, server: &str) -> Result<BrowseView, String> {
-    if matches!(place, Place::Libraries) {
-        let sections = plex::parse_sections(body).map_err(|e| e.to_string())?;
-        let sections = sections.into_iter().map(|s| SectionView { key: s.key, title: s.title, kind: s.kind }).collect();
-        return Ok(BrowseView { sections, items: Vec::new() });
-    }
-    let items = plex::parse_items(body).map_err(|e| e.to_string())?;
-    Ok(BrowseView { sections: Vec::new(), items: items.iter().map(|item| item_view(item, at, server)).collect() })
-}
-
 async fn fetch_item(http: &reqwest::Client, device: &plex::Device, at: &Reached, key: &str) -> Result<plex::Item, String> {
     let body = send(http, plex::item(device, &at.base, &at.token, key), REQUEST_TIMEOUT).await?;
-    plex::parse_items(&body).map_err(|e| e.to_string())?.into_iter().next().ok_or_else(|| "That title is no longer on the server".to_string())
-}
-
-fn play_state(name: &str) -> plex::PlayState {
-    match name {
-        "playing" => plex::PlayState::Playing,
-        "paused" => plex::PlayState::Paused,
-        _ => plex::PlayState::Stopped,
-    }
+    view::first_item(&body)
 }
 
 fn worth_retrying<T>(result: &Result<T, String>, server: &str) -> bool {
@@ -369,8 +249,8 @@ fn worth_retrying<T>(result: &Result<T, String>, server: &str) -> bool {
 
 async fn browse_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, place: &Place) -> Result<BrowseView, String> {
     let at = reach(http, device, dir, server).await?;
-    let body = send(http, place_request(device, &at, place), REQUEST_TIMEOUT).await?;
-    browse_view(&body, place, &at, server)
+    let body = send(http, view::place_request(device, &at.base, &at.token, place), REQUEST_TIMEOUT).await?;
+    view::browse_view(&body, place, |thumb| proxied(server, &at, &plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
 }
 
 async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str, fit: plex::Fit) -> Result<PlayView, String> {
@@ -387,7 +267,7 @@ async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, se
         plex::Stream::Direct { url } => (url, None),
         plex::Stream::Hls { url, session } => (url, Some(session)),
     };
-    let path = proxied(server, &at, &url).ok_or_else(|| "Commy can't play that title".to_string())?;
+    let path = proxied(server, &at, &url).ok_or_else(|| view::CANT_PLAY.to_string())?;
     Ok(PlayView { path, hls: session.is_some(), session, title, duration_ms: found.duration })
 }
 
@@ -429,7 +309,7 @@ pub async fn plex_servers(app: tauri::State<'_, App>, handle: tauri::AppHandle) 
     let dir = data_dir(&app)?;
     let device = device(&handle, &dir);
     let found = servers(&app.http, &device, &account_token(&dir)?).await?;
-    Ok(found.into_iter().map(|s| ServerView { id: s.id, name: s.name, owned: s.owned }).collect())
+    Ok(view::server_views(found))
 }
 
 #[tauri::command]
@@ -474,7 +354,7 @@ pub async fn plex_report(
     let device = device(&handle, &dir);
     let at = reach(&app.http, &device, &dir, &server).await?;
     let found = fetch_item(&app.http, &device, &at, &item).await?;
-    send(&app.http, plex::timeline(&device, &at.base, &at.token, &found, play_state(&state), position_ms), REQUEST_TIMEOUT).await.map(|_| ())
+    send(&app.http, plex::timeline(&device, &at.base, &at.token, &found, view::play_state(&state), position_ms), REQUEST_TIMEOUT).await.map(|_| ())
 }
 
 #[tauri::command]
@@ -509,15 +389,6 @@ mod tests {
         save_token(&dir, None).unwrap();
         assert_eq!(account_token(&dir), Err(SIGNED_OUT.to_string()));
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn plex_refusals_read_as_plain_reasons() {
-        assert_eq!(failure(reqwest::StatusCode::UNAUTHORIZED), SIGN_IN_EXPIRED);
-        assert_eq!(failure(reqwest::StatusCode::FORBIDDEN), NO_ACCESS);
-        assert_eq!(failure(reqwest::StatusCode::BAD_GATEWAY), "Plex answered with error 502");
-        assert_eq!(play_state("paused"), plex::PlayState::Paused);
-        assert_eq!(play_state("anything"), plex::PlayState::Stopped);
     }
 
     fn home() -> Reached {
@@ -564,12 +435,5 @@ mod tests {
         assert_eq!(out, "#EXTM3U\nsession/s/base/index.m3u8\n/abc123/video/:/transcode/universal/session/s/0.ts\n/abc123/video/:/transcode/universal/session/s/1.ts\n");
         assert!(is_playlist("/x/start.m3u8", ""));
         assert!(is_playlist("/x/start", "application/vnd.apple.mpegURL"));
-    }
-
-    #[test]
-    fn places_read_from_the_ui_json() {
-        let place: Place = serde_json::from_str(r#"{"at":"library","key":"1","start":60}"#).unwrap();
-        assert!(matches!(place, Place::Library { key, start: Some(60) } if key == "1"));
-        assert!(matches!(serde_json::from_str::<Place>(r#"{"at":"search","text":"night"}"#).unwrap(), Place::Search { .. }));
     }
 }

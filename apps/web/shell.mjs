@@ -11,14 +11,16 @@ export const SYNC_HOST_ORIGINS = ["wss:"];
 export const SYNC_HOST_READS = ["https://*/sync/"];
 export const INVITE_READS = ["https://*/api/auth/commy/invites/"];
 export const RELAY_PROBES = ["https://*/ping"];
+export const PLEX_ACCOUNT_ORIGINS = ["https://plex.tv", "https://clients.plex.tv"];
+export const PLEX_SERVER_ORIGINS = ["https://*.plex.direct:*"];
 
 export function contentSecurityPolicy(relays) {
   return [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
-    `connect-src 'self' blob: ${[...relays, ...FILE_STORAGE_ORIGINS, ...GIF_SEARCH_ORIGINS, ...SPEECH_VOICE_ORIGINS, ...SYNC_HOST_ORIGINS, ...SYNC_HOST_READS, ...INVITE_READS, ...RELAY_PROBES].join(" ")}`,
-    "img-src 'self' data: blob:",
-    "media-src 'self' data: blob:",
+    `connect-src 'self' blob: ${[...relays, ...FILE_STORAGE_ORIGINS, ...GIF_SEARCH_ORIGINS, ...SPEECH_VOICE_ORIGINS, ...SYNC_HOST_ORIGINS, ...SYNC_HOST_READS, ...INVITE_READS, ...RELAY_PROBES, ...PLEX_ACCOUNT_ORIGINS, ...PLEX_SERVER_ORIGINS].join(" ")}`,
+    `img-src 'self' data: blob: ${PLEX_SERVER_ORIGINS.join(" ")}`,
+    `media-src 'self' data: blob: ${PLEX_SERVER_ORIGINS.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "frame-src https://www.youtube-nocookie.com",
