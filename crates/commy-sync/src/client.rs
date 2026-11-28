@@ -563,7 +563,13 @@ impl Link {
                 self.passes_from = passes;
                 self.pass_pending();
             }
-            ServerFrame::Pong | ServerFrame::Claimed { .. } | ServerFrame::Erased { .. } | ServerFrame::Released { .. } | ServerFrame::Reported { .. } => {}
+            ServerFrame::Pong
+            | ServerFrame::Claimed { .. }
+            | ServerFrame::Erased { .. }
+            | ServerFrame::Released { .. }
+            | ServerFrame::Reported { .. }
+            | ServerFrame::KeysPublished { .. }
+            | ServerFrame::Keys { .. } => {}
             ServerFrame::Opened { stream, head } => {
                 if let Some(followed) = self.streams.get_mut(&stream) {
                     if head < followed.after {

@@ -10,6 +10,7 @@ pub mod gateway;
 pub mod gateway_blocklist;
 pub mod gateway_store;
 pub mod hub;
+pub mod key_directory;
 pub mod limits;
 pub mod mail;
 pub mod operator;
@@ -281,6 +282,11 @@ pub fn spawn_housekeeping(service: Arc<Service>) {
             }
             if let Err(e) = pruning.store.prune_reports(now_ms() - SETTLED_REPORTS_KEPT_DAYS * DAY_MS).await {
                 tracing::warn!("sync: pruning settled reports failed: {e}");
+            }
+            match pruning.store.prune_device_keys(now_ms() - key_directory::DEVICE_KEYS_KEPT_DAYS * DAY_MS).await {
+                Ok(0) => {}
+                Ok(removed) => tracing::info!("sync: removed the keys of {removed} devices not seen for {} days", key_directory::DEVICE_KEYS_KEPT_DAYS),
+                Err(e) => tracing::warn!("sync: pruning device keys failed: {e}"),
             }
             if pruning.retention_days == 0 {
                 continue;

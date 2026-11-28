@@ -1420,6 +1420,7 @@ dependencies = [
  "anyhow",
  "axum",
  "commy-core 0.1.0",
+ "commy-privacy",
  "commy-sync",
  "data-encoding",
  "futures-util",

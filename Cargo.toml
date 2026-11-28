@@ -48,6 +48,7 @@ commy-audio = { path = "crates/commy-audio" }
 commy-media = { path = "crates/commy-media" }
 commy-sync = { path = "crates/commy-sync" }
 commy-plex = { path = "crates/commy-plex" }
+commy-privacy = { path = "crates/commy-privacy" }
 
 [profile.release]
 lto = true

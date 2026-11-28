@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 commy-sync = { workspace = true }
 commy-core = { workspace = true }
+commy-privacy = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

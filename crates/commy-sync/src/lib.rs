@@ -13,6 +13,8 @@ pub mod client;
 #[cfg(feature = "client")]
 pub mod errands;
 #[cfg(feature = "client")]
+pub mod key_directory;
+#[cfg(feature = "client")]
 pub mod pool;
 #[cfg(feature = "client")]
 pub mod reporting;

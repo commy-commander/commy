@@ -9,6 +9,7 @@ use sha2::Sha256;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const FORGET_AFTER: Duration = Duration::from_secs(10 * 60);
+const CLAIMS_REMEMBERED_FOR: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rate {
@@ -33,6 +34,9 @@ pub struct Limits {
     pub address_signals: Rate,
     pub wills: Rate,
     pub reports: Rate,
+    pub key_publishes: Rate,
+    pub key_claims: Rate,
+    pub claims_per_account: Rate,
     pub daily_bytes_per_address: u64,
     pub daily_bytes_total: u64,
 }
@@ -55,6 +59,9 @@ impl Default for Limits {
             address_signals: Rate { burst: 1200.0, per_second: 40.0 },
             wills: Rate { burst: 32.0, per_second: 0.5 },
             reports: Rate { burst: 5.0, per_second: 1.0 / 600.0 },
+            key_publishes: Rate { burst: 20.0, per_second: 1.0 / 60.0 },
+            key_claims: Rate { burst: 120.0, per_second: 1.0 },
+            claims_per_account: Rate { burst: 40.0, per_second: 1.0 / 60.0 },
             daily_bytes_per_address: 64 * 1024 * 1024,
             daily_bytes_total: 16 * 1024 * 1024 * 1024,
         }
@@ -108,6 +115,8 @@ struct Address {
     wakes: Bucket,
     signals: Bucket,
     reports: Bucket,
+    key_publishes: Bucket,
+    key_claims: Bucket,
     day_started: Instant,
     day_bytes: u64,
     seen: Instant,
@@ -126,6 +135,7 @@ struct Books {
     addresses: HashMap<AddressKey, Address>,
     connections: HashMap<ConnectionKey, Connection>,
     streams: HashMap<[u8; 32], (Bucket, Instant)>,
+    claimed_accounts: HashMap<[u8; 32], (Bucket, Instant)>,
     total: Option<(Instant, u64)>,
 }
 
@@ -182,6 +192,8 @@ impl Limiter {
             wakes: Bucket::full(limits.wakes, now),
             signals: Bucket::full(limits.address_signals, now),
             reports: Bucket::full(limits.reports, now),
+            key_publishes: Bucket::full(limits.key_publishes, now),
+            key_claims: Bucket::full(limits.key_claims, now),
             day_started: now,
             day_bytes: 0,
             seen: now,
@@ -283,6 +295,29 @@ impl Limiter {
         self.address(&mut books, key, now).reports.take(rate, now).map_err(Refusal::Wait)
     }
 
+    pub fn key_publish(&self, key: AddressKey) -> Result<(), Refusal> {
+        self.key_publish_at(key, Instant::now())
+    }
+
+    fn key_publish_at(&self, key: AddressKey, now: Instant) -> Result<(), Refusal> {
+        let mut books = self.books.lock_or_recover();
+        let rate = self.limits.key_publishes;
+        self.address(&mut books, key, now).key_publishes.take(rate, now).map_err(Refusal::Wait)
+    }
+
+    pub fn key_claim(&self, key: AddressKey, account: &[u8; 32]) -> Result<(), Refusal> {
+        self.key_claim_at(key, account, Instant::now())
+    }
+
+    fn key_claim_at(&self, key: AddressKey, account: &[u8; 32], now: Instant) -> Result<(), Refusal> {
+        let mut books = self.books.lock_or_recover();
+        let limits = self.limits.clone();
+        self.address(&mut books, key, now).key_claims.take(limits.key_claims, now).map_err(Refusal::Wait)?;
+        let (bucket, seen) = books.claimed_accounts.entry(*account).or_insert_with(|| (Bucket::full(limits.claims_per_account, now), now));
+        *seen = now;
+        bucket.take(limits.claims_per_account, now).map_err(Refusal::Wait)
+    }
+
     pub fn append_from(&self, caller: Caller, stream: &[u8; 32], bytes: usize) -> Result<(), Refusal> {
         self.append_from_at(caller, stream, bytes, Instant::now())
     }
@@ -364,12 +399,13 @@ impl Limiter {
     pub fn forget_idle(&self) -> usize {
         let now = Instant::now();
         let mut books = self.books.lock_or_recover();
-        let before = books.addresses.len() + books.streams.len();
+        let before = books.addresses.len() + books.streams.len() + books.claimed_accounts.len();
         books.addresses.retain(|_, a| {
             a.connections > 0 || now.saturating_duration_since(a.seen) < FORGET_AFTER || now.saturating_duration_since(a.day_started) < DAY && a.day_bytes > 0
         });
         books.streams.retain(|_, (_, seen)| now.saturating_duration_since(*seen) < FORGET_AFTER);
-        before - books.addresses.len() - books.streams.len()
+        books.claimed_accounts.retain(|_, (_, seen)| now.saturating_duration_since(*seen) < CLAIMS_REMEMBERED_FOR);
+        before - books.addresses.len() - books.streams.len() - books.claimed_accounts.len()
     }
 
     pub fn tracked(&self) -> usize {
@@ -398,6 +434,9 @@ mod tests {
             address_signals: Rate { burst: 3.0, per_second: 1.0 },
             wills: Rate { burst: 2.0, per_second: 1.0 },
             reports: Rate { burst: 2.0, per_second: 0.001 },
+            key_publishes: Rate { burst: 2.0, per_second: 0.001 },
+            key_claims: Rate { burst: 3.0, per_second: 0.001 },
+            claims_per_account: Rate { burst: 2.0, per_second: 0.001 },
             daily_bytes_per_address: 10_000,
             daily_bytes_total: 25_000,
         }
@@ -616,5 +655,30 @@ mod tests {
         limiter.connect(key).unwrap();
         assert_eq!(limiter.forget_idle(), 0);
         assert_eq!(limiter.tracked(), 1);
+    }
+
+    #[test]
+    fn key_claims_are_limited_per_address_and_per_account_claimed() {
+        let limiter = Limiter::new(tight());
+        let now = Instant::now();
+        let first = limiter.key(std::net::IpAddr::from([10, 0, 0, 1]));
+        let second = limiter.key(std::net::IpAddr::from([10, 0, 0, 2]));
+        assert!(limiter.key_claim_at(first, &[1; 32], now).is_ok());
+        assert!(limiter.key_claim_at(second, &[1; 32], now).is_ok());
+        assert!(limiter.key_claim_at(second, &[1; 32], now).is_err(), "one account's keys run out for everyone together");
+        assert!(limiter.key_claim_at(first, &[2; 32], now).is_ok());
+        assert!(limiter.key_claim_at(first, &[3; 32], now).is_ok());
+        assert!(limiter.key_claim_at(first, &[4; 32], now).is_err(), "one address claims only so many");
+    }
+
+    #[test]
+    fn key_publishes_have_their_own_allowance() {
+        let limiter = Limiter::new(tight());
+        let now = Instant::now();
+        let key = limiter.key(std::net::IpAddr::from([10, 0, 0, 1]));
+        assert!(limiter.key_publish_at(key, now).is_ok());
+        assert!(limiter.key_publish_at(key, now).is_ok());
+        assert!(limiter.key_publish_at(key, now).is_err());
+        assert!(limiter.report(key).is_ok());
     }
 }

@@ -9,6 +9,7 @@ use crate::device_list::{DeviceRecord, SignedDeviceList};
 use crate::envelope::{Addressed, Envelope, SealedCopy};
 use crate::keys::{as_commy_signature, derived_key, DeviceKey};
 use crate::one_time_keys::OneTimeKey;
+use crate::upload::KeyUpload;
 use crate::{decode, encode, open_saved, PrivacyError, Result};
 
 pub const MAX_SESSIONS_PER_DEVICE: usize = 4;
@@ -77,6 +78,13 @@ impl LocalDevice {
     pub fn fresh_fallback_key(&mut self) -> Vec<OneTimeKey> {
         self.account.generate_fallback_key();
         self.fresh_one_time_keys(0)
+    }
+
+    pub fn upload(&self, account: &IdentityKey, list: Option<SignedDeviceList>, keys: Vec<OneTimeKey>, at: i64) -> Result<KeyUpload> {
+        let device = self.key();
+        let signed = KeyUpload::signed_bytes(account, &device, &list, &keys, at)?;
+        let sig = as_commy_signature(self.account.sign(signed));
+        Ok(KeyUpload { account: *account, device, list, keys, at, sig })
     }
 
     pub fn has_session_with(&self, device: &DeviceKey) -> bool {

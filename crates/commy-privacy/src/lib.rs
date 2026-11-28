@@ -4,6 +4,7 @@ mod envelope;
 mod keys;
 mod one_time_keys;
 mod sender_key;
+mod upload;
 
 pub use device::{LocalDevice, Recipient, MAX_SESSIONS_PER_DEVICE};
 pub use device_list::{DeviceList, DeviceRecord, SignedDeviceList};
@@ -14,6 +15,7 @@ pub use sender_key::{
     GroupSealed, InboundSenderKeys, OutboundSenderKey, SenderKeyShare, SENDER_KEY_MAX_AGE_MS,
     SENDER_KEY_MAX_MESSAGES,
 };
+pub use upload::{CheckedUpload, ClaimedKeys, KeyUpload, MAX_DEVICES_PER_ACCOUNT, UPLOAD_FRESH_MS};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PrivacyError {
@@ -35,6 +37,18 @@ pub enum PrivacyError {
     UnknownSenderKey,
     #[error("saved keys could not be read with this key")]
     BadSave,
+    #[error("the key upload is too old or was already taken")]
+    StaleUpload,
+    #[error("the device list is older than the one already held")]
+    OlderDeviceList,
+    #[error("no device list is held for this account yet")]
+    NoDeviceList,
+    #[error("the account lists more devices than allowed")]
+    TooManyDevices,
+    #[error("the key upload is not signed by its device")]
+    BadUploadSignature,
+    #[error("the key upload carries more keys than allowed")]
+    TooManyKeys,
     #[error("the value could not be encoded")]
     Encoding,
 }

@@ -126,6 +126,12 @@ async fn handle(
         ClientFrame::SealedReport { report } => {
             let _ = out.send(crate::reports::take(service, caller.address, Filed::Sealed(*report)).await).await;
         }
+        ClientFrame::PublishKeys { upload } => {
+            let _ = out.send(crate::key_directory::publish(service, caller.address, &upload.0).await).await;
+        }
+        ClientFrame::ClaimKeys { account, devices } => {
+            let _ = out.send(crate::key_directory::claim(service, caller.address, account.0, devices).await).await;
+        }
         ClientFrame::Open { stream, write, read, after, tail } => {
             open_streams(service, caller, session, vec![OpenRequest { stream, write, read, after, tail }], open, out).await;
         }
@@ -344,7 +350,10 @@ fn stream_of(frame: &ClientFrame) -> Option<StreamId> {
         ClientFrame::OpenMany { .. }
         | ClientFrame::Watch { .. }
         | ClientFrame::Unwatch { .. }
-        | ClientFrame::Close { .. } | ClientFrame::Erase { .. } | ClientFrame::Release { .. } | ClientFrame::Report { .. } | ClientFrame::SealedReport { .. } | ClientFrame::Ping => None,
+        | ClientFrame::Close { .. } | ClientFrame::Erase { .. } | ClientFrame::Release { .. } | ClientFrame::Report { .. } | ClientFrame::SealedReport { .. }
+        | ClientFrame::PublishKeys { .. }
+        | ClientFrame::ClaimKeys { .. }
+        | ClientFrame::Ping => None,
     }
 }
 

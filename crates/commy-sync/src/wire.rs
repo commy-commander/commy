@@ -6,7 +6,7 @@ use crate::report::{HostReport, Receipt};
 use crate::report_seal::SealedReport;
 use crate::stream::{Eraser, StreamId, StreamKeys, APPEND_NONCE_BYTES, MAX_SEALED};
 
-pub const PROTOCOL: u32 = 7;
+pub const PROTOCOL: u32 = 8;
 pub const OLDEST_CLIENT_PROTOCOL: u32 = 1;
 pub const SIGNALS_SINCE: u32 = 2;
 pub const WILLS_SINCE: u32 = 3;
@@ -14,6 +14,8 @@ pub const ERASE_SINCE: u32 = 4;
 pub const REPORTS_SINCE: u32 = 5;
 pub const OPEN_MANY_SINCE: u32 = 6;
 pub const WATCH_SINCE: u32 = 7;
+pub const KEYS_SINCE: u32 = 8;
+pub const MAX_DEVICES_PER_CLAIM: usize = 16;
 pub const ERASE_WINDOW_MS: i64 = 10 * 60 * 1000;
 pub const ERASE_EVERYTHING: u64 = i64::MAX as u64;
 pub const PAGE_SIZE: usize = 200;
@@ -146,6 +148,8 @@ pub enum ClientFrame {
     Report { report: Box<HostReport> },
     SealedReport { report: Box<SealedReport> },
     Ping,
+    PublishKeys { upload: Blob },
+    ClaimKeys { account: Bytes<32>, devices: Vec<Bytes<32>> },
 }
 
 impl ClientFrame {
@@ -262,6 +266,12 @@ pub enum ServerFrame {
     Released { stream: StreamId },
     Reported { receipt: Receipt },
     Heads { heads: Vec<Head> },
+    KeysPublished { device: Bytes<32>, left: u32 },
+    Keys {
+        account: Bytes<32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        found: Option<Blob>,
+    },
     Error {
         code: ErrorCode,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -431,7 +441,7 @@ mod tests {
         assert_eq!(json["streams"][0]["stream"], keys.id.to_hex());
         let heads = serde_json::to_string(&ServerFrame::Heads { heads: vec![Head { stream: keys.id, head: 4 }] }).unwrap();
         assert_eq!(heads, format!(r#"{{"t":"heads","heads":[{{"stream":"{}","head":4}}]}}"#, keys.id));
-        const { assert!(OPEN_MANY_SINCE < WATCH_SINCE && WATCH_SINCE <= PROTOCOL) };
+        const { assert!(OPEN_MANY_SINCE < WATCH_SINCE && WATCH_SINCE < KEYS_SINCE && KEYS_SINCE <= PROTOCOL) };
         const { assert!(MAX_WATCHES_PER_FRAME <= MAX_WATCHED_PER_CONNECTION) };
     }
 
