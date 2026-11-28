@@ -48,6 +48,12 @@ function groupMembers(members, roles) {
   return [...groups, online, offline].filter(g => g.members.length);
 }
 
+function withOwnPresence(members, me) {
+  if (!me) return members || [];
+  const presence = me.presence || "online";
+  return (members || []).map(member => (member.id === me.id && member.presence !== presence ? { ...member, presence } : member));
+}
+
 function inviteCandidates(people, friendIds, memberIds, query) {
   const needle = String(query || "").trim().toLowerCase();
   const friends = new Set(friendIds);
@@ -60,5 +66,5 @@ function inviteCandidates(people, friendIds, memberIds, query) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { indexPeople, mutualServers, groupMembers, inviteCandidates };
+  module.exports = { indexPeople, mutualServers, groupMembers, inviteCandidates, withOwnPresence };
 }

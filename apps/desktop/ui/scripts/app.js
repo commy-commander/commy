@@ -9188,7 +9188,7 @@ function renderMembers() {
   renderCamGrid();
 
   const sharers = new Set((state.currentServer.screen_shares || []).map(s => s.user));
-  const { playing, rest } = splitPlaying(state.currentServer.members);
+  const { playing, rest } = splitPlaying(withOwnPresence(state.currentServer.members, state.user));
   if (state.currentServer.pet) pane.appendChild(petHidden(state.currentServer.id) ? petRestore(state.currentServer.id) : petWidget(state.currentServer));
   const list = studioLook() ? pane.appendChild(el("div", "member-scroll")) : pane;
   renderPlayingGroup(list, playing);

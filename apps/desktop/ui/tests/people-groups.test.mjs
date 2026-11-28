@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { groupMembers, inviteCandidates } = require("../scripts/people.js");
+const { groupMembers, inviteCandidates, withOwnPresence } = require("../scripts/people.js");
 
 const roles = [
   { id: "admin", name: "Administrators", position: 5, hoist: true, color: "ff4d4d" },
@@ -51,4 +51,16 @@ test("invite candidates skip people already in the server and put friends first"
   assert.deepEqual(all.map(p => p.id), ["a", "b", "c"]);
   assert.equal(all[0].friend, true);
   assert.deepEqual(inviteCandidates(people, [], [], "  b").map(p => p.id), ["b"]);
+});
+
+test("your own row follows your own status, even when another of your devices just said it went offline", () => {
+  const members = [member("me", "offline", []), member("friend", "online", [])];
+  const shown = withOwnPresence(members, { id: "me", presence: "online" });
+  assert.deepEqual(groupMembers(shown, roles).map(g => [g.title, g.members.map(m => m.id)]), [["Online", ["me", "friend"]]]);
+  assert.equal(members[0].presence, "offline");
+  assert.equal(withOwnPresence(members, { id: "me" })[0].presence, "online");
+  assert.equal(withOwnPresence(members, { id: "me", presence: "idle" })[0].presence, "idle");
+  assert.equal(withOwnPresence([member("me", "online", [])], { id: "me", presence: "invisible" })[0].presence, "invisible");
+  assert.equal(withOwnPresence(members, null), members);
+  assert.equal(withOwnPresence(members, { id: "someone-else", presence: "online" })[1], members[1]);
 });
