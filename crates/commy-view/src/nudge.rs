@@ -95,6 +95,13 @@ pub fn short_text(text: &str) -> String {
     text.chars().take(MAX_TEXT_CHARS).collect()
 }
 
+pub fn shown_text(text: &str, private: bool) -> &str {
+    if private || commy_core::channel_key::is_sealed(text) {
+        return "";
+    }
+    text
+}
+
 pub fn nudge(from: UserId, to: UserId, target: MessageId, server: Option<ServerId>, channel: Option<ChannelId>, text: &str) -> DmMessage {
     DmMessage::acting(from, to, DmAction::Nudge { target, server, channel }, short_text(text))
 }
@@ -116,6 +123,14 @@ mod tests {
     use commy_core::{Identity, Server, ServerEvent, UserProfile};
 
     const MINUTE: i64 = 60;
+
+    #[test]
+    fn a_nudge_for_a_private_or_sealed_message_carries_no_text() {
+        assert_eq!(shown_text("see you at six", false), "see you at six");
+        assert_eq!(shown_text("see you at six", true), "");
+        let sealed = commy_core::channel_key::wrap_private_body(&[1; 64]);
+        assert_eq!(shown_text(&sealed, false), "");
+    }
 
     #[test]
     fn one_nudge_per_person_every_few_minutes() {

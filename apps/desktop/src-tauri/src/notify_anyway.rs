@@ -55,7 +55,12 @@ pub async fn notify_anyway(
     }
     let target = latest_message(&app, me.id, person, server, channel).ok_or("there is no recent message of yours for them to see")?;
     SENT.lock_or_recover().take(person, Utc::now().timestamp(), SENDING).map_err(nudge::wait_line)?;
-    let message = nudge::nudge(me.id, person, target.message, server, channel, &target.text);
+    let privacy = match server {
+        Some(server) => crate::private_groups::prepare(&app, server).await,
+        None => crate::private_dms::prepare(&app, person).await,
+    };
+    let private = privacy != commy_net::private_dm::Privacy::Plain;
+    let message = nudge::nudge(me.id, person, target.message, server, channel, nudge::shown_text(&target.text, private));
     let hex = crate::node_hex_for_user(&app, person);
     crate::send_direct_dm(&app, &me, hex.as_deref(), message, OFFLINE, None).await
 }
