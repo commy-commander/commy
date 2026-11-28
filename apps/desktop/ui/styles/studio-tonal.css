@@ -502,3 +502,19 @@ html[data-look="studio"]:root[data-theme="light"] {
 html[data-look="studio"]:root :is(.soundboard-pop, .audio-pop, .voice-pop, .vr-pop, .emoji-picker, .emoji-pop, .gif-picker, .search-pop, .pins-pop, .pop-menu, .profile-pop, .text-style-pop):not(.pt-tray) { background: var(--float) !important; box-shadow: 0 0 0 1px var(--float-line), var(--shadow-2) !important; }
 html[data-look="studio"]:root :is(.soundboard-pop, .audio-pop, .voice-pop, .vr-pop, .profile-pop):not(.pt-tray) .key:not(.primary, .danger, .cream, .is-on, .is-down, [aria-pressed="true"]),
 html[data-look="studio"]:root .soundboard-pop:not(.pt-tray) .sb-sound { background: var(--float-key) !important; }
+
+html[data-look="studio"]:root:not([data-theme="light"]) {
+  --sky-glow: radial-gradient(1100px 820px at 88% -14%, rgba(118, 134, 255, .22), rgba(84, 102, 240, .08) 55%, transparent 78%), radial-gradient(1000px 760px at -12% 112%, rgba(98, 115, 248, .18), rgba(98, 115, 248, .05) 55%, transparent 78%);
+  --sky-stars: url("../images/stars-a.svg") 0 0 / 620px 620px, url("../images/stars-b.svg") 310px 140px / 910px 910px;
+  --sky-ground: #0b0e24;
+  --sky-pane: rgba(28, 34, 72, .72);
+}
+html[data-look="studio"]:root[data-theme="light"] {
+  --sky-glow: radial-gradient(1100px 820px at 88% -14%, rgba(84, 102, 240, .18), rgba(84, 102, 240, .05) 55%, transparent 78%), radial-gradient(1000px 760px at -12% 112%, rgba(84, 102, 240, .13), transparent 72%);
+  --sky-stars: linear-gradient(transparent, transparent);
+  --sky-ground: #e8ebf8;
+  --sky-pane: rgba(250, 251, 255, .8);
+}
+html[data-look="studio"]:root body { background: var(--sky-glow), var(--sky-stars), var(--sky-ground); }
+html[data-look="studio"]:not([data-fit="slim"]):root .app::before,
+html[data-look="studio"]:not([data-fit="slim"]):root :is(.members, .thread-panel, .dm-profile) { background: var(--sky-pane); }

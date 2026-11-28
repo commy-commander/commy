@@ -312,6 +312,7 @@ function trayNeedsStep(entry) {
 const ROOM_KEYS = [
   { id: "more", get label() { return t("ui.more"); }, icon: "ellipsis" },
   { id: "speaker", get label() { return t("ui.speaker"); }, icon: "volume-2" },
+  { id: "deafen", get label() { return t("ui.deafen"); }, icon: "headphones" },
   { id: "mic", get label() { return t("ui.mic"); }, icon: "mic" },
   { id: "leave", get label() { return t("ui.leave"); }, icon: "phone-off" },
 ];
@@ -443,11 +444,14 @@ function canOfferShare({ mobileApp, canShare, iPhone }) {
 }
 
 function roomKeyOffered(id, { mobileApp, canPickSound }) {
-  if (id === "speaker") return Boolean(mobileApp && canPickSound);
+  const speaker = Boolean(mobileApp && canPickSound);
+  if (id === "speaker") return speaker;
+  if (id === "deafen") return !speaker;
   return true;
 }
 
-function roomMenuOffered(id, { mobileApp, finePointer, canShare, iPhone }) {
+function roomMenuOffered(id, { mobileApp, finePointer, canShare, iPhone, canPickSound }) {
+  if (id === "deafen") return !roomKeyOffered("deafen", { mobileApp, canPickSound });
   if (id !== "share") return true;
   return mobileApp ? canOfferShare({ mobileApp, canShare, iPhone }) : Boolean(finePointer);
 }

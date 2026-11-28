@@ -78,3 +78,11 @@ test("floating panels lift off the pane with their own fill, a hairline and a so
   assert.match(css, /--float: #ffffff;/);
   assert.match(css, /:is\(\.soundboard-pop, \.audio-pop, \.voice-pop, \.vr-pop, \.emoji-picker, \.emoji-pop, \.gif-picker, \.search-pop, \.pins-pop, \.pop-menu, \.profile-pop, \.text-style-pop\):not\(\.pt-tray\) \{ background: var\(--float\) !important; box-shadow: 0 0 0 1px var\(--float-line\), var\(--shadow-2\) !important; \}/);
 });
+
+test("the app sits on the website's sky: a deep navy with stars and two periwinkle glows, and panes let it show through", () => {
+  assert.match(css, /--sky-stars: url\("\.\.\/images\/stars-a\.svg"\) 0 0 \/ 620px 620px, url\("\.\.\/images\/stars-b\.svg"\) 310px 140px \/ 910px 910px;/);
+  assert.match(css, /--sky-ground: #0b0e24;/);
+  assert.match(css, /--sky-pane: rgba\(28, 34, 72, \.72\);/);
+  assert.match(css, /html\[data-look="studio"\]:root body \{ background: var\(--sky-glow\), var\(--sky-stars\), var\(--sky-ground\); \}/);
+  assert.match(css, /:is\(\.members, \.thread-panel, \.dm-profile\) \{ background: var\(--sky-pane\); \}/);
+});

@@ -231,7 +231,7 @@ function buildStudioPhone() {
   const room = studioNode("section", "pt-room", roomMarkup());
   room.id = "pt-room";
   room.setAttribute("aria-label", t("appearance.stackPanel.room"));
-  const search = studioNode("section", "pt-sheet pt-search", '<div class="pt-search-top" id="pt-search-top"></div><div class="pt-search-body" id="pt-search-body"></div>');
+  const search = studioNode("section", "pt-sheet pt-search", '<div class="pt-search-top" id="pt-search-top"><button type="button" class="pt-search-cancel" id="pt-search-cancel" data-i18n="ui.cancel">Cancel</button></div><div class="pt-search-body" id="pt-search-body"></div>');
   search.id = "pt-search";
   search.setAttribute("aria-label", t("ui.search"));
   const voiceScrim = el("div", "pt-voice-scrim");
@@ -256,7 +256,7 @@ function buildStudioPhone() {
 }
 
 function buildHomeHead() {
-  const find = studioNode("button", "key sq cream pt-find", '<i data-i="search"></i>');
+  const find = studioNode("button", "key sq cream pt-find", '<i data-i="search"></i><span class="pt-find-word" data-i18n="ui.search-this-server">Search this server</span>');
   find.type = "button";
   find.id = "pt-find";
   find.setAttribute("aria-label", t("ui.search"));
@@ -796,6 +796,7 @@ function stowSearchSheet() {
 
 function wireHomeHead() {
   $("pt-find").onclick = openSearchSheet;
+  $("pt-search-cancel").onclick = () => closeSheets();
   const openMenu = () => openServerSwitcher();
   $("server-name-header").addEventListener("click", e => {
     if (e.target.closest("button") || !paintHomeHead()) return;
@@ -2401,7 +2402,7 @@ function syncRoomKeys() {
       key.querySelector(".i").outerHTML = StudioIcons.markup(now.icon);
     }
     if (id === "camera") (key.closest(".k") || key).classList.toggle("gone", call);
-    if (id === "speaker") (key.closest(".k") || key).classList.toggle("hidden", !roomKeyOffered(id, where));
+    if (id === "speaker" || id === "deafen") (key.closest(".k") || key).classList.toggle("hidden", !roomKeyOffered(id, where));
   }
   for (const row of document.querySelectorAll("[data-room-menu]")) {
     const id = row.dataset.roomMenu;
@@ -2467,6 +2468,26 @@ function pressRoomKey(id) {
 function applySoundRoute(route) {
   state.soundRoute = route || null;
   syncRoomKeys();
+  paintRouteRows();
+}
+
+function buildRouteRows() {
+  const grid = document.querySelector(".device-grid");
+  if (!grid || $("pt-routes")) return;
+  const rows = studioNode("div", "pt-routes", `<span class="pt-route-head" data-i18n="ui.microphone">Microphone</span><div class="pt-route-set" id="pt-route-mic" role="radiogroup"></div><span class="pt-route-head" data-i18n="ui.sound-output">Sound output</span><div class="pt-route-set" id="pt-route-out" role="radiogroup"></div>`);
+  rows.id = "pt-routes";
+  grid.appendChild(rows);
+  paintRouteRows();
+}
+
+function paintRouteRows() {
+  const grid = document.querySelector(".device-grid");
+  if (!grid || !$("pt-routes")) return;
+  const route = state.soundRoute;
+  grid.classList.toggle("pt-routed", Boolean(route) && studioSlim());
+  if (!route) return;
+  $("pt-route-mic").replaceChildren(...micRows());
+  $("pt-route-out").replaceChildren(...soundRows());
 }
 
 async function loadSoundRoute() {
@@ -2911,6 +2932,7 @@ function wireRoom() {
   };
   $("pt-voice-scrim").onclick = closeVoiceOptions;
   wireTalkKeys();
+  buildRouteRows();
   wireSoundRoute();
   $("pt-voice-sheet").onclick = e => {
     if (e.target.closest("#pt-voice-ink")) {

@@ -65,7 +65,6 @@ test("outside a call the bar keeps four tabs, and during a call You moves to a b
   assert.match(bubble, /top: calc\(env\(safe-area-inset-top\) \+ 12px\);\n  right: 16px;/);
   assert.match(bubble, /width: 44px;\n  height: 44px;/);
   assert.ok(css.includes(`${Q} .app.pt-in-voice[data-pane="list"][data-tab="you"] > .pt-you-bubble { box-shadow: 0 0 0 2px var(--accent-lit); }`));
-  assert.ok(css.includes(`${Q} .app.pt-in-voice .sidebar-header > .pt-news:not([hidden]) { margin-right: 52px; }`));
   assert.match(glue, /youBubble\.onclick = \(\) => openPhoneTab\("you"\);/);
   assert.match(glue, /voiceSheet, youBubble, bar\);/);
   assert.match(glue, /if \(inVoice\) paintYouBubble\(\);\n\s+else closeVoiceSheet\(\);/);
@@ -74,13 +73,52 @@ test("outside a call the bar keeps four tabs, and during a call You moves to a b
 test("counts, the news capsule and the friend request card use the Tonal colours instead of orange", () => {
   assert.ok(css.includes(`${P} .hzn .tab .badge { background: var(--accent); color: #ffffff; }`));
   assert.ok(css.includes(`${P} .pt-count,`));
-  assert.ok(css.includes(`${P} .sidebar-header > .pt-news:not([hidden]) { background: var(--bg-raised); box-shadow: none; }`));
+  assert.ok(css.includes(`${P} .sidebar-header > .pt-news:not([hidden]) { height: 32px; margin: 4px auto 0 -2px; padding: 0; background: none; box-shadow: none; }`));
   assert.ok(css.includes(`${P} .app[data-pane="list"] .dm-thread.pt-wait { background: var(--tonal); box-shadow: none; color: var(--tonal-ink); }`));
   assert.ok(css.includes(`${P} .app[data-pane="list"] .pt-wait .friend-yes { background: var(--on-fill); box-shadow: var(--on-lift); color: #ffffff; }`));
   assert.equal(css.includes("accent-2"), false);
-  const dot = rule(`${P} .pt-news > .pt-count`);
-  assert.match(dot, /width: 10px; min-width: 0; height: 10px;/);
-  assert.match(dot, /color: transparent; font-size: 0;/);
+});
+
+test("news from other servers is a periwinkle count beside the server name, with no faces", () => {
+  assert.ok(css.includes(`${P} .pt-news > .pt-news-face { display: none; }`));
+  assert.match(rule(`${P} .pt-news > .pt-count`), /min-width: 24px; height: 24px; margin: 0; padding: 0 9px; border-radius: 999px;/);
+});
+
+test("Home gets a search field at the top of the list, and New message moves into the title row", () => {
+  assert.match(glue, /<span class="pt-find-word">Search this server<\/span>/);
+  const field = rule(`${Q} .app.pt-switch[data-pane="list"][data-tab="home"]:not(.dm-mode) > .sidebar > .pt-find.key`);
+  assert.match(field, /inset: 14px 12px auto;/);
+  assert.match(field, /height: 46px;/);
+  assert.match(field, /background: var\(--input-bg\) !important;/);
+  const compose = rule(`${Q} .app.dm-mode[data-pane="list"][data-tab="messages"] > .sidebar > .pt-compose.key`);
+  assert.match(compose, /top: -67px;\n  right: 0;\n  width: 44px;\n  height: 44px;/);
+  assert.ok(css.includes(`${Q} .app.dm-mode.pt-in-voice[data-pane="list"][data-tab="messages"] > .sidebar > .pt-compose.key { right: 52px; }`));
+});
+
+test("search opens as its own page with Cancel, not a sheet over the list", () => {
+  assert.match(glue, /<button type="button" class="pt-search-cancel" id="pt-search-cancel">Cancel<\/button>/);
+  assert.match(glue, /\$\("pt-search-cancel"\)\.onclick = \(\) => closeSheets\(\);/);
+  const page = rule(`${P} .app.pt-search-open > .pt-search`);
+  assert.match(page, /top: 0;/);
+  assert.match(page, /border-radius: 0;/);
+  assert.ok(css.includes(`${P} .app.pt-search-open > .pt-search { background: var(--sky-glow), var(--sky-stars), var(--sky-ground); }`));
+});
+
+test("every phone page sits on the website's sky, and the list pane lets it show through", () => {
+  for (const part of ['.app:is([data-pane="list"], [data-pane="chat"], [data-pane="people"])', '.app[data-pane="list"].pt-voice-open > .pt-room', ":is(#events-layer, .settings-layer, .startup, .pt-profile.on)"]) assert.ok(css.includes(`${P} ${part}`), part);
+  assert.ok(css.includes(`${P} .app[data-pane="list"] > .sidebar { background: var(--sky-pane); }`));
+});
+
+test("the call mic in the tab bar is periwinkle while it is live, like the room's Mic key", () => {
+  assert.ok(css.includes(`${P} .hzn-voice .key.mic:not(.muted) { background: var(--on-fill); box-shadow: var(--on-lift); color: #ffffff; }`));
+});
+
+test("Voice settings on a phone list the phone's own microphones and sound outputs, and the one in use is a solid pick with a check", () => {
+  assert.match(glue, /grid\.classList\.toggle\("pt-routed", Boolean\(route\) && studioSlim\(\)\);/);
+  assert.match(glue, /\$\("pt-route-mic"\)\.replaceChildren\(\.\.\.micRows\(\)\);\n  \$\("pt-route-out"\)\.replaceChildren\(\.\.\.soundRows\(\)\);/);
+  assert.match(rule(`${P} .pt-route-set > .srow[aria-checked="true"]`), /background: var\(--on-fill\); box-shadow: var\(--on-lift\); color: #ffffff;/);
+  assert.match(glue, /function applySoundRoute\(route\) \{\n  state\.soundRoute = route \|\| null;\n  syncRoomKeys\(\);\n  paintRouteRows\(\);/);
+  assert.ok(css.includes(`${P} .device-grid.pt-routed > .field-label { display: none; }`));
 });
 
 test("the voice room's Mic key is the same size and height as the keys beside it", () => {

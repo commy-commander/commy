@@ -242,6 +242,7 @@ const LOCALE_EN = {
   "ui.leave-group": "Leave Group",
   "ui.hide-user-profile": "Hide User Profile",
   "ui.search": "Search",
+  "ui.cancel": "Cancel",
   "ui.search-messages": "Search messages",
   "ui.clear-search": "Clear Search",
   "ui.open-voice-controls": "Open voice controls",

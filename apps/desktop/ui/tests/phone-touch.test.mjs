@@ -427,12 +427,12 @@ const lounge = {
 };
 const pioneers = { id: "s1", name: "Pixel Pioneers", channels: [lounge], screen_shares: [{ user: "m1", name: "ferris", channel: "v1" }, { user: "me", name: "commander", channel: "v1" }] };
 
-test("the room has at most four keys, with More first, the microphone next to last and leaving at the end", () => {
+test("the room always has four keys, with More first, the microphone next to last and leaving at the end", () => {
   const phone = { mobileApp: true, finePointer: false, canShare: false, iPhone: true };
-  assert.deepEqual(ROOM_KEYS.filter(key => roomKeyOffered(key.id, phone)).map(key => key.id), ["more", "mic", "leave"]);
+  assert.deepEqual(ROOM_KEYS.filter(key => roomKeyOffered(key.id, phone)).map(key => key.id), ["more", "deafen", "mic", "leave"]);
   const withSpeaker = ROOM_KEYS.filter(key => roomKeyOffered(key.id, { ...phone, canPickSound: true }));
   assert.deepEqual(withSpeaker.map(key => key.id), ["more", "speaker", "mic", "leave"]);
-  assert.ok(ROOM_KEYS.length <= 4);
+  assert.deepEqual(ROOM_KEYS.filter(key => roomKeyOffered(key.id, { mobileApp: false, canPickSound: false })).map(key => key.id), ["more", "deafen", "mic", "leave"]);
   assert.match(glue, /key\.id === "leave" \? "tap danger hang"/);
   assert.doesNotMatch(css, /\.k\.hidden ~ \.k\.hidden/);
 });
@@ -441,7 +441,8 @@ test("the More menu holds sounds, the camera and deafen switches, and Share wher
   assert.deepEqual(ROOM_MENU.map(item => item.id), ["sounds", "camera", "deafen", "share"]);
   assert.deepEqual(ROOM_SWITCHES, ["camera", "deafen"]);
   const android = { mobileApp: true, finePointer: false, canShare: true, iPhone: false };
-  assert.deepEqual(ROOM_MENU.filter(item => roomMenuOffered(item.id, android)).map(item => item.id), ["sounds", "camera", "deafen", "share"]);
+  assert.deepEqual(ROOM_MENU.filter(item => roomMenuOffered(item.id, android)).map(item => item.id), ["sounds", "camera", "share"]);
+  assert.deepEqual(ROOM_MENU.filter(item => roomMenuOffered(item.id, { ...android, canPickSound: true })).map(item => item.id), ["sounds", "camera", "deafen", "share"]);
   assert.equal(roomMenuOffered("share", { ...android, canShare: false }), false);
   assert.equal(roomMenuOffered("share", { ...android, iPhone: true }), false);
   assert.equal(roomMenuOffered("share", { mobileApp: true, finePointer: true }), false);
@@ -471,11 +472,11 @@ test("More opens its menu as a latched key, lights when anything inside is on, a
 });
 
 test("a desktop or web window shows the same keys, and the Share row's words follow the share", () => {
-  assert.deepEqual(ROOM_KEYS.filter(key => roomKeyOffered(key.id, { mobileApp: false, finePointer: true })).map(key => key.id), ["more", "mic", "leave"]);
+  assert.deepEqual(ROOM_KEYS.filter(key => roomKeyOffered(key.id, { mobileApp: false, finePointer: true })).map(key => key.id), ["more", "deafen", "mic", "leave"]);
   assert.deepEqual(roomKeyState("share", {}), { down: false, on: false, icon: "monitor-up", label: "Share your screen" });
   assert.deepEqual(roomKeyState("share", { sharing: true }), { down: false, on: true, icon: "monitor-up", label: "Stop sharing your screen" });
   assert.ok(glue.includes('if (id === "share") row.querySelector(".l").textContent = voice.sharing ? "Stop sharing" : roomControl(id).label;'));
-  assert.ok(glue.includes('if (id === "speaker") (key.closest(".k") || key).classList.toggle("hidden", !roomKeyOffered(id, where));'));
+  assert.ok(glue.includes('if (id === "speaker" || id === "deafen") (key.closest(".k") || key).classList.toggle("hidden", !roomKeyOffered(id, where));'));
 });
 
 test("a phone that can steer its sound gets a Speaker key, nothing else does", () => {
