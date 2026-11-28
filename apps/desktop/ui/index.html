@@ -950,6 +950,15 @@
       </div>
     </div>
 
+    <div class="modal hidden" id="modal-entry-devices-only">
+      <h2 data-i18n="ui.keep-the-key-on-your-devices-only">Keep the key on your devices only?</h2>
+      <p data-i18n="ui.your-account-server-deletes-its-copy">Your account server deletes its copy of your server list key. A new browser or device then opens your servers only after you choose Allow on one of your devices or paste your recovery code. If you lose all your devices and your recovery code, your servers can't be brought back, not even by resetting your password. Older versions of Commy may save a copy again, so update Commy on every device first.</p>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="entry-devices-only-cancel" data-i18n="signin.cancel">Cancel</button>
+        <button class="btn-primary" id="entry-devices-only-go" data-i18n="ui.keep-it-on-my-devices">Keep it on my devices</button>
+      </div>
+    </div>
+
     <div class="modal hidden" id="modal-entry-earlier" role="dialog" aria-labelledby="entry-earlier-title">
       <h2 id="entry-earlier-title" data-i18n="ui.bring-back-earlier-servers">Bring back earlier servers</h2>
       <p data-i18n="ui.your-account-server-keeps-earlier-copies">Your account server keeps earlier copies of your server list for 45 days, locked like the list itself. Bringing one back rejoins the servers it has that this device is missing. It never removes a server.</p>
@@ -1905,8 +1914,15 @@
             <div class="entry-recovery">
               <button class="btn-link" id="entry-show-code" data-i18n="ui.show-recovery-code">Show recovery code</button>
               <input id="entry-code" type="text" readonly class="hidden" spellcheck="false" />
-              <div class="setting-sub hidden" id="entry-code-note" data-i18n="ui.keep-this-somewhere-safe-if-you-lose">Keep this somewhere safe. If you lose every device, it is the only way to get your server list back.</div>
+              <div class="setting-sub hidden" id="entry-code-note" data-i18n="ui.keep-this-somewhere-safe-if-you-lose">Keep this somewhere safe. It opens your server list when no other device or copy can.</div>
             </div>
+            <label class="setting-row entry-key-copy-row hidden" id="entry-key-copy-row">
+              <div>
+                <div class="setting-title" data-i18n="ui.keep-the-key-on-my-devices-only">Keep the key on my devices only</div>
+                <div class="setting-sub" data-i18n="ui.your-account-server-keeps-no-copy-of">Your account server keeps no copy of the key. A new browser or device needs Allow on one of your devices or your recovery code.</div>
+              </div>
+              <input type="checkbox" id="entry-key-copy" class="switch" aria-label="Keep the key on my devices only" data-i18n-aria-label="ui.keep-the-key-on-my-devices-only" />
+            </label>
             <div class="entry-recovery hidden" id="entry-enter">
               <input id="entry-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste your recovery code" data-i18n-placeholder="ui.paste-your-recovery-code" />
               <button class="btn-secondary btn-small" id="entry-code-use" data-i18n="ui.use-code">Use code</button>

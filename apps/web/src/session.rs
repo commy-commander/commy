@@ -153,6 +153,7 @@ struct Args {
     to_server_id: Option<String>,
     to_channel_id: Option<String>,
     saved: Option<bool>,
+    kept: Option<bool>,
     channel_id: Option<String>,
     content: Option<String>,
     reply_to: Option<String>,
@@ -367,6 +368,8 @@ impl Session {
             "entry_list_answer_held" => Ok(self.entry_status()),
             "entry_list_earlier" => to_json(&self.earlier_lists().await?),
             "entry_list_bring_back" => to_json(&self.bring_back(args.version.ok_or("Pick an earlier list")?).await?),
+            "entry_list_key_copy" => Ok(json!(self.key_copy_kept().await?)),
+            "entry_list_set_key_copy" => Ok(json!(self.set_key_copy(args.kept.ok_or("Choose whether your account keeps the key")?).await?)),
             "entry_list_recovery_code" => self.status.borrow().key.as_ref().map(|key| json!(key.to_text())).ok_or_else(|| account::NO_LIST_KEY.to_string()),
             "get_user" => to_json(&self.client.borrow().profile()),
             "list_servers" => {
@@ -993,12 +996,44 @@ impl Session {
         let Ok(reply) = self.request("GET", &account::escrow_path(), None).await else { return };
         let Some(version) = account::vault_version(&reply) else { return };
         let Some(wrapping) = self.wrapping_key().await else { return };
-        let held = account::vault_data(&reply).ok().flatten().and_then(|sealed| commy_net::entry_escrow::unwrap(&wrapping, &sealed));
-        if held.as_ref() == Some(key) {
-            return;
-        }
-        let body = json!({ "name": commy_net::entry_escrow::VAULT_ITEM, "data": commy_net::entry_escrow::wrap(&wrapping, key), "version": version, "writer": account::writer() });
+        let held = account::vault_data(&reply).ok().flatten();
+        let Some(sealed) = commy_net::entry_escrow::copy_to_keep(&wrapping, held.as_deref(), key) else { return };
+        let body = json!({ "name": commy_net::entry_escrow::VAULT_ITEM, "data": sealed, "version": version, "writer": account::writer() });
         let _ = self.request("POST", account::VAULT_PUT_PATH, Some(body)).await;
+    }
+
+    async fn held_key_copy(&self) -> Result<(Option<String>, u64, SealKey), String> {
+        let reply = self.request("GET", &account::escrow_path(), None).await?;
+        let version = account::vault_version(&reply).ok_or(account::NO_KEY_COPY_HERE)?;
+        let wrapping = self.wrapping_key().await.ok_or(account::NO_KEY_COPY_HERE)?;
+        Ok((account::vault_data(&reply)?, version, wrapping))
+    }
+
+    async fn key_copy_kept(&self) -> Result<bool, String> {
+        let (held, _, wrapping) = self.held_key_copy().await?;
+        Ok(!held.is_some_and(|sealed| commy_net::entry_escrow::says_devices_only(&wrapping, &sealed)))
+    }
+
+    async fn set_key_copy(&self, kept: bool) -> Result<bool, String> {
+        let key = self.status.borrow().key.clone().ok_or(account::NO_LIST_KEY)?;
+        let (_, version, wrapping) = self.held_key_copy().await?;
+        let sealed = if kept { commy_net::entry_escrow::wrap(&wrapping, &key) } else { commy_net::entry_escrow::devices_only(&wrapping) };
+        let body = json!({ "name": commy_net::entry_escrow::VAULT_ITEM, "data": sealed, "version": version, "writer": account::writer() });
+        let reply = self.request("POST", account::VAULT_PUT_PATH, Some(body)).await?;
+        if reply.status == account::CONFLICT {
+            return Err(account::KEY_COPY_RACED.into());
+        }
+        if !reply.ok() {
+            return Err(account::NO_KEY_COPY_HERE.into());
+        }
+        if !kept {
+            let body = json!({ "name": commy_net::entry_escrow::VAULT_ITEM });
+            let forgot = self.request("POST", &account::forget_earlier_path(), Some(body)).await?;
+            if !forgot.ok() {
+                return Err(account::EARLIER_NOT_CLEARED.into());
+            }
+        }
+        Ok(kept)
     }
 
     async fn start_new_list(self: &Rc<Self>, account: &AccountUser, version: u64) -> Result<Started, String> {

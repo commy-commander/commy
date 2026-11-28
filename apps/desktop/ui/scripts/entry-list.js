@@ -20,7 +20,50 @@ function renderEntryStatus(status) {
   $("entry-enter").classList.toggle("hidden", status.has_key || status.state === "off" || status.state === "unsupported");
   $("entry-start-over-row").classList.toggle("hidden", status.has_key || status.state !== "waiting");
   renderHeldLeaves(status.held || []);
+  showKeyCopyChoice(status.has_key);
 }
+
+let keyCopyLoadedWithKey = false;
+
+async function showKeyCopyChoice(hasKey) {
+  if (!hasKey) {
+    keyCopyLoadedWithKey = false;
+    $("entry-key-copy-row").classList.add("hidden");
+    return;
+  }
+  if (keyCopyLoadedWithKey) return;
+  keyCopyLoadedWithKey = true;
+  const kept = await invoke("entry_list_key_copy").catch(() => null);
+  $("entry-key-copy-row").classList.toggle("hidden", kept === null);
+  if (kept !== null) $("entry-key-copy").checked = !kept;
+}
+
+async function setKeyCopy(kept) {
+  const box = $("entry-key-copy");
+  box.disabled = true;
+  try {
+    const now = await invoke("entry_list_set_key_copy", { kept });
+    box.checked = !now;
+    toast(t(now ? "ui.your-account-server-keeps-a-copy-again" : "ui.the-key-is-now-only-on-your-devices"));
+  } catch (e) {
+    box.checked = kept;
+    toast(String(e));
+  } finally {
+    box.disabled = false;
+  }
+}
+
+$("entry-key-copy").onchange = () => {
+  const box = $("entry-key-copy");
+  if (!box.checked) return setKeyCopy(true);
+  box.checked = false;
+  showModal("modal-entry-devices-only");
+};
+$("entry-devices-only-cancel").onclick = hideModals;
+$("entry-devices-only-go").onclick = () => {
+  hideModals();
+  setKeyCopy(false);
+};
 
 let heldShown = 0;
 

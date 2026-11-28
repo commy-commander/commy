@@ -588,13 +588,52 @@ async fn account_copy(app: &App, s: &Session, list: &str) -> Option<SealKey> {
 async fn escrow(app: &App, s: &Session, key: &SealKey) {
     let Ok(Fetched::Item(item)) = fetch(app, s, commy_net::entry_escrow::VAULT_ITEM).await else { return };
     let Some(wrapping) = wrapping_key(app, s).await else { return };
-    if item.data.as_deref().and_then(|data| commy_net::entry_escrow::unwrap(&wrapping, data)).as_ref() == Some(key) {
-        return;
-    }
-    let sealed = commy_net::entry_escrow::wrap(&wrapping, key);
+    let Some(sealed) = commy_net::entry_escrow::copy_to_keep(&wrapping, item.data.as_deref(), key) else { return };
     if let Err(e) = put(app, s, commy_net::entry_escrow::VAULT_ITEM, sealed, item.version).await {
         tracing::warn!("could not keep the server list key with the account: {e}");
     }
+}
+
+const NO_KEY_COPY_HERE: &str = "Your account server cannot keep this choice yet.";
+const NO_LIST_KEY_HERE: &str = "This device has no server list key yet";
+
+async fn held_key_copy(app: &App, s: &Session) -> Result<(VaultItem, SealKey), String> {
+    let Fetched::Item(item) = fetch(app, s, commy_net::entry_escrow::VAULT_ITEM).await? else { return Err(NO_KEY_COPY_HERE.into()) };
+    let wrapping = wrapping_key(app, s).await.ok_or(NO_KEY_COPY_HERE)?;
+    Ok((item, wrapping))
+}
+
+async fn forget_earlier_key_copies(app: &App, s: &Session) -> Result<(), String> {
+    let body = serde_json::json!({ "name": commy_net::entry_escrow::VAULT_ITEM });
+    let res = reach(account_api(app, s, reqwest::Method::POST, commy_net::entry_escrow::FORGET_EARLIER_PATH).json(&body)).await?;
+    if res.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err("Your account server cannot clear its older copies of the key yet. Update it, then turn this on again.".into());
+    }
+    answered(&res)
+}
+
+#[tauri::command]
+pub async fn entry_list_key_copy(handle: AppHandle) -> Result<bool, String> {
+    let app = handle.state::<App>();
+    let (_, s) = signed_in(&app)?;
+    let (item, wrapping) = held_key_copy(&app, &s).await?;
+    Ok(!item.data.is_some_and(|sealed| commy_net::entry_escrow::says_devices_only(&wrapping, &sealed)))
+}
+
+#[tauri::command]
+pub async fn entry_list_set_key_copy(handle: AppHandle, kept: bool) -> Result<bool, String> {
+    let app = handle.state::<App>();
+    let (dir, s) = signed_in(&app)?;
+    let key = load_key(&dir, &s.server, &s.account).ok_or(NO_LIST_KEY_HERE)?;
+    let (item, wrapping) = held_key_copy(&app, &s).await?;
+    let sealed = if kept { commy_net::entry_escrow::wrap(&wrapping, &key) } else { commy_net::entry_escrow::devices_only(&wrapping) };
+    if let Put::Conflict = put(&app, &s, commy_net::entry_escrow::VAULT_ITEM, sealed, item.version).await? {
+        return Err("Another device changed this at the same moment. Try again.".into());
+    }
+    if !kept {
+        forget_earlier_key_copies(&app, &s).await?;
+    }
+    Ok(kept)
 }
 
 const KEY_WAIT_RETRY: std::time::Duration = std::time::Duration::from_secs(120);
@@ -1172,7 +1211,7 @@ pub fn answer_entry_key_request(app: tauri::State<'_, App>, id: u64, allow: bool
 #[tauri::command]
 pub fn entry_list_recovery_code(app: tauri::State<'_, App>) -> Result<String, String> {
     let (dir, s) = signed_in(&app)?;
-    let key = load_key(&dir, &s.server, &s.account).ok_or("This device has no server list key yet")?;
+    let key = load_key(&dir, &s.server, &s.account).ok_or(NO_LIST_KEY_HERE)?;
     Ok(key.to_text())
 }
 

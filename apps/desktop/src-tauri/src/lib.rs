@@ -9353,6 +9353,8 @@ pub fn run() {
             entry_list::entry_list_sync,
             entry_list::adopt_account_profile,
             entry_list::entry_list_recovery_code,
+            entry_list::entry_list_key_copy,
+            entry_list::entry_list_set_key_copy,
             account_move::start_account_move,
             account_move::follow_account_move,
             account_move::account_moved_to,

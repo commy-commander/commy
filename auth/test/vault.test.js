@@ -157,6 +157,23 @@ test("the escrowed list key keeps earlier copies too", async () => {
   assert.deepEqual(earlier.json.items.map((item) => item.data), [SEALED(1)]);
 });
 
+test("earlier copies of an item can be forgotten, only for the account that asks", async () => {
+  const { db, call, signUp } = makeAuth();
+  const alice = await signUp("alice@example.test");
+  const bob = await signUp("bob@example.test");
+  for (const cookie of [alice, bob]) {
+    await call("POST", "/commy/vault/put", { cookie, body: { name: "entry-key", data: SEALED(1), version: 0 } });
+    await call("POST", "/commy/vault/put", { cookie, body: { name: "entry-key", data: SEALED(2), version: 1 } });
+  }
+  const forgot = await call("POST", "/commy/vault/earlier/forget", { cookie: alice, body: { name: "entry-key" } });
+  assert.equal(forgot.status, 200);
+  assert.deepEqual((await call("GET", "/commy/vault/earlier", { cookie: alice, query: { name: "entry-key" } })).json.items, []);
+  assert.equal((await call("GET", "/commy/vault", { cookie: alice, query: { name: "entry-key" } })).json.data, SEALED(2));
+  assert.equal((await call("GET", "/commy/vault/earlier", { cookie: bob, query: { name: "entry-key" } })).json.items.length, 1);
+  assert.equal(db.vaultEarlier.length, 1);
+  assert.equal((await call("POST", "/commy/vault/earlier/forget", { cookie: alice, body: { name: "read-state" } })).status, 400);
+});
+
 test("writer labels are short printable text", () => {
   assert.equal(cleanWriter(" Commy 1.0.0 (ios) "), "Commy 1.0.0 (ios)");
   assert.equal(cleanWriter("x".repeat(200)).length, 80);

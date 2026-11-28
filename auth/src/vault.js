@@ -210,6 +210,23 @@ export const commyVault = () => ({
       },
     ),
 
+    forgetCommyVaultEarlier: createAuthEndpoint(
+      "/commy/vault/earlier/forget",
+      { method: "POST", use: [sessionMiddleware], body: z.object({ name: z.string() }) },
+      async (ctx) => {
+        const name = normalizeVaultName(ctx.body.name);
+        if (!name || !KEPT_EARLIER_NAMES.has(name)) throw new APIError("BAD_REQUEST", { message: "No earlier copies are kept of that item" });
+        await ctx.context.adapter.deleteMany({
+          model: EARLIER,
+          where: [
+            { field: "userId", value: ctx.context.session.user.id },
+            { field: "name", value: name },
+          ],
+        });
+        return ctx.json({ success: true });
+      },
+    ),
+
     deleteCommyVaultItem: createAuthEndpoint(
       "/commy/vault/delete",
       { method: "POST", use: [sessionMiddleware], body: z.object({ name: z.string() }) },

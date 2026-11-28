@@ -112,6 +112,14 @@ pub fn other_devices(reply: &Reply, own_node: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub const NO_KEY_COPY_HERE: &str = "Your account server cannot keep this choice yet.";
+pub const KEY_COPY_RACED: &str = "Another device changed this at the same moment. Try again.";
+pub const EARLIER_NOT_CLEARED: &str = "Your account server cannot clear its older copies of the key yet. Update it, then turn this on again.";
+
+pub fn forget_earlier_path() -> String {
+    format!("/api/auth/commy/{}", commy_net::entry_escrow::FORGET_EARLIER_PATH)
+}
+
 pub fn escrow_path() -> String {
     format!("/api/auth/commy/vault?name={}", commy_net::entry_escrow::VAULT_ITEM)
 }
@@ -556,6 +564,7 @@ mod tests {
     #[test]
     fn the_account_copy_of_the_list_key_opens_with_the_folder_key_the_account_hands_out() {
         assert_eq!(escrow_path(), "/api/auth/commy/vault?name=entry-key");
+        assert_eq!(forget_earlier_path(), "/api/auth/commy/vault/earlier/forget");
         let key = SealKey::generate();
         let wrapping = folder_key(&reply(200, &format!(r#"{{"key":"{}"}}"#, "cd".repeat(32)))).unwrap();
         let held = commy_net::entry_escrow::wrap(&wrapping, &key);
