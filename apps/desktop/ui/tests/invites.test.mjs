@@ -17,6 +17,8 @@ test("random codes and custom names with their key are found in messages", () =>
   assert.equal(findInviteLink(`see https://commy.chat/i/KQ7M3N4P#${long}!`), `https://commy.chat/i/KQ7M3N4P#${long}`);
   assert.equal(findInviteLink(`come to https://commy.chat/i/pixel-pioneers#${short} tonight`), `https://commy.chat/i/pixel-pioneers#${short}`);
   assert.equal(findInviteLink(`commy://i/commy.chat/team42#${short}`), `commy://i/commy.chat/team42#${short}`);
+  assert.equal(findInviteLink(`open commy-beta://i/staging.commy.chat/team42#${short} on the phone`), `commy-beta://i/staging.commy.chat/team42#${short}`);
+  assert.equal(findInviteLink("commy-alpha://i/commy.chat/team42"), null);
   assert.equal(findInviteLink(`https://commy.chat/i/partyzzz#${short}`), `https://commy.chat/i/partyzzz#${short}`);
   assert.ok(looksLikeInviteLink(`https://commy.chat/i/gabagool#${short}`));
   assert.ok(looksLikeInviteLink(`  https://commy.chat/i/pixel-pioneers#${short} `));

@@ -74,7 +74,7 @@ function inviteLinkCard(link) {
   card.appendChild(inviteCardMark());
   const text = el("div", "invite-card-text");
   text.appendChild(el("div", "invite-card-title", t("ui.you-ve-been-invited-to-join-a-server")));
-  const host = (/^commy:\/\/i\/([^/]+)\//i.exec(link) || [])[1] || (/^https?:\/\/([^/]+)/i.exec(link) || [])[1] || "";
+  const host = (/^commy(?:-beta)?:\/\/i\/([^/]+)\//i.exec(link) || [])[1] || (/^https?:\/\/([^/]+)/i.exec(link) || [])[1] || "";
   text.appendChild(el("div", "invite-card-sub", host ? t("ui.invite-link-from", { host }) : t("ui.invite-link")));
   card.appendChild(text);
   const join = el("button", "btn-primary btn-small", t("ui.join"));

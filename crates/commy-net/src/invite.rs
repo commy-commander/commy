@@ -8,6 +8,7 @@ use crate::sealed::{self, Purpose, SealKey};
 use crate::sync_streams::SharedKey;
 
 pub const SCHEME: &str = "commy";
+pub const APP_SCHEMES: [&str; 2] = [SCHEME, "commy-beta"];
 const CODE_ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH: usize = 8;
 const MIN_NAME_LEN: usize = 3;
@@ -179,7 +180,7 @@ pub fn parse(input: &str) -> Option<InviteLink> {
         segments.pop();
     }
 
-    let (origin, code) = if url.scheme() == SCHEME {
+    let (origin, code) = if APP_SCHEMES.contains(&url.scheme()) {
         if url.host_str() != Some("i") || segments.len() != 2 {
             return None;
         }
@@ -773,6 +774,17 @@ mod tests {
         assert_eq!(parse("commy://i/commy.chat/AB23CD45"), link("https://commy.chat", "AB23CD45"));
         assert_eq!(parse("commy://i/localhost%3A8443/AB23CD45"), link("https://localhost:8443", "AB23CD45"));
         assert_eq!(parse("commy://i/Example.ORG/ab23cd45/"), link("https://example.org", "AB23CD45"));
+    }
+
+    #[test]
+    fn the_beta_app_opens_its_own_deep_links() {
+        assert_eq!(parse("commy-beta://i/staging.commy.chat/AB23CD45"), link("https://staging.commy.chat", "AB23CD45"));
+        assert_eq!(parse("commy-beta://i/localhost%3A8443/AB23CD45/"), link("https://localhost:8443", "AB23CD45"));
+        let key = test_key();
+        assert_eq!(parse(&format!("commy-beta://i/staging.commy.chat/AB23CD45#{key}")), keyed("https://staging.commy.chat", "AB23CD45"));
+        for bad in ["commy-beta://x/staging.commy.chat/AB23CD45", "commy-beta://i/evil.com%2Fpath/AB23CD45", "commy-alpha://i/commy.chat/AB23CD45"] {
+            assert_eq!(parse(bad), None, "{bad}");
+        }
     }
 
     #[test]

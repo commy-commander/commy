@@ -952,7 +952,7 @@ async function mockInvoke(cmd, args = {}) {
     }
     case "server_listing": return (mock.listings || {})[args.serverId] || null;
     case "resolve_invite_link": {
-      const host = /commy:\/\/i\/([^/]+)\//.exec(args.link)?.[1] || new URL(args.link).host;
+      const host = /commy(?:-beta)?:\/\/i\/([^/]+)\//.exec(args.link)?.[1] || new URL(args.link).host;
       const background = Object.values(mock.servers).map(s => s.invite_background).find(Boolean);
       return { server_name: "Pixel Pioneers", host, trusted: host === "commy.chat", account_server_host: "commy.chat",
         expires_at: new Date(Date.now() + 6 * 86400e3).toISOString(), ticket: "mock",
