@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { normalizeAccessCode } from "./access.js";
 import { PRIVATE_NETWORKS, trustedProxyList } from "./client-ip.js";
 import { LINK_BLOCKLIST_PATH, linkBlocklistSources } from "./link-blocklist.js";
-import { appleAppSiteAssociation, assetLinks } from "./app-sign-in.js";
+import { APP_RETURN_SCHEMES, appleAppSiteAssociation, assetLinks } from "./app-sign-in.js";
 import { HOME_CARD_PATH } from "./home-card.js";
 import { HOME_KEY_PATH } from "./home-keys.js";
 import { MOVED_PATH, MOVED_SET_PATH } from "./moved.js";
@@ -49,6 +49,13 @@ function oauthClient(env, prefix, warnings, uses) {
 const COMMY_IOS_APP = "chat.commy.mobile";
 const COMMY_IOS_APP_ID = `U5SWV4RDXH.${COMMY_IOS_APP}`;
 const CERT_FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
+
+function appLinkScheme(env, errors) {
+  const scheme = (env.APP_LINK_SCHEME ?? "").trim() || APP_RETURN_SCHEMES[0];
+  if (APP_RETURN_SCHEMES.includes(scheme)) return scheme;
+  errors.push(`APP_LINK_SCHEME must be one of ${APP_RETURN_SCHEMES.join(", ")}`);
+  return APP_RETURN_SCHEMES[0];
+}
 
 function phoneApps(env, errors) {
   const ios = (env.IOS_APP_IDS ?? "").trim();
@@ -207,6 +214,7 @@ export function loadConfig(env = process.env) {
 
   const smtp = smtpConfig(env, errors);
   const phones = phoneApps(env, errors);
+  const appScheme = appLinkScheme(env, errors);
   const appleWarnings = [];
   const apple = appleConfig(env, appleWarnings, errors);
   const trustedProxies = trustedProxiesConfig(env, errors);
@@ -250,6 +258,7 @@ export function loadConfig(env = process.env) {
     basePath: "/api/auth",
     trustedOrigins: [...new Set([baseURL, ...(apple?.web ? [APPLE_ORIGIN] : []), ...list(env.TRUSTED_ORIGINS)])],
     instanceName: env.COMMY_INSTANCE_NAME || "Commy",
+    appScheme,
     postalAddress: (env.EMAIL_POSTAL_ADDRESS ?? "").trim() || null,
     desktopClientIds: list(env.DEVICE_CLIENT_IDS).length > 0 ? list(env.DEVICE_CLIENT_IDS) : ["commy-desktop"],
     allowSignup: env.ALLOW_SIGNUP !== "false",

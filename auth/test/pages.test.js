@@ -182,6 +182,17 @@ test("an invite page offers the browser app only where this site serves it", asy
   assert.doesNotMatch(await inviteOn(base), /Join in the browser/);
 });
 
+test("an invite page opens the app this server's invites are for", async () => {
+  assert.match(await inviteOn(base), /<a href="commy:\/\/i\/localhost%3A3001\/[A-Z0-9]{8}" class="btn btn-primary">Open in Commy<\/a>/);
+  const beta = await startServer({ ...ENV, APP_LINK_SCHEME: "commy-beta" }, PAGE_ENV);
+  try {
+    assert.match(await inviteOn(beta.base), /<a href="commy-beta:\/\/i\/localhost%3A3001\/[A-Z0-9]{8}" class="btn btn-primary">Open in Commy<\/a>/);
+  } finally {
+    beta.server.close();
+  }
+  assert.throws(() => loadConfig({ ...ENV, APP_LINK_SCHEME: "https" }), /APP_LINK_SCHEME must be one of commy, commy-beta/);
+});
+
 test("an unknown invite is a not found page", async () => {
   const res = await page("/i/no-such-invite");
   assert.equal(res.status, 404);

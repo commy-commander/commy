@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { keyFromHash, openBackground, openInvite } from "../lib/sealed-invite.js";
 import { useSite } from "../site.jsx";
 
-function deepLink(host, code, key) {
-  const link = `commy://i/${encodeURIComponent(host)}/${encodeURIComponent(code)}`;
+export function deepLink(scheme, host, code, key) {
+  const link = `${scheme}://i/${encodeURIComponent(host)}/${encodeURIComponent(code)}`;
   return key ? `${link}#${key}` : link;
 }
 
@@ -28,7 +28,7 @@ async function loadBackground(code, key) {
 }
 
 export default function InviteActions({ host, code, url, sealed, plainName, expiresAt, hasBackground }) {
-  const { links, webApp } = useSite();
+  const { links, webApp, appScheme = "commy" } = useSite();
   const [opened, setOpened] = useState(false);
   const [copied, setCopied] = useState(false);
   const [key, setKey] = useState(null);
@@ -112,7 +112,7 @@ export default function InviteActions({ host, code, url, sealed, plainName, expi
         Invite hosted by {host} · {expiry ? (mounted ? `expires ${formatExpiry(expiry)}` : "expires") : "never expires"}
       </p>
       <div className="hero-actions invite-actions">
-        <a href={deepLink(host, code, key)} className="btn btn-primary" onClick={() => setOpened(true)}>
+        <a href={deepLink(appScheme, host, code, key)} className="btn btn-primary" onClick={() => setOpened(true)}>
           Open in Commy
         </a>
         {webApp && (

@@ -179,7 +179,7 @@ export function createPages({ auth, config, discovery, env = process.env, dist =
     const loaded = await load(pathname, query, req.headers.cookie ?? "");
     if (!loaded) return null;
     if (loaded.redirect) return { loaded, cookies };
-    const site = { name: config.instanceName, host, logo, links: siteLinksFor, webApp };
+    const site = { name: config.instanceName, host, logo, links: siteLinksFor, webApp, appScheme: config.appScheme };
     const data = { page: loaded.page, props: loaded.props, site, turnstile: Boolean(providers.turnstileSiteKey) };
     return { loaded, data, site, html: server.renderPage(data), cookies };
   }
