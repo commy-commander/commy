@@ -547,7 +547,7 @@ impl Session {
             "end_dm_call" => self.call_command(cmd, args).await,
             "set_voice_channel" => self.call_command(cmd, args).await,
             "set_activity" | "set_media_watch" | "send_activity_input" | "send_activity_queue" => self.activity_command(cmd, args).await,
-            "plex_status" | "plex_sign_in" | "plex_sign_in_check" | "plex_sign_out" | "plex_servers" | "plex_browse" | "plex_play" | "plex_report" | "plex_stop" => {
+            "plex_status" | "plex_sign_in" | "plex_sign_in_check" | "plex_sign_out" | "plex_servers" | "plex_browse" | "plex_play" | "plex_report" | "plex_stop" | "plex_stop_all" => {
                 self.plex_command(cmd, args).await
             }
             "get_voice_settings" => self.call_command(cmd, args).await,

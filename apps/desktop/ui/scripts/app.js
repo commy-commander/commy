@@ -1219,6 +1219,7 @@ async function mockInvoke(cmd, args = {}) {
     case "watch_sound_stop": return null;
     case "plex_report":
     case "plex_stop": return null;
+    case "plex_stop_all": return null;
     case "send_activity_queue": {
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
@@ -20709,10 +20710,15 @@ function stopPlexSession(server, session) {
   if (session) invoke("plex_stop", { server, session }).catch(() => {});
 }
 
-function failPlexStream(load) {
+function plexRefusal(data) {
+  const code = data && data.response ? data.response.code : 0;
+  return code >= 400 ? t("ui.plex-server-turned-down-this-stream") : null;
+}
+
+function failPlexStream(load, message) {
   const view = activityUi.plex;
   if (!load || view.load !== load || view.error) return;
-  view.error = t("ui.plex-couldnt-play-this-title");
+  view.error = message || t("ui.plex-couldnt-play-this-title");
   const hls = view.hls;
   view.hls = null;
   if (hls) hls.destroy();
@@ -20743,7 +20749,7 @@ async function attachPlexStream(video, stream, load) {
     activityUi.plex.hls = hls;
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data || !data.fatal) return;
-      if (activityUi.plex.hls === hls) failPlexStream(load);
+      if (activityUi.plex.hls === hls) failPlexStream(load, plexRefusal(data));
       else hls.destroy();
     });
     hls.loadSource(url);
@@ -20840,18 +20846,16 @@ async function loadPlexVideo(run, plex) {
     return showPlexState(activityUi.plex);
   }
   $("activity-video-wait").classList.remove("hidden");
-  let stream = null;
   try {
-    stream = await invoke("plex_play", { server: plex.library, item: plex.item, maxKbps: null });
-    if (!current()) return stopPlexSession(plex.library, stream.session);
+    const stream = await invoke("plex_play", { server: plex.library, item: plex.item, maxKbps: null });
+    if (!current()) return;
     activityUi.plex.session = stream.session || null;
-    if (!(await attachPlexStream($("activity-video"), stream, load))) stopPlexSession(plex.library, stream.session);
+    await attachPlexStream($("activity-video"), stream, load);
   } catch (e) {
     if (current()) activityUi.plex.error = e && e.message ? e.message : String(e);
-    else if (stream) stopPlexSession(plex.library, stream.session);
   } finally {
-    if (current()) $("activity-video-wait").classList.add("hidden");
     if (current()) {
+      $("activity-video-wait").classList.add("hidden");
       activityUi.plex.loading = false;
       showPlexState(activityUi.plex);
     }
@@ -20883,6 +20887,16 @@ function releasePlexStream() {
   stopPlexSession(view.server, view.session);
   activityUi.plex = freshPlexView();
 }
+
+function stopAllPlexStreams() {
+  invoke("plex_stop_all").catch(() => {});
+}
+
+stopAllPlexStreams();
+window.addEventListener("pagehide", () => {
+  releasePlexStream();
+  stopAllPlexStreams();
+});
 
 function waitMs(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));

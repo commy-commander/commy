@@ -23,6 +23,7 @@ pub(super) struct Reached {
 #[derive(Default)]
 pub(super) struct PlexReach {
     reached: HashMap<String, Reached>,
+    live: HashMap<String, String>,
 }
 
 fn method_name(method: plex::Method) -> &'static str {
@@ -78,9 +79,14 @@ impl Session {
             "plex_stop" => {
                 let server = args.server.ok_or("missing Plex server")?;
                 let session = args.session.ok_or("missing Plex session")?;
+                self.plex.borrow_mut().live.remove(&session);
                 let device = self.plex_device();
                 let at = self.plex_reach(&device, &server).await?;
                 self.plex_send(plex::stop_transcode(&device, &at.base, &at.token, &session), REQUEST_WAIT_MS).await?;
+                Ok(Value::Null)
+            }
+            "plex_stop_all" => {
+                self.plex_stop_recorded(&self.plex_device(), "").await;
                 Ok(Value::Null)
             }
             _ => Err(format!("{cmd} is not available in the web app yet")),
@@ -178,16 +184,37 @@ impl Session {
         view::browse_view(&body, place, |thumb| Some(plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
     }
 
+    async fn plex_stop_recorded(&self, device: &plex::Device, keep: &str) {
+        let recorded: Vec<(String, String)> = self.plex.borrow_mut().live.drain().filter(|(session, _)| session != keep).collect();
+        for (session, server) in recorded {
+            if let Ok(at) = self.plex_reach(device, &server).await {
+                let _ = self.plex_send(plex::stop_transcode(device, &at.base, &at.token, &session), PROBE_WAIT_MS).await;
+            }
+        }
+    }
+
+    async fn plex_stop_strays(&self, device: &plex::Device, at: &Reached, keep: &str) {
+        self.plex_stop_recorded(device, keep).await;
+        let Ok(body) = self.plex_send(plex::now_playing(device, &at.base, &at.token), PROBE_WAIT_MS).await else { return };
+        for session in plex::own_transcodes(&body, &device.client_id).into_iter().filter(|session| session != keep) {
+            let _ = self.plex_send(plex::stop_transcode(device, &at.base, &at.token, &session), PROBE_WAIT_MS).await;
+        }
+    }
+
     async fn plex_play(&self, server: &str, item: &str, fit: plex::Fit) -> Result<PlayView, String> {
         let device = self.plex_device();
         let at = self.plex_reach(&device, server).await?;
+        let session = plex::device_session(&device).unwrap_or_else(|| data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>()));
+        self.plex_stop_strays(&device, &at, &session).await;
         let found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, item), REQUEST_WAIT_MS).await?)?;
-        let session = data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>());
         let title = found.display_title();
         let (path, session) = match plex::choose_stream(&device, &at.base, &at.token, &found, &session, fit) {
             plex::Stream::Direct { url } => (url, None),
             plex::Stream::Hls { url, session } => (url, Some(session)),
         };
+        if let Some(session) = &session {
+            self.plex.borrow_mut().live.insert(session.clone(), server.to_string());
+        }
         Ok(PlayView { path, hls: session.is_some(), session, title, duration_ms: found.duration })
     }
 }

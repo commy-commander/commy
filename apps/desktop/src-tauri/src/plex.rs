@@ -13,6 +13,7 @@ const DEVICE_FILE: &str = "plex-device.txt";
 const PRODUCT: &str = "Commy";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
+const EXIT_WAIT: Duration = Duration::from_secs(2);
 pub const SCHEME: &str = "commy-plex";
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(30);
 const PART_CHUNK: u64 = 4 * 1024 * 1024;
@@ -34,6 +35,11 @@ struct Reached {
 fn reached() -> &'static Mutex<HashMap<String, Reached>> {
     static REACHED: OnceLock<Mutex<HashMap<String, Reached>>> = OnceLock::new();
     REACHED.get_or_init(Default::default)
+}
+
+fn live() -> &'static Mutex<HashMap<String, String>> {
+    static LIVE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    LIVE.get_or_init(Default::default)
 }
 
 fn data_dir(app: &App) -> Result<PathBuf, String> {
@@ -253,10 +259,28 @@ async fn browse_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, 
     view::browse_view(&body, place, |thumb| proxied(server, &at, &plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
 }
 
+async fn stop_recorded(http: &reqwest::Client, device: &plex::Device, dir: &Path, keep: &str) {
+    let recorded: Vec<(String, String)> = live().lock_or_recover().drain().filter(|(session, _)| session != keep).collect();
+    for (session, server) in recorded {
+        if let Ok(at) = reach(http, device, dir, &server).await {
+            let _ = send(http, plex::stop_transcode(device, &at.base, &at.token, &session), PROBE_TIMEOUT).await;
+        }
+    }
+}
+
+async fn stop_strays(http: &reqwest::Client, device: &plex::Device, dir: &Path, at: &Reached, keep: &str) {
+    stop_recorded(http, device, dir, keep).await;
+    let Ok(body) = send(http, plex::now_playing(device, &at.base, &at.token), PROBE_TIMEOUT).await else { return };
+    for session in plex::own_transcodes(&body, &device.client_id).into_iter().filter(|session| session != keep) {
+        let _ = send(http, plex::stop_transcode(device, &at.base, &at.token, &session), PROBE_TIMEOUT).await;
+    }
+}
+
 async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str, fit: plex::Fit) -> Result<PlayView, String> {
     let at = reach(http, device, dir, server).await?;
+    let session = plex::device_session(device).unwrap_or_else(|| data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>()));
+    stop_strays(http, device, dir, &at, &session).await;
     let found = fetch_item(http, device, &at, item).await?;
-    let session = data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>());
     let title = found.display_title();
     let stream = if cfg!(mobile) {
         plex::Stream::Hls { url: plex::hls_url(device, &at.base, &at.token, &found.rating_key, &session, fit), session }
@@ -268,6 +292,9 @@ async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, se
         plex::Stream::Hls { url, session } => (url, Some(session)),
     };
     let path = proxied(server, &at, &url).ok_or_else(|| view::CANT_PLAY.to_string())?;
+    if let Some(session) = &session {
+        live().lock_or_recover().insert(session.clone(), server.to_string());
+    }
     Ok(PlayView { path, hls: session.is_some(), session, title, duration_ms: found.duration })
 }
 
@@ -359,10 +386,34 @@ pub async fn plex_report(
 
 #[tauri::command]
 pub async fn plex_stop(app: tauri::State<'_, App>, handle: tauri::AppHandle, server: String, session: String) -> Result<(), String> {
+    live().lock_or_recover().remove(&session);
     let dir = data_dir(&app)?;
     let device = device(&handle, &dir);
     let at = reach(&app.http, &device, &dir, &server).await?;
     send(&app.http, plex::stop_transcode(&device, &at.base, &at.token, &session), REQUEST_TIMEOUT).await.map(|_| ())
+}
+
+#[tauri::command]
+pub async fn plex_stop_all(app: tauri::State<'_, App>, handle: tauri::AppHandle) -> Result<(), String> {
+    if live().lock_or_recover().is_empty() {
+        return Ok(());
+    }
+    let dir = data_dir(&app)?;
+    stop_recorded(&app.http, &device(&handle, &dir), &dir, "").await;
+    Ok(())
+}
+
+pub fn stop_on_exit(handle: &tauri::AppHandle) {
+    use tauri::Manager;
+    if live().lock_or_recover().is_empty() {
+        return;
+    }
+    let app = handle.state::<App>();
+    let Ok(dir) = data_dir(&app) else { return };
+    let device = device(handle, &dir);
+    tauri::async_runtime::block_on(async {
+        let _ = tokio::time::timeout(EXIT_WAIT, stop_recorded(&app.http, &device, &dir, "")).await;
+    });
 }
 
 #[cfg(test)]

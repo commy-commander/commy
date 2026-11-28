@@ -9,7 +9,7 @@ pub mod view;
 pub use device::{Device, Method, Request};
 pub use library::{continue_watching, children, image_url, item, items_in, parse_items, parse_sections, search, sections, Item, ItemKind, Media, Part, Section};
 pub use pin::{auth_url, check_pin, create_pin, parse_pin, short_code_url, Pin};
-pub use playback::{choose_stream, direct_url, hls_url, stop_transcode, timeline, Fit, PlayState, Stream};
+pub use playback::{choose_stream, device_session, direct_url, hls_url, now_playing, own_transcodes, stop_transcode, timeline, Fit, PlayState, Stream};
 pub use servers::{identity, parse_servers, resources, Connection, Server};
 
 pub const PROVIDER: &str = "plex";

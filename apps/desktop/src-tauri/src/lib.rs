@@ -8597,6 +8597,7 @@ async fn startup_first_load(handle: tauri::AppHandle) -> CmdResult<startup::Star
 pub(crate) fn leave_cleanly(handle: &tauri::AppHandle) {
     liveness::say_goodbye(&handle.state::<App>());
     catchup::save_unsaved(&handle.state::<App>());
+    plex::stop_on_exit(handle);
 }
 
 #[tauri::command]
@@ -9299,6 +9300,7 @@ pub fn run() {
             plex::plex_play,
             plex::plex_report,
             plex::plex_stop,
+            plex::plex_stop_all,
             send_activity_input,
             send_activity_queue,
             stream_deck::get_stream_deck,
