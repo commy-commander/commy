@@ -102,7 +102,7 @@ async fn install(app: &tauri::AppHandle, known: Option<Release>, cancelled: &Ato
                 let _ = app.emit(PROGRESS_EVENT, Progress::Closing);
             })?;
             let _ = app.emit(PROGRESS_EVENT, Progress::Install);
-            setup::run_quietly(&path, desktop_shortcut)
+            setup::install(&path, desktop_shortcut)
         }
     })
     .await

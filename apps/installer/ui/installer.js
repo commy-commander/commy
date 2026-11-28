@@ -5,8 +5,12 @@ const invoke = (command, args) => tauri.core.invoke(command, args);
 const appWindow = tauri.window.getCurrentWindow();
 
 const ARROW = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const INSTALL_STEPS = ["Putting Commy in place", "Adding the Start menu shortcut", "Setting up updates"];
-const INSTALL_GUESS_MS = 9000;
+const ON_MAC = /^Mac/.test(navigator.platform);
+const INSTALL_STEPS = ON_MAC ? ["Unpacking Commy", "Adding Commy to Applications", "Setting up updates"] : ["Putting Commy in place", "Adding the Start menu shortcut", "Setting up updates"];
+const INSTALL_GUESS_MS = ON_MAC ? 4000 : 9000;
+const FOUND_IN = ON_MAC ? "You will find it in Applications too." : "You will find it in the Start menu too.";
+
+document.documentElement.classList.toggle("mac", ON_MAC);
 
 const el = (id) => document.getElementById(id);
 const title = el("title");
@@ -93,9 +97,10 @@ function welcome() {
   clearInterval(installTimer);
   star.set({ hue: 0, energy: 0.9 });
   const line = release
-    ? `Version ${release.version} for Windows${release.bytes ? `, ${megabytes(release.bytes)} MB` : ""}`
+    ? `Version ${release.version} for ${ON_MAC ? "Mac" : "Windows"}${release.bytes ? `, ${megabytes(release.bytes)} MB` : ""}`
     : "Finding the newest version";
-  show({ heading: "Install Commy", line, buttons: [key("Options", { onClick: options }), key("Install", { main: true, onClick: install })] });
+  const buttons = ON_MAC ? [key("Install", { main: true, onClick: install })] : [key("Options", { onClick: options }), key("Install", { main: true, onClick: install })];
+  show({ heading: "Install Commy", line, buttons });
 }
 
 function options() {
@@ -159,7 +164,7 @@ function ready() {
   star.set({ hue: 1, energy: 0.7 });
   show({
     heading: "Commy is ready",
-    line: "You will find it in the Start menu too.",
+    line: FOUND_IN,
     buttons: [key("Open Commy", { main: true, onClick: openCommy })],
     below: [switchFor("Start Commy when I sign in", "startWithComputer")],
   });

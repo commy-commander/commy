@@ -18,7 +18,7 @@
   --on-flat: #6273f8;
   --lamp: 255 255 255;
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --font: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "Geist", "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
@@ -38,6 +38,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--room);
 .wkey { width: 30px; height: 26px; border-radius: 8px; border: 0; background: transparent; display: grid; place-items: center; color: var(--mute); padding: 0; transition: background 140ms var(--ease), color 140ms var(--ease); }
 .wkey:hover { background: rgb(var(--lamp) / .08); color: var(--text); }
 .wkey svg { width: 11px; height: 11px; }
+.mac .bar { padding-left: 84px; }
+.mac .wkey { display: none; }
 
 .foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; background: linear-gradient(180deg, rgb(9 10 14 / 0), rgb(9 10 14 / .72) 40%, rgb(9 10 14 / .86)); }
 .row { display: flex; align-items: flex-end; gap: 16px; }

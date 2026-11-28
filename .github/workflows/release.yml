@@ -374,6 +374,18 @@ jobs:
             --ci --target "${{ matrix.target }}" "${bundle_args[@]}" \
             --config tauri.release.conf.json
 
+      - name: Build Commy Setup
+        if: runner.os == 'macOS'
+        env:
+          TARGET: ${{ matrix.target }}
+          TEST_BUILD: ${{ steps.version.outputs.test_build }}
+        run: |
+          if [ -n "$TEST_BUILD" ]; then
+            export COMMY_INSTALL_CHANNEL=rc
+          fi
+          echo "Commy Setup installs from: ${COMMY_INSTALL_CHANNEL:-stable}"
+          cargo build --release --locked -p commy-installer --target "$TARGET"
+
       - name: Collect artifacts
         if: matrix.bundles
         env:
@@ -416,7 +428,9 @@ jobs:
         if: runner.os == 'macOS'
         with:
           name: macos-bin-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/commy-desktop
+          path: |
+            target/${{ matrix.target }}/release/commy-desktop
+            target/${{ matrix.target }}/release/commy-installer
           if-no-files-found: error
           retention-days: 1
 
@@ -460,8 +474,12 @@ jobs:
           lipo -create -output "$out/commy-desktop" \
             bins/macos-bin-aarch64-apple-darwin/commy-desktop \
             bins/macos-bin-x86_64-apple-darwin/commy-desktop
-          chmod +x "$out/commy-desktop"
+          lipo -create -output "$out/commy-installer" \
+            bins/macos-bin-aarch64-apple-darwin/commy-installer \
+            bins/macos-bin-x86_64-apple-darwin/commy-installer
+          chmod +x "$out/commy-desktop" "$out/commy-installer"
           lipo -info "$out/commy-desktop"
+          lipo -info "$out/commy-installer"
 
       - name: Find the Developer ID certificate
         id: signing
@@ -494,6 +512,53 @@ jobs:
           npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle \
             --ci --target universal-apple-darwin --bundles app,dmg \
             --config tauri.release.conf.json
+
+      - name: Bundle Commy Setup
+        working-directory: apps/installer
+        env:
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APP_VERSION: ${{ steps.version.outputs.app }}
+        run: |
+          icons=../desktop/src-tauri/icons
+          cat > tauri.release.conf.json <<EOF
+          {
+            "version": "$APP_VERSION",
+            "bundle": {
+              "active": true,
+              "targets": ["app"],
+              "category": "Utility",
+              "icon": ["$icons/32x32.png", "$icons/128x128.png", "$icons/128x128@2x.png", "$icons/icon.icns"],
+              "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" }
+            }
+          }
+          EOF
+          if [ -n "$IDENTITY" ]; then
+            export APPLE_SIGNING_IDENTITY="$IDENTITY" APPLE_API_KEY="$API_KEY_ID" APPLE_API_ISSUER="$API_ISSUER"
+          fi
+          npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle \
+            --ci --target universal-apple-darwin --bundles app \
+            --config tauri.release.conf.json
+          app="../../target/universal-apple-darwin/release/bundle/macos/Commy Setup.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist")" = chat.commy.setup ] \
+            || { echo "::error::Commy Setup.app has the wrong bundle identifier"; exit 1; }
+
+      - name: Notarize Commy Setup
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: target/universal-apple-darwin/release/bundle/macos
+        env:
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          ditto -c -k --keepParent "Commy Setup.app" notarize.zip
+          xcrun notarytool submit notarize.zip --wait \
+            --key ~/.appstoreconnect/private_keys/"AuthKey_${API_KEY_ID}.p8" --key-id "$API_KEY_ID" --issuer "$API_ISSUER"
+          rm notarize.zip
+          xcrun stapler staple "Commy Setup.app"
+          xcrun stapler validate "Commy Setup.app"
+          spctl --assess --type execute --verbose=2 "Commy Setup.app"
 
       - name: Notarize the disk image
         if: steps.signing.outputs.signed == 'true'
@@ -532,6 +597,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           cp "$bundle"/dmg/*.dmg "$out/Commy_${VERSION}_universal.dmg"
           COPYFILE_DISABLE=1 tar -czf "$out/Commy_${VERSION}_universal.app.tar.gz" -C "$bundle/macos" "$APP_NAME.app"
+          ditto -c -k --keepParent "$bundle/macos/Commy Setup.app" "$out/Commy-Setup-macOS.zip"
           ls -la "$out"
 
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
@@ -687,6 +753,7 @@ jobs:
           subject-path: |
             dist/Commy_*
             dist/Commy-Setup.exe
+            dist/Commy-Setup-macOS.zip
             dist/commy-soundboard.streamDeckPlugin
             dist/commy-bot-*
             dist/SHA256SUMS.txt
@@ -741,7 +808,7 @@ jobs:
           | Platform | File |
           |----------|------|
           | Windows 10/11 | `Commy-Setup.exe` (small setup that installs the newest version), `*_x64-setup.exe` (full installer) or `*_x64-portable.zip` |
-          | macOS 11+ (Apple Silicon and Intel) | `*_universal.dmg` |
+          | macOS 11+ (Apple Silicon and Intel) | `Commy-Setup-macOS.zip` (small setup that installs the newest version) or `*_universal.dmg` |
           | Linux x64 | `*_amd64.AppImage`, `*_amd64.deb` (Debian, Ubuntu), `*_x86_64.rpm` (Fedora, openSUSE) or `*_x86_64.flatpak` |
           | Stream Deck 7.1+ (Windows and macOS) | `commy-soundboard.streamDeckPlugin` |
           | Bots (`commy-bot`, see the [bot guide](https://git.commy.chat/commy/commy/src/branch/main/crates/commy-bot/README.md)) | `commy-bot-windows-x64.zip`, `commy-bot-macos-universal.tar.gz` or `commy-bot-linux-x64.tar.gz` |

@@ -1,0 +1,20 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Commy Setup",
+        "width": 640,
+        "height": 400,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 18, "y": 23 },
+        "center": true,
+        "backgroundColor": "#090a0e"
+      }
+    ]
+  }
+}

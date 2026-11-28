@@ -9,6 +9,8 @@ pub const AUTOSTART_ARG: &str = "--start-with-computer";
 pub const NO_AUTOSTART_ARG: &str = "--no-start-with-computer";
 pub const QUIT_REQUEST: &str = "commy-quit-v1";
 const PORT_FILE: &str = "link.port";
+const TEST_BUILD_FOLDER: &str = "test-build";
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 const APP_FILE: &str = "commy-desktop.exe";
 const QUIT_WAIT: Duration = Duration::from_secs(10);
 const BETA_CHANNEL: &str = "rc";
@@ -38,9 +40,13 @@ fn product() -> &'static Product {
 fn uninstall_key(product: &Product) -> String {
     format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{}", product.name)
 }
+#[cfg(target_os = "macos")]
+const DOWNLOAD_ENDING: &str = "universal.app.tar.gz";
+#[cfg(not(target_os = "macos"))]
+const DOWNLOAD_ENDING: &str = "x64-setup.exe";
 
 pub fn setup_file_path(version: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("Commy_{}_x64-setup.exe", safe_version(version)))
+    std::env::temp_dir().join(format!("Commy_{}_{DOWNLOAD_ENDING}", safe_version(version)))
 }
 
 fn safe_version(version: &str) -> String {
@@ -51,6 +57,7 @@ pub fn save(path: &Path, bytes: &[u8]) -> Result<(), Problem> {
     std::fs::write(path, bytes).map_err(|e| Problem::Disk(e.to_string()))
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn quiet_setup_args(desktop_shortcut: bool) -> Vec<&'static str> {
     let mut args = vec!["/S"];
     if !desktop_shortcut {
@@ -59,7 +66,13 @@ pub fn quiet_setup_args(desktop_shortcut: bool) -> Vec<&'static str> {
     args
 }
 
-pub fn run_quietly(path: &Path, desktop_shortcut: bool) -> Result<(), Problem> {
+#[cfg(target_os = "macos")]
+pub fn install(path: &Path, _desktop_shortcut: bool) -> Result<(), Problem> {
+    mac::install(path)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn install(path: &Path, desktop_shortcut: bool) -> Result<(), Problem> {
     let status = std::process::Command::new(path)
         .args(quiet_setup_args(desktop_shortcut))
         .status()
@@ -80,13 +93,13 @@ pub fn launch_args(start_with_computer: bool) -> Vec<&'static str> {
 }
 
 pub fn close_running_commy(on_closing: impl FnOnce()) -> Result<(), Problem> {
-    let Some(app) = app_to_replace() else { return Ok(()) };
+    let Some(app) = program_to_replace() else { return Ok(()) };
     let open = processes::running(&app);
     if open.is_empty() {
         return Ok(());
     }
     on_closing();
-    let asked = data_folder().is_some_and(|folder| ask_to_quit(&folder));
+    let asked = data_folders().iter().any(|folder| ask_to_quit(folder));
     let left = if asked { processes::wait_for_exit(open, QUIT_WAIT) } else { open };
     processes::end(left);
     if processes::running(&app).is_empty() {
@@ -111,22 +124,38 @@ pub fn ask_to_quit(data_folder: &Path) -> bool {
     BufReader::new(stream).read_line(&mut answer).is_ok() && answer.trim() == "ok"
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub fn same_file(a: &Path, b: &Path) -> bool {
     let plain = |path: &Path| path.to_string_lossy().replace('/', "\\").to_lowercase();
     plain(a) == plain(b)
 }
 
-fn app_to_replace() -> Option<PathBuf> {
-    installed_app().or_else(|| local_app_data().map(|folder| folder.join(product().name).join(APP_FILE)))
+#[cfg(target_os = "macos")]
+fn program_to_replace() -> Option<PathBuf> {
+    Some(mac::program_in(&mac::destination()?))
 }
 
-fn data_folder() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|folder| PathBuf::from(folder).join(product().data_folder))
+#[cfg(not(target_os = "macos"))]
+fn program_to_replace() -> Option<PathBuf> {
+    installed_app().or_else(|| std::env::var_os("LOCALAPPDATA").map(|folder| PathBuf::from(folder).join(product().name).join(APP_FILE)))
 }
 
-fn local_app_data() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+#[cfg(target_os = "macos")]
+fn app_data() -> Option<PathBuf> {
+    mac::home().map(|home| home.join("Library/Application Support"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn app_data() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(PathBuf::from)
+}
+
+fn data_folders() -> Vec<PathBuf> {
+    app_data().map(|root| folders_to_ask(&root, product())).unwrap_or_default()
+}
+
+fn folders_to_ask(root: &Path, product: &Product) -> Vec<PathBuf> {
+    vec![root.join(product.data_folder), root.join(STABLE_APP.data_folder).join(TEST_BUILD_FOLDER)]
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -136,11 +165,23 @@ pub fn unquote(value: &str) -> &str {
 
 pub fn open_commy(start_with_computer: bool) -> Result<(), Problem> {
     let app = installed_app().ok_or_else(|| Problem::Setup("Commy was installed but could not be found".into()))?;
-    std::process::Command::new(app)
+    open_command(&app)
         .args(launch_args(start_with_computer))
         .spawn()
         .map(drop)
         .map_err(|e| Problem::Setup(e.to_string()))
+}
+
+#[cfg(target_os = "macos")]
+fn open_command(app: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new("/usr/bin/open");
+    command.arg("-a").arg(app).arg("--args");
+    command
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_command(app: &Path) -> std::process::Command {
+    std::process::Command::new(app)
 }
 
 #[cfg(windows)]
@@ -150,7 +191,12 @@ pub fn installed_app() -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn installed_app() -> Option<PathBuf> {
+    mac::installed_app()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn installed_app() -> Option<PathBuf> {
     None
 }
@@ -160,7 +206,12 @@ pub fn starts_with_computer_now() -> bool {
     installed_app().is_none() || windows_registry::current_user_string(r"Software\Microsoft\Windows\CurrentVersion\Run", product().name).is_some()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn starts_with_computer_now() -> bool {
+    installed_app().is_none() || mac::home().is_some_and(|home| home.join("Library/LaunchAgents").join(format!("{}.plist", product().name)).exists())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn starts_with_computer_now() -> bool {
     true
 }
@@ -290,7 +341,147 @@ mod processes {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod processes {
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    pub struct Running(u32);
+
+    pub fn running(program: &Path) -> Vec<Running> {
+        let Some(name) = program.file_name() else { return Vec::new() };
+        let Ok(found) = Command::new("/usr/bin/pgrep").arg("-x").arg(name).stderr(Stdio::null()).output() else { return Vec::new() };
+        String::from_utf8_lossy(&found.stdout)
+            .lines()
+            .filter_map(|line| line.trim().parse::<u32>().ok())
+            .filter(|id| path_of(*id).is_some_and(|path| super::same_file(Path::new(&path), program)))
+            .map(Running)
+            .collect()
+    }
+
+    fn path_of(id: u32) -> Option<String> {
+        let shown = Command::new("/bin/ps").args(["-o", "comm=", "-p", &id.to_string()]).stderr(Stdio::null()).output().ok()?;
+        let path = String::from_utf8_lossy(&shown.stdout).trim().to_string();
+        (!path.is_empty()).then_some(path)
+    }
+
+    fn alive(process: &Running) -> bool {
+        signal(process, "-0")
+    }
+
+    fn signal(process: &Running, which: &str) -> bool {
+        Command::new("/bin/kill").args([which, &process.0.to_string()]).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
+    }
+
+    pub fn wait_for_exit(open: Vec<Running>, wait: Duration) -> Vec<Running> {
+        let deadline = Instant::now() + wait;
+        let mut left = open;
+        while !left.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(200));
+            left.retain(alive);
+        }
+        left
+    }
+
+    pub fn end(open: Vec<Running>) {
+        for process in &open {
+            signal(process, "-TERM");
+        }
+        let left = wait_for_exit(open, Duration::from_secs(3));
+        for process in &left {
+            signal(process, "-KILL");
+        }
+        wait_for_exit(left, Duration::from_secs(2));
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    use crate::release::Problem;
+
+    const PROGRAM: &str = "commy-desktop";
+
+    fn app_name() -> String {
+        format!("{}.app", super::product().name)
+    }
+
+    pub fn home() -> Option<PathBuf> {
+        std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute())
+    }
+
+    pub fn program_in(app: &Path) -> PathBuf {
+        app.join("Contents/MacOS").join(PROGRAM)
+    }
+
+    fn folders() -> Vec<PathBuf> {
+        let mut folders = vec![PathBuf::from("/Applications")];
+        folders.extend(home().map(|home| home.join("Applications")));
+        folders
+    }
+
+    pub fn installed_app() -> Option<PathBuf> {
+        folders().into_iter().map(|folder| folder.join(app_name())).find(|app| program_in(app).exists())
+    }
+
+    pub fn destination() -> Option<PathBuf> {
+        installed_app().or_else(|| folders().into_iter().next().map(|folder| folder.join(app_name())))
+    }
+
+    pub fn install(archive: &Path) -> Result<(), Problem> {
+        let folders = match installed_app() {
+            Some(app) => app.parent().map(Path::to_path_buf).into_iter().collect(),
+            None => folders(),
+        };
+        let (folder, staging) = folders
+            .into_iter()
+            .find_map(|folder| staging_in(&folder).map(|staging| (folder, staging)))
+            .ok_or_else(|| Problem::Disk("there is no Applications folder Commy can be added to".into()))?;
+        let placed = place(archive, &folder, &staging);
+        let _ = std::fs::remove_dir_all(&staging);
+        placed
+    }
+
+    fn staging_in(folder: &Path) -> Option<PathBuf> {
+        std::fs::create_dir_all(folder).ok()?;
+        let staging = folder.join(format!(".commy-setup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir(&staging).ok().map(|_| staging)
+    }
+
+    fn place(archive: &Path, folder: &Path, staging: &Path) -> Result<(), Problem> {
+        let unpacked = Command::new("/usr/bin/tar")
+            .arg("-xzf")
+            .arg(archive)
+            .arg("-C")
+            .arg(staging)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| Problem::Setup(e.to_string()))?;
+        let fresh = staging.join(app_name());
+        if !unpacked.success() || !program_in(&fresh).exists() {
+            return Err(Problem::Setup("the download could not be unpacked".into()));
+        }
+        let app = folder.join(app_name());
+        let previous = staging.join("previous.app");
+        if app.exists() {
+            std::fs::rename(&app, &previous).map_err(|e| Problem::Disk(e.to_string()))?;
+        }
+        if let Err(e) = std::fs::rename(&fresh, &app) {
+            if previous.exists() {
+                let _ = std::fs::rename(&previous, &app);
+            }
+            return Err(Problem::Disk(e.to_string()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod processes {
     use std::path::Path;
     use std::time::Duration;
@@ -352,6 +543,13 @@ mod tests {
         assert_eq!(product_for("rc"), &Product { name: "Commy Beta", data_folder: "chat.commy.desktop.beta" });
         assert_eq!(uninstall_key(product_for("stable")), r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Commy");
         assert_eq!(uninstall_key(product_for("rc")), r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Commy Beta");
+    }
+
+    #[test]
+    fn asks_the_apps_own_data_folder_to_quit_then_an_old_test_build() {
+        let root = Path::new("data");
+        assert_eq!(folders_to_ask(root, product_for("rc")), vec![root.join("chat.commy.desktop.beta"), root.join("chat.commy.desktop").join("test-build")]);
+        assert_eq!(folders_to_ask(root, product_for("stable"))[0], root.join("chat.commy.desktop"));
     }
 
     #[test]
@@ -426,7 +624,7 @@ mod tests {
     #[test]
     fn keeps_odd_characters_out_of_the_setup_file_name() {
         let path = setup_file_path("1.0.2/../../x");
-        assert!(path.ends_with("Commy_1.0.2....x_x64-setup.exe"));
+        assert!(path.ends_with(format!("Commy_1.0.2....x_{DOWNLOAD_ENDING}")));
     }
 
     #[test]

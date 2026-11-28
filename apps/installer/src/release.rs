@@ -12,7 +12,20 @@ pub const CHANNEL: &str = match option_env!("COMMY_INSTALL_CHANNEL") {
     Some(channel) => channel,
     None => "stable",
 };
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PLATFORM: &str = "darwin-aarch64";
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const PLATFORM: &str = "darwin-x86_64";
+#[cfg(not(target_os = "macos"))]
 const PLATFORM: &str = "windows-x86_64";
+#[cfg(target_os = "macos")]
+const SYSTEM: &str = "Mac";
+#[cfg(not(target_os = "macos"))]
+const SYSTEM: &str = "Windows";
+#[cfg(target_os = "macos")]
+const QUIT_HINT: &str = "Quit it from its icon in the menu bar";
+#[cfg(not(target_os = "macos"))]
+const QUIT_HINT: &str = "Quit it from its icon next to the clock";
 const RELEASE_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYxODJBQkQwNzY3NTlBMTMKUldRVG1uVjIwS3VDOGF0TUM3ZlUvYzNwS3kyQVFrVlJXNGMwc3oyYUxqeDhJa2RlV3J2bnBaWksK"; // gitleaks:allow
 
 #[derive(Debug, Clone)]
@@ -49,10 +62,10 @@ impl Problem {
     pub fn message(&self) -> String {
         match self {
             Problem::Offline => "Check your internet connection and try again.".into(),
-            Problem::NoRelease => "There is no Windows download right now. Try again in a little while.".into(),
+            Problem::NoRelease => format!("There is no {SYSTEM} download right now. Try again in a little while."),
             Problem::Cancelled => "Cancelled.".into(),
             Problem::NotGenuine => "The download did not match Commy's signature, so it was not installed. Try again.".into(),
-            Problem::StillOpen => "Commy is still open. Quit it from its icon next to the clock, then try again.".into(),
+            Problem::StillOpen => format!("Commy is still open. {QUIT_HINT}, then try again."),
             Problem::Disk(reason) => format!("Commy could not be saved to this computer: {reason}"),
             Problem::Setup(reason) => format!("Setup stopped before it finished: {reason}"),
         }
@@ -77,10 +90,10 @@ pub async fn latest(client: &reqwest::Client) -> Result<Release, Problem> {
         return Err(Problem::NoRelease);
     }
     let manifest: Manifest = response.json().await.map_err(|_| Problem::NoRelease)?;
-    release_for_windows(manifest)
+    release_for_this_computer(manifest)
 }
 
-fn release_for_windows(mut manifest: Manifest) -> Result<Release, Problem> {
+fn release_for_this_computer(mut manifest: Manifest) -> Result<Release, Problem> {
     let file = manifest.platforms.remove(PLATFORM).ok_or(Problem::NoRelease)?;
     Ok(Release { version: manifest.version, url: file.url, signature: file.signature })
 }
@@ -155,19 +168,23 @@ mod tests {
     }
 
     #[test]
-    fn picks_the_windows_installer_from_the_manifest() {
-        let release = release_for_windows(manifest(
-            r#"{"version":"1.0.2","platforms":{"darwin-aarch64":{"url":"https://example.test/mac","signature":"m"},"windows-x86_64":{"url":"https://example.test/Commy_1.0.2_x64-setup.exe","signature":"w"}}}"#,
+    fn picks_this_computers_download_from_the_manifest() {
+        let release = release_for_this_computer(manifest(
+            r#"{"version":"1.0.2","platforms":{"darwin-aarch64":{"url":"https://example.test/arm.app.tar.gz","signature":"a"},"darwin-x86_64":{"url":"https://example.test/intel.app.tar.gz","signature":"i"},"windows-x86_64":{"url":"https://example.test/Commy_1.0.2_x64-setup.exe","signature":"w"}}}"#,
         ))
         .unwrap();
         assert_eq!(release.version, "1.0.2");
-        assert_eq!(release.url, "https://example.test/Commy_1.0.2_x64-setup.exe");
-        assert_eq!(release.signature, "w");
+        let expected = match PLATFORM {
+            "darwin-aarch64" => ("https://example.test/arm.app.tar.gz", "a"),
+            "darwin-x86_64" => ("https://example.test/intel.app.tar.gz", "i"),
+            _ => ("https://example.test/Commy_1.0.2_x64-setup.exe", "w"),
+        };
+        assert_eq!((release.url.as_str(), release.signature.as_str()), expected);
     }
 
     #[test]
-    fn a_manifest_without_windows_is_no_release() {
-        let missing = release_for_windows(manifest(r#"{"version":"1.0.2","platforms":{}}"#));
+    fn a_manifest_without_this_computer_is_no_release() {
+        let missing = release_for_this_computer(manifest(r#"{"version":"1.0.2","platforms":{}}"#));
         assert!(matches!(missing, Err(Problem::NoRelease)));
     }
 
