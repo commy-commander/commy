@@ -25,6 +25,10 @@ use crate::{dm_sync, server_wake, sync_link};
 const RING_DELAY_MS: std::ops::Range<u64> = 1_000..4_000;
 const REGISTER_GAP_MS: std::ops::Range<u64> = 300..1_500;
 const FRESH_GAP_MS: std::ops::Range<u64> = 50..250;
+const FRESH_BURST: usize = 100;
+const PACED_GAP_MS: std::ops::Range<u64> = 1_100..1_400;
+const LIMIT_PAUSE: Duration = Duration::from_secs(15);
+const LIMIT_PAUSES_PER_PASS: usize = 8;
 pub const KEPT_FILE: &str = "wake-tags.json";
 const SEND_RETRIES: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(10)];
 const RETRY_LATER: Duration = Duration::from_secs(60);
@@ -482,9 +486,11 @@ enum Pass {
 }
 
 impl Pass {
-    fn gap_ms(self) -> std::ops::Range<u64> {
+    fn gap_ms(self, sent: usize, paused: bool) -> std::ops::Range<u64> {
         match self {
-            Pass::Fresh => FRESH_GAP_MS,
+            _ if paused => PACED_GAP_MS,
+            Pass::Fresh if sent < FRESH_BURST => FRESH_GAP_MS,
+            Pass::Fresh => PACED_GAP_MS,
             Pass::Kept => REGISTER_GAP_MS,
         }
     }
@@ -496,11 +502,21 @@ impl Pass {
 
 async fn register_tags(app: &App, http: &reqwest::Client, push: &str, base: &str, today: i64, tags: Tagged, pass: Pass) -> Result<(), bool> {
     let mut registered = 0;
+    let mut pauses = 0;
     for ((tag, day), source) in tags {
-        let gap = rand::thread_rng().gen_range(pass.gap_ms());
-        tokio::time::sleep(Duration::from_millis(gap)).await;
-        let body = WakeRegister { tag: Bytes(tag), push: push.to_string(), until: day };
-        match post(http, &format!("{base}/register"), &body).await {
+        let status = loop {
+            let gap = rand::thread_rng().gen_range(pass.gap_ms(registered, pauses > 0));
+            tokio::time::sleep(Duration::from_millis(gap)).await;
+            let body = WakeRegister { tag: Bytes(tag), push: push.to_string(), until: day };
+            let status = post(http, &format!("{base}/register"), &body).await;
+            if !matches!(status, Ok(StatusCode::TOO_MANY_REQUESTS)) || !wait_out_limit(pauses) {
+                break status;
+            }
+            pauses += 1;
+            tracing::info!("wake-up registration slowed after {registered}: too many at once, going on at a gentler pace");
+            tokio::time::sleep(LIMIT_PAUSE).await;
+        };
+        match status {
             Ok(status) if status.is_success() => {
                 registered += 1;
                 note(push, |r| {
@@ -533,6 +549,10 @@ async fn register_tags(app: &App, http: &reqwest::Client, push: &str, base: &str
         tracing::info!("registered {registered} wake-up tags");
     }
     Ok(())
+}
+
+fn wait_out_limit(pauses: usize) -> bool {
+    pauses < LIMIT_PAUSES_PER_PASS
 }
 
 async fn forget(app: &App, http: &reqwest::Client, push: &str, base: &str, today: i64, stale: Vec<Tag>) -> bool {
@@ -809,6 +829,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_phone_sends_one_quick_burst_then_keeps_under_the_servers_refill() {
+        assert_eq!(Pass::Fresh.gap_ms(0, false), FRESH_GAP_MS);
+        assert_eq!(Pass::Fresh.gap_ms(FRESH_BURST - 1, false), FRESH_GAP_MS);
+        assert_eq!(Pass::Fresh.gap_ms(FRESH_BURST, false), PACED_GAP_MS);
+        assert_eq!(Pass::Fresh.gap_ms(3, true), PACED_GAP_MS, "once the server pushed back, stay gentle");
+        assert_eq!(Pass::Kept.gap_ms(500, false), REGISTER_GAP_MS);
+        assert!(PACED_GAP_MS.start >= 1_000, "the sync server refills one wake request a second");
+        assert!(FRESH_BURST < 120, "the first burst stays inside the server's allowance");
+    }
+
+    #[test]
+    fn a_limit_pauses_registration_a_few_times_before_giving_up_for_later() {
+        assert!(wait_out_limit(0));
+        assert!(wait_out_limit(LIMIT_PAUSES_PER_PASS - 1));
+        assert!(!wait_out_limit(LIMIT_PAUSES_PER_PASS));
+    }
+
+    #[test]
     fn wake_ups_live_beside_the_sync_socket() {
         assert_eq!(wake_url("wss://commy.chat/sync").as_deref(), Some("https://commy.chat/sync/wake"));
         assert_eq!(wake_url("wss://commy.chat:8443/sync/").as_deref(), Some("https://commy.chat:8443/sync/wake"));
@@ -895,7 +933,7 @@ mod tests {
 
     #[test]
     fn new_tags_go_out_quickly_and_finish_before_newer_settings_restart_the_pass() {
-        assert!(Pass::Fresh.gap_ms().end <= Pass::Kept.gap_ms().start);
+        assert!(Pass::Fresh.gap_ms(0, false).end <= Pass::Kept.gap_ms(0, false).start);
         assert!(!Pass::Fresh.yields_to_newer_settings(), "a phone that locks soon after starting still gets every new tag signed up");
         assert!(Pass::Kept.yields_to_newer_settings());
     }

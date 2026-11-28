@@ -121,8 +121,10 @@ pub fn wake_tags(app: &App, days: &[i64]) -> ServerTags {
     let servers = app.servers.lock_or_recover();
     let live: HashSet<(ServerId, Option<ChannelId>)> = points.iter().map(|(server, channel, _)| (*server, *channel)).collect();
     let unsettled = servers.iter().filter(|(server, state)| !settled(state, me, |channel| live.contains(&(**server, channel)))).map(|(server, _)| *server).collect();
-    let mut tags = Vec::new();
+    let mut personal = Vec::new();
+    let mut broad = Vec::new();
     let mut unwanted = Vec::new();
+    let mine = me.to_string();
     for (server, channel, keys) in points {
         let Some(state) = servers.get(&server) else { continue };
         if channel.is_some_and(|c: ChannelId| !state.server.can_view(c, me)) {
@@ -133,10 +135,17 @@ pub fn wake_tags(app: &App, days: &[i64]) -> ServerTags {
         let tagged = |whos: Vec<String>| -> Vec<(ServerId, ([u8; 32], i64))> {
             whos.iter().flat_map(|who| days.iter().map(|day| (server, (keys.wake_tag(who, *day), *day)))).collect()
         };
-        tags.extend(tagged(point_whos(state, me, &chosen, &own, &point_channels(state, me, channel))));
+        let (to_me, to_many) = personal_first(&mine, point_whos(state, me, &chosen, &own, &point_channels(state, me, channel)));
+        personal.extend(tagged(to_me));
+        broad.extend(tagged(to_many));
         unwanted.extend(tagged(unwanted_whos(state, me, &chosen)));
     }
-    ServerTags { tags, unsettled, unwanted }
+    personal.extend(broad);
+    ServerTags { tags: personal, unsettled, unwanted }
+}
+
+fn personal_first(me: &str, whos: Vec<String>) -> (Vec<String>, Vec<String>) {
+    whos.into_iter().partition(|who| who == me)
 }
 
 pub fn preview_keys(app: &App, days: &[i64]) -> Vec<(ServerId, [u8; 32])> {
@@ -248,6 +257,18 @@ mod tests {
         assert_eq!(for_sam.name, "test");
         assert_eq!(for_sam.keys.get(&kit.to_string()), Some(&BASE64.encode(&kit_key.0)), "previews are checked against the key the server knows");
         assert!(label(&state, UserId::new()).is_none(), "a server we are not in shows nothing");
+    }
+
+    #[test]
+    fn mentions_of_me_come_before_the_tags_shared_with_everyone() {
+        let me = UserId::new().to_string();
+        let whos = vec!["all:3".to_string(), me.clone(), "everyone:3".to_string(), "all-channel:9:3".to_string()];
+        let (to_me, to_many) = personal_first(&me, whos);
+        assert_eq!(to_me, vec![me.clone()]);
+        assert_eq!(to_many, vec!["all:3".to_string(), "everyone:3".to_string(), "all-channel:9:3".to_string()], "the rest keep their order");
+        let (none, all) = personal_first(&me, vec!["all:1".to_string()]);
+        assert!(none.is_empty());
+        assert_eq!(all, vec!["all:1".to_string()]);
     }
 
     #[test]
