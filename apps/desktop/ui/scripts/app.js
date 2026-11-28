@@ -1094,6 +1094,7 @@ async function mockInvoke(cmd, args = {}) {
     case "set_auto_update": mock.voice.auto_update = args.enabled; return mock.voice;
     case "set_update_channel": mock.voice.update_channel = args.channel; return mock.voice;
     case "startup_status":
+    case "startup_first_load":
     case "startup_continue":
       return startupPreview(new URLSearchParams(location.search).get("startup"), Date.now() - (mock.startupAt || (mock.startupAt = Date.now())));
     case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null });
@@ -28829,19 +28830,63 @@ const STARTUP_FADE_MS = 180;
 const STARTUP_OFFLINE_LINGER_MS = 1500;
 const STARTUP_REPAINT_MS = 100;
 
+let startupStar;
+let startupApply = () => {};
+let startupListening = false;
+
+function startupKeysShown() {
+  const root = document.documentElement;
+  return startupShownSteps({ phone: root.classList.contains("mobile-app"), browser: root.classList.contains("web-app") });
+}
+
+let startupStarLookNow = null;
+
+function lightStartupStar() {
+  startupStar = SyncStar.start($("startup-sky"));
+  $("startup-sky").classList.toggle("lit", Boolean(startupStar));
+  $("startup-sky").classList.toggle("hidden", !startupStar);
+  $("startup-still").classList.toggle("hidden", Boolean(startupStar));
+  if (startupStar && startupStarLookNow) dressStartupStar();
+  if (startupStar && $("startup").classList.contains("hidden")) startupStar.stop();
+}
+
+function startupStarSoon() {
+  if (startupStar !== undefined) return;
+  startupStar = null;
+  if (document.readyState === "complete") requestAnimationFrame(lightStartupStar);
+  else window.addEventListener("load", () => requestAnimationFrame(lightStartupStar), { once: true });
+}
+
+function startupCalm() {
+  return document.documentElement.hasAttribute("data-reduced-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function dressStartupStar() {
+  startupStar.still(startupCalm());
+  startupStar.set({ ...startupStarLookNow, day: document.documentElement.dataset.theme === "light" ? 1 : 0 });
+}
+
+function paintStartupStar(view, keys) {
+  startupStarLookNow = startupStarLook(view, keys);
+  startupStarSoon();
+  if (startupStar) dressStartupStar();
+}
+
 function paintStartup(view) {
+  const keys = startupKeysShown();
   $("startup-title").textContent = startupTitle(view);
+  const lead = startupLead(view, keys);
+  if ($("startup-lead").textContent !== lead) $("startup-lead").textContent = lead;
   $("startup").classList.toggle("offline", view.offline);
   for (const key of STARTUP_STEPS) {
     const row = $(`startup-${key}`);
+    const fill = startupFill(view[key]);
     row.dataset.state = view[key].state;
-    row.querySelector(".startup-detail").textContent = view[key].detail;
+    row.classList.toggle("busy", fill.busy);
+    row.querySelector(".sync-fill").style.width = `${fill.width}%`;
   }
-  const progress = view.update.progress;
-  const bar = $("startup-update").querySelector(".startup-bar");
-  bar.classList.toggle("shown", progress != null);
-  bar.firstElementChild.style.transform = `scaleX(${(progress || 0) / 100})`;
   $("startup-skip").classList.toggle("shown", view.canSkip);
+  paintStartupStar(view, keys);
 }
 
 function paintOfflineChip(view) {
@@ -28852,10 +28897,29 @@ function paintOfflineChip(view) {
 function closeStartupLoader() {
   const loader = $("startup");
   loader.classList.add("leaving");
-  setTimeout(() => loader.classList.add("hidden"), STARTUP_FADE_MS);
+  setTimeout(() => {
+    loader.classList.add("hidden");
+    if (startupStar) startupStar.stop();
+  }, STARTUP_FADE_MS);
 }
 
-function runStartupLoader() {
+function reopenStartupLoader() {
+  $("startup").classList.remove("hidden", "leaving");
+  if (startupStar) startupStar.play();
+}
+
+function startupNeedsYou() {
+  return !$("modal-username").classList.contains("hidden");
+}
+
+function listenStartup() {
+  if (startupListening || !IS_TAURI) return;
+  startupListening = true;
+  window.__TAURI__.event.listen("startup-status", event => startupApply(event.payload));
+}
+
+function runStartupLoader({ firstLoad = false } = {}) {
+  if (firstLoad) reopenStartupLoader();
   return new Promise(resolve => {
     const shownAt = Date.now();
     let open = true;
@@ -28874,6 +28938,7 @@ function runStartupLoader() {
     };
     const paintPaced = () => {
       if (!open || !last || closing) return;
+      if (startupNeedsYou()) return finish();
       const paced = pacedStartup(last, pace, shownAt, Date.now());
       pace = paced.pace;
       paintStartup(paced.view);
@@ -28888,14 +28953,21 @@ function runStartupLoader() {
       last = view;
       paintPaced();
     };
-    $("startup-skip").addEventListener("click", finish);
-    if (IS_TAURI) window.__TAURI__.event.listen("startup-status", event => apply(event.payload));
+    $("startup-skip").onclick = finish;
+    startupApply = apply;
+    listenStartup();
     const poll = () => invoke("startup_status").then(raw => {
       apply(raw);
       if (open) setTimeout(poll, STARTUP_POLL_MS);
     }, finish);
-    poll();
+    if (firstLoad) invoke("startup_first_load").then(apply, finish).then(poll);
+    else poll();
   });
+}
+
+async function openFirstLoad() {
+  runStartupLoader({ firstLoad: true });
+  await continueBoot();
 }
 
 async function startApp() {
@@ -29569,7 +29641,7 @@ async function applyAccountChange() {
   if (step === "open") {
     toast(t("ui.signed-in-as", { value: (account.user && account.user.name) || "you" }));
     if (account.needs_account_folder) await openAccountFolder();
-    else await continueBoot();
+    else await openFirstLoad();
   } else if (step === "sign-in") {
     if (!(was && startOverSignedOut())) showSignIn();
   } else if (step === "accounts") {

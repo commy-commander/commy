@@ -21,6 +21,7 @@ function readStartup(view) {
     restarting: view.restarting === true,
     ready: view.ready === true,
     canSkip: view.can_skip === true,
+    firstLoad: view.first_load === true,
   };
 }
 
@@ -28,7 +29,46 @@ function startupTitle(view) {
   if (!view) return t("ui.starting-commy");
   if (view.restarting) return t("ui.restarting-to-finish-the-update");
   if (view.ready) return view.offline ? t("ui.opening-commy-offline") : t("ui.opening-commy");
+  if (view.firstLoad) return t("ui.setting-up-this-device");
   return t("ui.starting-commy");
+}
+
+function startupShownSteps({ phone = false, browser = false } = {}) {
+  return phone || browser ? STARTUP_STEPS.filter(key => key !== "update") : STARTUP_STEPS.slice();
+}
+
+function startupLead(view, keys) {
+  if (view.offline) return view.connection.detail;
+  if (view.restarting) return view.update.detail;
+  const working = keys.map(key => view[key]).filter(step => step.state === "working");
+  const counted = working.find(step => step.progress != null);
+  if (counted) return counted.detail;
+  if (working.length) return working[working.length - 1].detail;
+  return view[keys[keys.length - 1]].detail;
+}
+
+function startupFill(step) {
+  if (step.state === "working") return step.progress == null ? { width: 0, busy: true } : { width: step.progress, busy: false };
+  if (step.state === "waiting") return { width: 0, busy: false };
+  return { width: 100, busy: false };
+}
+
+const STARTUP_BUSY_SHARE = 0.3;
+
+function startupStepShare(step) {
+  if (step.state === "waiting") return 0;
+  if (step.state === "working") return step.progress == null ? STARTUP_BUSY_SHARE : step.progress / 100;
+  return 1;
+}
+
+function startupStarLook(view, keys) {
+  const settled = keys.every(key => startupStepSettled(view[key]));
+  const share = keys.reduce((sum, key) => sum + startupStepShare(view[key]), 0) / keys.length;
+  return {
+    hue: view.offline ? 0.1 : share,
+    energy: view.restarting ? 1.4 : settled ? 0.55 : 0.9,
+    dim: view.offline ? 1 : 0,
+  };
 }
 
 const STARTUP_MIN_SHOWN_MS = 2000;
@@ -88,6 +128,18 @@ function startupPreview(scene, ms) {
       offline: settled, restarting: false, ready: settled, can_skip: false,
     };
   }
+  if (scene === "fresh") {
+    const here = Math.max(0, Math.min(7, Math.floor((ms - 2000) / 450)));
+    const counting = here >= 7
+      ? startupPreviewStep("done", "Everything is up to date")
+      : startupPreviewStep("working", `Bringing your servers here, ${here} of 7`, Math.round((here / 7) * 100));
+    return {
+      connection: after(400, startupPreviewStep("working", "Checking your connection"), startupPreviewStep("done", "You are online")),
+      update: after(1000, startupPreviewStep("working", "Looking for a new version"), startupPreviewStep("done", "You have the latest version")),
+      sync: ms < 1200 ? startupPreviewStep("working", "Connecting to the sync service") : after(2000, startupPreviewStep("working", "Loading your account"), counting),
+      offline: false, restarting: false, ready: here >= 7, can_skip: ms >= 4000 && here < 7, first_load: true,
+    };
+  }
   if (scene === "update") {
     const progress = Math.max(0, Math.min(100, Math.round((ms - 1000) / 30)));
     const restarting = ms >= 4000;
@@ -113,5 +165,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     STARTUP_STEPS, STARTUP_STATES, STARTUP_MIN_SHOWN_MS, STARTUP_STEP_GAP_MS,
     readStartupStep, readStartup, startupTitle, startupPreview, emptyStartupPace, pacedStartup,
+    startupShownSteps, startupLead, startupFill, startupStarLook, STARTUP_BUSY_SHARE,
   };
 }

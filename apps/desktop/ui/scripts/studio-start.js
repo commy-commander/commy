@@ -34,7 +34,7 @@ function startRoomy() {
 }
 
 function studioStartSplash() {
-  for (const cover of document.querySelectorAll(".startup")) {
+  for (const cover of document.querySelectorAll(".startup:not(.sync-cover)")) {
     if (!cover.querySelector(":scope > .start-room") && typeof studioRoomMarkup === "function") {
       const room = document.createElement("div");
       room.className = "start-room";
@@ -49,8 +49,6 @@ function studioStartSplash() {
 
 function studioStartKeys(root) {
   const roomy = startRoomy();
-  const skip = document.getElementById("startup-skip");
-  if (skip) studioKeyDress(skip, "key", roomy);
   const unlock = document.getElementById("app-lock-unlock");
   if (unlock) studioKeyDress(unlock, "key primary", roomy);
   if (!root) return;

@@ -56,12 +56,13 @@ test("the star is busy while Commy starts and waits for you everywhere else", ()
   assert.ok(glue.includes('startStar(home, "waiting", home.querySelector(":scope > .welcome-mark"))'));
 });
 
-test("the welcome keys become the bright key and a glass key, and Open Commy now a glass key", () => {
+test("the welcome keys become the bright key and a glass key, and the sync cover keeps its own look", () => {
   assert.deepEqual(START_KEYS, { "btn-primary": "key primary", "btn-secondary": "key" });
   assert.equal(startKeyFor(["btn-primary"]), "key primary");
   assert.equal(startKeyFor(["btn-secondary", "x"]), "key");
   assert.equal(startKeyFor(["btn-link"]), null);
-  assert.ok(glue.includes('studioKeyDress(skip, "key", roomy)'));
+  assert.doesNotMatch(glue, /startup-skip/);
+  assert.ok(glue.includes('document.querySelectorAll(".startup:not(.sync-cover)")'));
 });
 
 test("ghost rows show only for an empty list with nothing typed", () => {
@@ -73,7 +74,7 @@ test("ghost rows show only for an empty list with nothing typed", () => {
   assert.ok(glue.includes("for (let i = 0; i < 7; i++)"));
 });
 
-test("starting up is the guide's offline pane: a thin slab, the star at 58, the title at 22, keys across the edge", () => {
+test("the covers that keep the card are the guide's offline pane: a thin slab, the star at 58, the title at 22", () => {
   const card = rule(`${R} .startup-card`);
   assert.match(card, /grid-template-columns: 58px minmax\(0, 1fr\);/);
   assert.match(card, /column-gap: 18px;/);
@@ -85,16 +86,6 @@ test("starting up is the guide's offline pane: a thin slab, the star at 58, the 
   assert.match(rule(`${R} .startup-card > .startup-logo`), /display: none;/);
   assert.match(rule(`${R} .startup-title`), /font: 700 22px\/1\.14 var\(--font-display\);/);
   assert.match(rule(`${R} .reopen-text`), /font: 400 15px\/1\.45 var\(--font\);/);
-  assert.match(rule(`${R} .startup-step`), /height: 58px;/);
-  assert.match(rule(`${R} .startup-step[data-state="working"] .startup-mark`), /var\(--yellow\)/);
-  assert.match(rule(`${R} .startup-step[data-state="done"] .startup-mark`), /color: var\(--green\);/);
-  assert.match(rule(`${R} .startup-name`), /font: 600 14\.5px\/1 var\(--font\);/);
-  assert.match(rule(`${R} .startup-detail`), /font: 400 12\.5px\/1\.2 var\(--font\);/);
-  assert.match(rule(`${R} .startup-skip.key`), /grid-column: 1 \/ -1;\n  grid-row: 4;\n  justify-self: end;\n  margin: 14px 0 0;/);
-  assert.ok(css.includes(`${R} .startup-skip.key:not(.shown) { display: none; }`));
-  assert.doesNotMatch(rule(`${R} .startup-skip.key`), /position: absolute|bottom: -/);
-  assert.ok(css.includes("@keyframes start-wait { 50% { opacity: .35; } }"));
-  assert.ok(css.includes(`@media (prefers-reduced-motion: reduce) {\n  ${R} .startup-step[data-state="working"] .startup-mark { animation: none; }\n}`));
 });
 
 test("the offline chip is a thin slab capsule", () => {
@@ -141,12 +132,13 @@ test("the conversation list on day one: a 36 capsule search and ghost rows that 
   assert.match(rule(`${R} .start-ghosts + .dm-list-empty`), /font: 400 15px\/1\.45 var\(--font\);/);
 });
 
-test("offline is waiting, not yours: tungsten on the offline connection mark and the chip's dot, red words only for a real failure", () => {
+test("offline is waiting, not yours: a calm cover and a tungsten chip dot, never red", () => {
   const sheet = css;
   const R = 'html[data-look="studio"]:not([data-fit="slim"])';
-  assert.ok(sheet.includes(`${R} #startup.offline #startup-connection[data-state="failed"] .startup-mark {\n  background: var(--accent-2);\n  color: var(--accent-2-ink);`));
   assert.ok(sheet.includes(`${R} .offline-chip > .offline-dot { background: var(--accent-2); }`));
-  assert.ok(sheet.includes(`${R} .startup-step[data-state="failed"] .startup-mark {\n  border: 0;\n  background: none;\n  box-shadow: none;\n  color: var(--danger-text);`));
+  const base = read("../styles/styles.css");
+  assert.ok(base.includes("#startup.sync-cover.offline::before { opacity: .35; }"));
+  assert.doesNotMatch(base, /#startup[^{]*\{[^}]*danger/);
   const code = read("../scripts/app.js");
   assert.ok(code.includes('$("startup").classList.toggle("offline", view.offline);'));
 });

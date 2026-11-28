@@ -1228,11 +1228,13 @@ impl Session {
     }
 
     fn announce_if_loaded(&self) {
-        let loaded = {
+        let (here, total) = {
             let client = self.client.borrow();
-            client.tickets.keys().all(|server| client.has(*server) || self.answered_by_sync(*server))
+            let here = client.tickets.keys().filter(|server| client.has(**server) || self.answered_by_sync(**server)).count();
+            (here, client.tickets.len())
         };
-        if loaded {
+        self.emit("web-servers-progress", json!({ "here": here, "total": total }));
+        if here == total {
             self.emit("web-servers-loaded", json!(self.client.borrow().list_servers().len()));
         }
     }

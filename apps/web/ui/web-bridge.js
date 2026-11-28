@@ -359,6 +359,11 @@
   let resolveUnlocked = null;
   let serversLoaded = false;
   let opened = false;
+  const starting = { signedIn: null, unlock: null, here: 0, total: 0, at: Date.now() };
+
+  function startupView() {
+    return webStartupView({ ...starting, online: navigator.onLine, loaded: serversLoaded, waitedMs: Date.now() - starting.at });
+  }
 
   function whenServersLoad() {
     if (serversLoaded) return Promise.resolve();
@@ -381,6 +386,7 @@
   }
 
   function settle(view) {
+    starting.unlock = view.state;
     const opening = view.state === "unlocked";
     if (opened) return;
     opened = opening;
@@ -505,6 +511,13 @@
   async function invoke(cmd, args, options) {
     const fallback = webDefault(cmd);
     if (fallback.known) return fallback.value;
+    if (cmd === "startup_status" || cmd === "startup_first_load") return startupView();
+    if (cmd === "startup_continue") return null;
+    if (cmd === "account_status") {
+      const status = await backend(cmd, args);
+      starting.signedIn = Boolean(status && status.signed_in);
+      return status;
+    }
     if (cmd === "take_pending_invite_link") return takePendingInvite();
     if (cmd === "open_url") return openLinkInNewTab(window, args && args.url);
     if (cmd === "account_begin_sign_in") {
@@ -583,6 +596,7 @@
 
   listeners.set("web-unlock-changed", new Map([[0, e => (e.payload.state === "unlocked" ? settle(e.payload) : !opened && paintUnlock(e.payload))]]));
   listeners.set("web-servers-loaded", new Map([[0, () => { serversLoaded = true; }]]));
+  listeners.set("web-servers-progress", new Map([[0, e => Object.assign(starting, { here: e.payload.here, total: e.payload.total })]]));
   listeners.set("web-account-moved", new Map([[0, e => tellMoved(e.payload)]]));
 
   window.__TAURI__ = {

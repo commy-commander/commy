@@ -53,25 +53,29 @@
   <link rel="stylesheet" id="studio-contrast" href="styles/studio-contrast.css" media="not all" />
 </head>
 <body>
-  <div class="startup" id="startup" role="status" aria-live="polite">
-    <div class="startup-card">
-      <img class="startup-logo" src="images/commy-star.svg" alt="" width="64" height="64" draggable="false" />
-      <h1 class="startup-title" id="startup-title" data-i18n="ui.starting-commy">Starting Commy</h1>
-      <ol class="startup-steps">
-        <li class="startup-step" id="startup-connection" data-state="working">
-          <span class="startup-mark" aria-hidden="true"><svg class="startup-icon startup-icon-done" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="startup-icon startup-icon-skipped" viewBox="0 0 24 24" width="14" height="14"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="startup-icon startup-icon-failed" viewBox="0 0 24 24" width="14" height="14"><path d="M12 6.5v7M12 17.5v.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span>
-          <span class="startup-text"><span class="startup-name" data-i18n="ui.connection">Connection</span><span class="startup-detail" data-i18n="ui.checking-your-connection">Checking your connection</span></span>
+  <div class="startup sync-cover" id="startup">
+    <div class="sync-orb" aria-hidden="true">
+      <canvas class="sync-sky" id="startup-sky"></canvas>
+      <img class="sync-still hidden" id="startup-still" src="images/commy-star.svg" alt="" draggable="false" />
+    </div>
+    <div class="sync-copy">
+      <h1 class="sync-title" id="startup-title" data-i18n="ui.starting-commy">Starting Commy</h1>
+      <p class="sync-lead" id="startup-lead" role="status" aria-live="polite" data-i18n="ui.checking-your-connection">Checking your connection</p>
+      <ol class="sync-steps">
+        <li class="sync-step" id="startup-connection" data-state="working">
+          <span class="sync-track" aria-hidden="true"><span class="sync-fill"></span><span class="sync-shim"></span></span>
+          <span class="sync-name"><span class="sync-mark" aria-hidden="true"><svg class="sync-icon sync-icon-done" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="sync-icon sync-icon-skipped" viewBox="0 0 24 24" width="14" height="14"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="sync-icon sync-icon-failed" viewBox="0 0 24 24" width="14" height="14"><path d="M12 6.5v7M12 17.5v.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span data-i18n="ui.connection">Connection</span></span>
         </li>
-        <li class="startup-step native-only" id="startup-update" data-state="waiting">
-          <span class="startup-mark" aria-hidden="true"><svg class="startup-icon startup-icon-done" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="startup-icon startup-icon-skipped" viewBox="0 0 24 24" width="14" height="14"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="startup-icon startup-icon-failed" viewBox="0 0 24 24" width="14" height="14"><path d="M12 6.5v7M12 17.5v.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span>
-          <span class="startup-text"><span class="startup-name" data-i18n="settings.tab.updates">Updates</span><span class="startup-detail" data-i18n="ui.waiting-for-the-connection">Waiting for the connection</span><span class="startup-bar" aria-hidden="true"><span class="startup-fill"></span></span></span>
+        <li class="sync-step native-only" id="startup-update" data-state="waiting">
+          <span class="sync-track" aria-hidden="true"><span class="sync-fill"></span><span class="sync-shim"></span></span>
+          <span class="sync-name"><span class="sync-mark" aria-hidden="true"><svg class="sync-icon sync-icon-done" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="sync-icon sync-icon-skipped" viewBox="0 0 24 24" width="14" height="14"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="sync-icon sync-icon-failed" viewBox="0 0 24 24" width="14" height="14"><path d="M12 6.5v7M12 17.5v.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span data-i18n="settings.tab.updates">Updates</span></span>
         </li>
-        <li class="startup-step" id="startup-sync" data-state="waiting">
-          <span class="startup-mark" aria-hidden="true"><svg class="startup-icon startup-icon-done" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="startup-icon startup-icon-skipped" viewBox="0 0 24 24" width="14" height="14"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="startup-icon startup-icon-failed" viewBox="0 0 24 24" width="14" height="14"><path d="M12 6.5v7M12 17.5v.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span>
-          <span class="startup-text"><span class="startup-name" data-i18n="ui.sync">Sync</span><span class="startup-detail" data-i18n="ui.waiting-for-the-connection">Waiting for the connection</span></span>
+        <li class="sync-step" id="startup-sync" data-state="waiting">
+          <span class="sync-track" aria-hidden="true"><span class="sync-fill"></span><span class="sync-shim"></span></span>
+          <span class="sync-name"><span class="sync-mark" aria-hidden="true"><svg class="sync-icon sync-icon-done" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="sync-icon sync-icon-skipped" viewBox="0 0 24 24" width="14" height="14"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="sync-icon sync-icon-failed" viewBox="0 0 24 24" width="14" height="14"><path d="M12 6.5v7M12 17.5v.01" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span data-i18n="ui.sync">Sync</span></span>
         </li>
       </ol>
-      <button class="btn-link startup-skip" id="startup-skip" type="button" data-i18n="ui.open-commy-now">Open Commy now</button>
+      <button class="sync-skip" id="startup-skip" type="button" data-i18n="ui.open-commy-now">Open Commy now</button>
     </div>
   </div>
   <div class="startup reopen hidden" id="reopen" role="alertdialog" aria-labelledby="reopen-title" aria-describedby="reopen-text">
@@ -4074,6 +4078,7 @@
   <script src="scripts/tint.js"></script>
   <script src="scripts/accessibility.js"></script>
   <script src="scripts/updates.js"></script>
+  <script src="scripts/sync-star.js"></script>
   <script src="scripts/startup.js"></script>
   <script src="scripts/app-lock.js"></script>
   <script src="scripts/diagnostics.js"></script>

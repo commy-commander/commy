@@ -9,8 +9,6 @@ const WEB_DEFAULTS = {
   get_overlay_settings: { enabled: false, corner: "top-left", opacity: 0.9, show_chat: false, show_everyone: false, pictures_only: false, stack_vertical: false, toggle_hotkey: "", chat_hotkey: "" },
   overlay_hotkey_problems: [],
   voice_hotkey_problems: [],
-  startup_status: null,
-  startup_continue: null,
   get_update_status: WEB_UPDATE_STATUS,
   check_for_updates: WEB_UPDATE_STATUS,
   get_storage_settings: { keep: "90", servers: {} },
@@ -33,6 +31,38 @@ const WEB_DEFAULTS = {
 
 const WEB_SERVER_WAIT_MS = 20000;
 const WEB_SESSION_CHECK_MS = 45_000;
+const WEB_START_SKIP_AFTER_MS = 4000;
+const WEB_WAITS_FOR_YOU = ["locked", "signed_out"];
+
+function webStartupStep(state, detail, progress = null) {
+  return { state, detail, progress };
+}
+
+function webServersStep({ online, unlock, here, total, loaded }) {
+  if (loaded) return webStartupStep("done", "Everything is up to date");
+  if (!online) return webStartupStep("skipped", "Your servers catch up once you are online");
+  if (unlock !== "unlocked") return webStartupStep("working", "Opening your account");
+  if (!total) return webStartupStep("working", "Loading your servers");
+  const counted = Math.min(here, total);
+  return webStartupStep("working", `Bringing your servers here, ${counted} of ${total}`, Math.round((counted / total) * 100));
+}
+
+function webStartupView({ online = true, signedIn = null, unlock = null, here = 0, total = 0, loaded = false, waitedMs = 0 } = {}) {
+  if (signedIn === false || WEB_WAITS_FOR_YOU.includes(unlock)) return null;
+  const sync = webServersStep({ online, unlock, here, total, loaded });
+  const ready = sync.state !== "working";
+  return {
+    connection: online ? webStartupStep("done", "You are online") : webStartupStep("failed", "You are offline. Opening what is saved in this browser."),
+    update: webStartupStep("skipped", "Your browser always opens the newest Commy"),
+    sync,
+    offline: !online,
+    restarting: false,
+    ready,
+    can_skip: !ready && waitedMs >= WEB_START_SKIP_AFTER_MS,
+    first_load: false,
+  };
+}
+
 const WEB_SESSION_CHECK_SOONEST_MS = 10_000;
 
 function webSessionCheckDue(lastAt, now) {
@@ -342,5 +372,5 @@ function webBrowserCopy(idb) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome };
+  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome };
 }

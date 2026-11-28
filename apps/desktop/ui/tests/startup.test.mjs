@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const {
   STARTUP_STEPS, STARTUP_MIN_SHOWN_MS, STARTUP_STEP_GAP_MS,
   readStartup, readStartupStep, startupTitle, startupPreview, emptyStartupPace, pacedStartup,
+  startupShownSteps, startupLead, startupFill, startupStarLook, STARTUP_BUSY_SHARE,
 } = require("../scripts/startup.js");
 
 const ui = join(import.meta.dirname, "..");
@@ -200,12 +201,12 @@ test("the default preview scene also lands its steps one by one", () => {
 });
 
 test("the loader closes from the paced view, keeps skip and the offline linger, and opens at once without a backend", () => {
-  const loader = /function runStartupLoader\(\) \{[\s\S]*?\r?\n\}\r?\n/.exec(app)[0];
+  const loader = /function runStartupLoader\([^)]*\) \{[\s\S]*?\r?\n\}\r?\n/.exec(app)[0];
   assert.match(loader, /pacedStartup\(last, pace, shownAt, Date\.now\(\)\)/);
   assert.match(loader, /if \(!paced\.canClose\) return;/);
   assert.match(loader, /last\.offline \? STARTUP_OFFLINE_LINGER_MS : 0/);
   assert.match(loader, /if \(!view\) return finish\(\);/);
-  assert.match(loader, /\$\("startup-skip"\)\.addEventListener\("click", finish\)/);
+  assert.match(loader, /\$\("startup-skip"\)\.onclick = finish;/);
   assert.doesNotMatch(loader, /if \(view\.ready\)/);
 });
 
@@ -231,4 +232,102 @@ test("a loader stuck on loading the account closes once a later answer settles s
     paced = pacedStartup(later, paced.pace, shownAt, now);
   }
   assert.equal(paced.canClose, true);
+});
+
+const step = (state, detail = "", progress = null) => ({ state, detail, progress });
+
+test("a new device says it is setting up until it opens", () => {
+  assert.equal(startupTitle(readStartup({ first_load: true })), "Setting up this device");
+  assert.equal(startupTitle(readStartup({ first_load: true, ready: true })), "Opening Commy");
+  assert.equal(readStartup({}).firstLoad, false);
+});
+
+test("desktop shows three parts, while phones and the browser leave out updates", () => {
+  assert.deepEqual(startupShownSteps(), ["connection", "update", "sync"]);
+  assert.deepEqual(startupShownSteps({ phone: true }), ["connection", "sync"]);
+  assert.deepEqual(startupShownSteps({ browser: true }), ["connection", "sync"]);
+});
+
+test("the one line says what is happening now, preferring a real count", () => {
+  const keys = ["connection", "update", "sync"];
+  const view = readStartup({
+    connection: step("done", "You are online"),
+    update: step("working", "Downloading Commy 1.2.1", 40),
+    sync: step("working", "Loading your account"),
+  });
+  assert.equal(startupLead(view, keys), "Downloading Commy 1.2.1");
+  assert.equal(startupLead(view, ["connection", "sync"]), "Loading your account");
+  const settled = readStartup({ connection: step("done", "You are online"), update: step("done", "You have the latest version"), sync: step("done", "Everything is up to date") });
+  assert.equal(startupLead(settled, keys), "Everything is up to date");
+  const offline = readStartup({ connection: step("failed", "Offline. Opening what is saved on this device."), update: step("skipped", "x"), sync: step("skipped", "y"), offline: true });
+  assert.equal(startupLead(offline, keys), "Offline. Opening what is saved on this device.");
+  const restarting = readStartup({ connection: step("done", "a"), update: step("working", "Restarting into Commy 1.2.1"), sync: step("working", "Loading your account", 50), restarting: true });
+  assert.equal(startupLead(restarting, keys), "Restarting into Commy 1.2.1");
+});
+
+test("a part fills only by a real number, and shimmers when there is none", () => {
+  assert.deepEqual(startupFill(step("working", "", 42)), { width: 42, busy: false });
+  assert.deepEqual(startupFill(step("working")), { width: 0, busy: true });
+  assert.deepEqual(startupFill(step("waiting")), { width: 0, busy: false });
+  for (const state of ["done", "skipped", "failed"]) assert.deepEqual(startupFill(step(state)), { width: 100, busy: false });
+});
+
+test("the star warms as the parts finish, calms when done, and cools offline", () => {
+  const keys = ["connection", "sync"];
+  const start = startupStarLook(readStartup({ connection: step("working"), sync: step("waiting") }), keys);
+  assert.equal(start.hue, STARTUP_BUSY_SHARE / 2);
+  assert.equal(start.energy, 0.9);
+  const half = startupStarLook(readStartup({ connection: step("done"), sync: step("working", "", 50) }), keys);
+  assert.equal(half.hue, 0.75);
+  const done = startupStarLook(readStartup({ connection: step("done"), sync: step("done") }), keys);
+  assert.deepEqual(done, { hue: 1, energy: 0.55, dim: 0 });
+  const offline = startupStarLook(readStartup({ connection: step("failed"), sync: step("skipped"), offline: true }), keys);
+  assert.equal(offline.dim, 1);
+  assert.ok(offline.hue < 0.2);
+  assert.equal(startupStarLook(readStartup({ connection: step("done"), sync: step("working"), restarting: true }), keys).energy, 1.4);
+});
+
+test("the new device preview counts servers in with real numbers, then opens", () => {
+  const counting = readStartup(startupPreview("fresh", 3000));
+  assert.equal(counting.firstLoad, true);
+  assert.equal(counting.sync.state, "working");
+  assert.match(counting.sync.detail, /^Bringing your servers here, \d of 7$/);
+  assert.ok(counting.sync.progress > 0);
+  const done = readStartup(startupPreview("fresh", 6000));
+  assert.equal(done.ready, true);
+  assert.equal(done.sync.detail, "Everything is up to date");
+});
+
+test("the cover is the installer star with one line and a part per step", () => {
+  assert.match(page, /<div class="startup sync-cover" id="startup">/);
+  assert.match(page, /<canvas class="sync-sky" id="startup-sky"><\/canvas>/);
+  assert.match(page, /id="startup-still" src="images\/commy-star.svg"/);
+  assert.match(page, /<p class="sync-lead" id="startup-lead" role="status" aria-live="polite"/);
+  assert.ok(page.indexOf("scripts/sync-star.js") < page.indexOf("scripts/startup.js"));
+  for (const key of STARTUP_STEPS) assert.match(page, new RegExp(`<li class="sync-step[^"]*" id="startup-${key}"`));
+  const star = readFileSync(join(ui, "scripts", "sync-star.js"), "utf8");
+  const installer = readFileSync(join(ui, "..", "..", "installer", "ui", "star.js"), "utf8");
+  for (const part of ["const COUNT = 15000;", "const HALO_SHARE = 0.15;", "function shellSpot()", "float ripple = noise(dir * 4.0 - vec3(uTime * 0.5));"]) {
+    assert.ok(star.includes(part), part);
+    assert.ok(installer.includes(part), part);
+  }
+  assert.doesNotMatch(star, /\/\/|\/\*/);
+});
+
+test("the star holds still for people who ask for less motion, and stops once the cover closes", () => {
+  assert.match(app, /startupStar\.still\(startupCalm\(\)\)/);
+  assert.match(app, /window\.addEventListener\("load", \(\) => requestAnimationFrame\(lightStartupStar\), \{ once: true \}\);/);
+  assert.match(app, /hasAttribute\("data-reduced-motion"\)/);
+  assert.match(app, /if \(startupStar\) startupStar\.stop\(\);/);
+  const css = readFileSync(join(ui, "styles", "styles.css"), "utf8");
+  assert.match(css, /html\[data-reduced-motion\] #startup \.sync-shim \{ animation: none;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.startup \{ transition: none; \}\n  html #startup \.sync-shim \{ animation: none;/);
+});
+
+test("signing in on a new device brings the cover back to count servers in", () => {
+  assert.match(app, /else await openFirstLoad\(\);/);
+  assert.match(app, /if \(firstLoad\) invoke\("startup_first_load"\)\.then\(apply, finish\)\.then\(poll\);/);
+  assert.match(app, /if \(startupNeedsYou\(\)\) return finish\(\);/);
+  assert.match(backend, /pub fn begin_first_load\(\)/);
+  assert.match(readFileSync(join(ui, "..", "src-tauri", "src", "lib.rs"), "utf8"), /startup_first_load,/);
 });

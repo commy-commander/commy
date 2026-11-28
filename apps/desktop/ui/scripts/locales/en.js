@@ -2164,6 +2164,7 @@ const LOCALE_EN = {
   "ui.restart": "Restart",
   "ui.restart-now": "Restart Now",
   "ui.restarting-to-finish-the-update": "Restarting to finish the update",
+  "ui.setting-up-this-device": "Setting up this device",
   "ui.retry": "Retry",
   "ui.revoke": "Revoke",
   "ui.right-now-this-server-syncs-through": "Right now this server syncs through Commy.chat, Commy's official sync server.",

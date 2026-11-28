@@ -8582,6 +8582,13 @@ async fn startup_status(handle: tauri::AppHandle) -> CmdResult<startup::StartupV
 #[tauri::command]
 async fn startup_continue(handle: tauri::AppHandle) -> CmdResult<startup::StartupView> {
     startup::hand_off();
+    startup::end_first_load();
+    Ok(startup::current(&handle).await)
+}
+
+#[tauri::command]
+async fn startup_first_load(handle: tauri::AppHandle) -> CmdResult<startup::StartupView> {
+    startup::begin_first_load();
     Ok(startup::current(&handle).await)
 }
 
@@ -9452,6 +9459,7 @@ pub fn run() {
             set_update_channel,
             startup_status,
             startup_continue,
+            startup_first_load,
             get_update_status,
             check_for_updates,
             restart_to_update,
