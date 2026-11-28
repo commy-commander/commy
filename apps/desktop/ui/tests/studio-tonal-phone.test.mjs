@@ -14,6 +14,7 @@ const app = read("scripts", "app.js");
 const glue = read("scripts", "studio-phone.js");
 const P = 'html[data-look="studio"][data-fit="slim"]:root';
 const K = 'html[data-look="studio"][data-fit="slim"].keyboard-up:root';
+const Q = 'html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root';
 
 const rule = selector => {
   const start = css.indexOf(`${selector} {`);
@@ -45,11 +46,41 @@ test("the tab bar sits closer to the home bar and stands on the website's glow, 
   for (const file of ["stars-a.svg", "stars-b.svg"]) assert.match(read("images", file), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
 });
 
-test("the picked tab keeps its icon on the line and wears a tinted pill instead", () => {
+test("the picked tab turns periwinkle with a short line under its name, and no pill", () => {
   assert.match(rule(`${P} .hzn .tab .ic`), /translate: none;/);
-  assert.match(rule(`${P} .hzn .tab .ic::before`), /width: 60px;\n  height: 34px;[\s\S]*border-radius: 999px;\n  background: transparent;/);
-  assert.ok(css.includes(`${P} .hzn .tab.on .ic::before { background: var(--pick); }`));
-  assert.ok(css.includes(`${P} .hzn .tab.on .ic { color: var(--accent-lit); }`));
+  assert.equal(css.includes(".ic::before"), false);
+  assert.ok(css.includes(`${P} .hzn .tab.on,\n${P} .hzn .tab.on .ic { color: var(--accent-lit); }`));
+  const line = rule(`${P} .hzn .tab.on::after`);
+  assert.match(line, /bottom: 6px;\n  width: 22px;\n  height: 3px;/);
+  assert.match(line, /background: var\(--accent-lit\);/);
+});
+
+test("outside a call the bar keeps four tabs, and during a call You moves to a bubble at the top right", () => {
+  const tabs = glue.slice(glue.indexOf("const STUDIO_TABS = ["), glue.indexOf("];", glue.indexOf("const STUDIO_TABS = [")));
+  assert.deepEqual([...tabs.matchAll(/id: "(\w+)"/g)].map(match => match[1]), ["home", "messages", "live", "you"]);
+  assert.ok(css.includes(`${P} .pt-you-bubble { display: none; }`));
+  assert.ok(css.includes(`${Q} .hzn.in-voice .tab[data-tab="you"] { display: none; }`));
+  const bubble = rule(`${Q} .app.pt-in-voice[data-pane="list"] > .pt-you-bubble`);
+  assert.match(bubble, /position: fixed;/);
+  assert.match(bubble, /top: calc\(env\(safe-area-inset-top\) \+ 12px\);\n  right: 16px;/);
+  assert.match(bubble, /width: 44px;\n  height: 44px;/);
+  assert.ok(css.includes(`${Q} .app.pt-in-voice[data-pane="list"][data-tab="you"] > .pt-you-bubble { box-shadow: 0 0 0 2px var(--accent-lit); }`));
+  assert.ok(css.includes(`${Q} .app.pt-in-voice .sidebar-header > .pt-news:not([hidden]) { margin-right: 52px; }`));
+  assert.match(glue, /youBubble\.onclick = \(\) => openPhoneTab\("you"\);/);
+  assert.match(glue, /voiceSheet, youBubble, bar\);/);
+  assert.match(glue, /if \(inVoice\) paintYouBubble\(\);\n\s+else closeVoiceSheet\(\);/);
+});
+
+test("counts, the news capsule and the friend request card use the Tonal colours instead of orange", () => {
+  assert.ok(css.includes(`${P} .hzn .tab .badge { background: var(--accent); color: #ffffff; }`));
+  assert.ok(css.includes(`${P} .pt-count,`));
+  assert.ok(css.includes(`${P} .sidebar-header > .pt-news:not([hidden]) { background: var(--bg-raised); box-shadow: none; }`));
+  assert.ok(css.includes(`${P} .app[data-pane="list"] .dm-thread.pt-wait { background: var(--tonal); box-shadow: none; color: var(--tonal-ink); }`));
+  assert.ok(css.includes(`${P} .app[data-pane="list"] .pt-wait .friend-yes { background: var(--on-fill); box-shadow: var(--on-lift); color: #ffffff; }`));
+  assert.equal(css.includes("accent-2"), false);
+  const dot = rule(`${P} .pt-news > .pt-count`);
+  assert.match(dot, /width: 10px; min-width: 0; height: 10px;/);
+  assert.match(dot, /color: transparent; font-size: 0;/);
 });
 
 test("the voice room's Mic key is the same size and height as the keys beside it", () => {

@@ -219,6 +219,12 @@ function buildStudioPhone() {
   pick.setAttribute("role", "dialog");
   const cue = studioNode("span", "pt-reply-cue", '<span class="rk"><i data-i="reply" class="cue-reply"></i><i data-i="ellipsis" class="cue-menu"></i></span>');
   cue.id = "pt-reply-cue";
+  const youBubble = el("button", "pt-you-bubble");
+  youBubble.id = "pt-you-bubble";
+  youBubble.type = "button";
+  youBubble.setAttribute("aria-label", t("settings.group.you"));
+  youBubble.dataset.i18nAriaLabel = "settings.group.you";
+  youBubble.onclick = () => openPhoneTab("you");
   const bar = studioNode("nav", "hzn", horizonMarkup());
   bar.id = "horizon";
   bar.setAttribute("aria-label", t("ui.places"));
@@ -234,7 +240,7 @@ function buildStudioPhone() {
   voiceSheet.id = "pt-voice-sheet";
   voiceSheet.setAttribute("role", "dialog");
   voiceSheet.setAttribute("aria-label", t("settings.tab.voice"));
-  app.append(title, live, you, profile, scrim, hold, pick, search, cue, room, voiceScrim, voiceSheet, bar);
+  app.append(title, live, you, profile, scrim, hold, pick, search, cue, room, voiceScrim, voiceSheet, youBubble, bar);
   const watch = studioNode("div", "pt-watch", watchMarkup());
   watch.id = "pt-watch";
   $("stage-view").appendChild(watch);
@@ -839,7 +845,8 @@ function syncHorizonVoice() {
   if (h.bar.classList.contains("in-voice") !== inVoice) {
     h.bar.classList.toggle("in-voice", inVoice);
     $("app").classList.toggle("pt-in-voice", inVoice);
-    if (!inVoice) closeVoiceSheet();
+    if (inVoice) paintYouBubble();
+    else closeVoiceSheet();
     paintChatHeader();
     if (studioPhone.calm) layHorizon();
     else {
@@ -1115,6 +1122,14 @@ function openLiveStream(stream) {
   return openLiveRoom(stream.room, stream);
 }
 
+function paintYouBubble() {
+  const bubble = $("pt-you-bubble");
+  if (!bubble || !state.user) return;
+  const face = makeAvatar(state.user.id, state.user.display_name || state.user.username, "avatar");
+  face.appendChild(el("span", "presence-dot " + (state.user.presence || "online")));
+  bubble.replaceChildren(face);
+}
+
 function paintYouPage() {
   if (!state.user) return;
   const name = state.user.display_name || state.user.username;
@@ -1123,6 +1138,7 @@ function paintYouPage() {
   paintAvatar(avatar, state.user.id, name);
   avatar.appendChild(el("span", "presence-dot " + (state.user.presence || "online")));
   paintBarEffect(avatar.parentElement, state.user.card_effect);
+  paintYouBubble();
   $("pt-me-name").textContent = name;
   paintPresenceLine();
   const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
