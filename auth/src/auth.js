@@ -19,6 +19,7 @@ import { commyHomeKeys, createHomeKeys } from "./home-keys.js";
 import { commyServerProof } from "./server-proof.js";
 import { commyMoved } from "./moved.js";
 import { commyPasses, PASS_ISSUE_PATH, PASS_KEYS_PATH } from "./passes.js";
+import { commyRelayTicket, RELAY_TICKET_PATH } from "./relay-ticket.js";
 import { commyDirectory } from "./directory.js";
 import { commyDoorbell } from "./doorbell.js";
 import { commyEmailPreferences } from "./email-preferences.js";
@@ -135,6 +136,7 @@ export function buildAuthOptions(config, { pool, send, fetch, redis = null, home
     commyMoved({ home: config.baseURL }),
     commySuspension(),
     commyPasses({ abuseContact: config.abuseContact }),
+    commyRelayTicket({ serverKey: config.serverKey, home: config.baseURL, abuseContact: config.abuseContact }),
   ];
 
   if (config.doorbell) plugins.push(commyDoorbell({ redis }));
@@ -293,6 +295,7 @@ export function buildAuthOptions(config, { pool, send, fetch, redis = null, home
         "/commy/home-key": { window: 60, max: 30 },
         [PASS_KEYS_PATH]: { window: 60, max: 60 },
         [PASS_ISSUE_PATH]: { window: 60, max: 20 },
+        [RELAY_TICKET_PATH]: { window: 600, max: 10 },
         "/commy/moved": { window: 60, max: 30 },
         "/commy/moved/set": { window: 600, max: 10 },
         "/passkey/verify-authentication": { window: 60, max: 10 },

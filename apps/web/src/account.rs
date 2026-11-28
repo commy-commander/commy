@@ -16,6 +16,7 @@ pub const DISCOVERY_PATH: &str = "/.well-known/commy-auth.json";
 pub const MOVED_PATH: &str = "/api/auth/commy/moved";
 pub const DELETE_START_PATH: &str = "/api/auth/commy/account/delete/start";
 pub const DELETE_FINISH_PATH: &str = "/api/auth/commy/account/delete/finish";
+pub const RELAY_TICKET_PATH: &str = "/api/auth/commy/relay-ticket";
 
 pub const DEVICE_SECRET_KEY: &str = "commy.device";
 pub const ENTRY_KEY_KEY: &str = "commy.entry-key";
@@ -166,6 +167,8 @@ pub struct Features {
     pub media: bool,
     #[serde(default)]
     pub stickers: bool,
+    #[serde(default, rename = "relayTickets")]
+    pub relay_tickets: bool,
 }
 
 pub fn features(reply: &Reply) -> Features {
@@ -178,6 +181,43 @@ pub fn features(reply: &Reply) -> Features {
         return Features::default();
     }
     serde_json::from_str::<Discovery>(&reply.body).map(|d| d.features).unwrap_or_default()
+}
+
+pub const RELAY_TICKET_KEY: &str = "commy.relay-ticket";
+const TICKET_USABLE_FOR_MS: i64 = 60 * 60 * 1000;
+const TICKET_RENEW_BEFORE_MS: i64 = 10 * 24 * 60 * 60 * 1000;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeldTicket {
+    pub origin: String,
+    pub node: String,
+    pub ticket: String,
+    pub expires: i64,
+}
+
+pub fn issued_ticket(reply: &Reply, origin: &str, node: &str) -> Option<HeldTicket> {
+    #[derive(Deserialize)]
+    struct Issued {
+        ticket: String,
+        expires: i64,
+    }
+    if !reply.ok() {
+        return None;
+    }
+    let issued = serde_json::from_str::<Issued>(&reply.body).ok().filter(|issued| issued.ticket.starts_with("v1."))?;
+    Some(HeldTicket { origin: origin.into(), node: node.into(), ticket: issued.ticket, expires: issued.expires })
+}
+
+fn held_ticket(stored: Option<&str>, origin: &str, node: &str) -> Option<HeldTicket> {
+    serde_json::from_str::<HeldTicket>(stored?).ok().filter(|held| held.origin == origin && held.node == node)
+}
+
+pub fn usable_ticket(stored: Option<&str>, origin: &str, node: &str, now: i64) -> Option<String> {
+    held_ticket(stored, origin, node).filter(|held| held.expires - now > TICKET_USABLE_FOR_MS).map(|held| held.ticket)
+}
+
+pub fn wants_new_ticket(stored: Option<&str>, origin: &str, node: &str, now: i64) -> bool {
+    held_ticket(stored, origin, node).is_none_or(|held| held.expires - now < TICKET_RENEW_BEFORE_MS)
 }
 
 pub fn encode_component(text: &str) -> String {
@@ -611,6 +651,28 @@ mod tests {
         let reply = Reply { status: 200, body: r#"{"features":{"gifs":true,"media":true}}"#.into() };
         assert_eq!(features(&reply), Features { gifs: true, media: true, ..Features::default() });
         assert_eq!(features(&Reply { status: 500, body: String::new() }), Features::default());
+        let tickets = Reply { status: 200, body: r#"{"features":{"relayTickets":true}}"#.into() };
+        assert!(features(&tickets).relay_tickets);
+    }
+
+    #[test]
+    fn a_relay_ticket_is_read_from_its_account_server_reply_and_kept_while_it_lasts() {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
+        let origin = "https://friends.example.org";
+        let issued = Reply { status: 200, body: format!(r#"{{"ticket":"v1.aGk.ab.1.cd","expires":{}}}"#, 30 * DAY) };
+        let held = issued_ticket(&issued, origin, "ab").unwrap();
+        assert_eq!(held.ticket, "v1.aGk.ab.1.cd");
+        assert_eq!(issued_ticket(&Reply { status: 403, body: issued.body.clone() }, origin, "ab"), None);
+        assert_eq!(issued_ticket(&Reply { status: 200, body: r#"{"ticket":"other","expires":1}"#.into() }, origin, "ab"), None);
+        let stored = serde_json::to_string(&held).unwrap();
+        assert_eq!(usable_ticket(Some(&stored), origin, "ab", 0).as_deref(), Some("v1.aGk.ab.1.cd"));
+        assert_eq!(usable_ticket(Some(&stored), origin, "ab", 30 * DAY), None, "ended");
+        assert_eq!(usable_ticket(Some(&stored), "https://commy.chat", "ab", 0), None, "another account server");
+        assert_eq!(usable_ticket(Some(&stored), origin, "cd", 0), None, "another browser key");
+        assert_eq!(usable_ticket(Some("junk"), origin, "ab", 0), None);
+        assert!(!wants_new_ticket(Some(&stored), origin, "ab", 0));
+        assert!(wants_new_ticket(Some(&stored), origin, "ab", 21 * DAY));
+        assert!(wants_new_ticket(None, origin, "ab", 0));
     }
 
     #[test]

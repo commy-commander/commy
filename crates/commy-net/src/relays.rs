@@ -58,6 +58,13 @@ pub fn relay_map_with(own: &[String], address_discovery_port: u16) -> Result<Rel
     Ok(map)
 }
 
+pub fn with_ticket(own: RelayMap, ticket: Option<String>) -> RelayMap {
+    match ticket {
+        Some(ticket) => own.with_auth_token(ticket),
+        None => own,
+    }
+}
+
 pub fn fallback_relays(own: &RelayMap) -> Vec<Arc<RelayConfig>> {
     iroh::defaults::prod::default_relay_map()
         .relays::<Vec<Arc<RelayConfig>>>()
@@ -152,6 +159,7 @@ pub fn public_relay_urls() -> Vec<RelayUrl> {
 #[derive(Clone)]
 pub struct Relays {
     own: Arc<Vec<RelayUrl>>,
+    ticket: Arc<std::sync::RwLock<Option<String>>>,
     rooms: Arc<std::sync::RwLock<Vec<RelayUrl>>>,
     set_aside: Arc<tokio::sync::Mutex<Vec<Arc<RelayConfig>>>>,
     failed: Arc<std::sync::Mutex<Option<(RelayUrl, n0_future::time::Instant)>>>,
@@ -160,7 +168,29 @@ pub struct Relays {
 
 impl Relays {
     pub fn new(own: Vec<RelayUrl>) -> Self {
-        Self { own: Arc::new(own), rooms: Arc::default(), set_aside: Arc::default(), failed: Arc::default(), quiet_since: Arc::default() }
+        Self {
+            own: Arc::new(own),
+            ticket: Arc::default(),
+            rooms: Arc::default(),
+            set_aside: Arc::default(),
+            failed: Arc::default(),
+            quiet_since: Arc::default(),
+        }
+    }
+
+    pub fn ticket(&self) -> Option<String> {
+        self.ticket.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn ticketed(&self, config: Arc<RelayConfig>) -> Arc<RelayConfig> {
+        match self.ticket() {
+            Some(ticket) if !public_relay_urls().contains(&config.url) => Arc::new(config.as_ref().clone().with_auth_token(ticket)),
+            _ => config,
+        }
+    }
+
+    pub fn present_ticket(&self, ticket: String) {
+        *self.ticket.write().unwrap_or_else(|e| e.into_inner()) = Some(ticket);
     }
 
     pub fn room(&self) -> Option<RelayUrl> {
@@ -263,7 +293,7 @@ impl Relays {
         }
         for room in rooms {
             let url = room.url.clone();
-            if let Some(before) = endpoint.insert_relay(url.clone(), room).await {
+            if let Some(before) = endpoint.insert_relay(url.clone(), self.ticketed(room)).await {
                 if current.is_empty() {
                     set_aside.push(before);
                 }
@@ -591,6 +621,44 @@ mod tests {
         async fn on_connect(&self, _request: &iroh_relay::server::ClientRequest) -> iroh_relay::server::Access {
             iroh_relay::server::Access::Deny { reason: Some("not signed in here".into()) }
         }
+    }
+
+    #[derive(Debug)]
+    struct TicketsOnly;
+
+    impl iroh_relay::server::AccessControl for TicketsOnly {
+        async fn on_connect(&self, request: &iroh_relay::server::ClientRequest) -> iroh_relay::server::Access {
+            if request.auth_token().as_deref() == Some("ticket") {
+                iroh_relay::server::Access::Allow
+            } else {
+                iroh_relay::server::Access::Deny { reason: Some("not signed in here".into()) }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_app_from_another_home_gets_onto_the_relay_with_its_ticket() {
+        let (ours_map, ours, _ours) = iroh::test_utils::run_relay_server_with_access(true, Arc::new(TicketsOnly)).await.unwrap();
+        let without = endpoint_on(&only(&ours_map, &ours)).await;
+        let ticketed = with_ticket(ours_map.clone(), Some("ticket".into()));
+        let with = endpoint_on(&only(&ticketed, &ours)).await;
+        assert!(connected_to(&with, &ours, ROOM_RELAY_WAIT).await, "the ticket gets it in");
+        assert!(!connected_to(&without, &ours, std::time::Duration::from_secs(3)).await, "without one it is turned away");
+        assert_eq!(only(&ticketed, &ours).auth_token.as_deref(), Some("ticket"));
+        with.close().await;
+        without.close().await;
+    }
+
+    #[test]
+    fn tickets_go_to_commy_relays_and_never_to_the_public_ones() {
+        let own: RelayUrl = DEFAULT_COMMY_RELAY.parse().unwrap();
+        let relays = Relays::new(vec![own.clone()]);
+        let public = public_relays().into_iter().next().unwrap();
+        let room = room_relay_config(room_relay_url("https://sync.example.org").unwrap());
+        assert_eq!(relays.ticketed(room.clone()).auth_token, None, "no ticket yet");
+        relays.present_ticket("ticket".into());
+        assert_eq!(relays.ticketed(room).auth_token.as_deref(), Some("ticket"), "a community's own relay can check it");
+        assert_eq!(relays.ticketed(public).auth_token, None, "the public relays never learn a home");
     }
 
     #[tokio::test]

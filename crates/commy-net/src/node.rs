@@ -793,6 +793,10 @@ impl RelaySwitch {
     pub fn on_public(&self) -> bool {
         self.relays.uses_rooms(&crate::relays::public_relay_urls())
     }
+
+    pub fn present_ticket(&self, ticket: String) {
+        self.relays.present_ticket(ticket);
+    }
 }
 
 pub const MEDIA_DIAL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -1361,7 +1365,20 @@ impl CommyNode {
         mpsc::UnboundedReceiver<MediaChannel>,
         mpsc::UnboundedReceiver<IncomingDm>,
     )> {
-        let relays = match crate::relays::relay_map(&crate::relays::own_relays()) {
+        Self::spawn_with_ticket(secret, port, None).await
+    }
+
+    pub async fn spawn_with_ticket(
+        secret: Option<[u8; 32]>,
+        port: Option<u16>,
+        ticket: Option<String>,
+    ) -> Result<(
+        Self,
+        mpsc::UnboundedReceiver<NetEvent>,
+        mpsc::UnboundedReceiver<MediaChannel>,
+        mpsc::UnboundedReceiver<IncomingDm>,
+    )> {
+        let relays = match crate::relays::relay_map(&crate::relays::own_relays()).map(|map| crate::relays::with_ticket(map, ticket.clone())) {
             Ok(map) => Some(map),
             Err(e) => {
                 tracing::warn!("using default relays: {e:#}");
@@ -1370,6 +1387,9 @@ impl CommyNode {
         };
         let fallback = relays.as_ref().map(crate::relays::fallback_relays).unwrap_or_default();
         let spawned = Self::spawn_inner(secret, relays, port).await?;
+        if let Some(ticket) = ticket {
+            spawned.0.relays.present_ticket(ticket);
+        }
         if !fallback.is_empty() {
             n0_future::task::spawn(crate::relays::fall_back_when_unreachable(spawned.0.endpoint(), fallback));
         }

@@ -150,6 +150,12 @@ RELAY_ACCESS_AUTH_URLS=http://commy-staging-auth:3001/internal/relay-access,http
   docker compose -p commy-relay-staging -f docker-compose.yml -f docker-compose.relay.yml up -d --build relay relay-access
 ```
 
+The relay proxy hands each app's relay ticket to the same checker (at
+`RELAY_ACCESS_URL` plus `ticket`), which asks its account servers at
+`/internal/relay-ticket` whether the ticket's server signed it. That lets in
+apps signed in elsewhere, within the guest limits in "Relays for hosted
+communities".
+
 Start in `watch` mode: every app is still let in, and `access.json` in the
 `relay_meter_data` volume counts the day's apps, how many are not signed in,
 and how many checks could not reach auth. `docker compose logs relay-access`
@@ -392,11 +398,15 @@ the apps cannot complete the Access login. Production stays off until its
 
 ### Relays for hosted communities
 
-Apps signed in here use the shared relay in every community. In communities
-synced here, members whose account is on another server use the free public
-relays for voice instead, so other homes never add to the relay bill. The per
-environment stacks announce no relay (`SYNC_RELAY_URL` stays empty) and tell
-those apps to use the public relays (`SYNC_RELAY_FALLBACK=public` by default).
+Apps signed in here use the shared relay in every community. Members whose
+account is on another Commy server get onto it with the relay ticket their
+server signs, so a call between homes meets on one relay instead of hoping two
+public relays find each other. Each relay takes at most
+`RELAY_DEVICES_PER_HOME` (200) devices a day from one other server and
+`RELAY_OTHER_HOME_DEVICES` (5000) from all of them, refuses servers on the
+server blocklist, and `RELAY_OTHER_HOMES=none` turns guests off. The per
+environment stacks announce no relay (`SYNC_RELAY_URL` stays empty) and keep
+`SYNC_RELAY_FALLBACK=public` for apps whose server signs no tickets yet.
 `GET /sync/about` shows `"relay_fallback":"public"`. The relay access check
 can stay on `enforce`.
 

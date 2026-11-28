@@ -7,6 +7,7 @@ import { HOME_CARD_PATH } from "./home-card.js";
 import { HOME_KEY_PATH } from "./home-keys.js";
 import { MOVED_PATH, MOVED_SET_PATH } from "./moved.js";
 import { PASS_ISSUE_PATH, PASS_KEYS_PATH } from "./passes.js";
+import { RELAY_TICKET_PATH } from "./relay-ticket.js";
 import { contactKind } from "./listing-checks.js";
 import { SERVER_BLOCKLIST_PATH } from "./server-blocklist.js";
 import { SERVER_LIST_PATH } from "./server-list.js";
@@ -385,6 +386,7 @@ export function discoveryDocument(config) {
       movedSet: `${api}${MOVED_SET_PATH}`,
       passKeys: `${api}${PASS_KEYS_PATH}`,
       passes: `${api}${PASS_ISSUE_PATH}`,
+      relayTicket: `${api}${RELAY_TICKET_PATH}`,
       ...(config.linkBlocklistSources.length ? { linkBlocklist: `${api}${LINK_BLOCKLIST_PATH}` } : {}),
     },
     features: {
@@ -405,6 +407,7 @@ export function discoveryDocument(config) {
       adultsOnly: config.adultsOnly,
       moving: true,
       newServerPasses: true,
+      relayTickets: true,
     },
     invites: {
       linkPrefix: `${config.baseURL}/i/`,

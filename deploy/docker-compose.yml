@@ -208,6 +208,8 @@ services:
     image: ${RELAY_TOOLS_IMAGE:-commy-relay-tools:local}
     restart: unless-stopped
     command: ["node", "proxy.mjs"]
+    environment:
+      RELAY_ACCESS_URL: ${RELAY_ACCESS_URL:-}
     volumes:
       - relay_flags:/flags:ro
     depends_on: [relay]
@@ -230,6 +232,9 @@ services:
       RELAY_ACCESS_MODE: ${RELAY_ACCESS_MODE:-watch}
       RELAY_ACCESS_TOKEN: ${RELAY_ACCESS_TOKEN:-}
       RELAY_ACCESS_AUTH_URLS: ${RELAY_ACCESS_AUTH_URLS:-}
+      RELAY_OTHER_HOMES: ${RELAY_OTHER_HOMES:-any}
+      RELAY_DEVICES_PER_HOME: ${RELAY_DEVICES_PER_HOME:-200}
+      RELAY_OTHER_HOME_DEVICES: ${RELAY_OTHER_HOME_DEVICES:-5000}
     volumes:
       - relay_meter_data:/data
     networks: [edge]

@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, createPublicKey, hkdfSync, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, hkdfSync, sign, verify } from "node:crypto";
 
 export const SIGNING_DOMAIN = "commy-server/v1";
 export const SERVER_KEY_LABEL = "commy-server-key/v1";
@@ -41,4 +41,18 @@ export function loadServerKey(config, env = process.env) {
 
 export function loadListKey(config, env = process.env) {
   return keyFromSeed(seedFrom({ seedHex: env.COMMY_LIST_KEY?.trim(), secret: config.secret, label: LIST_KEY_LABEL }));
+}
+
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+const PUBLIC_HEX = /^[0-9a-f]{64}$/;
+const SIG_HEX = /^[0-9a-f]{128}$/;
+
+export function signedWith(publicHex, purpose, origin, payload, sigHex) {
+  if (!PUBLIC_HEX.test(String(publicHex ?? "")) || !SIG_HEX.test(String(sigHex ?? ""))) return false;
+  try {
+    const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(publicHex, "hex")]), format: "der", type: "spki" });
+    return verify(null, signedBytes(purpose, origin, payload), key, Buffer.from(sigHex, "hex"));
+  } catch {
+    return false;
+  }
 }

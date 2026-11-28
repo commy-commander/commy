@@ -142,7 +142,13 @@ join, or is refused at the door, so a bench run can show which side failed.
   (`commy_view::calls::Unanswered`), so every pair links from one side.
 - Calls and screen views look for the other device on our relays, the
   community's relay and the public relays (`Relays::dial_hints`), because a
-  member from another home waits on a public relay.
+  member whose home signs no relay tickets waits on a public relay.
+- Apps carry a relay ticket from their account server (`relays::with_ticket`,
+  `Relays::present_ticket`) to Commy and community relays, so members from
+  different homes meet on the same relay. The app keeps its ticket and puts it
+  on its own relays when it starts, because a relay connection keeps the token
+  it first had; a brand new device gets onto its other-home relays from its
+  next start, and community relays joined later get the ticket at once.
 - Joining voice checks the relay the new community uses, not the one the app
   is leaving, and gives a reconnecting relay a few seconds before refusing.
 

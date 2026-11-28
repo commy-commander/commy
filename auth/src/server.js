@@ -6,6 +6,7 @@ import { sealExistingRows } from "./at-rest.js";
 import { createAuth } from "./auth.js";
 import { discoveryDocument, featureSummary, loadConfig, wellKnownFiles } from "./config.js";
 import { dropDeviceNames } from "./devices.js";
+import { createHomeKeys } from "./home-keys.js";
 import { createRequestHandler } from "./http.js";
 import { createLinkBlocklist } from "./link-blocklist.js";
 import { createChecker, oldestFor } from "./listing-checks.js";
@@ -16,6 +17,7 @@ import { createServerBlocklist } from "./server-blocklist.js";
 import { createServerList } from "./server-list.js";
 import { createPages } from "./pages.js";
 import { createRelayAccess, linkedDeviceLookup, relayAccessToken } from "./relay-access.js";
+import { checkTicket } from "./relay-ticket.js";
 import { createWebClient, WEB_PATH } from "./web-client.js";
 import { connectRedis } from "./redis.js";
 import { startUnverifiedSweeps } from "./unverified-cleanup.js";
@@ -90,7 +92,12 @@ const webClient = createWebClient();
 const pages = createPages({ auth, config, discovery, trustedProxies: config.trustedProxies, webApp: webClient.enabled ? `${WEB_PATH}/` : null });
 if (pages.enabled) await pages.ready;
 else config.warnings.push(pages.reason);
-const relayAccess = createRelayAccess({ token: relayAccessToken(process.env), isLinked: linkedDeviceLookup(auth.$context) });
+const ticketHomes = createHomeKeys({ ownHome: config.baseURL, ownKey: config.serverKey.published, ownSync: config.syncUrl });
+const relayAccess = createRelayAccess({
+  token: relayAccessToken(process.env),
+  isLinked: linkedDeviceLookup(auth.$context),
+  checkTicket: (ticket) => checkTicket(ticket, { ownHome: config.baseURL, keyOf: ticketHomes.keyOf, blocks: serverBlocklist.blocks }),
+});
 if (!webClient.enabled) config.warnings.push(webClient.reason);
 
 const server = http.createServer(

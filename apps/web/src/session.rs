@@ -101,6 +101,7 @@ enum Started {
     Raced(String),
 }
 
+
 pub struct Session {
     host: Host,
     origin: String,
@@ -856,9 +857,12 @@ impl Session {
         let secret = self.device_secret(&account);
         let this = self.clone();
         spawn_local(async move {
-            let _ = this.start_node(secret).await;
+            let ticket = this.relay_ticket_for_start(&node_id_of(&secret)).await;
+            let _ = this.start_node(secret, ticket).await;
         });
         self.link_device(secret).await?;
+        let this = self.clone();
+        spawn_local(async move { this.renew_relay_ticket(&node_id_of(&secret)).await });
         let reply = self.request("GET", account::VAULT_PATH, None).await?;
         let sealed = match account::vault_data(&reply)? {
             Some(sealed) => sealed,
@@ -971,16 +975,20 @@ impl Session {
         }
     }
 
-    async fn start_node(self: &Rc<Self>, secret: [u8; 32]) -> Result<(), String> {
+    async fn start_node(self: &Rc<Self>, secret: [u8; 32], ticket: Option<String>) -> Result<(), String> {
         let mut slot = self.node.lock().await;
         if slot.is_some() {
             return Ok(());
         }
         let relays = relay_map_of(&self.relays)?;
         let fallback = public_fallback_for(&relays);
+        let relays = commy_net::relays::with_ticket(relays, ticket.clone());
         let (mut node, events, media, incoming) = CommyNode::spawn_with(Some(secret), Some(relays))
             .await
             .map_err(|e| format!("Could not connect to the Commy network: {e}"))?;
+        if let Some(ticket) = ticket {
+            node.relay_switch().present_ticket(ticket);
+        }
         if !fallback.is_empty() {
             spawn_local(commy_net::relays::fall_back_when_unreachable(node.endpoint(), fallback));
         }
@@ -1020,6 +1028,39 @@ impl Session {
         }
         self.status.borrow_mut().device_linked = true;
         Ok(())
+    }
+
+    fn offers_relay_tickets(&self) -> bool {
+        self.status.borrow().features.is_some_and(|features| features.relay_tickets)
+    }
+
+    async fn relay_ticket_for_start(&self, node_id: &str) -> Option<String> {
+        if !self.offers_relay_tickets() {
+            return None;
+        }
+        let stored = self.host.load(account::RELAY_TICKET_KEY);
+        if let Some(ticket) = account::usable_ticket(stored.as_deref(), &self.origin, node_id, js_sys::Date::now() as i64) {
+            return Some(ticket);
+        }
+        self.fetch_relay_ticket(node_id).await
+    }
+
+    async fn fetch_relay_ticket(&self, node_id: &str) -> Option<String> {
+        let reply = self.request("POST", account::RELAY_TICKET_PATH, Some(json!({ "nodeId": node_id }))).await.ok()?;
+        let held = account::issued_ticket(&reply, &self.origin, node_id)?;
+        self.host.save(account::RELAY_TICKET_KEY, &serde_json::to_string(&held).ok()?);
+        Some(held.ticket)
+    }
+
+    async fn renew_relay_ticket(&self, node_id: &str) {
+        let stored = self.host.load(account::RELAY_TICKET_KEY);
+        if !self.offers_relay_tickets() || !account::wants_new_ticket(stored.as_deref(), &self.origin, node_id, js_sys::Date::now() as i64) {
+            return;
+        }
+        let Some(ticket) = self.fetch_relay_ticket(node_id).await else { return };
+        if let Some(switch) = self.node.lock().await.as_ref().map(|node| node.relay_switch()) {
+            switch.present_ticket(ticket);
+        }
     }
 
     async fn other_devices(&self) -> Result<Vec<String>, String> {

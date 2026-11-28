@@ -80,6 +80,8 @@ pub struct ServerFeatures {
     pub link_blocklist: bool,
     #[serde(default, alias = "adultsOnly")]
     pub adults_only: bool,
+    #[serde(default, alias = "relayTickets")]
+    pub relay_tickets: bool,
 }
 
 impl AccountState {
@@ -164,6 +166,7 @@ impl AccountState {
                 (Some(f), "emojis") => f.emojis,
                 (Some(f), "stickers") => f.stickers,
                 (Some(f), "link_blocklist") => f.link_blocklist,
+                (Some(f), "relay_ticket") => f.relay_tickets,
                 (Some(_), "home_card" | "home_key") => true,
                 _ => false,
             }
@@ -1979,15 +1982,17 @@ mod tests {
         };
         assert!(state.server_offers("gifs") && state.server_offers("games"));
         assert!(!state.server_offers("media"));
-        state.features = Some(ServerFeatures { gifs: true, games: false, emojis: true, media: true, vault: false, stickers: true, folder_lock: false, link_blocklist: false, adults_only: false });
+        state.features = Some(ServerFeatures { gifs: true, games: false, emojis: true, media: true, vault: false, stickers: true, folder_lock: false, link_blocklist: false, adults_only: false, relay_tickets: false });
         assert!(state.server_offers("gifs"));
         assert!(state.server_offers("stickers"));
         assert!(state.server_offers("emojis"));
         assert!(!state.server_offers("games"));
         assert!(state.server_offers("media"));
         assert!(!state.server_offers("link_blocklist"));
-        state.features = serde_json::from_value(serde_json::json!({ "gifs": true, "linkBlocklist": true })).ok();
+        assert!(!state.server_offers("relay_ticket"), "older account servers sign no relay tickets");
+        state.features = serde_json::from_value(serde_json::json!({ "gifs": true, "linkBlocklist": true, "relayTickets": true })).ok();
         assert!(state.server_offers("link_blocklist"));
+        assert!(state.server_offers("relay_ticket"));
         state.token = None;
         assert!(!state.server_offers("gifs"));
     }
@@ -2006,7 +2011,7 @@ mod tests {
         with["features"] = serde_json::json!({ "gifs": true, "games": false });
         with["endpoints"]["sync"] = serde_json::json!("wss://chat.example.org/sync");
         let new: Discovery = serde_json::from_value(with).unwrap();
-        assert_eq!(new.features, Some(ServerFeatures { gifs: true, games: false, emojis: false, media: false, vault: false, stickers: false, folder_lock: false, link_blocklist: false, adults_only: false }));
+        assert_eq!(new.features, Some(ServerFeatures { gifs: true, games: false, emojis: false, media: false, vault: false, stickers: false, folder_lock: false, link_blocklist: false, adults_only: false, relay_tickets: false }));
         assert_eq!(new.endpoints.sync.as_deref(), Some("wss://chat.example.org/sync"));
     }
 

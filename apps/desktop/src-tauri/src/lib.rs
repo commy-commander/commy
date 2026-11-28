@@ -65,6 +65,7 @@ mod passes;
 mod read_state;
 mod relaunch;
 mod relay_ping;
+mod relay_ticket;
 mod safety;
 mod saved;
 mod kept_files;
@@ -8762,8 +8763,9 @@ pub(crate) fn open_account(handle: &tauri::AppHandle, dir: std::path::PathBuf) {
     let (net_events, net_received) = tokio::sync::mpsc::unbounded_channel();
     account_session::spawn(run_net_loop(handle.clone(), net_received));
     let sync_started = node_key.as_ref().is_some_and(|key| start_server_sync(&handle, net_events.clone(), CommyNode::id_of_secret(key)));
+    let saved_ticket = node_key.as_ref().and_then(|key| relay_ticket::for_start(&app, &data_encoding::HEXLOWER.encode(&CommyNode::id_of_secret(key))));
     account_session::spawn(async move {
-        match CommyNode::spawn_on_port(node_key, node_port).await {
+        match CommyNode::spawn_with_ticket(node_key, node_port, saved_ticket).await {
             Ok((mut node, events, media, dms)) => {
                 let app = handle.state::<App>();
                 let node_id = node.node_id_bytes();
@@ -8885,6 +8887,7 @@ pub(crate) fn open_account(handle: &tauri::AppHandle, dir: std::path::PathBuf) {
                 }
                 account_session::spawn(read_state::run(handle.clone()));
                 account_session::spawn(passes::run(handle.clone()));
+                account_session::spawn(relay_ticket::run(handle.clone()));
                 account_session::spawn(run_share_heartbeat(handle.clone()));
                 account_session::spawn(liveness::run(handle.clone()));
                 account_session::spawn(run_activity_watcher(handle.clone()));

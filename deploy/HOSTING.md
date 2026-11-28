@@ -844,9 +844,20 @@ always end to end encrypted.
   servers use your relay there too. If it does not answer, voice in those
   communities pauses (the app says so). With `SYNC_RELAY_FALLBACK=public`,
   voice moves to the free public relays instead until yours answers again.
-  Commy's relay is never used for your communities. The access check below
-  refuses members whose account is on another server, so leave
-  `RELAY_ACCESS_MODE` on `watch` while you host communities for them.
+  Commy's relay is never used for your communities. Members whose account is
+  on another server get in with that server's relay ticket (see below), so
+  the access check can stay on `enforce`.
+- **Members from other account servers:** each account server signs a relay
+  ticket for every device linked to it, and apps hand it to their relays and
+  community relays (never to n0's). `relay-proxy` passes it to
+  `relay-access`, which asks your auth to check the signature against that
+  server's published key and refuses servers on your server blocklist. Tickets
+  last 30 days. `RELAY_OTHER_HOMES` is `any` by default, `none` admits only
+  your own accounts, or a list such as `friends.example.org,club.example.net`
+  admits only those servers. `RELAY_DEVICES_PER_HOME` (200) caps how many
+  devices one other server can bring each day, and
+  `RELAY_OTHER_HOME_DEVICES` (5000) caps all of them together. `access.json`
+  counts the day's `guests` and `guestHomes`.
 - **DNS:** an A record for `relay.<DOMAIN>`, DNS only (not proxied) in
   Cloudflare, plus an AAAA record if the server has IPv6. Open `8443/tcp`
   (relay over HTTPS, certificate via port 80) and `7842/udp` (address
@@ -879,9 +890,9 @@ always end to end encrypted.
   [DEPLOYING.md](DEPLOYING.md) has the commands.
 - **Apps:** `COMMY_RELAY_URLS=https://relay.example.org:8443` points a build at
   another relay, `none` uses only n0's.
-- **Commy servers on one VPS:** the per environment stacks announce no relay
-  and send members from other account servers to the public relays
-  ([DEPLOYING.md](DEPLOYING.md)).
+- **Commy servers on one VPS:** the per environment stacks announce no relay,
+  and members from other account servers use the shared relay with their
+  relay ticket ([DEPLOYING.md](DEPLOYING.md)).
 
 The relay must run the same iroh version as the app (`IROH_RELAY_VERSION` in
 `relay/Dockerfile`), so the two are upgraded together.

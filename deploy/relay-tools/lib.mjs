@@ -200,5 +200,123 @@ export function loadAccessConfig(env) {
     port: num(env.ACCESS_PORT, 3342),
     timeoutMs: num(env.RELAY_ACCESS_TIMEOUT_MS, 2000),
     stateFile: env.ACCESS_STATE_FILE || "/data/access.json",
+    otherHomes: otherHomes(env.RELAY_OTHER_HOMES),
+    devicesPerHome: num(env.RELAY_DEVICES_PER_HOME, 200),
+    otherHomeDevices: num(env.RELAY_OTHER_HOME_DEVICES, 5000),
   };
+}
+
+const TICKET = /^v1\.[A-Za-z0-9_-]{1,400}\.[0-9a-fA-F]{64}\.\d{1,15}\.[0-9a-fA-F]{128}$/;
+export const TICKET_CHECK_PATH = "/internal/relay-ticket";
+export const TICKET_TIMEOUT_MS = 2000;
+export const REFUSED_TICKET_KEEP_MS = 60 * 1000;
+
+export function ticketFrom(url, headers) {
+  const auth = String(headers?.authorization ?? "");
+  const fromHeader = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length).trim() : "";
+  let fromQuery = "";
+  try {
+    fromQuery = new URL(String(url ?? "/"), "http://relay").searchParams.get("token") ?? "";
+  } catch {}
+  const ticket = fromHeader || fromQuery;
+  return TICKET.test(ticket) ? ticket : null;
+}
+
+export function ticketParts(ticket) {
+  if (!TICKET.test(String(ticket ?? ""))) return null;
+  const [, home, node, expires] = ticket.split(".");
+  return { home: Buffer.from(home, "base64url").toString("utf8"), node: node.toLowerCase(), expires: Number(expires) };
+}
+
+export function ticketUrl(accessUrl) {
+  if (!/^https?:\/\//.test(String(accessUrl ?? ""))) return null;
+  try {
+    return new URL("ticket", accessUrl.endsWith("/") ? accessUrl : `${accessUrl}/`).href;
+  } catch {
+    return null;
+  }
+}
+
+export function ticketCheckUrls(urls) {
+  return urls.map((url) => new URL(TICKET_CHECK_PATH, url).href);
+}
+
+export function otherHomes(value) {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "" || text === "any") return { any: true, hosts: [] };
+  if (text === "none") return { any: false, hosts: [] };
+  const hosts = text
+    .split(",")
+    .map((entry) => entry.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
+    .filter(Boolean);
+  return { any: false, hosts };
+}
+
+function hostOf(home) {
+  try {
+    return new URL(home).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function homeWelcome(policy, home) {
+  return policy.any || policy.hosts.includes(hostOf(home));
+}
+
+export class Expiring {
+  constructor(max = 50_000) {
+    this.max = max;
+    this.kept = new Map();
+  }
+
+  get(key, now) {
+    const kept = this.kept.get(key);
+    if (!kept) return undefined;
+    if (now >= kept.until) {
+      this.kept.delete(key);
+      return undefined;
+    }
+    return kept.value;
+  }
+
+  set(key, value, until) {
+    this.kept.delete(key);
+    this.kept.set(key, { value, until });
+    while (this.kept.size > this.max) this.kept.delete(this.kept.keys().next().value);
+  }
+}
+
+export class GuestLimits {
+  constructor({ perHome, total }) {
+    this.perHome = perHome;
+    this.total = total;
+    this.day = null;
+    this.homes = new Map();
+    this.all = new Set();
+  }
+
+  admit(home, node, now) {
+    const day = dayKey(new Date(now));
+    if (day !== this.day) {
+      this.day = day;
+      this.homes = new Map();
+      this.all = new Set();
+    }
+    const seen = this.homes.get(home) ?? new Set();
+    if (seen.has(node)) return true;
+    if (seen.size >= this.perHome || this.all.size >= this.total) return false;
+    seen.add(node);
+    this.homes.set(home, seen);
+    this.all.add(node);
+    return true;
+  }
+
+  report() {
+    return { guests: this.all.size, guestHomes: this.homes.size };
+  }
+}
+
+export function guestRefusalNote(node, home, reason) {
+  return `[relay-access] turned away a guest ${node.slice(0, 10)} from ${hostOf(home) || "an unknown home"}: ${reason}`;
 }
