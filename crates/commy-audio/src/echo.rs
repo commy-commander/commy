@@ -9,6 +9,32 @@ const SINK_CAPACITY: usize = 64;
 const I16_SCALE: f32 = 32768.0;
 pub const PROGRAM_MAX_SAMPLES: usize = SAMPLE_RATE as usize / 4;
 pub const PROGRAM_KEEP_SAMPLES: usize = SAMPLE_RATE as usize / 25;
+const FRAMES_PER_SECOND: u32 = SAMPLE_RATE / FRAME_SIZE as u32;
+const QUIET_RENDER: f32 = 1e-5;
+const HEARD_NEAR: f32 = 1e-4;
+const SWALLOWED: f32 = 1e-3;
+
+#[derive(Debug, Default, Clone, PartialEq)]
+struct Watchdog {
+    quiet_render: u32,
+    swallowed: u32,
+}
+
+impl Watchdog {
+    fn heard_render(&mut self, power: f32) {
+        self.quiet_render = if power < QUIET_RENDER { self.quiet_render.saturating_add(1) } else { 0 };
+    }
+
+    fn stuck_after(&mut self, near_power: f32, out_power: f32) -> bool {
+        let silent_room = self.quiet_render >= FRAMES_PER_SECOND;
+        self.swallowed = if silent_room && near_power > HEARD_NEAR && out_power < near_power * SWALLOWED { self.swallowed + 1 } else { 0 };
+        self.swallowed >= FRAMES_PER_SECOND
+    }
+}
+
+fn power(samples: &[f32]) -> f32 {
+    samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32
+}
 
 #[derive(Clone, Default)]
 pub struct ProgramFeed {
@@ -108,6 +134,8 @@ pub struct EchoCanceller {
     far: Vec<f32>,
     played: Vec<f32>,
     near: Vec<f32>,
+    watchdog: Watchdog,
+    restarts: u32,
 }
 
 impl Default for EchoCanceller {
@@ -116,24 +144,39 @@ impl Default for EchoCanceller {
     }
 }
 
+fn canceller() -> AudioProcessing {
+    let mono = StreamConfig::new(SAMPLE_RATE, 1);
+    AudioProcessing::builder()
+        .config(Config {
+            echo_canceller: Some(EchoSettings { transparent_mode: sonora::config::TransparentModeType::Hmm, ..EchoSettings::default() }),
+            pipeline: crate::full_band_pipeline(),
+            ..Default::default()
+        })
+        .capture_config(mono)
+        .render_config(mono)
+        .build()
+}
+
 impl EchoCanceller {
     pub fn new() -> Self {
-        let mono = StreamConfig::new(SAMPLE_RATE, 1);
-        let apm = AudioProcessing::builder()
-            .config(Config {
-                echo_canceller: Some(EchoSettings::default()),
-                pipeline: crate::full_band_pipeline(),
-                ..Default::default()
-            })
-            .capture_config(mono)
-            .render_config(mono)
-            .build();
         Self {
-            apm,
+            apm: canceller(),
             far: vec![0.0; FRAME_SIZE],
             played: vec![0.0; FRAME_SIZE],
             near: vec![0.0; FRAME_SIZE],
+            watchdog: Watchdog::default(),
+            restarts: 0,
         }
+    }
+
+    pub fn restarts(&self) -> u32 {
+        self.restarts
+    }
+
+    fn restart(&mut self) {
+        self.apm = canceller();
+        self.watchdog = Watchdog::default();
+        self.restarts = self.restarts.saturating_add(1);
     }
 
     pub fn push_far_end(&mut self, pcm: &[i16]) {
@@ -143,6 +186,7 @@ impl EchoCanceller {
         for (dst, src) in self.far.iter_mut().zip(pcm) {
             *dst = f32::from(*src) / I16_SCALE;
         }
+        self.watchdog.heard_render(power(&self.far));
         let _ = self
             .apm
             .process_render_f32(&[&self.far], &mut [&mut self.played]);
@@ -152,8 +196,14 @@ impl EchoCanceller {
         for (dst, src) in self.near.iter_mut().zip(near) {
             *dst = playable(*src);
         }
-        if self.apm.process_capture_f32(&[&self.near], &mut [out]).is_err() {
+        let failed = self.apm.process_capture_f32(&[&self.near], &mut [&mut *out]).is_err();
+        let broken = !failed && out.iter().any(|s| !s.is_finite());
+        if failed || broken {
             out.copy_from_slice(&self.near);
+        }
+        if broken || self.watchdog.stuck_after(power(&self.near), power(out)) {
+            out.copy_from_slice(&self.near);
+            self.restart();
         }
         for s in out.iter_mut() {
             *s = playable(*s);
@@ -186,6 +236,85 @@ mod tests {
         assert!(second[..10].iter().all(|s| *s == 1000 + 8192));
         assert!(second[10..].iter().all(|s| *s == 1000));
         assert_eq!(inbox.program().queued(), 0);
+    }
+
+    #[test]
+    fn a_canceller_that_swallows_speech_in_a_silent_room_is_restarted() {
+        let mut dog = Watchdog::default();
+        for _ in 0..FRAMES_PER_SECOND {
+            dog.heard_render(0.0);
+        }
+        for _ in 1..FRAMES_PER_SECOND {
+            assert!(!dog.stuck_after(0.01, 0.0));
+        }
+        assert!(dog.stuck_after(0.01, 0.0));
+    }
+
+    #[test]
+    fn the_watchdog_leaves_real_echo_and_quiet_rooms_alone() {
+        let mut dog = Watchdog::default();
+        for _ in 0..FRAMES_PER_SECOND * 3 {
+            dog.heard_render(0.05);
+            assert!(!dog.stuck_after(0.01, 0.0));
+        }
+        for _ in 0..FRAMES_PER_SECOND * 3 {
+            dog.heard_render(0.0);
+            assert!(!dog.stuck_after(1e-6, 0.0));
+            assert!(!dog.stuck_after(0.01, 0.005));
+        }
+    }
+
+    #[test]
+    fn a_working_canceller_never_restarts_while_someone_talks_in_a_quiet_room() {
+        let mut canceller = EchoCanceller::new();
+        let mut out = vec![0.0f32; FRAME_SIZE];
+        for frame in 0..FRAMES_PER_SECOND as usize * 4 {
+            canceller.push_far_end(&[0; FRAME_SIZE]);
+            let near: Vec<f32> = (0..FRAME_SIZE).map(|i| my_voice(frame * FRAME_SIZE + i)).collect();
+            canceller.process(&near, &mut out);
+        }
+        assert_eq!(canceller.restarts(), 0);
+    }
+
+    fn loudness(samples: &[f32]) -> f32 {
+        super::power(samples).sqrt()
+    }
+
+    #[test]
+    fn speech_comes_back_soon_after_the_movie_stops_reaching_the_mic() {
+        let seconds = FRAMES_PER_SECOND as usize;
+        let mut canceller = EchoCanceller::new();
+        let mut noise = Lcg(7);
+        let mut smooth = 0.0f32;
+        let mut played = std::collections::VecDeque::new();
+        let mut out = vec![0.0f32; FRAME_SIZE];
+        let mut heard = Vec::new();
+        for frame in 0..seconds * 45 {
+            let movie: Vec<f32> = (0..FRAME_SIZE)
+                .map(|_| {
+                    smooth = 0.9 * smooth + 0.1 * noise.next();
+                    smooth
+                })
+                .collect();
+            let reference: Vec<i16> = movie.iter().map(|s| (s * I16_SCALE) as i16).collect();
+            canceller.push_far_end(&reference);
+            played.push_back(movie);
+            let echo = if played.len() > 8 { played.pop_front().unwrap_or_default() } else { vec![0.0; FRAME_SIZE] };
+            let bleeding = frame < seconds * 30;
+            let near: Vec<f32> = (0..FRAME_SIZE)
+                .map(|i| {
+                    let speech = if bleeding { 0.0 } else { my_voice(frame * FRAME_SIZE + i) };
+                    speech + if bleeding { 0.5 * echo[i] } else { 0.0 }
+                })
+                .collect();
+            canceller.process(&near, &mut out);
+            if frame >= seconds * 40 {
+                heard.push((loudness(&near), loudness(&out)));
+            }
+        }
+        let near: f32 = heard.iter().map(|(n, _)| n).sum();
+        let kept: f32 = heard.iter().map(|(_, o)| o).sum();
+        assert!(kept > near * 0.25, "speech kept {kept} of {near}");
     }
 
     #[test]
