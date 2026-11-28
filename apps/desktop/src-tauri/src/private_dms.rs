@@ -149,8 +149,30 @@ pub fn set_private(handle: &AppHandle, on: bool) -> bool {
 }
 
 pub fn privacy_with(app: &App, partner: UserId) -> Privacy {
-    let Some(key) = dm_sync::partner_key(app, partner) else { return if private_on(app) { Privacy::WaitingForThem } else { Privacy::Plain } };
+    let Some(key) = dm_sync::partner_key(app, partner) else {
+        return match with_keeper(app, |keeper| keeper.own_setting()) {
+            None | Some(Some(false)) => Privacy::Plain,
+            Some(Some(true)) => Privacy::WaitingForThem,
+            Some(None) => Privacy::WaitingForUs,
+        };
+    };
     with_keeper(app, |keeper| keeper.privacy_with(&key)).unwrap_or(Privacy::Plain)
+}
+
+pub(crate) async fn know_own(app: &App) {
+    let Some(me) = app.identity().map(|identity| identity.public()) else { return };
+    if with_keeper(app, |keeper| keeper.own_known()).unwrap_or(true) {
+        return;
+    }
+    match sync_link::url() {
+        Some(url) => {
+            claim_into(app, &url, me, &[]).await;
+        }
+        None if sync_link::absent() => {
+            with_keeper(app, |keeper| keeper.note_claimed(&me, None, now_ms()));
+        }
+        None => {}
+    }
 }
 
 pub fn state_name(privacy: Privacy) -> &'static str {
@@ -262,7 +284,12 @@ pub(crate) fn partner_url(app: &App, partner: UserId) -> Option<String> {
 }
 
 pub(crate) async fn refresh_partner(app: &App, partner: UserId, key: IdentityKey) {
-    let Some(url) = partner_url(app, partner) else { return };
+    let Some(url) = partner_url(app, partner) else {
+        if sync_link::absent() {
+            with_keeper(app, |keeper| keeper.note_claimed(&key, None, now_ms()));
+        }
+        return;
+    };
     let missing = with_keeper(app, |keeper| keeper.missing_sessions(&key).1).unwrap_or_default();
     if claim_into(app, &url, key, &missing).await {
         let still = with_keeper(app, |keeper| keeper.missing_sessions(&key).1).unwrap_or_default();
@@ -273,6 +300,7 @@ pub(crate) async fn refresh_partner(app: &App, partner: UserId, key: IdentityKey
 }
 
 pub async fn prepare(app: &App, partner: UserId) -> Privacy {
+    know_own(app).await;
     let Some(key) = dm_sync::partner_key(app, partner) else { return privacy_with(app, partner) };
     let now = now_ms();
     let (privacy, checked, missing) = with_keeper(app, |keeper| {
@@ -298,7 +326,10 @@ pub async fn outgoing(app: &App, partner: UserId, envelope: DmEnvelope) -> Optio
     }
     match prepare(app, partner).await {
         Privacy::Plain => Some(envelope),
-        Privacy::WaitingForThem | Privacy::WaitingForUs => None,
+        privacy @ (Privacy::WaitingForThem | Privacy::WaitingForUs) => {
+            tracing::info!("holding a message for {partner}: private conversations are {}", state_name(privacy));
+            None
+        }
         Privacy::Private => {
             let (Some(identity), Some(key)) = (app.identity(), dm_sync::partner_key(app, partner)) else { return None };
             let node = app.node_hex.lock_or_recover().clone().unwrap_or_default();

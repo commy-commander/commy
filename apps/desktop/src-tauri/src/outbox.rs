@@ -1696,6 +1696,7 @@ mod tests {
         };
         let (held, account) = (Identity::generate(), Identity::generate());
         write_key(&held);
+        crate::sync_link::set_url("https://commy.test", None);
         let app = Arc::new(App::default());
         app.data_dir.set(dir.clone()).unwrap();
         let me = UserProfile::new("me");

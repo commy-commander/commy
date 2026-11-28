@@ -135,6 +135,7 @@ pub struct Keeper {
     backup: Option<BackupState>,
     pub(crate) group_out: HashMap<ServerId, OutboundSenderKey>,
     pub(crate) group_in: InboundSenderKeys,
+    own_checked: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -170,6 +171,7 @@ impl Keeper {
             backup: None,
             group_out: HashMap::new(),
             group_in: InboundSenderKeys::new(),
+            own_checked: false,
         }
     }
 
@@ -186,7 +188,21 @@ impl Keeper {
     }
 
     pub fn private_on(&self) -> bool {
-        self.wanted.unwrap_or_else(|| self.own.as_ref().is_some_and(|own| own.list.private_dms))
+        self.own_setting().unwrap_or(false)
+    }
+
+    pub fn own_setting(&self) -> Option<bool> {
+        self.wanted
+            .or_else(|| self.own.as_ref().map(|own| own.list.private_dms))
+            .or(self.own_checked.then_some(false))
+    }
+
+    pub fn own_known(&self) -> bool {
+        self.own_setting().is_some()
+    }
+
+    pub fn partner_known(&self, partner: &IdentityKey) -> bool {
+        *partner == self.me || self.partners.contains_key(partner)
     }
 
     pub fn set_private(&mut self, on: bool) {
@@ -244,6 +260,7 @@ impl Keeper {
             }
             self.own = Some(list);
         }
+        self.own_checked = true;
         self.left = Some(left);
         self.published_ms = Some(now_ms);
         if pending.with_fallback {
@@ -266,6 +283,7 @@ impl Keeper {
     pub fn note_claimed(&mut self, account: &IdentityKey, found: Option<&[u8]>, now_ms: i64) -> Vec<OneTimeKey> {
         let held = if *account == self.me { self.own.clone() } else { self.partner_list(account).cloned() };
         let checked = found.map(|found| ClaimedKeys::from_bytes(found).and_then(|claimed| claimed.checked(account, held.as_ref())));
+        let answered = !matches!(checked, Some(Err(_)));
         let (list, keys) = match checked {
             Some(Ok((list, keys))) => (Some(list), keys),
             Some(Err(_)) => (held, Vec::new()),
@@ -275,7 +293,8 @@ impl Keeper {
             if list.is_some() {
                 self.own = newest(self.own.take(), list);
             }
-        } else {
+            self.own_checked |= answered;
+        } else if answered || self.partners.contains_key(account) {
             self.partners.insert(*account, Known { list, checked_ms: now_ms });
         }
         keys
@@ -288,8 +307,12 @@ impl Keeper {
     }
 
     pub fn privacy_with(&self, partner: &IdentityKey) -> Privacy {
+        let Some(mine) = self.own_setting() else { return Privacy::WaitingForUs };
+        if !self.partner_known(partner) {
+            return Privacy::WaitingForThem;
+        }
         let theirs = self.partner_list(partner).map(|list| &list.list);
-        let wanted = self.private_on() || theirs.is_some_and(|list| list.private_dms);
+        let wanted = mine || theirs.is_some_and(|list| list.private_dms);
         match (wanted, self.own.is_some(), theirs.is_some() || *partner == self.me) {
             (false, _, _) => Privacy::Plain,
             (true, _, false) => Privacy::WaitingForThem,
@@ -434,6 +457,7 @@ impl Keeper {
                 .map(|key| (key.group(), key))
                 .collect(),
             group_in: if saved.group_in.is_empty() { InboundSenderKeys::new() } else { InboundSenderKeys::load(&saved.group_in, base_key)? },
+            own_checked: false,
         })
     }
 }
@@ -833,6 +857,39 @@ pub(crate) mod tests {
         alice.tend(&mut directory, 1_000);
         assert_eq!(alice.keeper.privacy_with(&bob_key), Privacy::Private);
         assert_eq!(alice.keeper.partner_checked_ms(&bob_key), Some(1_000));
+    }
+
+    #[test]
+    fn nothing_goes_plainly_until_both_settings_are_known() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        let mut bob = Side::new("bob");
+        alice.keeper.set_private(true);
+        alice.tend(&mut directory, 1_000);
+        let alice_key = alice.identity.public();
+        let bob_key = bob.identity.public();
+        let mut laptop = alice.linked();
+        assert!(!laptop.keeper.own_known());
+        assert_eq!(laptop.keeper.privacy_with(&bob_key), Privacy::WaitingForUs);
+        laptop.meet(&alice_key, &mut directory, 2_000);
+        assert!(laptop.keeper.private_on());
+        assert_eq!(laptop.keeper.privacy_with(&bob_key), Privacy::WaitingForThem);
+
+        let mut carol = Side::new("carol");
+        carol.keeper.note_claimed(&carol.identity.public(), None, 1_000);
+        assert_eq!(carol.keeper.privacy_with(&bob_key), Privacy::WaitingForThem);
+        carol.meet(&bob_key, &mut directory, 1_000);
+        assert_eq!(carol.keeper.privacy_with(&bob_key), Privacy::Plain);
+        assert_eq!(carol.keeper.privacy_with(&alice_key), Privacy::WaitingForThem);
+        carol.keeper.note_claimed(&alice_key, Some(b"not a list"), 1_000);
+        assert_eq!(carol.keeper.privacy_with(&alice_key), Privacy::WaitingForThem);
+        carol.meet(&alice_key, &mut directory, 1_000);
+        assert_eq!(carol.keeper.privacy_with(&alice_key), Privacy::WaitingForUs);
+
+        bob.keeper.note_claimed(&bob_key, Some(b"not a list"), 1_000);
+        assert!(!bob.keeper.own_known());
+        bob.tend(&mut directory, 1_000);
+        assert!(bob.keeper.own_known());
     }
 
     #[test]

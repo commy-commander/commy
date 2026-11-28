@@ -75,16 +75,19 @@ fn sealed_of(message: &Message) -> Option<GroupSealed> {
 }
 
 impl Keeper {
-    fn wants_private(&self, account: &IdentityKey) -> bool {
+    fn wants_private(&self, account: &IdentityKey) -> Option<bool> {
         if *account == self.me {
-            return self.private_on();
+            return self.own_setting();
         }
-        self.partner_list(account).is_some_and(|list| list.list.private_dms)
+        self.partner_known(account).then(|| self.partner_list(account).is_some_and(|list| list.list.private_dms))
     }
 
     pub fn group_privacy(&self, owner: &IdentityKey, members: &[IdentityKey]) -> Privacy {
-        if !self.wants_private(owner) {
-            return Privacy::Plain;
+        match self.wants_private(owner) {
+            Some(false) => return Privacy::Plain,
+            Some(true) => {}
+            None if *owner == self.me => return Privacy::WaitingForUs,
+            None => return Privacy::WaitingForThem,
         }
         if self.own.is_none() {
             return Privacy::WaitingForUs;
@@ -314,7 +317,7 @@ mod tests {
         owner.tend(&mut directory, 1_000);
         member.tend(&mut directory, 1_000);
         let group = Group::of(&[&owner, &member, &late]);
-        assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::Plain);
+        assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForThem);
         meet_all(&mut member, &group, &mut directory, 2_000);
         assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForThem);
         assert_eq!(member.keeper.group_waiting_for(&group.members), vec![late.identity.public()]);
@@ -323,6 +326,21 @@ mod tests {
         let two = Group { members: group.members[..2].to_vec(), ..Group::of(&[&owner, &member]) };
         assert_eq!(owner.keeper.group_privacy(&two.owner, &two.members), Privacy::Private);
         assert_eq!(member.keeper.group_privacy(&owner.identity.public(), &two.members), Privacy::Private);
+    }
+
+    #[test]
+    fn a_group_waits_until_the_owners_setting_is_known() {
+        let mut directory = Directory::new();
+        let mut owner = Side::new("owner");
+        let mut member = Side::new("member");
+        owner.tend(&mut directory, 1_000);
+        member.tend(&mut directory, 1_000);
+        let group = Group::of(&[&owner, &member]);
+        assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForThem);
+        meet_all(&mut member, &group, &mut directory, 2_000);
+        assert_eq!(member.keeper.group_privacy(&group.owner, &group.members), Privacy::Plain);
+        let fresh = owner.linked();
+        assert_eq!(fresh.keeper.group_privacy(&group.owner, &group.members), Privacy::WaitingForUs);
     }
 
     #[test]

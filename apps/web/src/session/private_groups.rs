@@ -52,12 +52,16 @@ fn open_hook(state: &ServerState, message: &Message) -> Option<Opened> {
 }
 
 fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments: &[Attachment]) -> Option<Result<String, String>> {
-    let shape = GroupShape::of(state)?;
+    if !state.server.group {
+        return None;
+    }
+    let Some(shape) = GroupShape::of(state) else { return Some(Err(WAITING.to_string())) };
     with_loaded_keeper(|keeper| match keeper.privacy_of(&shape) {
         Privacy::Plain => None,
         Privacy::WaitingForThem | Privacy::WaitingForUs => Some(Err(WAITING.to_string())),
         Privacy::Private => Some(keeper.seal_group(state.server.id, message, content, attachments).map_err(|_| NOT_READY.to_string())),
-    })?
+    })
+    .unwrap_or_else(|| Some(Err(NOT_READY.to_string())))
 }
 
 impl Session {
@@ -67,8 +71,16 @@ impl Session {
         servers.get(&server).and_then(GroupShape::of)
     }
 
+    fn is_group(&self, server: ServerId) -> bool {
+        let client = self.client.borrow();
+        let servers = client.servers.lock().unwrap();
+        servers.get(&server).is_some_and(|state| state.server.group)
+    }
+
     fn group_privacy_now(&self, server: ServerId) -> Privacy {
-        let Some(shape) = self.group_shape(server) else { return Privacy::Plain };
+        let Some(shape) = self.group_shape(server) else {
+            return if self.is_group(server) { Privacy::WaitingForThem } else { Privacy::Plain };
+        };
         self.with_keeper(|keeper| keeper.privacy_of(&shape)).unwrap_or(Privacy::Plain)
     }
 
@@ -110,12 +122,14 @@ impl Session {
     }
 
     pub(super) async fn prepare_private_group(&self, server: ServerId) -> Privacy {
-        let Some(shape) = self.group_shape(server) else { return Privacy::Plain };
-        let Some((_, identity)) = self.me_and_key() else { return Privacy::Plain };
+        let Some(shape) = self.group_shape(server) else { return self.group_privacy_now(server) };
+        let Some((_, identity)) = self.me_and_key() else { return self.group_privacy_now(server) };
         let me = identity.public();
         let now = now_ms();
         let (owner_user, owner) = shape.owner;
-        if owner != me {
+        if owner == me {
+            self.know_own_setting().await;
+        } else {
             self.refresh_group_member(owner_user, owner, now).await;
         }
         if self.group_privacy_now(server) == Privacy::Plain {

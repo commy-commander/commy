@@ -190,9 +190,24 @@ impl Session {
         self.partner_sync(partner).or_else(|| self.own_sync())
     }
 
+    pub(super) async fn know_own_setting(&self) {
+        let Some((_, identity)) = self.me_and_key() else { return };
+        if self.with_keeper(|keeper| keeper.own_known()).unwrap_or(true) {
+            return;
+        }
+        if let Some(url) = self.own_sync() {
+            self.claim_into(&url, identity.public(), &[]).await;
+        }
+    }
+
     pub(super) async fn prepare_private(&self, partner: UserId) -> Privacy {
+        self.know_own_setting().await;
         let Some(key) = self.partner_identity(partner) else {
-            return if self.private_dms_on() { Privacy::WaitingForThem } else { Privacy::Plain };
+            return match self.with_keeper(|keeper| keeper.own_setting()) {
+                None | Some(Some(false)) => Privacy::Plain,
+                Some(Some(true)) => Privacy::WaitingForThem,
+                Some(None) => Privacy::WaitingForUs,
+            };
         };
         let now = now_ms();
         let Some((privacy, checked, missing)) =

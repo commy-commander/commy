@@ -56,7 +56,10 @@ fn open_hook(state: &ServerState, message: &Message) -> Option<Opened> {
 }
 
 fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments: &[Attachment]) -> Option<Result<String, String>> {
-    let shape = GroupShape::of(state)?;
+    if !state.server.group {
+        return None;
+    }
+    let Some(shape) = GroupShape::of(state) else { return Some(Err(WAITING.to_string())) };
     let sealed = with_loaded_keeper(|keeper| match keeper.privacy_of(&shape) {
         Privacy::Plain => None,
         Privacy::WaitingForThem | Privacy::WaitingForUs => Some(Err(WAITING.to_string())),
@@ -64,7 +67,8 @@ fn seal_hook(state: &ServerState, message: &Message, content: &str, attachments:
             tracing::info!("could not seal a private group message: {e}");
             NOT_READY.to_string()
         })),
-    })??;
+    })
+    .unwrap_or_else(|| Some(Err(NOT_READY.to_string())))?;
     if sealed.is_ok() {
         private_dms::save_loaded();
     }
@@ -75,8 +79,12 @@ fn shape_of(app: &App, sid: ServerId) -> Option<GroupShape> {
     app.servers.lock_or_recover().get(&sid).and_then(GroupShape::of)
 }
 
+fn is_group(app: &App, sid: ServerId) -> bool {
+    app.servers.lock_or_recover().get(&sid).is_some_and(|state| state.server.group)
+}
+
 pub fn privacy(app: &App, sid: ServerId) -> Privacy {
-    let Some(shape) = shape_of(app, sid) else { return Privacy::Plain };
+    let Some(shape) = shape_of(app, sid) else { return if is_group(app, sid) { Privacy::WaitingForThem } else { Privacy::Plain } };
     with_keeper(app, |keeper| keeper.privacy_of(&shape)).unwrap_or(Privacy::Plain)
 }
 
@@ -106,11 +114,13 @@ async fn refresh_member(app: &App, user: commy_core::UserId, key: IdentityKey, n
 }
 
 pub async fn prepare(app: &App, sid: ServerId) -> Privacy {
-    let Some(shape) = shape_of(app, sid) else { return Privacy::Plain };
-    let Some(me) = app.identity().map(|identity| identity.public()) else { return Privacy::Plain };
+    let Some(shape) = shape_of(app, sid) else { return privacy(app, sid) };
+    let Some(me) = app.identity().map(|identity| identity.public()) else { return privacy(app, sid) };
     let now = private_dms::now_ms();
     let (owner_user, owner) = shape.owner;
-    if owner != me {
+    if owner == me {
+        private_dms::know_own(app).await;
+    } else {
         refresh_member(app, owner_user, owner, now).await;
     }
     if privacy(app, sid) == Privacy::Plain {

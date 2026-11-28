@@ -43,7 +43,9 @@ deploy                  Self-hosting stack and deploy pipeline
   service. A device that wants to talk privately takes one key for each of
   the other person's devices, opens a ratcheting session with each, and puts
   one sealed copy per device inside the direct message. Older apps see a note
-  to update in place of the message.
+  to update in place of the message. Until a device has read both its own
+  setting and the other person's from the sync service, it holds messages
+  rather than sending them plainly.
 - When a device joins an account, an older device of the same account seals
   its private conversations for the new device in small parts and leaves them
   in a mailbox on the sync service that only the new device can open.
