@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels } = require("../scripts/invites.js");
+const { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels } = require("../scripts/invites.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
 const long = "q".repeat(43);
@@ -108,4 +108,56 @@ test("every invite key on the phone hands the whole link, key and all, to the sh
   const rust = readFileSync(join(repo, "apps", "desktop", "src-tauri", "src", "lib.rs"), "utf8");
   assert.ok(rust.includes("share_sheet::share_link,"));
   assert.ok(rust.includes(".plugin(share_sheet::init())"));
+});
+
+function fakeDocument(hidden) {
+  const listeners = new Set();
+  return {
+    hidden,
+    addEventListener: (name, fn) => name === "visibilitychange" && listeners.add(fn),
+    removeEventListener: (name, fn) => listeners.delete(fn),
+    turn(hidden) {
+      this.hidden = hidden;
+      for (const fn of [...listeners]) fn();
+    },
+    listening: () => listeners.size,
+  };
+}
+
+test("a join that fails while the app is in the background is tried again once the app is back", () => {
+  const doc = fakeDocument(false);
+  const watch = watchAway(doc);
+  doc.turn(true);
+  const timers = [];
+  let tries = 0;
+  assert.equal(joinAgainWhenBack(doc, watch, () => tries++, (fn, ms) => timers.push([fn, ms])), true);
+  assert.equal(timers.length, 0, "nothing runs while the app is still away");
+  doc.turn(false);
+  assert.deepEqual(timers.map(([, ms]) => ms), [JOIN_AGAIN_AFTER_MS]);
+  timers[0][0]();
+  assert.equal(tries, 1);
+  watch.stop();
+  doc.turn(true);
+  doc.turn(false);
+  assert.equal(timers.length, 1, "only one more try");
+  assert.equal(doc.listening(), 0);
+});
+
+test("a join that fails in the foreground shows its error instead of trying again", () => {
+  const doc = fakeDocument(false);
+  const watch = watchAway(doc);
+  assert.equal(joinAgainWhenBack(doc, watch, () => assert.fail("no retry"), () => assert.fail("no timer")), false);
+  watch.stop();
+  assert.equal(doc.listening(), 0);
+});
+
+test("a join that fails after a trip to the background but once the app is back again tries after a short wait", () => {
+  const doc = fakeDocument(false);
+  const watch = watchAway(doc);
+  doc.turn(true);
+  doc.turn(false);
+  const timers = [];
+  assert.equal(joinAgainWhenBack(doc, watch, () => {}, (fn, ms) => timers.push(ms)), true);
+  assert.deepEqual(timers, [JOIN_AGAIN_AFTER_MS]);
+  watch.stop();
 });

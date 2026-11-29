@@ -71,6 +71,30 @@ function sortInvites(invites) {
   return [...(invites || [])].sort((a, b) => (b.created_at - a.created_at) || inviteLabel(a).localeCompare(inviteLabel(b)));
 }
 
+const JOIN_AGAIN_AFTER_MS = 3000;
+
+function watchAway(doc) {
+  const watch = { away: Boolean(doc.hidden) };
+  const note = () => {
+    if (doc.hidden) watch.away = true;
+  };
+  doc.addEventListener("visibilitychange", note);
+  watch.stop = () => doc.removeEventListener("visibilitychange", note);
+  return watch;
+}
+
+function joinAgainWhenBack(doc, watch, again, later = setTimeout) {
+  if (!watch.away) return false;
+  const back = () => {
+    if (doc.hidden) return;
+    doc.removeEventListener("visibilitychange", back);
+    later(again, JOIN_AGAIN_AFTER_MS);
+  };
+  if (doc.hidden) doc.addEventListener("visibilitychange", back);
+  else later(again, JOIN_AGAIN_AFTER_MS);
+  return true;
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVITE_LINK_RE, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels };
+  module.exports = { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, INVITE_LINK_RE, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels };
 }

@@ -44,11 +44,12 @@ async function trustInviteHost(invite) {
   if (inviteAsksTrust(invite)) await invoke("trust_sync_host", { host: invite.community_host.origin });
 }
 
-async function joinPendingInvite() {
+async function joinPendingInvite(again) {
   const invite = pendingInvite;
   if (!invite) return;
   const button = $("invite-link-join");
   button.disabled = true;
+  const watch = watchAway(document);
   try {
     await trustInviteHost(invite);
     const summary = await invoke("join_server", { ticket: invite.ticket, link: invite.link });
@@ -56,8 +57,10 @@ async function joinPendingInvite() {
     hideModals();
     await enterJoinedServer(summary);
   } catch (e) {
-    toast(String(e));
+    const retry = () => pendingInvite === invite && joinPendingInvite(true);
+    if (again === true || !joinAgainWhenBack(document, watch, retry)) toast(String(e));
   } finally {
+    watch.stop();
     button.disabled = false;
   }
 }

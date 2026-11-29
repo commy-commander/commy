@@ -1268,7 +1268,8 @@ test("joining from the invite screen says Joining, and a failure shows the app's
   assert.match(read("scripts", "invite-link.js"), calls);
   assert.match(glue, /if \(!busy && inviteAsksTrust\(pendingInvite\)\) \$\("pt-invite-join"\)\.textContent = "Trust and join";/);
   assert.match(glue, /await trustInviteHost\(invite\);\n\s+const summary = await invoke\("join_server"/);
-  assert.match(glue, /\} catch \(e\) \{\n\s+\$\("pt-invite-error"\)\.textContent = String\(e\);\n\s+\$\("pt-invite-error"\)\.classList\.toggle\("hidden", false\);\n\s+\} finally \{\n\s+studioPhone\.inviteBusy = false;\n\s+paintInviteKeys\(\);/);
+  assert.match(glue, /\} catch \(e\) \{\n\s+const retry = \(\) => pendingInvite === invite && joinInviteHere\(true\);\n\s+if \(again !== true && joinAgainWhenBack\(document, watch, retry\)\) return;\n\s+\$\("pt-invite-error"\)\.textContent = String\(e\);\n\s+\$\("pt-invite-error"\)\.classList\.toggle\("hidden", false\);\n\s+if \(!inviteShown\(\)\) toast\(String\(e\)\);\n\s+\} finally \{\n\s+watch\.stop\(\);\n\s+studioPhone\.inviteBusy = false;\n\s+paintInviteKeys\(\);/);
+  assert.match(read("scripts", "invite-link.js"), /const retry = \(\) => pendingInvite === invite && joinPendingInvite\(true\);\n\s+if \(again === true \|\| !joinAgainWhenBack\(document, watch, retry\)\) toast\(String\(e\)\);/);
   assert.match(css, rule(" \\.pt-invite \\.ierr", "color: var\\(--danger-text\\);"));
 });
 

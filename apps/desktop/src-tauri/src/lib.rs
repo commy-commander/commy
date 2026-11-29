@@ -318,7 +318,7 @@ async fn join_server(
     if let Some((key, secret)) = carried {
         community_sync::remember_invite_key(id, key, secret);
     }
-    let joined = knock::knock_then_join(&app, &handle, ticket, note.as_deref().unwrap_or("")).await?;
+    let joined = knock::knock_then_join(&app, &handle, ticket, note.as_deref().unwrap_or("")).await.inspect_err(|e| tracing::warn!("could not join {id} from an invite: {e}"))?;
     if matches!(joined, knock::Joined::Server(_)) {
         entry_list::record_join(&app, id);
         entry_list::schedule(&handle);

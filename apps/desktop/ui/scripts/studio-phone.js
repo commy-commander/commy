@@ -3033,12 +3033,13 @@ function syncInvite() {
   if (step === "back") history.back();
 }
 
-async function joinInviteHere() {
+async function joinInviteHere(again) {
   const invite = pendingInvite;
   if (!invite || studioPhone.inviteBusy) return;
   studioPhone.inviteBusy = true;
   $("pt-invite-error").classList.toggle("hidden", true);
   paintInviteKeys();
+  const watch = watchAway(document);
   try {
     await trustInviteHost(invite);
     const summary = await invoke("join_server", { ticket: invite.ticket, link: invite.link });
@@ -3046,9 +3047,13 @@ async function joinInviteHere() {
     hideModals();
     await enterJoinedServer(summary);
   } catch (e) {
+    const retry = () => pendingInvite === invite && joinInviteHere(true);
+    if (again !== true && joinAgainWhenBack(document, watch, retry)) return;
     $("pt-invite-error").textContent = String(e);
     $("pt-invite-error").classList.toggle("hidden", false);
+    if (!inviteShown()) toast(String(e));
   } finally {
+    watch.stop();
     studioPhone.inviteBusy = false;
     paintInviteKeys();
   }
