@@ -145,3 +145,4 @@ html[data-look="studio"][data-fit="slim"] #room-member-menu > .arow[aria-checked
 html[data-look="studio"][data-fit="slim"] .pt-reply-cue .cue-menu { display: none; }
 html[data-look="studio"][data-fit="slim"] .pt-reply-cue.left .cue-menu { display: block; }
 html[data-look="studio"][data-fit="slim"] .pt-reply-cue.left .cue-reply { display: none; }
+html[data-look="studio"][data-fit="slim"] #server-menu > .sm-quick-notify { display: none; }

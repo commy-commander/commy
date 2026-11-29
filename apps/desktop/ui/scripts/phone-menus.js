@@ -7,7 +7,6 @@ const PHONE_MENU_ICONS = {
   "sm-rules": "scroll-text",
   "sm-roles": "tag",
   "sm-onboarding": "list",
-  "sm-join-sound": "music",
   "pt-sm-add": "plus",
   "sm-settings": "settings",
   "sm-ungroup": "folder",

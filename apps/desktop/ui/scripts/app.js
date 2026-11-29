@@ -4140,7 +4140,6 @@ function openServerMenu(server, x, y, folderId) {
   $("sm-rules").classList.add("hidden");
   $("sm-roles").classList.add("hidden");
   $("sm-onboarding").classList.add("hidden");
-  $("sm-join-sound").classList.add("hidden");
   $("sm-settings").textContent = t("ui.server-settings");
   $("sm-invite").classList.add("hidden");
   invoke("get_server", { serverId: server.id }).then(full => {
@@ -4148,7 +4147,6 @@ function openServerMenu(server, x, y, folderId) {
     $("sm-rules").classList.toggle("hidden", !full.rules);
     $("sm-roles").classList.toggle("hidden", !selfAssignableRoles(full).length);
     $("sm-onboarding").classList.toggle("hidden", !full.onboarding);
-    $("sm-join-sound").classList.toggle("hidden", !full.join_sounds_allowed || !full.can_use_soundboard);
     $("sm-settings").textContent = canOpenServerSettings(full) ? t("ui.server-settings") : t("ui.server-info");
   }).catch(() => {});
   placeMenuAt($("server-menu"), x, y);
@@ -18427,12 +18425,39 @@ function joinSoundLabel(name) {
   return defaultSound(name)?.label || name;
 }
 
+function canPickJoinSound(server) {
+  return Boolean(server.join_sounds_allowed && server.can_use_soundboard);
+}
+
 function renderMyJoinSoundRow(server) {
-  $("my-join-sound-row").classList.toggle("hidden", !server.join_sounds_allowed || !server.can_use_soundboard);
+  $("my-join-sound-row").classList.toggle("hidden", !canPickJoinSound(server));
   $("my-join-sound-name").textContent = joinSoundLabel(server.my_join_sound);
 }
 
-async function openJoinSoundPicker(serverId) {
+function renderServerInfoJoinSound(server) {
+  $("si-join-sound-wrap").classList.toggle("hidden", !canPickJoinSound(server));
+  $("si-join-sound-name").textContent = joinSoundLabel(server.my_join_sound);
+}
+
+let joinSoundPickerBack = null;
+
+function leaveJoinSoundPicker() {
+  const back = joinSoundPickerBack;
+  joinSoundPickerBack = null;
+  if (back) back();
+  else hideModals();
+}
+
+async function backToServerInfo(serverId) {
+  try {
+    openServerInfo(await invoke("get_server", { serverId }));
+  } catch {
+    hideModals();
+  }
+}
+
+async function openJoinSoundPicker(serverId, back = null) {
+  joinSoundPickerBack = back;
   let server;
   try {
     server = await invoke("get_server", { serverId });
@@ -26102,12 +26127,7 @@ function wireEvents() {
     closeFloating();
     if (server) openServerNotify(server);
   };
-  $("sm-join-sound").onclick = () => {
-    const server = menuServer;
-    closeFloating();
-    if (server) openJoinSoundPicker(server.id);
-  };
-  $("join-sound-done").onclick = hideModals;
+  $("join-sound-done").onclick = leaveJoinSoundPicker;
   $("my-join-sound-pick").onclick = () => {
     if (state.currentServer) openJoinSoundPicker(state.currentServer.id);
   };
@@ -26207,6 +26227,10 @@ function wireEvents() {
   $("ob-remove").onclick = () => saveOnboarding(true);
   $("ob-preview").onclick = previewOnboarding;
   $("si-answers").onclick = () => openOnboarding("change");
+  $("si-join-sound-pick").onclick = () => {
+    const serverId = $("modal-server-info").dataset.serverId;
+    if (serverId) openJoinSoundPicker(serverId, () => backToServerInfo(serverId));
+  };
   $("events-close").replaceChildren(svgIcon("close", 18));
   $("events-close").onclick = closeEvents;
   $("event-create").onclick = () => openEventEditor(null);
@@ -27740,6 +27764,8 @@ function openServerInfo(server) {
   }
   $("si-roles-wrap").classList.toggle("hidden", !held.length);
   $("si-answers").classList.toggle("hidden", !server.onboarding);
+  renderServerInfoJoinSound(server);
+  $("modal-server-info").dataset.serverId = server.id;
   showModal("modal-server-info");
 }
 
@@ -27959,7 +27985,7 @@ function openServerSettings(tab) {
   $("tab-emoji").classList.toggle("hidden", !canEmoji);
   $("tab-stickers").classList.toggle("hidden", !canStickers);
   $("tab-emoticons").classList.toggle("hidden", !canEmoticons);
-  $("tab-soundboard").classList.toggle("hidden", !canSounds);
+  $("tab-soundboard").classList.toggle("hidden", !canSounds && !canPickJoinSound(server));
   const canInvites = Boolean(server.can_invite || server.can_manage_server);
   $("tab-invites").classList.toggle("hidden", !canInvites);
   if (canInvites) renderInvitesPage(server);

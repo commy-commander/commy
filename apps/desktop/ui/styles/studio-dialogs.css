@@ -654,6 +654,14 @@ html[data-look="studio"] .modal.dialog.join .si-roles {
   gap: 6px;
   margin: 0;
 }
+html[data-look="studio"] .modal.dialog.join .si-join-sound {
+  min-height: 52px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  background: var(--input-bg);
+  box-shadow: var(--slot);
+}
+html[data-look="studio"] .modal.dialog.join .si-join-sound-name { font: 500 14.5px/20px var(--font); }
 html[data-look="studio"] .modal.dialog.join > .si-games.hidden { display: none; }
 html[data-look="studio"] .modal.dialog.join > .si-games > .game-chip,
 html[data-look="studio"] .modal.dialog.join .si-role {

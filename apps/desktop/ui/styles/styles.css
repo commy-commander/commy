@@ -5752,6 +5752,8 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
 .si-label { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
 #si-rules { margin: 0; max-height: 36vh; }
 .si-roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.si-join-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.si-join-sound-name { min-width: 0; color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .si-role { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--bg-raised); border: 1px solid var(--line); font-size: 13px; color: var(--text-normal); }
 .si-role .role-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
 .btn-secondary.danger-text { color: var(--accent); }

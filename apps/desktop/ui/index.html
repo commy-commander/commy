@@ -1381,6 +1381,13 @@
         <div class="si-label" data-i18n="ui.your-roles">Your roles</div>
         <div class="si-roles" id="si-roles"></div>
       </div>
+      <div class="si-section hidden" id="si-join-sound-wrap">
+        <div class="si-label" data-i18n="ui.your-join-sound">Your join sound</div>
+        <div class="si-join-sound">
+          <span class="si-join-sound-name" id="si-join-sound-name"></span>
+          <button class="btn-secondary btn-small" id="si-join-sound-pick" data-i18n="ui.choose">Choose</button>
+        </div>
+      </div>
       <div class="modal-actions">
         <button class="btn-secondary danger-text" id="si-leave" data-i18n="ui.leave-server">Leave Server</button>
         <button class="btn-secondary hidden" id="si-answers" data-i18n="ui.change-my-answers">Change My Answers</button>
@@ -3848,14 +3855,14 @@
   <div class="pop-menu ctx-menu hidden" id="server-menu" role="menu">
     <div class="ctx-title" id="server-menu-title"></div>
     <button id="sm-read" data-i18n="ui.mark-as-read">Mark As Read</button>
-    <div class="ctx-sep"></div>
-    <div class="ctx-label" data-i18n="settings.tab.notifications">Notifications</div>
-    <button class="ctx-radio" data-level="default" data-i18n="ui.use-my-default">Use my default</button>
-    <button class="ctx-radio" data-level="all" data-i18n="ui.all-messages">All messages</button>
-    <button class="ctx-radio" data-level="mentions" data-i18n="ui.only-mentions">Only @mentions</button>
-    <button class="ctx-radio" data-level="online" data-i18n="ui.only-while-i-am-online">Only while I am online</button>
-    <button class="ctx-radio" data-level="none" data-i18n="ui.nothing">Nothing</button>
-    <button class="ctx-check" id="sm-mute" data-i18n="ui.mute-server-2">Mute Server</button>
+    <div class="ctx-sep sm-quick-notify"></div>
+    <div class="ctx-label sm-quick-notify" data-i18n="settings.tab.notifications">Notifications</div>
+    <button class="ctx-radio sm-quick-notify" data-level="default" data-i18n="ui.use-my-default">Use my default</button>
+    <button class="ctx-radio sm-quick-notify" data-level="all" data-i18n="ui.all-messages">All messages</button>
+    <button class="ctx-radio sm-quick-notify" data-level="mentions" data-i18n="ui.only-mentions">Only @mentions</button>
+    <button class="ctx-radio sm-quick-notify" data-level="online" data-i18n="ui.only-while-i-am-online">Only while I am online</button>
+    <button class="ctx-radio sm-quick-notify" data-level="none" data-i18n="ui.nothing">Nothing</button>
+    <button class="ctx-check sm-quick-notify" id="sm-mute" data-i18n="ui.mute-server-2">Mute Server</button>
     <button id="sm-notify" data-i18n="ui.notification-settings">Notification Settings</button>
     <div class="ctx-sep"></div>
     <button id="sm-invite" data-i18n="ui.invite-people">Invite People</button>
@@ -3864,7 +3871,6 @@
     <button id="sm-rules" class="hidden" data-i18n="ui.server-rules">Server Rules</button>
     <button id="sm-roles" class="hidden" data-i18n="ui.choose-roles">Choose Roles</button>
     <button id="sm-onboarding" class="hidden" data-i18n="ui.change-my-answers">Change My Answers</button>
-    <button id="sm-join-sound" class="hidden" data-i18n="ui.join-sound">Join Sound</button>
     <button id="sm-settings" data-i18n="ui.server-settings">Server Settings</button>
     <button id="sm-ungroup" class="hidden" data-i18n="ui.remove-from-folder">Remove From Folder</button>
     <div class="ctx-sep"></div>
