@@ -155,7 +155,7 @@ impl ConnectionChecker {
     }
 
     pub fn relay_probe_url(&self) -> Option<url::Url> {
-        self.home_relay()?.join(iroh_relay::http::RELAY_PROBE_PATH).ok()
+        self.home_relay()?.join(iroh_relay::http::RELAY_PROBE_RELATIVE_PATH).ok()
     }
 
     pub fn now(&self) -> ConnectionCheck {
