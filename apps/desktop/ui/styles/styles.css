@@ -193,6 +193,7 @@ html[data-saturation] .pin-count { filter: saturate(var(--saturation)); }
 
 ::selection { background: rgba(255, 77, 77, .35); color: var(--header-primary); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ring-now:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 * { scrollbar-width: thin; scrollbar-color: var(--bg-active) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }

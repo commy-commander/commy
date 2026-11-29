@@ -2750,9 +2750,21 @@ function pressedFocusable(node) {
   return node?.closest?.('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') || null;
 }
 
+let keyboardLast = false;
+
 document.addEventListener("pointerdown", e => {
   lastPressed = pressedFocusable(e.target);
+  keyboardLast = false;
 }, true);
+
+document.addEventListener("keydown", () => {
+  keyboardLast = true;
+}, true);
+
+function ringUntilBlur(node) {
+  node.classList.add("ring-now");
+  node.addEventListener("blur", () => node.classList.remove("ring-now"), { once: true });
+}
 
 function focusBefore(modal) {
   const active = document.activeElement;
@@ -2771,7 +2783,8 @@ function holdFocusInModal(modal) {
   if (modal.contains(document.activeElement)) return;
   if (!modalOpener) modalOpener = focusBefore(modal);
   const first = MODAL_FIRST_FOCUS[modal.id] ? $(MODAL_FIRST_FOCUS[modal.id]) : null;
-  (first || modal).focus({ preventScroll: true });
+  (first || modal).focus({ preventScroll: true, focusVisible: keyboardLast });
+  if (first && keyboardLast) ringUntilBlur(first);
 }
 
 function shownModal() {

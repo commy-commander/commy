@@ -70,5 +70,23 @@ test("a dialog opened by a click that left the focus nowhere hands it back to th
   context.document.activeElement = "composer";
   assert.equal(context.focusBefore(modal), "composer");
   assert.match(app, /if \(!modalOpener\) modalOpener = focusBefore\(modal\);/);
-  assert.match(app, /document\.addEventListener\("pointerdown", e => \{\n  lastPressed = pressedFocusable\(e\.target\);\n\}, true\);/);
+  assert.match(app, /document\.addEventListener\("pointerdown", e => \{\n  lastPressed = pressedFocusable\(e\.target\);\n  keyboardLast = false;\n\}, true\);/);
+});
+
+test("a dialog opened from the keyboard shows the ring on its first button, even where the web view hides it", () => {
+  const start = app.indexOf("function ringUntilBlur(");
+  const end = app.indexOf("\n}\n", start) + 3;
+  const context = vm.createContext({});
+  vm.runInContext(app.slice(start, end), context);
+  const classes = new Set();
+  let onBlur = null;
+  const node = { classList: { add: c => classes.add(c), remove: c => classes.delete(c) }, addEventListener: (type, fn, opts) => { assert.equal(type, "blur"); assert.equal(opts.once, true); onBlur = fn; } };
+  context.ringUntilBlur(node);
+  assert.ok(classes.has("ring-now"));
+  onBlur();
+  assert.ok(!classes.has("ring-now"), "the ring goes with the focus");
+  assert.match(app, /\(first \|\| modal\)\.focus\(\{ preventScroll: true, focusVisible: keyboardLast \}\);\n  if \(first && keyboardLast\) ringUntilBlur\(first\);/);
+  assert.match(app, /document\.addEventListener\("keydown", \(\) => \{\n  keyboardLast = true;\n\}, true\);/);
+  assert.match(app, /lastPressed = pressedFocusable\(e\.target\);\n  keyboardLast = false;/);
+  assert.match(css, /\.ring-now:focus \{ outline: 2px solid var\(--focus\); outline-offset: 2px; \}/);
 });
