@@ -410,6 +410,10 @@ impl SafetySettings {
         self.blocked.contains(&user)
     }
 
+    pub fn in_friends_list(&self, user: UserId) -> bool {
+        self.friends.contains(&user) || self.friend_in.contains(&user) || self.friend_out.contains(&user)
+    }
+
     pub fn set_blocked(&mut self, user: UserId, blocked: bool) -> bool {
         let had = self.is_blocked(user);
         if blocked && !had {
@@ -940,6 +944,17 @@ mod tests {
         s.set_blocked(c, true);
         assert!(!s.friend_in.contains(&c));
         assert_eq!(clean_friend_note("a\u{7}b  c"), Some("ab c".into()));
+    }
+
+    #[test]
+    fn friends_and_both_kinds_of_request_are_in_the_friends_list() {
+        let mut s = SafetySettings::default();
+        let (friend, asked, asking, stranger) = (UserId::new(), UserId::new(), UserId::new(), UserId::new());
+        s.friends.insert(friend);
+        s.friend_out.insert(asked);
+        s.friend_in.insert(asking);
+        assert!(s.in_friends_list(friend) && s.in_friends_list(asked) && s.in_friends_list(asking));
+        assert!(!s.in_friends_list(stranger));
     }
 
     #[test]

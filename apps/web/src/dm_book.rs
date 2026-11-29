@@ -55,12 +55,8 @@ pub struct DmBook {
 }
 
 pub fn known_name(store: &DmStore, servers: &Servers, user: UserId) -> String {
-    store
-        .contacts
-        .get(&user)
-        .or_else(|| servers.values().find_map(|s| s.profiles.get(&user)))
-        .map(|p| p.visible_name().to_string())
-        .unwrap_or_else(|| UNKNOWN_USER.to_string())
+    commy_view::dms::freshest_profile(&store.contacts, servers, user)
+        .map_or_else(|| UNKNOWN_USER.to_string(), |p| p.visible_name().to_string())
 }
 
 pub fn known_node(store: &DmStore, servers: &Servers, user: UserId) -> Option<String> {

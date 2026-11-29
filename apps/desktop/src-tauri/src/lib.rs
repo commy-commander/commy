@@ -3300,8 +3300,10 @@ struct SafetyView {
 }
 
 fn known_name(app: &App, user: UserId) -> String {
-    known_profile_field(app, user, |p| Some(p.visible_name().to_string()))
-        .unwrap_or_else(|| view::UNKNOWN_USER.to_string())
+    let dms = app.dms.lock_or_recover();
+    let servers = app.servers.lock_or_recover();
+    commy_view::dms::freshest_profile(&dms.contacts, &servers, user)
+        .map_or_else(|| view::UNKNOWN_USER.to_string(), |p| p.visible_name().to_string())
 }
 
 #[tauri::command]
@@ -8263,6 +8265,9 @@ async fn run_net_loop(
                             let stored = app.servers.lock_or_recover().get(&server).and_then(|s| s.profiles.get(&user).cloned());
                             if let Some(profile) = stored {
                                 profile_images::prefetch(&handle, &profile);
+                            }
+                            if app.safety.lock_or_recover().in_friends_list(user) {
+                                let _ = handle.emit("friends-changed", serde_json::json!({ "user": user.to_string() }));
                             }
                         }
                         if lanes_changed {

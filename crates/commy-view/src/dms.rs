@@ -93,6 +93,19 @@ pub fn member_entries(servers: &HashMap<ServerId, ServerState>, user: UserId) ->
     servers.values().filter(move |s| s.server.is_member(user)).filter_map(move |s| s.profiles.get(&user))
 }
 
+pub fn freshest_profile<'a>(
+    contacts: &'a HashMap<UserId, UserProfile>,
+    servers: &'a HashMap<ServerId, ServerState>,
+    user: UserId,
+) -> Option<&'a UserProfile> {
+    let contact = contacts.get(&user);
+    let pinned = contact.and_then(|p| p.identity);
+    member_entries(servers, user)
+        .find(|p| pinned.is_none() || p.identity == pinned)
+        .or(contact)
+        .or_else(|| servers.values().find_map(|s| s.profiles.get(&user)))
+}
+
 pub fn member_profile(servers: &HashMap<ServerId, ServerState>, user: UserId) -> Option<UserProfile> {
     let profile = member_entries(servers, user).next()?.clone();
     let mut keys = member_entries(servers, user).filter_map(|p| p.identity);
@@ -204,6 +217,52 @@ pub fn sort_threads(views: &mut Vec<DmThreadView>, dms: &DmStore, safety: &Safet
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn renamed(profile: &UserProfile, name: &str) -> UserProfile {
+        UserProfile { display_name: Some(name.into()), ..profile.clone() }
+    }
+
+    fn hangout_with(member: &UserProfile) -> HashMap<ServerId, ServerState> {
+        let owner = UserProfile::new("owner");
+        let mut state = ServerState::new(commy_core::Server::new("Hangout", owner.id));
+        let sid = state.server.id;
+        state.apply(commy_core::ServerEvent::MemberJoin { server: sid, profile: member.clone() }).unwrap();
+        HashMap::from([(sid, state)])
+    }
+
+    #[test]
+    fn a_friend_who_renamed_in_a_shared_server_shows_the_new_name() {
+        let eve = renamed(&UserProfile::new("eve"), "Eve With A Very Long Name");
+        let contacts = HashMap::from([(eve.id, eve.clone())]);
+        let mut servers = hangout_with(&eve);
+        let state = servers.values_mut().next().unwrap();
+        state.apply(commy_core::ServerEvent::ProfileUpdate { profile: renamed(&eve, "Eve") }).unwrap();
+        assert_eq!(freshest_profile(&contacts, &servers, eve.id).map(|p| p.visible_name()), Some("Eve"));
+    }
+
+    #[test]
+    fn a_friend_in_no_shared_server_shows_the_name_from_their_messages() {
+        let eve = renamed(&UserProfile::new("eve"), "Eve");
+        let contacts = HashMap::from([(eve.id, eve.clone())]);
+        let mut servers = hangout_with(&renamed(&eve, "Old Eve"));
+        let state = servers.values_mut().next().unwrap();
+        let sid = state.server.id;
+        state.apply(commy_core::ServerEvent::MemberLeave { server: sid, user: eve.id }).unwrap();
+        assert_eq!(freshest_profile(&contacts, &servers, eve.id).map(|p| p.visible_name()), Some("Eve"));
+        assert_eq!(freshest_profile(&HashMap::new(), &servers, eve.id).map(|p| p.id), Some(eve.id));
+        assert_eq!(freshest_profile(&HashMap::new(), &HashMap::new(), eve.id), None);
+    }
+
+    #[test]
+    fn a_server_profile_under_another_identity_does_not_replace_a_known_friend() {
+        let mut eve = renamed(&UserProfile::new("eve"), "Eve");
+        eve.identity = Some(commy_core::Identity::generate().public());
+        let contacts = HashMap::from([(eve.id, eve.clone())]);
+        let mut impostor = renamed(&eve, "Not Eve");
+        impostor.identity = Some(commy_core::Identity::generate().public());
+        let servers = hangout_with(&impostor);
+        assert_eq!(freshest_profile(&contacts, &servers, eve.id).map(|p| p.visible_name()), Some("Eve"));
+    }
 
     #[test]
     fn a_moderator_can_still_reach_someone_they_kicked() {
