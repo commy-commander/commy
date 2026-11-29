@@ -2020,6 +2020,30 @@ html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full.vr-open .voic
 }
 html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full.vr-open .main > .vr-chat-grip.vr-chat-grip { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full:not(.activity-dock-up) .voice-panel { opacity: 0; transform: translateY(24px); pointer-events: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full .vr-grid .stage {
+  position: fixed;
+  inset: 0 !important;
+  z-index: 120;
+  width: auto !important;
+  height: auto !important;
+  background: var(--bg-darkest);
+  transition: padding-bottom 180ms var(--ease-settle, ease);
+}
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full.stage-dock-up .vr-grid .stage { padding-bottom: 112px; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full .vr-grid .stage-view { border-radius: 0; box-shadow: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full .vr-grid .stage-view .stage-frame { width: 100%; height: 100%; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full .vr-grid .stage-view .vr-big { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full .vr-grid .stage-view > .vr-keys { bottom: 16px; transition: opacity 180ms ease; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full:not(.stage-dock-up) .vr-grid .stage-view > .vr-keys:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full.vr-open .voice-panel {
+  z-index: 125;
+  right: 24px;
+  bottom: 16px;
+  left: 24px;
+  transition: opacity 180ms ease, transform 180ms var(--ease-settle, ease);
+}
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full.vr-open .main > .vr-chat-grip.vr-chat-grip { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.stage-full:not(.stage-dock-up) .voice-panel { opacity: 0; transform: translateY(24px); pointer-events: none; }
 html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-panel {
   position: fixed;
   right: calc(var(--vr-right) + var(--vr-dock));

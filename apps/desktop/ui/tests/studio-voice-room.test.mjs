@@ -388,8 +388,8 @@ test("the stream's size and frame rate show on the Live chip, a double click or 
   assert.match(app, /join\(" \\u00b7 "\);\n  paintVoiceRoomReadout\(\);/);
   assert.ok(css.includes(`${DESK} .vr-big-who .vr-live:hover ~ .vr-readout,`));
   assert.ok(css.includes(`${DESK} .vr-big-who .vr-live:focus-visible ~ .vr-readout { display: flex; }`));
-  assert.match(app, /\$\("stage-view"\)\.ondblclick = \(\) => \{\n    if \(!voiceRoom\.open\) return toggleStageFullscreen\(\);\n    if \(!ink\.tool && state\.stageMode === "watch"\) backToCallGrid\(\);/);
-  assert.match(app, /if \(pop && !pop\.classList\.contains\("hidden"\)\) return closeVoiceRoomPop\(\);\n    if \(voiceRoom\.pen\.tool\) return setVoiceRoomTool\(null, null\);\n    if \(state\.stageMode !== "watch"\) return;\n    if \(ink\.tool\) return setVoiceRoomStageTool\(ink\.tool\);\n    backToCallGrid\(\);/);
+  assert.match(app, /\$\("stage-view"\)\.ondblclick = \(\) => \{\n    if \(stageFullOn\(\)\) return leaveStageFull\(\);\n    if \(!voiceRoom\.open\) return toggleStageFullscreen\(\);\n    if \(!ink\.tool && state\.stageMode === "watch"\) backToCallGrid\(\);/);
+  assert.match(app, /if \(pop && !pop\.classList\.contains\("hidden"\)\) return closeVoiceRoomPop\(\);\n    if \(voiceRoom\.pen\.tool\) return setVoiceRoomTool\(null, null\);\n    if \(state\.stageMode !== "watch"\) return;\n    if \(ink\.tool\) return setVoiceRoomStageTool\(ink\.tool\);\n    if \(stageFullOn\(\)\) return leaveStageFull\(\);\n    if \(stageFullJustLeft\(\)\) return;\n    backToCallGrid\(\);/);
   const laid = voiceRoomLayout({ width: 1032, height: 600, items: [...streams(2), ...cameras(1), ...people(3)], expanded: "screen:1" });
   assert.equal(laid.mode, "expanded");
   assert.deepEqual(laid.placed.map(spot => spot.key), ["screen:1", "screen:0", "camera:0", "person:0", "person:1", "person:2"]);

@@ -5694,6 +5694,14 @@ if (IS_TAURI && window.__TAURI__.window) {
   window.__TAURI__.window.getCurrentWindow().onFocusChanged(({ payload }) => { windowFocused = Boolean(payload); }).catch(() => {});
 }
 
+const WINDOW_FOLLOWS_FULLSCREEN = IS_TAURI && Boolean(window.__TAURI__.window) && /windows/i.test(navigator.userAgent);
+
+function windowFollowsFullscreen() {
+  window.__TAURI__.window.getCurrentWindow().setFullscreen(Boolean(document.fullscreenElement)).catch(() => {});
+}
+
+if (WINDOW_FOLLOWS_FULLSCREEN) document.addEventListener("fullscreenchange", windowFollowsFullscreen);
+
 function appFocused() {
   return windowFocused && document.visibilityState === "visible" && document.hasFocus();
 }
@@ -7296,6 +7304,7 @@ function dressVoiceRoomStage() {
     voiceRoomTileKey("sq vr-point", t("ui.point-at-something"), "mouse-pointer-2", "", () => setVoiceRoomStageTool("point")),
     voiceRoomTileKey("sq vr-wipe", t("ui.wipe-your-ink"), "eraser", "", () => clearStageInk()),
     volume,
+    voiceRoomTileKey("sq vr-fill", t("ui.full-screen"), "maximize", "", () => (stageFullOn() ? leaveStageFull() : enterStageFull())),
     voiceRoomTileKey("sq vr-big", t("ui.back-to-the-grid"), "minimize-2", "", () => backToCallGrid()),
     voiceRoomTileKey("sq vr-x", t("ui.stop-watching-2"), "x", "", () => closeStageButton()),
   );
@@ -7303,7 +7312,66 @@ function dressVoiceRoomStage() {
 }
 
 function stripVoiceRoomStage() {
+  leaveStageFull();
   for (const part of $("stage-view").querySelectorAll(".vr-big-part")) part.remove();
+}
+
+const stageFull = { asked: false, timer: null, leftAt: -Infinity };
+const STAGE_FULL_ESC_GRACE_MS = 400;
+
+function stageFullOn() {
+  return $("app").classList.contains("stage-full");
+}
+
+async function enterStageFull() {
+  $("app").classList.add("stage-full");
+  paintStageFullKey();
+  if (document.fullscreenElement) return;
+  stageFull.asked = true;
+  await document.documentElement.requestFullscreen().catch(() => {
+    stageFull.asked = false;
+  });
+}
+
+function leaveStageFull() {
+  if (!stageFullOn()) return;
+  clearTimeout(stageFull.timer);
+  stageFull.timer = null;
+  $("app").classList.remove("stage-full", "stage-dock-up");
+  if (stageFull.asked && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  stageFull.asked = false;
+  stageFull.leftAt = performance.now();
+  paintStageFullKey();
+}
+
+function stageFullJustLeft() {
+  return performance.now() - stageFull.leftAt < STAGE_FULL_ESC_GRACE_MS;
+}
+
+function paintStageFullKey() {
+  const key = $("stage-view").querySelector(".vr-fill");
+  if (!key) return;
+  const on = stageFullOn();
+  const word = on ? t("ui.leave-full-screen") : t("ui.full-screen");
+  key.classList.toggle("hidden", !activityFullFits());
+  key.classList.toggle("is-on", on);
+  key.setAttribute("aria-pressed", String(on));
+  if (key.title === word) return;
+  key.title = word;
+  key.setAttribute("aria-label", word);
+  key.replaceChildren(studioIconNode(on ? "minimize-2" : "maximize", 15, false));
+}
+
+function onStageFullPointer(event) {
+  if (!stageFullOn()) return;
+  const onKeys = event.target instanceof Element && Boolean(event.target.closest("#stage-view > .vr-keys"));
+  liftDock(onKeys || activityDockWanted(event), stageFull, "stage-dock-up");
+}
+
+function onStageFullscreenChange() {
+  if (document.fullscreenElement || !stageFullOn()) return;
+  stageFull.asked = false;
+  leaveStageFull();
 }
 
 function setVoiceRoomStageTool(tool) {
@@ -7332,6 +7400,7 @@ function paintVoiceRoomStage() {
     key.setAttribute("aria-pressed", String(allowed && ink.tool === tool));
   }
   paintVoiceRoomReadout();
+  paintStageFullKey();
 }
 
 function paintVoiceRoomTile(tile, callTile, person) {
@@ -7819,8 +7888,10 @@ function wireVoiceRoom() {
   };
   wireVoiceRoomChatResize();
   document.addEventListener("fullscreenchange", () => {
+    onStageFullscreenChange();
     if (voiceRoom.open) renderCamGrid();
   });
+  document.addEventListener("pointermove", onStageFullPointer, { passive: true });
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || !voiceRoom.open) return;
     const pop = document.getElementById("vr-pop");
@@ -7828,6 +7899,8 @@ function wireVoiceRoom() {
     if (voiceRoom.pen.tool) return setVoiceRoomTool(null, null);
     if (state.stageMode !== "watch") return;
     if (ink.tool) return setVoiceRoomStageTool(ink.tool);
+    if (stageFullOn()) return leaveStageFull();
+    if (stageFullJustLeft()) return;
     backToCallGrid();
   });
   document.addEventListener("mousedown", e => {
@@ -20705,17 +20778,19 @@ function activityDockWanted(event) {
 }
 
 function onActivityFullPointer(event) {
-  if (!activityFullOn()) return;
-  const full = activityUi.full;
+  if (activityFullOn()) liftDock(activityDockWanted(event), activityUi.full, "activity-dock-up");
+}
+
+function liftDock(wanted, full, upClass) {
   const app = $("app");
-  if (activityDockWanted(event)) {
+  if (wanted) {
     clearTimeout(full.timer);
     full.timer = null;
-    app.classList.add("activity-dock-up");
-  } else if (app.classList.contains("activity-dock-up") && !full.timer) {
+    app.classList.add(upClass);
+  } else if (app.classList.contains(upClass) && !full.timer) {
     full.timer = setTimeout(() => {
       full.timer = null;
-      app.classList.remove("activity-dock-up");
+      app.classList.remove(upClass);
     }, ACTIVITY_DOCK_LINGER_MS);
   }
 }
@@ -24838,6 +24913,7 @@ async function setStreamVolume(percent) {
 
 function closeStage({ keepFocus = false } = {}) {
   state.stageMode = null;
+  leaveStageFull();
   resetStageInk();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (!keepFocus) document.querySelector(".main").classList.remove("stage-focus");
@@ -25951,6 +26027,7 @@ function wireEvents() {
   wireStageInk();
   $("stage-fullscreen").onclick = toggleStageFullscreen;
   $("stage-view").ondblclick = () => {
+    if (stageFullOn()) return leaveStageFull();
     if (!voiceRoom.open) return toggleStageFullscreen();
     if (!ink.tool && state.stageMode === "watch") backToCallGrid();
   };
