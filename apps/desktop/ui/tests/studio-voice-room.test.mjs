@@ -27,6 +27,7 @@ function fakeNode(tag) {
     title: "",
     type: "",
     attrs: {},
+    dataset: {},
     children: [],
     after: null,
     setAttribute(name, value) { this.attrs[name] = value; },
@@ -201,6 +202,17 @@ test("the room is built once, hidden, after the chat pane, and only in the new l
   assert.deepEqual(doc.chatHead.children.map(child => [child.id, child.className]), [["vr-chat-x", "icon-btn vr-wing-x hidden"]]);
   assert.equal(mountStudioVoiceRoom(doc, null), room);
   assert.equal(doc.chatHead.children.length, 1);
+});
+
+test("the time in the room joins the app's one second ticker and leaves it when you are not in the room", () => {
+  const doc = fakeApp("studio");
+  const room = mountStudioVoiceRoom(doc, () => fakeNode("svg"));
+  const clock = room.children[0].children[3];
+  assert.equal(clock.className, "vr-clock elapsed");
+  assert.equal(clock.dataset.fmt, "clock");
+  assert.match(app, /querySelectorAll\("\.elapsed\[data-since\]"\)/);
+  const head = app.slice(app.indexOf("function paintVoiceRoomHead("), app.indexOf("const fold = $(\"vr-fold\")"));
+  assert.match(head, /if \(!since\) \{\n\s+delete clock\.dataset\.since;/);
 });
 
 test("the room script loads after the dock and before the app", () => {

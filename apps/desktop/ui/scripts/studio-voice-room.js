@@ -248,7 +248,8 @@ function mountStudioVoiceRoom(doc, makeIcon) {
   sub.className = "vr-sub";
   const clock = doc.createElement("span");
   clock.id = "vr-clock";
-  clock.className = "vr-clock";
+  clock.className = "vr-clock elapsed";
+  clock.dataset.fmt = "clock";
   clock.title = t("ui.time-in-the-room");
   const tools = doc.createElement("div");
   tools.className = "vr-tools";

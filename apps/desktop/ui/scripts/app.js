@@ -7121,10 +7121,12 @@ function paintVoiceRoomHead(channel, left) {
   const since = at >= 0 ? Number((channel.voice_since || [])[at]) || 0 : 0;
   const clock = $("vr-clock");
   clock.classList.toggle("hidden", !since);
-  if (clock.dataset.since !== String(since)) {
+  if (!since) {
+    delete clock.dataset.since;
+    clock.textContent = "";
+  } else if (clock.dataset.since !== String(since)) {
     clock.dataset.since = String(since);
-    clock.dataset.fmt = "clock";
-    clock.textContent = since ? elapsedClock(since) : "";
+    clock.textContent = elapsedClock(since);
   }
   const fold = $("vr-fold");
   fold.setAttribute("aria-pressed", String(!voiceRoom.folded));
