@@ -39,11 +39,11 @@ impl Session {
             }
             "set_about" => {
                 let about = profile::about(args.about.as_deref().unwrap_or_default())?;
-                self.edit_profile(false, |p| p.about = (!about.is_empty()).then_some(about))?
+                self.edit_profile(true, |p| p.about = (!about.is_empty()).then_some(about))?
             }
             "set_profile_look" => {
                 let look = profile::look(args.avatar_border.as_deref(), args.card_effect.as_deref())?;
-                self.edit_profile(false, |p| profile::apply_look(p, look))?
+                self.edit_profile(true, |p| profile::apply_look(p, look))?
             }
             "set_avatar" => {
                 let avatar = match args.kind.as_deref() {
@@ -65,7 +65,7 @@ impl Session {
                         Some(Avatar::Image { blob: self.store_picture(bytes).await? }.encode())
                     }
                 };
-                self.edit_profile(false, |p| p.banner = banner)?
+                self.edit_profile(true, |p| p.banner = banner)?
             }
             "set_pronouns" => {
                 let pronouns = profile::pronouns(args.pronouns.as_deref())?;

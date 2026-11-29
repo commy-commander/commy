@@ -4359,9 +4359,7 @@ async fn update_profile(
     let still_away = app.auto_idle.load(std::sync::atomic::Ordering::Relaxed) && presence == Presence::Idle;
     let profile = edit_profile(&app, |profile| view::profile::apply_edit(profile, edit))?;
     app.auto_idle.store(still_away, std::sync::atomic::Ordering::Relaxed);
-    publish_profile(&app, &handle, &profile).await;
-    entry_list::record_profile_edit(&app);
-    entry_list::schedule(&handle);
+    publish_shared_profile(&app, &handle, &profile).await;
     Ok(profile)
 }
 
@@ -5275,7 +5273,7 @@ async fn set_profile_look(
 ) -> CmdResult<UserProfile> {
     let look = view::profile::look(avatar_border.as_deref(), card_effect.as_deref())?;
     let profile = edit_profile(&app, |profile| view::profile::apply_look(profile, look))?;
-    publish_profile(&app, &handle, &profile).await;
+    publish_shared_profile(&app, &handle, &profile).await;
     Ok(profile)
 }
 
@@ -5283,7 +5281,7 @@ async fn set_profile_look(
 async fn set_about(app: tauri::State<'_, App>, handle: tauri::AppHandle, about: String) -> CmdResult<UserProfile> {
     let about = carry_profile_emojis(&app, view::profile::about(&about)?).await;
     let profile = edit_profile(&app, |profile| profile.about = (!about.is_empty()).then_some(about))?;
-    publish_profile(&app, &handle, &profile).await;
+    publish_shared_profile(&app, &handle, &profile).await;
     Ok(profile)
 }
 
@@ -7086,9 +7084,7 @@ async fn set_avatar(
         _ => return Err("unknown avatar kind".into()),
     };
     let profile = edit_profile(&app, |profile| profile.avatar = avatar.map(|a| a.encode()))?;
-    publish_profile(&app, &handle, &profile).await;
-    entry_list::record_profile_edit(&app);
-    entry_list::schedule(&handle);
+    publish_shared_profile(&app, &handle, &profile).await;
     Ok(profile)
 }
 
@@ -7116,7 +7112,7 @@ async fn set_profile_banner(
         }
     }
     let profile = edit_profile(&app, |profile| profile.banner = banner)?;
-    publish_profile(&app, &handle, &profile).await;
+    publish_shared_profile(&app, &handle, &profile).await;
     Ok(profile)
 }
 
@@ -7190,6 +7186,12 @@ async fn publish_profile(app: &App, handle: &tauri::AppHandle, profile: &UserPro
     app.persist_profile();
     announce_profile(app, handle, profile).await;
     let _ = handle.emit("profile-changed", profile);
+}
+
+async fn publish_shared_profile(app: &App, handle: &tauri::AppHandle, profile: &UserProfile) {
+    publish_profile(app, handle, profile).await;
+    entry_list::record_profile_edit(app);
+    entry_list::schedule(handle);
 }
 
 pub(crate) async fn set_home_card(app: &App, handle: &tauri::AppHandle, card: commy_core::home::HomeCard) {

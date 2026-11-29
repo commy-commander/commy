@@ -148,7 +148,14 @@ fn checked_bytes(data: &str, max: usize, too_large: &str, not_image: &str, valid
 }
 
 pub fn shared_fields_match(a: &UserProfile, b: &UserProfile) -> bool {
-    a.id == b.id && a.username == b.username && a.display_name == b.display_name && a.avatar == b.avatar
+    a.id == b.id
+        && a.username == b.username
+        && a.display_name == b.display_name
+        && a.avatar == b.avatar
+        && a.banner == b.banner
+        && a.about == b.about
+        && a.avatar_border == b.avatar_border
+        && a.card_effect == b.card_effect
 }
 
 pub fn take_shared_fields(profile: &mut UserProfile, shared: &UserProfile) -> bool {
@@ -158,6 +165,10 @@ pub fn take_shared_fields(profile: &mut UserProfile, shared: &UserProfile) -> bo
     profile.username = shared.username.clone();
     profile.display_name = shared.display_name.clone();
     profile.avatar = shared.avatar.clone();
+    profile.banner = shared.banner.clone();
+    profile.about = shared.about.clone();
+    profile.avatar_border = shared.avatar_border.clone();
+    profile.card_effect = shared.card_effect.clone();
     true
 }
 
@@ -300,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn another_device_shares_only_the_name_and_avatar() {
+    fn another_device_shares_the_name_and_card_but_not_the_status() {
         let mut mine = UserProfile::new("sam");
         mine.custom_status = Some("here".into());
         let mut theirs = mine.clone();
@@ -311,5 +322,32 @@ mod tests {
         assert_eq!(mine.custom_status.as_deref(), Some("here"));
         assert!(!take_shared_fields(&mut mine, &theirs));
         assert!(!take_shared_fields(&mut mine, &UserProfile::new("other")));
+    }
+
+    #[test]
+    fn a_banner_set_on_another_device_reaches_this_one() {
+        let mut mine = UserProfile::new("sam");
+        let mut theirs = mine.clone();
+        theirs.banner = Some("blob:".to_string() + &"ab".repeat(32));
+        assert!(!shared_fields_match(&mine, &theirs));
+        assert!(take_shared_fields(&mut mine, &theirs));
+        assert_eq!(mine.banner, theirs.banner);
+        theirs.banner = None;
+        assert!(take_shared_fields(&mut mine, &theirs));
+        assert_eq!(mine.banner, None);
+    }
+
+    #[test]
+    fn about_me_border_and_effect_follow_the_other_device() {
+        let mut mine = UserProfile::new("sam");
+        let mut theirs = mine.clone();
+        theirs.about = Some("hello".into());
+        theirs.avatar_border = Some("orbit".into());
+        theirs.card_effect = Some("snow".into());
+        assert!(take_shared_fields(&mut mine, &theirs));
+        assert_eq!(mine.about.as_deref(), Some("hello"));
+        assert_eq!(mine.avatar_border.as_deref(), Some("orbit"));
+        assert_eq!(mine.card_effect.as_deref(), Some("snow"));
+        assert!(shared_fields_match(&mine, &theirs));
     }
 }
