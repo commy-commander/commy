@@ -437,12 +437,14 @@ test("the room always has four keys, with More first, the microphone next to las
   assert.doesNotMatch(css, /\.k\.hidden ~ \.k\.hidden/);
 });
 
-test("the More menu holds sounds, the camera and deafen switches, and Share where a screen can be shared", () => {
-  assert.deepEqual(ROOM_MENU.map(item => item.id), ["sounds", "camera", "deafen", "share"]);
+test("the More menu holds sounds, the camera and deafen switches, Share where a screen can be shared, and Activities where the server allows them", () => {
+  assert.deepEqual(ROOM_MENU.map(item => item.id), ["sounds", "camera", "deafen", "share", "activities"]);
   assert.deepEqual(ROOM_SWITCHES, ["camera", "deafen"]);
   const android = { mobileApp: true, finePointer: false, canShare: true, iPhone: false };
   assert.deepEqual(ROOM_MENU.filter(item => roomMenuOffered(item.id, android)).map(item => item.id), ["sounds", "camera", "share"]);
   assert.deepEqual(ROOM_MENU.filter(item => roomMenuOffered(item.id, { ...android, canPickSound: true })).map(item => item.id), ["sounds", "camera", "deafen", "share"]);
+  assert.deepEqual(ROOM_MENU.filter(item => roomMenuOffered(item.id, { ...android, activities: true })).map(item => item.id), ["sounds", "camera", "share", "activities"]);
+  assert.equal(roomKeyState("activities").icon, "gamepad-2");
   assert.equal(roomMenuOffered("share", { ...android, canShare: false }), false);
   assert.equal(roomMenuOffered("share", { ...android, iPhone: true }), false);
   assert.equal(roomMenuOffered("share", { mobileApp: true, finePointer: true }), false);
@@ -451,7 +453,7 @@ test("the More menu holds sounds, the camera and deafen switches, and Share wher
   assert.equal(roomMenuOffered("sounds", { mobileApp: true, iPhone: true }), true);
   assert.equal(roomControl("deafen").label, "Deafen");
   assert.equal(roomControl("more").label, "More");
-  assert.ok(glue.includes('canShare: document.body.classList.contains("can-share-screen"), iPhone: /iPhone|iPod/.test(navigator.userAgent), canPickSound: soundCanMove(state.soundRoute) };'));
+  assert.ok(glue.includes('canShare: document.body.classList.contains("can-share-screen"), iPhone: /iPhone|iPod/.test(navigator.userAgent), canPickSound: soundCanMove(state.soundRoute), activities: !$("vp-activities").classList.contains("hidden") };'));
   assert.ok(glue.includes('row.classList.toggle("hidden", !roomMenuOffered(id, where) || (id === "camera" && call));'));
   assert.ok(glue.includes('role="menuitemcheckbox" aria-checked="false" data-room-menu="${item.id}">${label}<i class="tog"></i>'));
   assert.ok(glue.includes('else if (id === "share") $("share-btn").click();'));

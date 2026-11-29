@@ -3068,3 +3068,17 @@ html[data-look="studio"][data-fit="slim"] body:has(> #modal-backdrop:not(.hidden
 html[data-look="studio"][data-fit="slim"] .stage-ink-tools > .stage-btn { width: 44px; min-width: 44px; }
 html[data-look="studio"][data-fit="slim"] .pt-invite .ilearn { margin-top: 10px; padding: 6px 4px; border: 0; background: none; color: var(--link); font: 600 14px/1.4 var(--font); }
 html[data-look="studio"][data-fit="slim"] .pt-invite .ilearn.hidden { display: none; }
+html[data-look="studio"][data-fit="slim"] .app > .activity-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px);
+}
+html[data-look="studio"][data-fit="slim"] .app > .activity-panel.hidden { display: none; }
+html[data-look="studio"][data-fit="slim"] .app > .activity-panel.mini {
+  inset: calc(env(safe-area-inset-top) + 64px) 8px auto;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  box-shadow: var(--pillow), inset 0 0 0 1px var(--line);
+}

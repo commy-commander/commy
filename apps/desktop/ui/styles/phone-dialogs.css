@@ -249,3 +249,4 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.dc > .signin-back::after
 html[data-look="studio"][data-fit="slim"] .modal.dialog .pin-unpin { opacity: 1; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog .pin-unpin:hover { background: transparent; color: var(--text-faint); }
 html[data-look="studio"][data-fit="slim"] .modal.dialog .pin-unpin::after { content: ""; position: absolute; inset: -10px; }
+html[data-look="studio"][data-fit="slim"] .modal.pd-scrolls .activity-setup.watching { max-height: none; overflow: visible; }

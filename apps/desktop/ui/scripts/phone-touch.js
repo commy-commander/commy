@@ -321,6 +321,7 @@ const ROOM_MENU = [
   { id: "camera", get label() { return t("settings.tab.camera"); }, icon: "video" },
   { id: "deafen", get label() { return t("ui.deafen"); }, icon: "headphones" },
   { id: "share", get label() { return t("ui.share-screen"); }, icon: "monitor-up" },
+  { id: "activities", get label() { return t("ui.activities"); }, icon: "gamepad-2" },
 ];
 const ROOM_SWITCHES = ["camera", "deafen"];
 const ROOM_LAMPS = ["more", "speaker", "mic"];
@@ -382,6 +383,7 @@ function roomKeyState(id, voice = {}) {
   if (id === "sounds") return { down: Boolean(voice.sounds), icon: "music", label: t("ui.soundboard") };
   if (id === "share") return { down: false, on: Boolean(voice.sharing), icon: "monitor-up", label: voice.sharing ? t("ui.stop-sharing-your-screen") : t("ui.share-your-screen-2") };
   if (id === "speaker") return speakerKeyState(voice.sound);
+  if (id === "activities") return { down: false, icon: "gamepad-2", label: t("ui.activities") };
   if (id === "more") return { down: Boolean(voice.more), lit: roomMenuBusy(voice), icon: voice.more ? "x" : "ellipsis", label: t("ui.more-voice-controls") };
   return { down: false, icon: "phone", label: t("ui.hang-up") };
 }
@@ -450,8 +452,9 @@ function roomKeyOffered(id, { mobileApp, canPickSound }) {
   return true;
 }
 
-function roomMenuOffered(id, { mobileApp, finePointer, canShare, iPhone, canPickSound }) {
+function roomMenuOffered(id, { mobileApp, finePointer, canShare, iPhone, canPickSound, activities }) {
   if (id === "deafen") return !roomKeyOffered("deafen", { mobileApp, canPickSound });
+  if (id === "activities") return Boolean(activities);
   if (id !== "share") return true;
   return mobileApp ? canOfferShare({ mobileApp, canShare, iPhone }) : Boolean(finePointer);
 }

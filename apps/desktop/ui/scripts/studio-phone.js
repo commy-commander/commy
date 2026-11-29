@@ -1798,6 +1798,15 @@ function wireHorizon() {
   }, true);
 }
 
+function placeActivityPanel() {
+  const panel = $("activity-panel");
+  if (!panel || (typeof voiceRoom !== "undefined" && voiceRoom.open)) return;
+  const home = studioSlim() ? $("app") : $("messages").parentElement;
+  if (panel.parentElement === home) return;
+  if (studioSlim()) home.appendChild(panel);
+  else $("messages").before(panel);
+}
+
 function watchStudioPhone() {
   const watch = (node, options, fn) => new MutationObserver(fn).observe(node, options);
   watch($("app"), { attributes: true, attributeFilter: ["class", "data-pane"] }, syncPhoneTab);
@@ -1831,6 +1840,8 @@ function watchStudioPhone() {
     decorateTray();
   });
   watch($("video-pane"), { attributes: true, attributeFilter: ["class"] }, syncStreamFull);
+  watch($("activity-panel"), { attributes: true, attributeFilter: ["class"] }, placeActivityPanel);
+  watch(document.documentElement, { attributes: true, attributeFilter: ["data-fit"] }, () => setTimeout(placeActivityPanel));
   watch($("video-label"), { childList: true, characterData: true, subtree: true }, paintWatch);
   watch($("messages"), { childList: true }, paintWatch);
   watch($("messages"), { childList: true }, paintReplyNames);
@@ -2396,7 +2407,7 @@ function roomOpen() {
 function syncRoomKeys() {
   const voice = roomVoice();
   const call = Boolean(state.voiceServer && state.voiceServer.call);
-  const where = { mobileApp: document.body.classList.contains("mobile-app"), finePointer: window.matchMedia("(any-pointer: fine)").matches, canShare: document.body.classList.contains("can-share-screen"), iPhone: /iPhone|iPod/.test(navigator.userAgent), canPickSound: soundCanMove(state.soundRoute) };
+  const where = { mobileApp: document.body.classList.contains("mobile-app"), finePointer: window.matchMedia("(any-pointer: fine)").matches, canShare: document.body.classList.contains("can-share-screen"), iPhone: /iPhone|iPod/.test(navigator.userAgent), canPickSound: soundCanMove(state.soundRoute), activities: !$("vp-activities").classList.contains("hidden") };
   for (const key of document.querySelectorAll("[data-room-key]")) {
     const id = key.dataset.roomKey;
     if (id === "leave") continue;
@@ -2433,6 +2444,7 @@ function syncRoomKeys() {
     row.classList.toggle("hidden", !roomMenuOffered(id, where) || (id === "camera" && call));
     if (ROOM_SWITCHES.includes(id)) row.setAttribute("aria-checked", String(Boolean(now.on || now.down)));
     if (id === "share") row.querySelector(".l").textContent = voice.sharing ? t("ui.stop-sharing") : roomControl(id).label;
+    if (id === "activities") row.querySelector(".l").textContent = $("vp-activities").textContent.trim() || roomControl(id).label;
   }
 }
 
@@ -2477,6 +2489,7 @@ function pressRoomKey(id) {
   else if (id === "deafen") $("deafen-btn").click();
   else if (id === "camera") $("vp-camera").click();
   else if (id === "share") $("share-btn").click();
+  else if (id === "activities") $("vp-activities").click();
   else if (id === "speaker") pickSound();
   else if (id === "more") toggleRoomMore();
   else if (id === "sounds") {
@@ -3186,6 +3199,7 @@ function wireStudioPhone() {
   wireSettingsProfile();
   wireRoom();
   watchStudioPhone();
+  placeActivityPanel();
   $("app").dataset.tab = studioPhone.tab;
   paintHorizonTab(false);
   decorateRail();
