@@ -19,7 +19,7 @@ test("the tonal sheet loads last before the contrast sheet and brings Geist with
   assert.ok(tonal > 0);
   assert.ok(tonal < html.indexOf('id="studio-contrast"'));
   assert.match(css, /@font-face \{ font-family: "Geist"; src: url\(\.\.\/fonts\/geist-latin-wght-normal\.woff2\) format\("woff2"\);/);
-  assert.match(css, /--font: "Geist"/);
+  assert.match(css, /--font: var\(--flag-face,\) "Geist"/);
 });
 
 test("keys that are on wear the periwinkle fill, and Cancel beside a red key goes plain", () => {

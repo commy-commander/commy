@@ -3,8 +3,8 @@
 html[data-look="studio"]:root,
 html[data-look="studio"]:root .theme-dark,
 html[data-look="studio"]:root .theme-light {
-  --font: "Geist", system-ui, sans-serif;
-  --font-display: "Geist", system-ui, sans-serif;
+  --font: var(--flag-face,) "Geist", system-ui, sans-serif;
+  --font-display: var(--flag-face,) "Geist", system-ui, sans-serif;
   --grain: none;
   --fx-blur: 0px;
   --fx-sat: 1;

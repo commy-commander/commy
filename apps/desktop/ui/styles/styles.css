@@ -44,8 +44,8 @@
 
 :root {
   color-scheme: dark;
-  --font: "Figtree", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
-  --font-display: "Space Grotesk", "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+  --font: var(--flag-face,) "Figtree", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --font-display: var(--flag-face,) "Space Grotesk", "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
   --chat-font-size: 16px;
 
   --bg-darkest: #0b0d17;
@@ -103,8 +103,7 @@
 }
 
 :root.emoji-flag-font {
-  --font: "Commy Flags", "Figtree", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
-  --font-display: "Commy Flags", "Space Grotesk", "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+  --flag-face: "Commy Flags",;
 }
 
 html[data-theme="light"] {
@@ -3124,7 +3123,7 @@ body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
 .confirm-name {
   text-transform: none;
   letter-spacing: normal;
-  font-family: Consolas, "Cascadia Mono", monospace;
+  font-family: var(--flag-face,) Consolas, "Cascadia Mono", monospace;
   color: var(--header-primary);
   background: var(--bg-darkest);
   padding: 1px 5px;
@@ -3950,7 +3949,7 @@ button svg, .channel-icon svg, .vs-icon svg { display: block; flex-shrink: 0; }
 .ts-format[data-marker="*"] { font-style: italic; }
 .ts-format[data-marker="__"] { text-decoration: underline; }
 .ts-format[data-marker="~~"] { text-decoration: line-through; }
-.ts-format[data-marker="\`"] { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 12px; }
+.ts-format[data-marker="\`"] { font-family: var(--flag-face,) ui-monospace, Consolas, Menlo, monospace; font-size: 12px; }
 .ts-swatch { min-width: 26px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
 .ts-swatch[aria-pressed="true"] { border-color: var(--header-primary); box-shadow: none; }
 .tx-swatch-red { background: var(--tx-red); }
@@ -4679,7 +4678,7 @@ h3.md-heading { font-size: 1.1em; }
   color: var(--text-normal);
 }
 .md-inline-code, .md-code code {
-  font-family: "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: var(--flag-face,) "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
   font-size: .875em;
 }
 .md-inline-code {
@@ -4736,9 +4735,9 @@ h3.md-heading { font-size: 1.1em; }
 .tx-purple { color: var(--tx-purple); }
 .tx-pink { color: var(--tx-pink); }
 .tx-gray { color: var(--tx-gray); }
-.tx-font-serif { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; }
-.tx-font-mono { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .92em; }
-.tx-font-hand { font-family: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; }
+.tx-font-serif { font-family: var(--flag-face,) Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.tx-font-mono { font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .92em; }
+.tx-font-hand { font-family: var(--flag-face,) "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; }
 .tx-font-display { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; }
 .tx-glow { text-shadow: 0 0 6px var(--tx-glow, currentColor), 0 0 14px color-mix(in srgb, var(--tx-glow, currentColor) 55%, transparent); }
 .tx-word { white-space: nowrap; }
@@ -5647,7 +5646,7 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .signin-field { width: 100%; min-height: 44px; background: var(--input-bg); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; color: var(--text-normal); font-size: 16px; font-family: inherit; outline: none; user-select: text; transition: border-color var(--t-hover) ease; }
 .signin-field:focus { border-color: var(--focus); }
 .signin-code-input { text-align: center; font-size: 22px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
-.signin-apple { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; border: none; border-radius: var(--radius-pill); background: #fff; color: #000; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; font-size: 16px; font-weight: 600; cursor: pointer; }
+.signin-apple { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; border: none; border-radius: var(--radius-pill); background: #fff; color: #000; font-family: var(--flag-face,) -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; font-size: 16px; font-weight: 600; cursor: pointer; }
 .signin-apple:disabled, .signin-form .signin-go:disabled, .signin-step .signin-go:disabled { opacity: .6; cursor: default; }
 .signin-apple-logo { width: 16px; height: 19px; background: currentColor; -webkit-mask: var(--apple-logo) center / contain no-repeat; mask: var(--apple-logo) center / contain no-repeat; }
 .signin-socials { display: flex; flex-direction: column; gap: 10px; }
@@ -5735,7 +5734,7 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
 .signin-server-note.error { color: var(--red); }
 
 .entry-recovery { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.entry-recovery input { flex: 1; min-width: 240px; font-family: var(--font-code, monospace); font-size: 13px; }
+.entry-recovery input { flex: 1; min-width: 240px; font-family: var(--flag-face,) monospace; font-size: 13px; }
 .entry-recovery .setting-sub { flex-basis: 100%; }
 .entry-held { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--yellow); border-radius: 8px; background: var(--bg-raised); }
 .entry-held.hidden { display: none; }
@@ -6147,7 +6146,7 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
 .template-chip svg, .template-chip .template-hash { color: var(--text-faint); flex: none; }
 .template-hash { font-weight: 700; }
 .template-role-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); flex: none; }
-.template-code-entry textarea { flex: 1; min-height: 0; background: var(--bg-dark); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; word-break: break-all; }
+.template-code-entry textarea { flex: 1; min-height: 0; background: var(--bg-dark); font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; word-break: break-all; }
 .template-code-entry textarea:focus { border-color: var(--accent); }
 .template-code-note { height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .template-code-note.error { color: var(--red); }
@@ -8158,7 +8157,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
   border-radius: 6px;
   background: var(--bg-darkest);
   color: var(--text-normal);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
   font-size: 12px;
 }
 .bot-card-none { display: inline-flex; align-items: center; height: 24px; font-size: 13px; color: var(--text-faint); }
@@ -8197,7 +8196,7 @@ button.role-chip { background: none; font-family: inherit; line-height: inherit;
   border-radius: var(--radius-sm);
   background: var(--bg-darkest);
   color: var(--text-normal);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
   font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
@@ -8951,7 +8950,7 @@ button.drive-row-main { cursor: pointer; }
 .storage-part-name { flex: 1; min-width: 0; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .storage-part-size { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .storage-folder { gap: 12px; }
-.storage-path { margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg-darkest); color: var(--text-normal); font-size: 13px; font-family: ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; min-height: 1.4em; }
+.storage-path { margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg-darkest); color: var(--text-normal); font-size: 13px; font-family: var(--flag-face,) ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; min-height: 1.4em; }
 .storage-folder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .modal-lines { display: flex; flex-direction: column; gap: 8px; }
 .modal-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text-muted); line-height: 1.4; }

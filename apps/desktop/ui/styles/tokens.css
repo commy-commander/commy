@@ -145,9 +145,9 @@
   --t-enter: 320ms;
   --t-sheet: 420ms;
 
-  --font: "Onest", system-ui, sans-serif;
-  --font-display: "Funnel Display", "Onest", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font: var(--flag-face,) "Onest", system-ui, sans-serif;
+  --font-display: var(--flag-face,) "Funnel Display", "Onest", sans-serif;
+  --font-mono: var(--flag-face,) "Geist Mono", ui-monospace, monospace;
 }
 
 html[data-theme="light"], .theme-light {
