@@ -71,3 +71,5 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .aut
 
 html[data-look="studio"][data-fit="slim"] .app[data-pane] .msg.held .msg-head { flex-wrap: wrap; height: auto; min-height: 20px; row-gap: 4px; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane] .msg.held .msg-author { flex-shrink: 0; max-width: 100%; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .role-chips { gap: 8px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .role-chips .role-chip { height: 36px; padding: 0 14px; font-size: 14px; }

@@ -105,3 +105,11 @@ test("mentions of you and other waiting things are orchid, with a clean wash beh
   assert.ok(css.includes('html[data-look="studio"]:root .msg.flash { animation-name: tonal-msg-flash; }'));
   assert.doesNotMatch(css, /#ffb347|255, 200, 61/i);
 });
+
+test("a role a member does not hold reads as a plain key and a held role as a filled pick", () => {
+  assert.ok(css.includes(`${T} .role-chip.held:not(.readonly),\n`));
+  assert.ok(css.includes(`${T} .role-chip {\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: 0;\n  border-radius: var(--radius-pill);\n  background: var(--bg-raised);`));
+  assert.equal(/role-chip[^\n]*\n[^\n]*borderColor/.test(app), false);
+  assert.ok(app.includes('chip.setAttribute("aria-pressed", String(held));'));
+  assert.equal((app.match(/(= |\()roleChip\(role, /g) || []).length, 3);
+});

@@ -28784,8 +28784,7 @@ function renderMemberSettings(server) {
       const chips = el("div", "role-chips");
       for (const role of server.roles) {
         const held = (member.roles || []).includes(role.id);
-        const chip = el("span", "role-chip" + (held ? " held" : ""), role.name);
-        if (role.color) chip.style.borderColor = `#${role.color}`;
+        const chip = roleChip(role, held, true);
         chip.title = held ? t("ui.click-to-remove-role") : t("ui.click-to-grant-role");
         chip.onclick = async () => {
           try {
@@ -28878,22 +28877,32 @@ function botCard(server, bot) {
   return card;
 }
 
+function roleChip(role, held, toggles) {
+  const chip = el(toggles ? "button" : "span", "role-chip" + (held ? " held" : "") + (toggles ? "" : " readonly"));
+  if (toggles) {
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(held));
+  }
+  const dot = chip.appendChild(el("span", "role-dot"));
+  if (role.color) dot.style.background = `#${role.color}`;
+  chip.appendChild(el("span", "role-chip-name", role.name));
+  if (toggles && held) chip.appendChild(svgIcon("check", 14)).classList.add("role-chip-check");
+  return chip;
+}
+
 function botRoleChips(server, member, changed) {
   const chips = el("div", "role-chips bot-role-chips");
   const held = new Set(member.roles || []);
   if (!server.can_manage_roles) {
     for (const role of server.roles.filter(r => held.has(r.id))) {
-      const chip = el("span", "role-chip held readonly", role.name);
-      if (role.color) chip.style.borderColor = `#${role.color}`;
-      chips.appendChild(chip);
+      chips.appendChild(roleChip(role, true, false));
     }
     if (!chips.children.length) chips.appendChild(el("span", "bot-card-none", t("ui.no-roles")));
     return chips;
   }
   for (const role of server.roles) {
     const has = held.has(role.id);
-    const chip = el("button", "role-chip" + (has ? " held" : ""), role.name);
-    if (role.color) chip.style.borderColor = `#${role.color}`;
+    const chip = roleChip(role, has, true);
     chip.title = has ? t("ui.click-to-remove-role") : t("ui.click-to-grant-role");
     chip.onclick = async () => {
       try {

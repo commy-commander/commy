@@ -1598,7 +1598,8 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
   color: var(--text-muted);
 }
-.role-chip.held { border-color: var(--accent); color: var(--text-normal); }
+.role-chip.held { border-color: var(--accent); background: var(--accent); color: #fff; }
+.role-chip .role-dot { width: 8px; height: 8px; margin-right: 2px; }
 .role-chip:hover { background: var(--bg-hover); }
 
 .manage-member-row { flex-direction: column; align-items: stretch; gap: 8px; }
