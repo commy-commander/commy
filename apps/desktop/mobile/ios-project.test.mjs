@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appTarget, appBundleId, appEntitlements, developmentTeam, keychainGroup, notificationSpec, withInclude, versionScript, EXTENSION, SPEC, SOUNDS, STORE_BUNDLE_ID, STORE_INVITE_LINKS } from "./ios-project.mjs";
+import { appTarget, appBundleId, appEntitlements, developmentTeam, keychainGroup, notificationSpec, withInclude, versionScript, EXTENSION, SPEC, SOUNDS, STORE_BUNDLE_ID, STORE_INVITE_LINKS, SYSTEM_LIBRARIES } from "./ios-project.mjs";
 
 const generated = `name: Commy
 options:
@@ -35,10 +35,16 @@ test("the extension is embedded in the app and shares one keychain group with it
   assert.equal(extension.settings.base.DEVELOPMENT_TEAM, "ABCDE12345");
   assert.equal(extension.info.properties.NSExtension.NSExtensionPointIdentifier, "com.apple.usernotifications.service");
   assert.deepEqual(extension.entitlements.properties["keychain-access-groups"], ["$(AppIdentifierPrefix)chat.commy.mobile.shared"]);
-  assert.deepEqual(spec.targets.Commy_iOS.dependencies, [{ target: EXTENSION, embed: true }]);
+  assert.deepEqual(spec.targets.Commy_iOS.dependencies, [{ target: EXTENSION, embed: true }, ...SYSTEM_LIBRARIES]);
   assert.deepEqual(spec.targets.Commy_iOS.sources, [{ path: SOUNDS, buildPhase: "resources" }]);
   const unsigned = notificationSpec({ app: appTarget(generated), bundleId: "chat.commy.mobile", team: null });
   assert.equal("DEVELOPMENT_TEAM" in unsigned.targets[EXTENSION].settings.base, false);
+});
+
+test("the app links the system resolver that interface discovery needs on iOS", () => {
+  const spec = notificationSpec({ app: appTarget(generated), bundleId: "chat.commy.mobile", team: null });
+  assert.ok(spec.targets.Commy_iOS.dependencies.some(dependency => dependency.sdk === "libresolv.tbd"));
+  assert.ok(spec.targets.Commy_iOS.dependencies.some(dependency => dependency.target === EXTENSION));
 });
 
 test("the extension takes the app's version from the app's Info.plist", () => {

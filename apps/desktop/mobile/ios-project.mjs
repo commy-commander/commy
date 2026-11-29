@@ -7,6 +7,7 @@ export const SPEC = "notifications.yml";
 export const SOURCES = "../../../mobile/ios/notifications";
 export const SOUNDS = "../../../mobile/sounds";
 export const STORE_BUNDLE_ID = "chat.commy.mobile";
+export const SYSTEM_LIBRARIES = [{ sdk: "libresolv.tbd" }];
 
 export function keychainGroup(bundleId) {
   return `$(AppIdentifierPrefix)${bundleId}.shared`;
@@ -91,7 +92,7 @@ export function notificationSpec({ app, bundleId, team }) {
       },
       [app.name]: {
         sources: [{ path: SOUNDS, buildPhase: "resources" }],
-        dependencies: [{ target: EXTENSION, embed: true }],
+        dependencies: [{ target: EXTENSION, embed: true }, ...SYSTEM_LIBRARIES],
       },
     },
   };
