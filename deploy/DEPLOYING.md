@@ -93,7 +93,7 @@ own address discovery port, IPv6 subnet, image tag and a smaller monthly budget:
 
 ```bash
 RELAY_PROXY_ALIAS=commy-relay-staging-proxy RELAY_DOMAIN=relay-staging.commy.chat RELAY_QAD_PORT=7843 RELAY_MONTHLY_LIMIT_GB=500 \
-RELAY_IMAGE=commy-relay:staging-iroh-relay-1.4.1 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 \
+RELAY_IMAGE=commy-relay:staging-iroh-relay-1.5.0 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 \
   docker compose -p commy-relay-staging -f docker-compose.yml -f docker-compose.relay.yml up -d --build relay relay-proxy relay-meter
 ```
 
@@ -143,7 +143,7 @@ The test build relay asks staging and dev auth, since both use it:
 ```bash
 cd /srv/commy-staging/deploy
 RELAY_PROXY_ALIAS=commy-relay-staging-proxy RELAY_DOMAIN=relay-staging.commy.chat RELAY_QAD_PORT=7843 RELAY_MONTHLY_LIMIT_GB=500 \
-RELAY_IMAGE=commy-relay:staging-iroh-relay-1.4.1 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 \
+RELAY_IMAGE=commy-relay:staging-iroh-relay-1.5.0 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 \
 RELAY_ACCESS_URL=http://relay-access:3342/ RELAY_ACCESS_MODE=watch RELAY_ACCESS_ALIAS=commy-relay-staging-access \
 RELAY_ACCOUNTS_NETWORK=commy-staging RELAY_TEST_ACCOUNTS_NETWORK=commy-dev \
 RELAY_ACCESS_AUTH_URLS=http://commy-staging-auth:3001/internal/relay-access,http://commy-dev-auth:3001/internal/relay-access \
@@ -214,7 +214,7 @@ moves the same way with its own names, ports and subnet.
    ```bash
    cd /srv/commy/deploy
    RELAY_PROXY_ALIAS=commy-relay-staging-proxy RELAY_DOMAIN=relay-staging.commy.chat RELAY_QAD_PORT=7843 RELAY_MONTHLY_LIMIT_GB=500 \
-   RELAY_IMAGE=commy-relay:staging-iroh-relay-1.4.1 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 \
+   RELAY_IMAGE=commy-relay:staging-iroh-relay-1.5.0 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 \
    RELAY_ACCESS_URL=https://relay-access.commy.chat:8443/ \
      docker compose -p commy-relay-staging -f docker-compose.yml -f docker-compose.relay.yml up -d --no-deps relay relay-proxy relay-meter
    ```
@@ -225,7 +225,7 @@ moves the same way with its own names, ports and subnet.
    ```bash
    cd /srv/commy/deploy
    RELAY_DOMAIN=relay.commy.chat RELAY_QAD_PORT=7842 RELAY_MONTHLY_LIMIT_GB=6000 \
-   RELAY_IMAGE=commy-relay:iroh-relay-1.4.1 RELAY_IPV6_SUBNET=fd99:6513:f442:1::/64 \
+   RELAY_IMAGE=commy-relay:iroh-relay-1.5.0 RELAY_IPV6_SUBNET=fd99:6513:f442:1::/64 \
    RELAY_ACCESS_URL=https://relay-access.commy.chat:8443/prod/ \
      docker compose -p commy-relay -f docker-compose.yml -f docker-compose.relay.yml up -d --no-deps relay relay-proxy relay-meter
    ```
@@ -273,7 +273,7 @@ for net in commy-prod commy-staging commy-dev commy-relay; do docker network cre
 for net in commy-prod commy-staging commy-dev commy-relay; do docker network connect $net commy-edge-caddy-1; done
 for env in dev staging prod; do (cd /srv/commy-$env/deploy && docker compose up -d --build agent && docker compose up -d auth web); done
 cd /srv/commy-prod/deploy && docker compose -p commy-relay -f docker-compose.yml -f docker-compose.relay.yml up -d relay-proxy
-cd /srv/commy-staging/deploy && RELAY_PROXY_ALIAS=commy-relay-staging-proxy RELAY_DOMAIN=relay-staging.commy.chat RELAY_QAD_PORT=7843 RELAY_MONTHLY_LIMIT_GB=500 RELAY_IMAGE=commy-relay:staging-iroh-relay-1.4.1 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 docker compose -p commy-relay-staging -f docker-compose.yml -f docker-compose.relay.yml up -d relay-proxy
+cd /srv/commy-staging/deploy && RELAY_PROXY_ALIAS=commy-relay-staging-proxy RELAY_DOMAIN=relay-staging.commy.chat RELAY_QAD_PORT=7843 RELAY_MONTHLY_LIMIT_GB=500 RELAY_IMAGE=commy-relay:staging-iroh-relay-1.5.0 RELAY_IPV6_SUBNET=fd99:6513:f442::/64 docker compose -p commy-relay-staging -f docker-compose.yml -f docker-compose.relay.yml up -d relay-proxy
 cd /srv/commy-prod/deploy/edge && docker compose up -d
 docker network inspect commy-public --format '{{range .Containers}}{{.Name}} {{end}}'
 docker network rm commy-public

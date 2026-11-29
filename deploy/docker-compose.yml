@@ -187,7 +187,7 @@ services:
     <<: *hardened
     mem_limit: ${RELAY_MEM_LIMIT:-512m}
     build: ./relay
-    image: ${RELAY_IMAGE:-commy-relay:iroh-relay-1.4.1}
+    image: ${RELAY_IMAGE:-commy-relay:iroh-relay-1.5.0}
     restart: unless-stopped
     cap_add: [SETUID, SETGID, KILL]
     ports:
