@@ -12,6 +12,18 @@ const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=stream
 pub struct Fit {
     pub hevc: bool,
     pub max_kbps: Option<u32>,
+    pub max_height: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Keep,
+    Track(u64),
+    Off,
+}
+
+fn frame_for(height: u32) -> String {
+    format!("{}x{height}", height * 16 / 9)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +60,9 @@ fn lower(value: &Option<String>) -> String {
 fn plays_directly(item: &Item, fit: Fit) -> Option<&str> {
     let media = item.media.first()?;
     let part = media.parts.first()?;
+    if fit.max_height.is_some() || part.picked_subtitle().is_some() || !part.picked_audio_is_first() {
+        return None;
+    }
     let video = lower(&media.video_codec);
     let video_ok = video == "h264" || (fit.hevc && video == "hevc");
     let container_ok = DIRECT_CONTAINERS.contains(&lower(&media.container).as_str());
@@ -66,6 +81,7 @@ pub fn direct_url(base: &str, token: &str, part_key: &str) -> String {
 pub fn hls_url(device: &Device, base: &str, token: &str, rating_key: &str, session: &str, fit: Fit) -> String {
     let path = format!("/library/metadata/{rating_key}");
     let bitrate = fit.max_kbps.map(|kbps| kbps.to_string());
+    let frame = fit.max_height.map(frame_for);
     let mut pairs = vec![
         ("path", path.as_str()),
         ("protocol", "hls"),
@@ -88,6 +104,9 @@ pub fn hls_url(device: &Device, base: &str, token: &str, rating_key: &str, sessi
     if let Some(kbps) = bitrate.as_deref() {
         pairs.push(("maxVideoBitrate", kbps));
     }
+    if let Some(frame) = frame.as_deref() {
+        pairs.push(("videoResolution", frame));
+    }
     pairs.push(("X-Plex-Token", token));
     at(base, &format!("/video/:/transcode/universal/start.m3u8?{}", query(&pairs)))
 }
@@ -97,6 +116,29 @@ pub fn choose_stream(device: &Device, base: &str, token: &str, item: &Item, sess
         Some(part) => Stream::Direct { url: direct_url(base, token, part) },
         None => Stream::Hls { url: hls_url(device, base, token, &item.rating_key, session, fit), session: session.into() },
     }
+}
+
+pub fn select_tracks(device: &Device, base: &str, token: &str, part_id: u64, audio: Pick, subtitle: Pick) -> Option<Request> {
+    let audio = match audio {
+        Pick::Track(id) => Some(id.to_string()),
+        Pick::Keep | Pick::Off => None,
+    };
+    let subtitle = match subtitle {
+        Pick::Track(id) => Some(id.to_string()),
+        Pick::Off => Some("0".to_string()),
+        Pick::Keep => None,
+    };
+    if audio.is_none() && subtitle.is_none() {
+        return None;
+    }
+    let mut pairs = vec![("allParts", "1")];
+    if let Some(id) = audio.as_deref() {
+        pairs.push(("audioStreamID", id));
+    }
+    if let Some(id) = subtitle.as_deref() {
+        pairs.push(("subtitleStreamID", id));
+    }
+    Some(device.put(at(base, &format!("/library/parts/{part_id}?{}", query(&pairs))), token))
 }
 
 pub fn stop_transcode(device: &Device, base: &str, token: &str, session: &str) -> Request {
@@ -179,7 +221,7 @@ mod tests {
         parse_items(&body).unwrap().remove(0)
     }
 
-    const ANY: Fit = Fit { hevc: false, max_kbps: None };
+    const ANY: Fit = Fit { hevc: false, max_kbps: None, max_height: None };
 
     #[test]
     fn web_friendly_files_play_straight_from_the_server() {
@@ -193,13 +235,13 @@ mod tests {
         for item in [film("mkv", "h264", "aac", 4000), film("mp4", "hevc", "aac", 4000), film("mp4", "h264", "eac3", 4000)] {
             assert!(matches!(choose_stream(&device, BASE, "t", &item, "s1", ANY), Stream::Hls { session, .. } if session == "s1"));
         }
-        let hevc = Fit { hevc: true, max_kbps: None };
+        let hevc = Fit { hevc: true, max_kbps: None, max_height: None };
         assert!(matches!(choose_stream(&device, BASE, "t", &film("mp4", "hevc", "aac", 4000), "s1", hevc), Stream::Direct { .. }));
     }
 
     #[test]
     fn a_bitrate_cap_sends_big_files_through_the_transcoder() {
-        let capped = Fit { hevc: false, max_kbps: Some(3000) };
+        let capped = Fit { hevc: false, max_kbps: Some(3000), max_height: None };
         let Stream::Hls { url, .. } = choose_stream(&sample(), BASE, "t", &film("mp4", "h264", "aac", 8000), "s2", capped) else { panic!("expected hls") };
         assert!(url.starts_with("https://a.plex.direct:32400/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F4512&protocol=hls"));
         assert!(url.contains("&maxVideoBitrate=3000&"));
@@ -207,6 +249,47 @@ mod tests {
         assert!(url.contains("&X-Plex-Client-Profile-Name=Generic&"));
         assert!(url.contains("X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DvideoProfile"));
         assert!(url.ends_with("&X-Plex-Token=t"));
+    }
+
+    fn with_tracks(audio_pick: usize, subtitle_pick: Option<usize>) -> Item {
+        let audio = (0..2).map(|i| format!(r#"{{"id":{},"streamType":2,"displayTitle":"Audio {i}","selected":{}}}"#, 10 + i, i == audio_pick));
+        let subs = (0..2).map(|i| format!(r#"{{"id":{},"streamType":3,"extendedDisplayTitle":"Subs {i}","selected":{}}}"#, 20 + i, subtitle_pick == Some(i)));
+        let tracks = audio.chain(subs).collect::<Vec<_>>().join(",");
+        let body = format!(
+            r#"{{"MediaContainer":{{"Metadata":[{{"ratingKey":"4512","type":"movie","title":"Night Train",
+            "Media":[{{"container":"mp4","videoCodec":"h264","audioCodec":"aac","bitrate":4000,"Part":[{{"id":88,"key":"/library/parts/88/1/file.mp4","Stream":[{tracks}]}}]}}]}}]}}}}"#
+        );
+        parse_items(&body).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_second_audio_track_or_any_subtitle_goes_through_the_transcoder() {
+        let device = sample();
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_tracks(0, None), "s", ANY), Stream::Direct { .. }));
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_tracks(1, None), "s", ANY), Stream::Hls { .. }));
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_tracks(0, Some(1)), "s", ANY), Stream::Hls { .. }));
+        let part = with_tracks(1, Some(0)).first_part().cloned().unwrap();
+        assert_eq!(part.id, Some(88));
+        assert_eq!(part.picked_subtitle().map(|track| track.label()), Some("Subs 0".to_string()));
+        assert_eq!(part.tracks_of(crate::library::TrackKind::Audio).map(|track| track.label()).collect::<Vec<_>>(), vec!["Audio 0", "Audio 1"]);
+    }
+
+    #[test]
+    fn a_quality_cap_sets_the_frame_size_and_always_transcodes() {
+        let fit = Fit { hevc: false, max_kbps: Some(4000), max_height: Some(720) };
+        let Stream::Hls { url, .. } = choose_stream(&sample(), BASE, "t", &film("mp4", "h264", "aac", 2000), "s3", fit) else { panic!("expected hls") };
+        assert!(url.contains("&maxVideoBitrate=4000&videoResolution=1280x720&"));
+    }
+
+    #[test]
+    fn track_choices_are_saved_on_the_part_for_this_viewer() {
+        let device = sample();
+        let request = select_tracks(&device, BASE, "t", 88, Pick::Track(11), Pick::Off).unwrap();
+        assert_eq!(request.method, crate::device::Method::Put);
+        assert_eq!(request.url, "https://a.plex.direct:32400/library/parts/88?allParts=1&audioStreamID=11&subtitleStreamID=0");
+        assert!(request.headers.contains(&("X-Plex-Token".into(), "t".into())));
+        assert!(select_tracks(&device, BASE, "t", 88, Pick::Keep, Pick::Keep).is_none());
+        assert!(select_tracks(&device, BASE, "t", 88, Pick::Keep, Pick::Track(21)).unwrap().url.ends_with("?allParts=1&subtitleStreamID=21"));
     }
 
     #[test]

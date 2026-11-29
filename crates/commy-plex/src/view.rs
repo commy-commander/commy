@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::device::{Device, Request};
-use crate::library::{self, Item, ItemKind};
-use crate::playback::PlayState;
+use crate::library::{self, Item, ItemKind, TrackKind};
+use crate::playback::{Fit, Pick, PlayState};
 use crate::servers::Server;
 
 pub const SIGNED_OUT: &str = "Sign in with Plex first";
@@ -67,6 +67,59 @@ pub struct PlayView {
     pub session: Option<String>,
     pub title: String,
     pub duration_ms: Option<u64>,
+    pub audio: Vec<TrackView>,
+    pub subtitles: Vec<TrackView>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct TrackView {
+    pub id: u64,
+    pub label: String,
+    pub picked: bool,
+}
+
+pub fn play_view(path: String, session: Option<String>, item: &Item) -> PlayView {
+    let tracks = |kind: TrackKind| -> Vec<TrackView> {
+        item.first_part().map_or_else(Vec::new, |part| part.tracks_of(kind).map(|track| TrackView { id: track.id, label: track.label(), picked: track.selected }).collect())
+    };
+    let mut audio = tracks(TrackKind::Audio);
+    if !audio.iter().any(|track| track.picked) {
+        if let Some(first) = audio.first_mut() {
+            first.picked = true;
+        }
+    }
+    PlayView { path, hls: session.is_some(), session, title: item.display_title(), duration_ms: item.duration, audio, subtitles: tracks(TrackKind::Subtitle) }
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlayChoice {
+    pub max_kbps: Option<u32>,
+    pub max_height: Option<u32>,
+    pub audio: Option<u64>,
+    pub subtitle: Option<u64>,
+}
+
+impl PlayChoice {
+    pub fn fit(&self, hevc: bool) -> Fit {
+        Fit { hevc, max_kbps: self.max_kbps, max_height: self.max_height }
+    }
+
+    pub fn audio_pick(&self) -> Pick {
+        pick(self.audio)
+    }
+
+    pub fn subtitle_pick(&self) -> Pick {
+        pick(self.subtitle)
+    }
+}
+
+pub fn pick(value: Option<u64>) -> Pick {
+    match value {
+        None => Pick::Keep,
+        Some(0) => Pick::Off,
+        Some(id) => Pick::Track(id),
+    }
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -145,6 +198,24 @@ mod tests {
     const ITEMS: &str = r#"{"MediaContainer":{"Metadata":[
       {"ratingKey":"7","title":"Night Train","type":"movie","year":2019,"duration":6000000,"thumb":"/library/metadata/7/thumb/1"},
       {"ratingKey":"8","title":"Harbor","type":"show"}]}}"#;
+
+    #[test]
+    fn the_play_view_lists_tracks_and_marks_the_picked_ones() {
+        let body = r#"{"MediaContainer":{"Metadata":[{"ratingKey":"9","title":"Night Train","type":"movie","duration":5,
+          "Media":[{"Part":[{"id":3,"key":"/p","Stream":[{"id":1,"streamType":1},{"id":2,"streamType":2,"displayTitle":"English"},
+          {"id":4,"streamType":2,"displayTitle":"French"},{"id":5,"streamType":3,"extendedDisplayTitle":"English (SRT)","selected":true}]}]}]}]}}"#;
+        let view = play_view("/x".into(), Some("s".into()), &first_item(body).unwrap());
+        assert!(view.hls);
+        assert_eq!(view.audio, vec![TrackView { id: 2, label: "English".into(), picked: true }, TrackView { id: 4, label: "French".into(), picked: false }]);
+        assert_eq!(view.subtitles, vec![TrackView { id: 5, label: "English (SRT)".into(), picked: true }]);
+        assert_eq!(pick(None), Pick::Keep);
+        assert_eq!(pick(Some(0)), Pick::Off);
+        assert_eq!(pick(Some(4)), Pick::Track(4));
+        let choice: PlayChoice = serde_json::from_str(r#"{"maxKbps":4000,"maxHeight":720,"subtitle":0}"#).unwrap();
+        assert_eq!(choice.fit(false), Fit { hevc: false, max_kbps: Some(4000), max_height: Some(720) });
+        assert_eq!((choice.audio_pick(), choice.subtitle_pick()), (Pick::Keep, Pick::Off));
+        assert_eq!(serde_json::from_str::<PlayChoice>("{}").unwrap(), PlayChoice::default());
+    }
 
     #[test]
     fn plex_refusals_read_as_plain_reasons() {

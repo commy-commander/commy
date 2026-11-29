@@ -7946,7 +7946,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-sync { flex-shrink: 0; width: 160px; text-align: right; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .activity-sync.good { color: var(--green); }
 .activity-sync.catching { color: var(--yellow); }
-.activity-duck, .activity-expand { width: 28px; height: 28px; flex-shrink: 0; color: var(--text-muted); }
+.activity-duck, .activity-expand, .activity-full, .activity-stream { width: 28px; height: 28px; flex-shrink: 0; color: var(--text-muted); }
 .activity-duck.on { color: var(--accent); }
 
 .activity-queue { flex: 0 0 auto; max-height: 172px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }

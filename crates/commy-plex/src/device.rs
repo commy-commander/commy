@@ -2,6 +2,7 @@
 pub enum Method {
     Get,
     Post,
+    Put,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +45,10 @@ impl Device {
     pub fn get(&self, url: String, token: Option<&str>) -> Request {
         let headers = token.map_or_else(|| self.headers(), |token| self.signed_headers(token));
         Request { method: Method::Get, url, headers }
+    }
+
+    pub fn put(&self, url: String, token: &str) -> Request {
+        Request { method: Method::Put, url, headers: self.signed_headers(token) }
     }
 
     pub fn post(&self, url: String) -> Request {

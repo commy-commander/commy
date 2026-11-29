@@ -295,7 +295,7 @@ struct Args {
     pin: Option<u64>,
     state: Option<String>,
     position_ms: Option<u64>,
-    max_kbps: Option<u32>,
+    choice: Option<commy_plex::view::PlayChoice>,
     session: Option<String>,
 }
 

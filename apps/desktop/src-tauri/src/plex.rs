@@ -1,7 +1,7 @@
 use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
 use commy_plex as plex;
-use commy_plex::view::{self, BrowseView, Place, PlayView, ServerView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
+use commy_plex::view::{self, BrowseView, Place, PlayChoice, PlayView, ServerView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -98,6 +98,7 @@ async fn send(http: &reqwest::Client, request: plex::Request, timeout: Duration)
     let builder = match request.method {
         plex::Method::Get => http.get(&request.url),
         plex::Method::Post => http.post(&request.url),
+        plex::Method::Put => http.put(&request.url),
     };
     let builder = request.headers.iter().fold(builder.timeout(timeout), |b, (name, value)| b.header(name, value));
     let response = builder.send().await.map_err(|_| UNREACHABLE.to_string())?;
@@ -276,12 +277,17 @@ async fn stop_strays(http: &reqwest::Client, device: &plex::Device, dir: &Path, 
     }
 }
 
-async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str, fit: plex::Fit) -> Result<PlayView, String> {
+async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str, choice: PlayChoice) -> Result<PlayView, String> {
     let at = reach(http, device, dir, server).await?;
     let session = plex::device_session(device).unwrap_or_else(|| data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>()));
     stop_strays(http, device, dir, &at, &session).await;
-    let found = fetch_item(http, device, &at, item).await?;
-    let title = found.display_title();
+    let mut found = fetch_item(http, device, &at, item).await?;
+    let tracks = found.first_part().and_then(|part| part.id).and_then(|part| plex::select_tracks(device, &at.base, &at.token, part, choice.audio_pick(), choice.subtitle_pick()));
+    if let Some(tracks) = tracks {
+        send(http, tracks, REQUEST_TIMEOUT).await?;
+        found = fetch_item(http, device, &at, item).await?;
+    }
+    let fit = choice.fit(plays_hevc());
     let stream = if cfg!(mobile) {
         plex::Stream::Hls { url: plex::hls_url(device, &at.base, &at.token, &found.rating_key, &session, fit), session }
     } else {
@@ -295,7 +301,7 @@ async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, se
     if let Some(session) = &session {
         live().lock_or_recover().insert(session.clone(), server.to_string());
     }
-    Ok(PlayView { path, hls: session.is_some(), session, title, duration_ms: found.duration })
+    Ok(view::play_view(path, session, &found))
 }
 
 #[tauri::command]
@@ -356,14 +362,14 @@ pub async fn plex_play(
     handle: tauri::AppHandle,
     server: String,
     item: String,
-    max_kbps: Option<u32>,
+    choice: Option<PlayChoice>,
 ) -> Result<PlayView, String> {
     let dir = data_dir(&app)?;
     let device = device(&handle, &dir);
-    let fit = plex::Fit { hevc: plays_hevc(), max_kbps };
-    let first = play_once(&app.http, &device, &dir, &server, &item, fit).await;
+    let choice = choice.unwrap_or_default();
+    let first = play_once(&app.http, &device, &dir, &server, &item, choice).await;
     if worth_retrying(&first, &server) {
-        return play_once(&app.http, &device, &dir, &server, &item, fit).await;
+        return play_once(&app.http, &device, &dir, &server, &item, choice).await;
     }
     first
 }

@@ -30,11 +30,71 @@ pub enum ItemKind {
     Other,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackKind {
+    Video,
+    Audio,
+    Subtitle,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Track {
+    pub id: u64,
+    #[serde(default)]
+    stream_type: u8,
+    #[serde(default)]
+    pub display_title: Option<String>,
+    #[serde(default)]
+    pub extended_display_title: Option<String>,
+    #[serde(default)]
+    pub selected: bool,
+}
+
+impl Track {
+    pub fn kind(&self) -> TrackKind {
+        match self.stream_type {
+            1 => TrackKind::Video,
+            2 => TrackKind::Audio,
+            3 => TrackKind::Subtitle,
+            _ => TrackKind::Other,
+        }
+    }
+
+    pub fn label(&self) -> String {
+        self.extended_display_title.clone().or_else(|| self.display_title.clone()).unwrap_or_else(|| format!("#{}", self.id))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Part {
+    #[serde(default)]
+    pub id: Option<u64>,
     pub key: String,
     #[serde(default)]
     pub container: Option<String>,
+    #[serde(default, rename = "Stream")]
+    pub tracks: Vec<Track>,
+}
+
+impl Part {
+    pub fn tracks_of(&self, kind: TrackKind) -> impl Iterator<Item = &Track> {
+        self.tracks.iter().filter(move |track| track.kind() == kind)
+    }
+
+    pub fn picked_subtitle(&self) -> Option<&Track> {
+        self.tracks_of(TrackKind::Subtitle).find(|track| track.selected)
+    }
+
+    pub fn picked_audio_is_first(&self) -> bool {
+        let mut audio = self.tracks_of(TrackKind::Audio);
+        let first = audio.next();
+        match self.tracks_of(TrackKind::Audio).find(|track| track.selected) {
+            Some(picked) => first.is_some_and(|first| first.id == picked.id),
+            None => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -101,6 +161,10 @@ impl Item {
             (ItemKind::Movie, _, _, _) => self.year.map_or_else(|| self.title.clone(), |year| format!("{} ({year})", self.title)),
             _ => self.title.clone(),
         }
+    }
+
+    pub fn first_part(&self) -> Option<&Part> {
+        self.media.first().and_then(|media| media.parts.first())
     }
 
     pub fn artwork(&self) -> Option<&str> {

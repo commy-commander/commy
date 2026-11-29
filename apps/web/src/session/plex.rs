@@ -30,6 +30,7 @@ fn method_name(method: plex::Method) -> &'static str {
     match method {
         plex::Method::Get => "GET",
         plex::Method::Post => "POST",
+        plex::Method::Put => "PUT",
     }
 }
 
@@ -62,9 +63,9 @@ impl Session {
             "plex_play" => {
                 let server = args.server.ok_or("missing Plex server")?;
                 let item = args.item.ok_or("missing Plex title")?;
-                let fit = plex::Fit { hevc: false, max_kbps: args.max_kbps };
-                let first = self.plex_play(&server, &item, fit).await;
-                to_json(&if self.worth_retrying(&first, &server) { self.plex_play(&server, &item, fit).await? } else { first? })
+                let choice = args.choice.unwrap_or_default();
+                let first = self.plex_play(&server, &item, choice).await;
+                to_json(&if self.worth_retrying(&first, &server) { self.plex_play(&server, &item, choice).await? } else { first? })
             }
             "plex_report" => {
                 let server = args.server.ok_or("missing Plex server")?;
@@ -201,20 +202,24 @@ impl Session {
         }
     }
 
-    async fn plex_play(&self, server: &str, item: &str, fit: plex::Fit) -> Result<PlayView, String> {
+    async fn plex_play(&self, server: &str, item: &str, choice: view::PlayChoice) -> Result<PlayView, String> {
         let device = self.plex_device();
         let at = self.plex_reach(&device, server).await?;
         let session = plex::device_session(&device).unwrap_or_else(|| data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>()));
         self.plex_stop_strays(&device, &at, &session).await;
-        let found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, item), REQUEST_WAIT_MS).await?)?;
-        let title = found.display_title();
-        let (path, session) = match plex::choose_stream(&device, &at.base, &at.token, &found, &session, fit) {
+        let mut found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, item), REQUEST_WAIT_MS).await?)?;
+        let tracks = found.first_part().and_then(|part| part.id).and_then(|part| plex::select_tracks(&device, &at.base, &at.token, part, choice.audio_pick(), choice.subtitle_pick()));
+        if let Some(tracks) = tracks {
+            self.plex_send(tracks, REQUEST_WAIT_MS).await?;
+            found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, item), REQUEST_WAIT_MS).await?)?;
+        }
+        let (path, session) = match plex::choose_stream(&device, &at.base, &at.token, &found, &session, choice.fit(false)) {
             plex::Stream::Direct { url } => (url, None),
             plex::Stream::Hls { url, session } => (url, Some(session)),
         };
         if let Some(session) = &session {
             self.plex.borrow_mut().live.insert(session.clone(), server.to_string());
         }
-        Ok(PlayView { path, hls: session.is_some(), session, title, duration_ms: found.duration })
+        Ok(view::play_view(path, session, &found))
     }
 }
