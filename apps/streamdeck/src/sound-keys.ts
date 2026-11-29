@@ -2,8 +2,8 @@ import type { SoundboardList } from "./protocol.ts";
 import type { LinkState } from "./commy-link.ts";
 
 export const VOICE_SERVER = "";
-export const TITLE_LINE_CHARS = 9;
-export const TITLE_MAX_LINES = 3;
+export const TITLE_LINE_CHARS = 11;
+export const TITLE_MAX_LINES = 1;
 
 export type SoundKeySettings = {
   server?: string;
@@ -34,8 +34,8 @@ export function wrapTitle(text: string, width = TITLE_LINE_CHARS, maxLines = TIT
 
 export function keyTitle(settings: SoundKeySettings): string {
   if (!settings.sound) return "";
-  const lines = wrapTitle(settings.label || settings.sound);
-  return (settings.emoji ? [settings.emoji, ...lines] : lines).join("\n");
+  if (!settings.emoji) return wrapTitle(settings.label || settings.sound)[0] ?? "";
+  return `${settings.emoji} ${wrapTitle(settings.label || settings.sound, TITLE_LINE_CHARS - 3)[0] ?? ""}`.trim();
 }
 
 export function playTarget(settings: SoundKeySettings): { sound: string; server?: string } | null {

@@ -126,7 +126,7 @@ export function keyLook(kind: ControlKind, settings: ControlSettings, status: De
     case "push-to-mute":
       return off;
     case "input-mode":
-      return { state: status.push_to_talk ? 1 : 0, title: status.push_to_talk ? "Push to\ntalk" : "Voice\nactivity" };
+      return { state: status.push_to_talk ? 1 : 0, title: status.push_to_talk ? "Push to talk" : "Voice" };
     case "camera":
       return { state: status.camera ? 1 : 0, title: "" };
     case "stream":
@@ -138,13 +138,13 @@ export function keyLook(kind: ControlKind, settings: ControlSettings, status: De
     case "text-channel":
       return { state: 0, title: settings.label ? titled(`#${settings.label}`) : "" };
     case "volume": {
-      const name = settings.target === "input" ? "Mic" : "Volume";
-      return { state: 0, title: `${name}\n${percent(volumeOf(kind, settings, status) ?? 1)}` };
+      const level = percent(volumeOf(kind, settings, status) ?? 1);
+      return { state: 0, title: settings.target === "input" ? `Mic ${level}` : level };
     }
     case "user-volume": {
       if (!settings.user) return off;
-      const name = wrapTitle(settings.label || "Someone", 9, 1)[0];
-      return { state: 0, title: `${name}\n${percent(volumeOf(kind, settings, status) ?? 1)}` };
+      const name = wrapTitle(settings.label || "Someone", 6, 1)[0];
+      return { state: 0, title: `${name} ${percent(volumeOf(kind, settings, status) ?? 1)}` };
     }
     case "audio-device": {
       const current = settings.target === "input" ? status.input_device : status.output_device;
@@ -154,8 +154,8 @@ export function keyLook(kind: ControlKind, settings: ControlSettings, status: De
     case "server-stats": {
       const stats = status.servers.find(s => s.id === settings.server);
       if (!stats) return off;
-      const name = settings.label ? [wrapTitle(settings.label, 9, 1)[0]] : [];
-      return { state: 0, title: [...name, `${stats.online}/${stats.members}`, "online"].join("\n") };
+      const title = settings.label ? `${wrapTitle(settings.label, 7, 1)[0]} ${stats.online}` : `${stats.online} online`;
+      return { state: 0, title };
     }
     case "notifications":
       return { state: status.unread > 0 ? 1 : 0, title: status.unread > 0 ? String(Math.min(status.unread, 999)) : "" };

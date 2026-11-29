@@ -41,7 +41,7 @@
         {
           "Image": "imgs/actions/play/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ]
@@ -59,13 +59,13 @@
         {
           "Image": "imgs/actions/mute/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/mute/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -84,13 +84,13 @@
         {
           "Image": "imgs/actions/deafen/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/deafen/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -109,7 +109,7 @@
         {
           "Image": "imgs/actions/push-to-talk/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ]
@@ -127,7 +127,7 @@
         {
           "Image": "imgs/actions/push-to-mute/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ]
@@ -145,13 +145,13 @@
         {
           "Image": "imgs/actions/input-mode/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/input-mode/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -170,13 +170,13 @@
         {
           "Image": "imgs/actions/camera/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/camera/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -195,13 +195,13 @@
         {
           "Image": "imgs/actions/stream/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/stream/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -220,13 +220,13 @@
         {
           "Image": "imgs/actions/voice-channel/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/voice-channel/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -245,7 +245,7 @@
         {
           "Image": "imgs/actions/text-channel/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ]
@@ -264,7 +264,7 @@
         {
           "Image": "imgs/actions/volume/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -289,7 +289,7 @@
         {
           "Image": "imgs/actions/user-volume/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -313,13 +313,13 @@
         {
           "Image": "imgs/actions/audio-device/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/audio-device/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],
@@ -338,7 +338,7 @@
         {
           "Image": "imgs/actions/server-stats/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ]
@@ -356,13 +356,13 @@
         {
           "Image": "imgs/actions/notifications/key",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         },
         {
           "Image": "imgs/actions/notifications/key-on",
           "TitleAlignment": "bottom",
-          "FontSize": 12,
+          "FontSize": 9,
           "ShowTitle": true
         }
       ],

@@ -10,18 +10,18 @@ const list: SoundboardList = {
   servers: [{ id: "s1", name: "Friends", can_play: true, can_add: false, sounds: [{ name: "boom", label: "boom", emoji: "💥" }] }],
 };
 
-test("titles wrap on words and stay within three lines", () => {
-  assert.deepEqual(wrapTitle("Ba Dum Tss"), ["Ba Dum", "Tss"]);
+test("titles keep to one short line", () => {
+  assert.deepEqual(wrapTitle("Ba Dum Tss"), ["Ba Dum Tss"]);
   assert.deepEqual(wrapTitle("Airhorn"), ["Airhorn"]);
-  assert.deepEqual(wrapTitle("supercalifragilistic"), ["supercali", "fragilist", "ic"]);
+  assert.deepEqual(wrapTitle("supercalifragilistic"), ["supercalif…"]);
   const long = wrapTitle("one two three four five six seven eight");
-  assert.equal(long.length, 3);
-  assert.ok(long[2].endsWith("…"));
-  assert.ok(long.every(line => line.length <= 9));
+  assert.equal(long.length, 1);
+  assert.ok(long[0].endsWith("…"));
+  assert.ok(long[0].length <= 11);
 });
 
-test("a key shows its emoji above the sound name", () => {
-  assert.equal(keyTitle({ sound: "boom", label: "boom", emoji: "💥" }), "💥\nboom");
+test("a key shows its emoji before the sound name", () => {
+  assert.equal(keyTitle({ sound: "boom", label: "boom", emoji: "💥" }), "💥 boom");
   assert.equal(keyTitle({ sound: "default:airhorn", label: "Airhorn" }), "Airhorn");
   assert.equal(keyTitle({}), "");
 });

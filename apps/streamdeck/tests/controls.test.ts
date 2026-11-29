@@ -58,16 +58,16 @@ test("keys show what Commy is doing", () => {
   assert.deepEqual(keyLook("deafen", {}, status), { state: 0, title: "" });
   assert.deepEqual(keyLook("stream", {}, status), { state: 1, title: "" });
   assert.deepEqual(keyLook("push-to-talk", {}, status), { state: 0, title: "Off" });
-  assert.deepEqual(keyLook("input-mode", {}, status), { state: 0, title: "Voice\nactivity" });
+  assert.deepEqual(keyLook("input-mode", {}, status), { state: 0, title: "Voice" });
   assert.deepEqual(keyLook("voice-channel", { server: "s1", channel: "c1", label: "Lounge" }, status), { state: 1, title: "Lounge" });
   assert.deepEqual(keyLook("voice-channel", { server: "s1", channel: "c2", label: "Games" }, status), { state: 0, title: "Games" });
   assert.deepEqual(keyLook("text-channel", { label: "general" }, status), { state: 0, title: "#general" });
-  assert.deepEqual(keyLook("volume", { target: "input" }, status), { state: 0, title: "Mic\n120%" });
-  assert.deepEqual(keyLook("user-volume", { user: "u1", label: "Sam" }, status), { state: 0, title: "Sam\n50%" });
-  assert.deepEqual(keyLook("user-volume", { user: "u2", label: "Alex" }, status), { state: 0, title: "Alex\n100%" });
+  assert.deepEqual(keyLook("volume", { target: "input" }, status), { state: 0, title: "Mic 120%" });
+  assert.deepEqual(keyLook("user-volume", { user: "u1", label: "Sam" }, status), { state: 0, title: "Sam 50%" });
+  assert.deepEqual(keyLook("user-volume", { user: "u2", label: "Alex" }, status), { state: 0, title: "Alex 100%" });
   assert.deepEqual(keyLook("audio-device", { target: "output", device: "Desk speakers", label: "Desk speakers" }, status).state, 1);
   assert.deepEqual(keyLook("audio-device", { target: "input", device: "", label: "System default" }, status).state, 1);
-  assert.deepEqual(keyLook("server-stats", { server: "s1", label: "Friends" }, status), { state: 0, title: "Friends\n12/40\nonline" });
+  assert.deepEqual(keyLook("server-stats", { server: "s1", label: "Friends" }, status), { state: 0, title: "Friends 12" });
   assert.deepEqual(keyLook("notifications", {}, status), { state: 1, title: "4" });
 });
 
