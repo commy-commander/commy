@@ -22551,9 +22551,11 @@ async function renderDmThreads() {
   const list = $("channel-list");
   list.innerHTML = "";
   state.dmThreads = threads;
-  list.appendChild(savedSidebarRow());
   const query = $("dm-search").value.trim().toLowerCase();
+  if (!query || t("ui.saved").toLowerCase().includes(query)) list.appendChild(savedSidebarRow());
   const matches = threads.filter(t => !query || t.name.toLowerCase().includes(query));
+  const known = new Set(threads.map(t => t.user));
+  const extra = query ? [...state.people.values()].filter(p => !known.has(p.id) && p.name.toLowerCase().includes(query)).slice(0, 8) : [];
   const shown = matches.filter(t => t.kind === "inbox" || t.kind === "group");
   const requests = matches.filter(t => t.kind !== "inbox" && t.kind !== "group");
 
@@ -22564,13 +22566,10 @@ async function renderDmThreads() {
   add.appendChild(svgIcon("plus", 16));
   add.onclick = openNewDm;
   group.appendChild(add);
-  list.appendChild(group);
+  if (!query || matches.length) list.appendChild(group);
 
-  if (!threads.length) {
-    list.appendChild(el("div", "dm-list-empty", t("ui.your-conversations-will-show-up-here")));
-  } else if (!matches.length) {
-    list.appendChild(el("div", "dm-list-empty", t("ui.no-conversations-match")));
-  }
+  const empty = dmListEmptyWords({ query, threads: threads.length, matches: matches.length, extra: extra.length });
+  if (empty) list.appendChild(el("div", "dm-list-empty", t(empty)));
   const split = splitPinned(shown, listPins.dms, t => t.user);
   if (split.pinned.length) {
     list.appendChild(el("div", "channel-group dm-group", t("ui.pinned")));
@@ -22644,10 +22643,6 @@ async function renderDmThreads() {
     list.appendChild(dmThreadRow(thread, false));
   }
   if (query) {
-    const known = new Set(threads.map(t => t.user));
-    const extra = [...state.people.values()]
-      .filter(p => !known.has(p.id) && p.name.toLowerCase().includes(query))
-      .slice(0, 8);
     if (extra.length) {
       list.appendChild(el("div", "channel-group", t("ui.start-a-conversation")));
       for (const person of extra) {
@@ -23159,18 +23154,71 @@ function renderInvitePeople() {
   if (!people.length) list.appendChild(el("div", "dm-list-empty", query.trim() ? t("ui.nobody-matches-that-name") : t("ui.everyone-you-know-is-already-here")));
 }
 
-function openNewDm() {
+let newDmFriends = false;
+
+function openNewDm(mode) {
+  newDmFriends = mode === "friend";
+  $("new-dm-title").textContent = newDmFriends ? t("ui.add-friends") : t("ui.new-message");
+  $("new-dm-sub").textContent = newDmFriends ? t("ui.send-a-friend-request-to-someone-you") : t("ui.pick-someone-you-share-a-server-with");
+  $("modal-new-dm").classList.toggle("adding-friends", newDmFriends);
   $("new-dm-search").value = "";
   renderNewDmList();
   showModal("modal-new-dm");
   if (!touchOnly()) $("new-dm-search").focus();
 }
 
+function newDmEntryRow(className, icon, name, preview, onClick) {
+  const row = el("button", "person-row " + className);
+  const mark = el("div", "avatar group-avatar");
+  mark.appendChild(svgIcon(icon, 18));
+  row.appendChild(mark);
+  const meta = el("div", "dm-meta");
+  meta.appendChild(el("div", "dm-name", name));
+  meta.appendChild(el("div", "dm-preview", preview));
+  row.appendChild(meta);
+  row.onclick = onClick;
+  return row;
+}
+
+function renderAddFriendList(list, query) {
+  const people = friendCandidates(state.people, friendState, query);
+  for (const person of people) {
+    const row = el("div", "person-row invite-person");
+    row.dataset.person = person.id;
+    row.appendChild(avatarWithPresence(person.name, person.id));
+    const meta = el("div", "dm-meta");
+    meta.appendChild(el("div", "dm-name", person.name));
+    meta.appendChild(el("div", "dm-preview", person.servers.map(shownServerName).join(", ")));
+    row.appendChild(meta);
+    const st = person.friendState;
+    const words = { none: t("ui.add"), incoming: t("ui.accept"), outgoing: t("ui.request-sent") };
+    const btn = el("button", st === "outgoing" ? "btn-secondary btn-small" : "btn-primary btn-small", words[st]);
+    btn.disabled = st === "outgoing";
+    btn.onclick = async () => {
+      if (st === "none") return openAddFriend(person, () => openNewDm("friend"));
+      btn.disabled = true;
+      await friendAction(person.id, "accept", person.name);
+      renderNewDmList();
+    };
+    row.appendChild(btn);
+    list.appendChild(row);
+  }
+  if (!people.length) {
+    list.appendChild(el("div", "dm-list-empty", !state.people.size
+      ? t("ui.join-or-create-a-server-first-you-can-2")
+      : query ? t("ui.nobody-matches-that-name") : t("ui.you-re-friends-with-everyone-you-share")));
+  }
+}
+
 function renderNewDmList() {
   const list = $("new-dm-list");
   list.innerHTML = "";
   const query = $("new-dm-search").value.trim().toLowerCase();
+  if (newDmFriends) return renderAddFriendList(list, query);
   if (!query && state.people.size) {
+    list.appendChild(newDmEntryRow("new-friend", "friendAdd", t("ui.add-friend"), t("ui.send-a-friend-request"), () => {
+      openNewDm("friend");
+    }));
     const row = el("button", "person-row new-group");
     row.appendChild(groupAvatar());
     const meta = el("div", "dm-meta");

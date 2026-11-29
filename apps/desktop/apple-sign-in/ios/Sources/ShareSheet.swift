@@ -28,7 +28,7 @@ extension AppleSignInPlugin {
         answered = true
         invoke.resolve(ShareResult(shared: completed))
       }
-      if let popover = menu.popoverPresentationController {
+      if UIDevice.current.userInterfaceIdiom == .pad, let popover = menu.popoverPresentationController {
         popover.sourceView = host.view
         popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 1, width: 1, height: 1)
         popover.permittedArrowDirections = []

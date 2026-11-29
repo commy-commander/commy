@@ -185,3 +185,16 @@ test("tapping Home from Messages keeps the Messages page until the server is rea
   const sync = glue.slice(glue.indexOf("function syncPhoneTab() {"), glue.indexOf("if (phonePane() !== \"chat\" || app.classList.contains(\"thread-open\")) lowerChatBar();"));
   assert.match(sync, /const waiting = studioPhone\.tabWait === studioPhone\.tab && phonePane\(\) === "list" && view === "dm";\n\s+if \(!waiting && /);
 });
+
+test("with the keyboard up the Messages panel reaches down to the keyboard instead of keeping room for the hidden tab bar", () => {
+  assert.ok(css.includes('html[data-look="studio"][data-fit="slim"].keyboard-up:root .app[data-pane="list"] > .sidebar { margin-bottom: 12px; }'));
+});
+
+test("Messages has an Add Friends key beside New message that opens the friend picker", () => {
+  assert.match(glue, /const befriend = studioNode\("button", "key sq cream pt-compose pt-befriend", '<i data-i="user-plus"><\/i>'\);[\s\S]*befriend\.onclick = \(\) => openNewDm\("friend"\);\n\s+compose\.before\(befriend\);/);
+  assert.ok(css.includes(`${Q} .app.dm-mode[data-pane="list"][data-tab="messages"] > .sidebar > .pt-befriend.key { right: 52px; }`));
+  assert.ok(css.includes(`${Q} .app.dm-mode.pt-in-voice[data-pane="list"][data-tab="messages"] > .sidebar > .pt-befriend.key { right: 104px; }`));
+  assert.match(app, /if \(newDmFriends\) return renderAddFriendList\(list, query\);/);
+  assert.match(app, /newDmEntryRow\("new-friend", "friendAdd", /);
+  assert.match(app, /if \(st === "none"\) return openAddFriend\(person, \(\) => openNewDm\("friend"\)\);/);
+});

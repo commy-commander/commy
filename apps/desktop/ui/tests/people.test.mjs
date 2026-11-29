@@ -65,3 +65,25 @@ test("a phone mark seen in any server stays with the person", () => {
   assert.equal(indexPeople(servers, "a").get("b").phone, true);
   assert.equal(indexPeople(servers.slice(0, 1), "a").get("b").phone, false);
 });
+
+test("Add Friends lists people who aren't friends yet, requests to answer first and bots left out", () => {
+  const { friendCandidates } = require("../scripts/people.js");
+  const people = new Map([
+    ["a", { id: "a", name: "ana", presence: "online", servers: [] }],
+    ["b", { id: "b", name: "ben", presence: "online", servers: [] }],
+    ["c", { id: "c", name: "cal", presence: "offline", servers: [] }],
+    ["d", { id: "d", name: "dot", presence: "online", servers: [] }],
+    ["e", { id: "e", name: "echo", presence: "online", bot: true, servers: [] }],
+  ]);
+  const states = { a: "friend", b: "outgoing", c: "none", d: "incoming", e: "none" };
+  assert.deepEqual(friendCandidates(people, id => states[id], "").map(p => [p.name, p.friendState]), [["dot", "incoming"], ["cal", "none"], ["ben", "outgoing"]]);
+  assert.deepEqual(friendCandidates(people, id => states[id], "CA").map(p => p.name), ["cal"]);
+});
+
+test("the DM list only says conversations will show up here when nobody is searching", () => {
+  const { dmListEmptyWords } = require("../scripts/people.js");
+  assert.equal(dmListEmptyWords({ query: "", threads: 0, matches: 0, extra: 0 }), "ui.your-conversations-will-show-up-here");
+  assert.equal(dmListEmptyWords({ query: "", threads: 2, matches: 2, extra: 0 }), null);
+  assert.equal(dmListEmptyWords({ query: "ana", threads: 0, matches: 0, extra: 1 }), null);
+  assert.equal(dmListEmptyWords({ query: "zz", threads: 3, matches: 0, extra: 0 }), "ui.no-conversations-match");
+});

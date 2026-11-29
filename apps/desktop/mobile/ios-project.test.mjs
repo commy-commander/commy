@@ -109,3 +109,9 @@ test("the extension shows a preview only when the named sender signed it", async
   assert.ok(extension.includes('"commy-wake-preview-signed/v1"'), "the same signed layout as the sending app");
   assert.ok(extension.includes("Curve25519.Signing.PublicKey(rawRepresentation: signer)"));
 });
+
+test("the share menu opens as the full-width sheet on iPhone and only points at the screen on iPad", async () => {
+  const { readFileSync } = await import("node:fs");
+  const swift = readFileSync(new URL("../apple-sign-in/ios/Sources/ShareSheet.swift", import.meta.url), "utf8");
+  assert.match(swift, /if UIDevice\.current\.userInterfaceIdiom == \.pad, let popover = menu\.popoverPresentationController \{/);
+});

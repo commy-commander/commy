@@ -276,6 +276,12 @@ function buildMessagesHead() {
   compose.setAttribute("aria-label", t("ui.new-message-2"));
   compose.onclick = () => openNewDm();
   document.querySelector(".sidebar").appendChild(compose);
+  const befriend = studioNode("button", "key sq cream pt-compose pt-befriend", '<i data-i="user-plus"></i>');
+  befriend.type = "button";
+  befriend.id = "pt-befriend";
+  befriend.setAttribute("aria-label", t("ui.add-friends"));
+  befriend.onclick = () => openNewDm("friend");
+  compose.before(befriend);
   $("dm-search").after(studioNode("span", "pt-dm-find", '<i data-i="search"></i>'));
   $("dm-search").dataset.ptTyped = $("dm-search").placeholder;
 }

@@ -6,7 +6,7 @@ function indexPeople(servers, meId) {
       const person = people.get(member.id) || {
         id: member.id, name: member.name, presence: member.presence, presence_until: member.presence_until ?? null,
         custom_status: member.custom_status, status_emoji: member.status_emoji, activity: member.activity,
-        activity_cover: member.activity_cover ?? null, activity_since: member.activity_since ?? null, phone: false, servers: [],
+        activity_cover: member.activity_cover ?? null, activity_since: member.activity_since ?? null, phone: false, bot: Boolean(member.bot), servers: [],
       };
       person.phone ||= Boolean(member.phone);
       if (person.presence === "offline" && member.presence !== "offline") person.presence = member.presence;
@@ -65,6 +65,22 @@ function inviteCandidates(people, friendIds, memberIds, query) {
     .sort((a, b) => b.friend - a.friend || (a.presence === "offline") - (b.presence === "offline") || a.name.localeCompare(b.name));
 }
 
+const FRIEND_PICK_ORDER = { incoming: 0, none: 1, outgoing: 2 };
+
+function friendCandidates(people, stateOf, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  return [...people.values()]
+    .filter(p => !p.bot && (!needle || p.name.toLowerCase().includes(needle)))
+    .map(p => ({ ...p, friendState: stateOf(p.id) }))
+    .filter(p => p.friendState in FRIEND_PICK_ORDER)
+    .sort((a, b) => FRIEND_PICK_ORDER[a.friendState] - FRIEND_PICK_ORDER[b.friendState] || (a.presence === "offline") - (b.presence === "offline") || a.name.localeCompare(b.name));
+}
+
+function dmListEmptyWords({ query, threads, matches, extra }) {
+  if (!query) return threads ? null : "ui.your-conversations-will-show-up-here";
+  return matches || extra ? null : "ui.no-conversations-match";
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { indexPeople, mutualServers, groupMembers, inviteCandidates, withOwnPresence };
+  module.exports = { indexPeople, mutualServers, groupMembers, inviteCandidates, withOwnPresence, friendCandidates, dmListEmptyWords };
 }

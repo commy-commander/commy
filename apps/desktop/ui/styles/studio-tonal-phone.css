@@ -138,6 +138,9 @@ html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.dm-mo
   translate: none;
 }
 html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.dm-mode.pt-in-voice[data-pane="list"][data-tab="messages"] > .sidebar > .pt-compose.key { right: 52px; }
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.dm-mode[data-pane="list"][data-tab="messages"] > .sidebar > .pt-befriend.key { right: 52px; }
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.dm-mode.pt-in-voice[data-pane="list"][data-tab="messages"] > .sidebar > .pt-befriend.key { right: 104px; }
+html[data-look="studio"][data-fit="slim"].keyboard-up:root .app[data-pane="list"] > .sidebar { margin-bottom: 12px; }
 html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.dm-mode[data-pane="list"][data-tab="messages"] .sidebar-header { padding-right: 12px; }
 html[data-look="studio"][data-fit="slim"]:root[data-corner="right"] .app[data-pane="list"][data-tab="messages"] .dm-search { margin-right: 0; }
 
