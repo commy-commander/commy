@@ -1761,7 +1761,7 @@ async function mockInvoke(cmd, args = {}) {
     case "game_details":
       return { "hollowknight": { id: 14593, name: "Hollow Knight", cover: "co93cr", year: 2017, steam: 367520 }, "portal2": { id: 72, name: "Portal 2", cover: "co1rs4", year: 2011, steam: 620 } }[args.name.toLowerCase().replace(/[^a-z0-9]/g, "")] || null;
     case "search_games":
-      return [{ id: 72, name: "Portal 2", cover: "co1rs4", year: 2011 }, { id: 71, name: "Portal", cover: "co1x7d", year: 2007 }]
+      return [{ id: 72, name: "Portal 2", cover: "co1rs4", year: 2011 }, { id: 71, name: "Portal", cover: "co1x7d", year: 2007 }, { id: 11170, name: "Final Fantasy XII: The Zodiac Age", cover: null, year: 2017 }]
         .filter(g => g.name.toLowerCase().includes(args.query.toLowerCase()));
     case "set_game_tags": mock.servers[args.serverId].game_tags = args.tags; mock.servers[args.serverId].game_tag_meta = args.meta || []; return null;
     case "set_rules": mock.servers[args.serverId].rules = args.rules; mock.servers[args.serverId].needs_rules = false; return null;
@@ -13675,7 +13675,9 @@ function tagCover(server, name, size) {
 }
 
 function gameChip(server, tag, cls) {
-  const chip = el("span", cls, tag);
+  const chip = el("span", cls);
+  chip.title = tag;
+  chip.appendChild(el("span", "game-chip-name", tag));
   const cover = server && tagCover(server, tag, "t_thumb");
   if (cover) {
     const img = el("img", "game-chip-cover");
@@ -13732,7 +13734,7 @@ async function saveGameTags(tags, meta = gameTagMetaDraft) {
     await refreshCurrentServer();
     renderGameTagEditor(state.currentServer);
   } catch (e) {
-    toast(String(e));
+    toast(t("ui.games-not-saved", { error: String(e) }));
   }
 }
 

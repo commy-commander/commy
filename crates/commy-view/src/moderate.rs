@@ -141,9 +141,18 @@ pub fn rules(state: &ServerState, perms: Permissions, rules: Option<&str>) -> Ac
 
 pub fn game_tags(state: &ServerState, perms: Permissions, tags: &[String], meta: &[GameTagMeta]) -> Act<ServerEvent> {
     need(perms, Permissions::MANAGE_SERVER, "change game tags")?;
-    let tags = clean_game_tags(tags).ok_or(format!("up to {MAX_GAME_TAGS} games, each at most {MAX_GAME_TAG_CHARS} characters"))?;
+    let tags = clean_game_tags(tags).ok_or_else(|| game_tags_problem(tags))?;
     let meta = clean_game_tag_meta(&tags, meta);
     Ok(ServerEvent::GameTagsSet { server: state.server.id, tags, meta })
+}
+
+fn game_tags_problem(tags: &[String]) -> String {
+    let too_long = tags.iter().any(|tag| tag.split_whitespace().collect::<Vec<_>>().join(" ").chars().count() > MAX_GAME_TAG_CHARS);
+    if too_long {
+        format!("keep each game name to {MAX_GAME_TAG_CHARS} characters")
+    } else {
+        format!("pick at most {MAX_GAME_TAGS} games")
+    }
 }
 
 pub fn accept_rules(state: &ServerState, me: UserId) -> Act<ServerEvent> {
@@ -400,7 +409,11 @@ mod tests {
         assert_eq!(tags, ["Portal 2", "Celeste"]);
         assert_eq!(meta.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Portal 2"]);
         let too_many: Vec<String> = (0..=MAX_GAME_TAGS).map(|i| format!("Game {i}")).collect();
-        assert!(game_tags(&state, mine, &too_many, &[]).is_err());
+        assert_eq!(game_tags(&state, mine, &too_many, &[]).unwrap_err(), format!("pick at most {MAX_GAME_TAGS} games"));
+        let too_long = vec!["x".repeat(MAX_GAME_TAG_CHARS + 1)];
+        assert_eq!(game_tags(&state, mine, &too_long, &[]).unwrap_err(), format!("keep each game name to {MAX_GAME_TAG_CHARS} characters"));
+        let searched = vec!["Final Fantasy XII: The Zodiac Age".to_string()];
+        assert!(game_tags(&state, mine, &searched, &[]).is_ok());
     }
 
     #[test]

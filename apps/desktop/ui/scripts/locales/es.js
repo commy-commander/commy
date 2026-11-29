@@ -1933,6 +1933,7 @@ const LOCALE_ES = {
   "ui.no-emoticons-yet": "Aún no hay emoticonos",
   "ui.no-end": "Sin final",
   "ui.no-games-tagged": "No hay juegos etiquetados",
+  "ui.games-not-saved": "No se guardaron los juegos: {error}",
   "ui.no-gifs-found": "No se encontraron GIF.",
   "ui.no-here-yet": "Aún no hay {many} aquí",
   "ui.no-here-yet-2": "Aún no hay {value} aquí",

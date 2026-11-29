@@ -1374,7 +1374,7 @@ pub const BYTES_PER_MB: u64 = 1024 * 1024;
 pub const UPLOAD_LIMITS_MB: &[u32] = &[8, 25, 50, 100, 250, 500, 1024, 2048];
 
 pub const MAX_GAME_TAGS: usize = 5;
-pub const MAX_GAME_TAG_CHARS: usize = 32;
+pub const MAX_GAME_TAG_CHARS: usize = 64;
 pub const MAX_RULES_BYTES: usize = 3000;
 pub const MAX_EVENTS: usize = 50;
 pub const MAX_EVENT_TITLE_CHARS: usize = 100;
@@ -1462,7 +1462,13 @@ mod community_tests {
         assert_eq!(clean_game_tags(&tags), Some(vec!["Valorant".to_string(), "Rocket League".to_string()]));
         let many: Vec<String> = (0..6).map(|i| format!("game {i}")).collect();
         assert_eq!(clean_game_tags(&many), None);
-        assert_eq!(clean_game_tags(&["x".repeat(33)]), None);
+        assert_eq!(clean_game_tags(&["x".repeat(MAX_GAME_TAG_CHARS + 1)]), None);
+    }
+
+    #[test]
+    fn long_game_names_from_search_fit() {
+        let tags = ["Final Fantasy XII: The Zodiac Age", "Warhammer 40,000: Dawn of War II - Chaos Rising"].map(String::from);
+        assert_eq!(clean_game_tags(&tags).map(|t| t.len()), Some(2));
     }
 
     #[test]
