@@ -49,8 +49,9 @@ function slimWindow(width, height, phoneApp, tall) {
   return autoSlim(width, height, phoneApp);
 }
 
-function windowFit(width, height, phoneApp = false, tablet = false, tall = "auto") {
+function windowFit(width, height, phoneApp = false, tablet = false, tall = "auto", watching = false) {
   if (phoneApp && tablet) return tabletFit(width, height);
+  if (phoneApp && watching) return "slim";
   if (slimWindow(width, height, phoneApp, tall)) return "slim";
   if (width >= LOOK_FIT.roomyWidth && height >= LOOK_FIT.roomyHeight) return "roomy";
   return "compact";
@@ -94,12 +95,12 @@ function resolveFx(stored, { fit, phoneApp }) {
   return fit === "slim" || phoneApp ? "lite" : "glass";
 }
 
-function lookAttributes({ storedFx, storedStack = null, storedTall = null, width, height, phoneApp, tablet = false, zoom = 1, canZoom = true, segments = null }) {
+function lookAttributes({ storedFx, storedStack = null, storedTall = null, width, height, phoneApp, tablet = false, watching = false, zoom = 1, canZoom = true, segments = null }) {
   const real = { width: width * zoom, height: height * zoom };
   const tall = tallLayoutChosen(storedTall);
-  const wanted = windowFit(real.width, real.height, phoneApp, tablet, tall);
+  const wanted = windowFit(real.width, real.height, phoneApp, tablet, tall, watching);
   const held = phoneLayoutHeldWide(wanted, { width, phoneApp, canZoom });
-  const fit = held ? windowFit(real.width, real.height, phoneApp, tablet, "midsize") : wanted;
+  const fit = held ? windowFit(real.width, real.height, phoneApp, tablet, "midsize", watching) : wanted;
   const stack = !phoneApp && !held && stackChosen(storedStack) && windowStack(real.width, real.height, tall);
   const attrs = {
     look: "studio",
@@ -219,6 +220,7 @@ function applyLook() {
     height: window.innerHeight,
     phoneApp: root.classList.contains("mobile-app"),
     tablet: Boolean(window.screen) && tabletScreen(window.screen.width, window.screen.height),
+    watching: root.classList.contains("phone-watching"),
     zoom: lookWindow.zoom,
     canZoom: Boolean(lookWebview()),
     segments: window.viewport && window.viewport.segments,
@@ -285,11 +287,12 @@ if (typeof document !== "undefined") {
   applyLook();
   window.addEventListener("resize", applyLook);
   if (typeof window.matchMedia === "function") for (const query of LOOK_FOLD_QUERIES) window.matchMedia(query).addEventListener("change", applyLook);
-  let lookPhoneApp = document.documentElement.classList.contains("mobile-app");
+  const lookClasses = () => ["mobile-app", "phone-watching"].map(name => document.documentElement.classList.contains(name)).join();
+  let lookSeen = lookClasses();
   new MutationObserver(() => {
-    const phoneApp = document.documentElement.classList.contains("mobile-app");
-    if (phoneApp === lookPhoneApp) return;
-    lookPhoneApp = phoneApp;
+    const now = lookClasses();
+    if (now === lookSeen) return;
+    lookSeen = now;
     applyLook();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 }

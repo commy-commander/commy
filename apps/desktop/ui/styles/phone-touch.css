@@ -1710,6 +1710,16 @@ html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-controls {
   transition: opacity var(--t-hover) ease, visibility 0s linear var(--t-hover);
 }
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full.pt-stream-tools .stage-controls { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+@media (orientation: landscape) {
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full[data-pane="chat"] .stage:not(.hidden) { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full .stage-view .stage-frame { width: 100%; height: 100%; }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full > .rail { visibility: hidden; }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full .stage-controls { top: auto; bottom: calc(env(safe-area-inset-bottom) + 14px); left: calc(env(safe-area-inset-left) + 84px); right: calc(env(safe-area-inset-right) + 96px); }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full .pt-watch :is(.bubbles, .wfield) { display: none; }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full .pt-watch { transition: opacity var(--t-hover) ease, visibility 0s linear var(--t-hover); }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full:not(.pt-stream-tools) .pt-watch { opacity: 0; visibility: hidden; }
+  html[data-look="studio"][data-fit="slim"].mobile-app .app.pt-stream-full.pt-stream-tools .pt-watch { transition-delay: 0s; }
+}
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-controls :is(.stage-btn, .stage-volume) {
   border: 0;
   background: var(--glass-hi), transparent;

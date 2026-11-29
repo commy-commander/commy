@@ -1810,6 +1810,8 @@ function placeActivityPanel() {
 function watchStudioPhone() {
   const watch = (node, options, fn) => new MutationObserver(fn).observe(node, options);
   watch($("app"), { attributes: true, attributeFilter: ["class", "data-pane"] }, syncPhoneTab);
+  watch($("video-pane"), { attributes: true, attributeFilter: ["class"] }, syncPhoneWatching);
+  window.addEventListener("resize", syncPhoneWatching);
   watch($("phone-voice"), { attributes: true, attributeFilter: ["class"], subtree: true, childList: true, characterData: true }, syncHorizonVoice);
   watch($("home-btn"), { childList: true, subtree: true, characterData: true }, syncHorizonBadge);
   watch($("server-list"), { childList: true, subtree: true }, () => {
@@ -2774,6 +2776,24 @@ function showStreamTools(on) {
 
 function restStreamTools() {
   showStreamTools(streamToolsStay($("stage-ink").dataset.tool));
+}
+
+function phoneWatching() {
+  return document.body.classList.contains("mobile-app") && state.stageMode === "watch" && !$("video-pane").classList.contains("hidden");
+}
+
+function syncPhoneWatching() {
+  const root = document.documentElement;
+  const on = phoneWatching() && (studioSlim() || root.classList.contains("phone-watching"));
+  if (root.classList.contains("phone-watching") !== on) root.classList.toggle("phone-watching", on);
+  if (on && phoneSideways() && studioSlim() && phonePane() === "chat" && !$("app").classList.contains("pt-stream-full")) {
+    $("app").classList.add("pt-stream-full");
+    syncStreamFull();
+  }
+}
+
+function phoneSideways() {
+  return window.innerWidth > window.innerHeight;
 }
 
 function syncStreamFull() {
