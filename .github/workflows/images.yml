@@ -12,6 +12,7 @@ on:
       - "crates/commy-sync-server/**"
       - ".dockerignore"
       - ".github/workflows/images.yml"
+      - ".github/workflows/web-client.yml"
       - ".github/actions/test-databases/**"
       - "!deploy/*.md"
   pull_request:
@@ -55,7 +56,7 @@ jobs:
             exit 0
           fi
           files="$(git diff --name-only "origin/$BASE...HEAD")"
-          workflow='^\.github/workflows/images\.yml$'
+          workflow='^\.github/workflows/(images|web-client)\.yml$'
           sync_crates='^crates/commy-sync(-server)?/'
           databases='^\.github/actions/test-databases/'
           image_inputs="^(auth/|deploy/|\.dockerignore$)|$sync_crates|$workflow"
@@ -138,9 +139,15 @@ jobs:
           shellcheck -s sh deploy/edge/edge.test.sh
           sh deploy/edge/edge.test.sh
 
+  web-client:
+    name: Web client
+    needs: changes
+    if: needs.changes.outputs.stack == 'true' || github.event_name != 'pull_request'
+    uses: ./.github/workflows/web-client.yml
+
   stack-e2e:
     name: VPS setup end to end
-    needs: changes
+    needs: [changes, web-client]
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -167,9 +174,14 @@ jobs:
           load: true
           tags: localhost:5000/commy-sync:candidate
 
+      - uses: https://data.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
+        with:
+          name: web-client-bundle
+          path: ${{ runner.temp }}/web-client
+
       - name: Build the auth image and fetch the web image
         run: |
-          docker build -q -f auth/Dockerfile -t localhost:5000/commy-auth:candidate .
+          docker build -q -f auth/Dockerfile --build-context web="$RUNNER_TEMP/web-client" -t localhost:5000/commy-auth:candidate .
           docker pull -q "$WEB_IMAGE_REPO:dev"
           docker tag "$WEB_IMAGE_REPO:dev" localhost:5000/commy-web:candidate
 
@@ -523,6 +535,7 @@ jobs:
 
   image:
     name: ${{ matrix.service }} image
+    needs: web-client
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -566,11 +579,17 @@ jobs:
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only
 
+      - uses: https://data.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
+        with:
+          name: web-client-bundle
+          path: ${{ runner.temp }}/web-client
+
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ matrix.service }}/Dockerfile
+          build-contexts: web=${{ runner.temp }}/web-client
           labels: ${{ steps.meta.outputs.labels }}
           build-args: COMMY_VERSION=${{ steps.meta.outputs.version }}
           outputs: ${{ github.event_name == 'pull_request' && 'type=cacheonly' || format('type=image,name={0}/commy-{1},push-by-digest=true,name-canonical=true,push=true', env.IMAGES, matrix.service) }}

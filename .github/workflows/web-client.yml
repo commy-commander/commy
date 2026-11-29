@@ -1,0 +1,60 @@
+name: Web client bundle
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  bundle:
+    name: Browser build
+    runs-on: commy-any
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the account server image's web settings
+        id: image
+        run: node apps/web/image-settings.mjs auth/Dockerfile >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: ${{ steps.image.outputs.rust }}
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          key: wasm
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.os != 'macOS' }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ">=24.22.1 <25"
+
+      - name: Install wasm-bindgen
+        run: |
+          version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          if wasm-bindgen --version 2>/dev/null | grep -qx "wasm-bindgen $version"; then
+            echo "wasm-bindgen $version is already installed"
+          else
+            cargo install wasm-bindgen-cli --version "$version" --locked
+          fi
+
+      - name: Build the web client the account server image serves
+        env:
+          COMMY_WEB_OUT: ${{ runner.temp }}/commy-web-client
+          COMMY_WEB_BASE: ${{ steps.image.outputs.base }}
+          COMMY_WEB_RELAYS: ${{ steps.image.outputs.relays }}
+        run: node apps/web/build.mjs
+
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: web-client-bundle
+          path: ${{ runner.temp }}/commy-web-client
+          if-no-files-found: error
+          retention-days: 3
