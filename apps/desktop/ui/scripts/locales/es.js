@@ -2307,6 +2307,8 @@ const LOCALE_ES = {
   "ui.someone": "Alguien",
   "ui.someone-joins-your-voice-channel": "Alguien entra en tu canal de voz",
   "ui.someone-leaves-your-voice-channel": "Alguien sale de tu canal de voz",
+  "ui.someone-in-your-voice-channel-starts-sharing": "Alguien de tu canal de voz empieza a compartir",
+  "ui.someone-in-your-voice-channel-stops-sharing": "Alguien de tu canal de voz deja de compartir",
   "ui.you-mute-your-microphone": "Silencias tu micrófono",
   "ui.you-unmute-your-microphone": "Activas tu micrófono",
   "ui.you-deafen": "Te ensordeces",

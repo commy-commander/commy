@@ -69,6 +69,16 @@ function cuesAfterHold(change, held) {
   };
 }
 
+function channelSharers(shares, channelId, me) {
+  return new Set((shares || []).filter(s => s.channel === channelId && s.user !== me).map(s => s.user));
+}
+
+function shareRosterCue(before, now, roster) {
+  if ([...now].some(id => !before.has(id) && !roster.joined.includes(id))) return "someone_shares";
+  if ([...before].some(id => !now.has(id) && !roster.gone.includes(id))) return "someone_stops_sharing";
+  return null;
+}
+
 function monoSamples(channels) {
   const list = Array.from(channels || []);
   if (!list.length) return new Float32Array(0);
@@ -101,6 +111,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     ALERT_SOUND_PREFIX, MAX_ALERT_SOUNDS, ADD_ALERT_SOUND, NO_SOUND, RING_GAP_MS,
     isAlertSound, alertSoundId, builtInSoundLabel, voiceToggleCue, alertSoundChoices, resolveAlertSound, builtInSoundFile, joinSoundToPlay,
-    LEAVE_CUE_HOLD_MS, voiceRosterChange, cuesAfterHold, monoSamples, soundLevel, playAlone,
+    LEAVE_CUE_HOLD_MS, voiceRosterChange, cuesAfterHold, channelSharers, shareRosterCue, monoSamples, soundLevel, playAlone,
   };
 }

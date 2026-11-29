@@ -5124,6 +5124,8 @@ const SOUND_EVENTS = [
   { id: "undeafen", get label() { return t("ui.you-undeafen"); }, fallback: "undeafen" },
   { id: "share_start", get label() { return t("ui.you-start-sharing-your-screen"); }, fallback: "share-start" },
   { id: "share_stop", get label() { return t("ui.you-stop-sharing-your-screen"); }, fallback: "share-stop" },
+  { id: "someone_shares", get label() { return t("ui.someone-in-your-voice-channel-starts-sharing"); }, fallback: "share-start" },
+  { id: "someone_stops_sharing", get label() { return t("ui.someone-in-your-voice-channel-stops-sharing"); }, fallback: "share-stop" },
 ];
 const SOUND_KEY = "commy.sounds";
 
@@ -5419,16 +5421,20 @@ function checkVoiceRoster(server) {
     return;
   }
   const others = new Set((channel.voice_user_ids || []).filter(id => !state.user || id !== state.user.id));
+  const sharers = channelSharers(server.screen_shares, channel.id, state.user && state.user.id);
   const key = `${server.id}:${channel.id}`;
   if (lastVoiceRoster && lastVoiceRoster.key === key) {
-    const { joined, back, gone } = cuesAfterHold(voiceRosterChange(lastVoiceRoster.ids, others), heldLeaves);
+    const change = voiceRosterChange(lastVoiceRoster.ids, others);
+    const { joined, back, gone } = cuesAfterHold(change, heldLeaves);
     back.forEach(takeBackLeave);
     if (joined.length) playJoinCue(server, joined);
     else if (gone.length) holdLeaveCue(gone);
+    const shareCue = shareRosterCue(lastVoiceRoster.sharers, sharers, change);
+    if (shareCue) playSound(shareCue);
   } else {
     dropHeldLeaves();
   }
-  lastVoiceRoster = { key, ids: others };
+  lastVoiceRoster = { key, ids: others, sharers };
 }
 
 async function checkVoiceRosterElsewhere(serverId) {

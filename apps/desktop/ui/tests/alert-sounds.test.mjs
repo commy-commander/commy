@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const {
   MAX_ALERT_SOUNDS, ADD_ALERT_SOUND, NO_SOUND,
   isAlertSound, alertSoundId, builtInSoundLabel, voiceToggleCue, alertSoundChoices, resolveAlertSound, builtInSoundFile, joinSoundToPlay,
-  voiceRosterChange, cuesAfterHold, monoSamples, soundLevel, playAlone,
+  voiceRosterChange, cuesAfterHold, channelSharers, shareRosterCue, monoSamples, soundLevel, playAlone,
 } = require("../scripts/alert-sounds.js");
 
 test("your own sounds have their own ids that never clash with built-in ones", () => {
@@ -61,6 +61,25 @@ test("a voice roster change names who joined and whether anyone left", () => {
   assert.deepEqual(voiceRosterChange(new Set(["a", "b"]), new Set(["b"])), { joined: [], left: true, gone: ["a"] });
   assert.deepEqual(voiceRosterChange(new Set(["a"]), new Set(["c"])), { joined: ["c"], left: true, gone: ["a"] });
   assert.deepEqual(voiceRosterChange(new Set(), new Set()), { joined: [], left: false, gone: [] });
+});
+
+test("the sharers in your voice channel leave out you and other channels", () => {
+  const shares = [{ user: "me", channel: "v1" }, { user: "a", channel: "v1" }, { user: "b", channel: "v2" }];
+  assert.deepEqual([...channelSharers(shares, "v1", "me")], ["a"]);
+  assert.deepEqual([...channelSharers(undefined, "v1", "me")], []);
+});
+
+test("someone in your voice channel going live or ending a share gets its own chime", () => {
+  const still = voiceRosterChange(new Set(["a"]), new Set(["a"]));
+  assert.equal(shareRosterCue(new Set(), new Set(["a"]), still), "someone_shares");
+  assert.equal(shareRosterCue(new Set(["a"]), new Set(), still), "someone_stops_sharing");
+  assert.equal(shareRosterCue(new Set(["a"]), new Set(["a"]), still), null);
+  assert.equal(shareRosterCue(new Set(["a"]), new Set(["b"]), voiceRosterChange(new Set(["a", "b"]), new Set(["a", "b"]))), "someone_shares");
+});
+
+test("joining or leaving voice while sharing plays only the join or leave sound", () => {
+  assert.equal(shareRosterCue(new Set(), new Set(["b"]), voiceRosterChange(new Set(["a"]), new Set(["a", "b"]))), null);
+  assert.equal(shareRosterCue(new Set(["a"]), new Set(), voiceRosterChange(new Set(["a"]), new Set())), null);
 });
 
 test("someone back in voice before their leave sound plays makes no sound at all", () => {
