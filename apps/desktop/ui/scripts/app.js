@@ -20268,6 +20268,7 @@ const activityUi = {
   playPromptRun: null,
   queue: freshQueue(),
   duck: { on: loadActivityDuck(), ducked: false, timer: null, base: FULL_VOLUME, setAt: -Infinity },
+  full: { asked: false, swapping: false, timer: null },
   endedRun: null,
   advancedFrom: null,
   videoEndedAt: null,
@@ -20370,6 +20371,7 @@ function endActivityLocally(by) {
   activityUi.queue = freshQueue();
   activityUi.open = false;
   releaseActivityVideo();
+  shareWatchTitle("");
   if (was && by && by !== activityMe()) toast(t("ui.ended-activity", { name: activityMemberName(by), activity: activityName(was.activity) }));
   renderActivityUi();
 }
@@ -20596,6 +20598,86 @@ function toggleActivityPanel(open) {
   renderActivityUi();
 }
 
+const ACTIVITY_DOCK_REACH = 140;
+const ACTIVITY_DOCK_LINGER_MS = 700;
+
+function activityFullFits() {
+  return document.documentElement.dataset.fit !== "slim";
+}
+
+function activityFullOn() {
+  return $("app").classList.contains("activity-full");
+}
+
+async function enterActivityFull() {
+  if (!voiceRoom.open && studioDesk() && callChannelHere()) openVoiceRoom();
+  $("app").classList.add("activity-full");
+  paintActivityFull();
+  if (document.fullscreenElement) return;
+  activityUi.full.asked = true;
+  await document.documentElement.requestFullscreen().catch(() => {
+    activityUi.full.asked = false;
+  });
+}
+
+function leaveActivityFull() {
+  const full = activityUi.full;
+  clearTimeout(full.timer);
+  $("app").classList.remove("activity-full", "activity-dock-up");
+  if (full.asked && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  full.asked = false;
+  paintActivityFull();
+}
+
+function paintActivityFull() {
+  const on = activityFullOn();
+  const btn = $("activity-full");
+  const word = on ? t("ui.leave-full-screen") : t("ui.full-screen");
+  btn.replaceChildren(svgIcon(on ? "collapse" : "fullscreen", 16));
+  btn.title = word;
+  btn.setAttribute("aria-label", word);
+  btn.setAttribute("aria-pressed", String(on));
+  if (voiceRoom.open) fitVoiceRoomDock();
+}
+
+function activityDockWanted(event) {
+  if (event.clientY >= window.innerHeight - ACTIVITY_DOCK_REACH) return true;
+  if ($("voice-panel").contains(event.target)) return true;
+  const menu = document.getElementById("vp-more-menu");
+  return Boolean(menu && !menu.classList.contains("hidden"));
+}
+
+function onActivityFullPointer(event) {
+  if (!activityFullOn()) return;
+  const full = activityUi.full;
+  const app = $("app");
+  if (activityDockWanted(event)) {
+    clearTimeout(full.timer);
+    full.timer = null;
+    app.classList.add("activity-dock-up");
+  } else if (app.classList.contains("activity-dock-up") && !full.timer) {
+    full.timer = setTimeout(() => {
+      full.timer = null;
+      app.classList.remove("activity-dock-up");
+    }, ACTIVITY_DOCK_LINGER_MS);
+  }
+}
+
+function onActivityFullscreenChange() {
+  const now = document.fullscreenElement;
+  if (now && now === $("activity-video") && activityFullFits()) {
+    activityUi.full.swapping = true;
+    document.exitFullscreen().then(enterActivityFull, () => {}).finally(() => {
+      activityUi.full.swapping = false;
+    });
+    return;
+  }
+  if (!now && activityFullOn() && !activityUi.full.swapping) {
+    activityUi.full.asked = false;
+    leaveActivityFull();
+  }
+}
+
 function renderActivityUi() {
   renderActivityPanel();
   renderVoicePanelActivity();
@@ -20638,6 +20720,8 @@ function renderActivityPanel() {
   panel.classList.toggle("hidden", !shown && !mini);
   panel.classList.toggle("mini", mini);
   $("activity-expand").classList.toggle("hidden", !mini);
+  $("activity-full").classList.toggle("hidden", mini || !activityFullFits());
+  if (!shown && activityFullOn()) leaveActivityFull();
   if (!shown && !mini) return;
   const me = activityMe();
   const info = activityKindInfo(run.activity);
@@ -20711,10 +20795,28 @@ function renderTicTacToe(run, me) {
   else hint.textContent = isPlayer(run, me) ? t("ui.you-are", { value: MARK_GLYPHS[markOf(run, me)] }) : t("ui.you-are-watching");
 }
 
+function paintWatchTitle(title) {
+  const line = $("activity-watch-title");
+  if (line.textContent !== title) line.textContent = title;
+  shareWatchTitle(title);
+}
+
+function shareWatchTitle(title) {
+  const session = navigator.mediaSession;
+  if (!session || typeof MediaMetadata === "undefined") return;
+  if (!title) {
+    session.metadata = null;
+    return;
+  }
+  const now = session.metadata;
+  if (now && now.title === title) return;
+  session.metadata = new MediaMetadata({ title, artist: t("ui.watch-together"), album: "Commy" });
+}
+
 function renderActivityWatch(run, me) {
   const kind = watchSourceKind(run.activity);
   const youtube = kind === "youtube";
-  $("activity-watch-title").textContent = youtube && activityUi.yt.title ? activityUi.yt.title : watchTitle(run.activity);
+  paintWatchTitle(youtube && activityUi.yt.title ? activityUi.yt.title : watchTitle(run.activity));
   $("activity-video").classList.toggle("hidden", youtube);
   $("activity-youtube").classList.toggle("hidden", !youtube);
   $("activity-watch-open").classList.toggle("hidden", !youtube);
@@ -21311,7 +21413,7 @@ function onYouTubeInfo(message) {
   const now = Date.now();
   if (message.title && message.title !== yt.title) {
     yt.title = message.title;
-    $("activity-watch-title").textContent = message.title;
+    paintWatchTitle(message.title);
   }
   noteActivityVolume(message.volume);
   const before = yt.seen;
@@ -21577,6 +21679,10 @@ function initActivityUi() {
   };
   $("activity-end").onclick = endActivity;
   $("activity-close").onclick = () => toggleActivityPanel(false);
+  $("activity-full").onclick = () => (activityFullOn() ? leaveActivityFull() : enterActivityFull());
+  document.addEventListener("fullscreenchange", onActivityFullscreenChange);
+  document.addEventListener("pointermove", onActivityFullPointer, { passive: true });
+  paintActivityFull();
   $("activity-expand").onclick = () => toggleActivityPanel(true);
   $("activity-duck").onclick = toggleActivityDuck;
   $("activity-queue-add").onclick = addToActivityQueue;

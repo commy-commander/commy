@@ -1976,8 +1976,34 @@ html[data-look="studio"]:not([data-fit="slim"]) .vr-grid .stage {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-grid .stage-view { border: 0; border-radius: 24px; box-shadow: 0 0 0 1px var(--rim-soft), 0 2px 3px rgb(var(--dark) / .45), 0 18px 24px -10px rgb(var(--dark) / .65); }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-grid #stage-focus { display: none; }
-html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-room > .activity-panel { top: 60px; bottom: 36px; border-radius: 0; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-room > .activity-panel { top: 60px; bottom: 116px; border-radius: 0; }
+html[data-look="studio"][data-fit="compact"] #app.vr-open .voice-room > .activity-panel { bottom: calc(var(--st-mb) + 86px); }
 html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-room > .activity-panel.mini { top: 72px; bottom: auto; border-radius: var(--radius); }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  padding: 0;
+  border-radius: 0;
+  background: var(--bg-darkest);
+  transition: padding-bottom 180ms var(--ease-settle, ease);
+}
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full.activity-dock-up .activity-panel:not(.mini) { padding-bottom: 96px; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) .activity-head,
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) .activity-queue { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) .activity-body { border: 0; border-radius: 0; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) .activity-watch { padding: 0 0 4px; gap: 4px; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) .activity-screen { border-radius: 0; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full .activity-panel:not(.mini) .activity-watch-line { padding: 0 12px; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full.vr-open .voice-panel {
+  z-index: 125;
+  right: 24px;
+  bottom: 16px;
+  left: 24px;
+  transition: opacity 180ms ease, transform 180ms var(--ease-settle, ease);
+}
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full.vr-open .main > .vr-chat-grip.vr-chat-grip { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) #app.activity-full:not(.activity-dock-up) .voice-panel { opacity: 0; transform: translateY(24px); pointer-events: none; }
 html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-panel {
   position: fixed;
   right: calc(var(--vr-right) + var(--vr-dock));
@@ -1991,6 +2017,8 @@ html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-panel {
   margin: 0;
   padding: 0 64px 0 14px;
   border-radius: var(--radius-pill);
+  background: var(--bg-darkest);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 14px 30px -14px rgb(var(--dark) / .7);
 }
 html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-panel.hidden,
 html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .voice-panel .vp-live,
