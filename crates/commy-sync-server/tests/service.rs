@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use commy_sync::stream::{StreamSecret, APPEND_NONCE_BYTES};
-use commy_sync::wake::{seat_tag, wake_day, WakeForget, WakeQuiet, WakeRegister, WakeRing, WakeSeat, WakeTag, MAX_RING_TAGS, MAX_URGENT_TAGS};
+use commy_sync::wake::{seat_tag, wake_day, WakeForget, WakeQuiet, RingTags, WakeRegister, WakeRing, WakeSeat, WakeTag, MAX_RING_TAGS, MAX_URGENT_TAGS};
 use commy_sync::errands::{self, Errand, Outcome, OwnerWork};
 use commy_sync::wire::{Blob, Bytes, ClientFrame, ErrorCode, ServerFrame, ERASE_EVERYTHING, MAX_STREAMS_PER_CONNECTION};
 use commy_sync::{Eraser, SyncClient, SyncEvent};
@@ -582,6 +582,31 @@ async fn a_phone_stays_quiet_while_its_person_is_at_their_desktop() {
 
     let stranger = serde_json::to_value(WakeSeat { seat: Bytes(seat_tag(&[4; 32], "bob", today)) }).unwrap();
     assert_eq!(post(&address, "/sync/wake/seat", &stranger).await, 204, "a seat nobody registered quiets nobody");
+}
+
+#[tokio::test]
+async fn a_message_never_wakes_the_phones_of_the_person_who_sent_it() {
+    let config = Config::from_env(|_| None).unwrap();
+    let (pushed, mut pushes) = tokio::sync::mpsc::unbounded_channel();
+    let service = Service::with_pusher(Store::memory(), &config, Pusher::Recording(pushed));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    tokio::spawn(serve(listener, service));
+
+    let keys = StreamSecret::random().keys();
+    let today = wake_day(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64);
+    let everyone = Bytes(keys.wake_tag("all#0", today));
+    let muted = Bytes(keys.wake_tag("mute@lobby", today));
+    let ann_seat = Bytes(seat_tag(&[5; 32], "ann", today));
+    let register = |tag: &WakeTag, push: &str| serde_json::to_value(WakeRegister { tag: tag.clone(), push: push.into(), until: today }).unwrap();
+    for (tag, push) in [(&everyone, "fcm:ann-phone"), (&ann_seat, "fcm:ann-phone"), (&everyone, "fcm:ann-tablet"), (&ann_seat, "fcm:ann-tablet"), (&everyone, "fcm:bea-phone")] {
+        assert_eq!(post(&address, "/sync/wake/register", &register(tag, push)).await, 204);
+    }
+    let ring = RingTags { broad: vec![everyone.0], hush: vec![muted.0, ann_seat.0], ..Default::default() }.rings(None);
+    assert_eq!(ring.len(), 1);
+    assert_eq!(post(&address, "/sync/wake/ring", &serde_json::to_value(&ring[0]).unwrap()).await, 204);
+    assert_eq!(tokio::time::timeout(WAIT, pushes.recv()).await.unwrap().as_deref(), Some("fcm:bea-phone"), "everyone else still hears it");
+    assert!(tokio::time::timeout(Duration::from_millis(500), pushes.recv()).await.is_err(), "the sender's own phones stay quiet");
 }
 
 #[tokio::test]

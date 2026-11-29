@@ -68,7 +68,20 @@ object WakePreviews {
     }
   }
 
+  private class Read(val held: JSONObject, val server: String?, val preview: JSONObject)
+
   fun open(context: Context, sealed: String): Shown? {
+    val read = read(context, sealed) ?: return null
+    return shown(read.held, read.server, read.preview)
+  }
+
+  fun fromMe(context: Context, sealed: String): Boolean {
+    val read = read(context, sealed) ?: return false
+    val me = read.held.optString("me")
+    return me.isNotEmpty() && read.preview.optString("a") == me
+  }
+
+  private fun read(context: Context, sealed: String): Read? {
     val held = load(context) ?: return null
     val bytes = try {
       Base64.decode(sealed, Base64.DEFAULT)
@@ -91,7 +104,7 @@ object WakePreviews {
         Log.i(TAG, "dropped a preview its named sender did not sign")
         return null
       }
-      return shown(held, server, preview)
+      return Read(held, server, preview)
     }
     return null
   }

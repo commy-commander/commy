@@ -25,6 +25,10 @@ class WakeService : FirebaseMessagingService() {
       WakePreviews.postAll(this, shown)
       return
     }
+    if (sealed.isNotEmpty() && sealed.all { WakePreviews.fromMe(this, it) }) {
+      Log.i(TAG, "every preview was your own message, nothing to show")
+      return
+    }
     WakePreviews.ensureChannel(this)
     val notification = NotificationCompat.Builder(this, WakePreviews.channelFor(null))
       .setSmallIcon(R.drawable.commy_notification)

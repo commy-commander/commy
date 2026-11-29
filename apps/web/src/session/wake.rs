@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use commy_core::{Identity, Message, ServerId, UserId};
-use commy_sync::wake::{sealed_preview, wake_day, RingTags, WakeRing, MAX_RING_TAGS};
+use commy_sync::wake::{seat_tag, sealed_preview, wake_day, RingTags, WakeRing, MAX_RING_TAGS};
 use commy_core::dm::DmMessage;
 use commy_sync::wire::Bytes;
 use commy_sync::StreamKeys;
@@ -49,6 +49,11 @@ impl Session {
         });
         let split = commy_view::away::whos_by_home([&whos.broad, &whos.direct, &whos.hush, &whos.quiet], &homes);
         (tags_by_home(split, |who| keys.wake_tag(who, today)), preview)
+    }
+
+    pub(super) fn hush_own_phones(&self, tags: &mut RingTags) {
+        let Some((me, identity)) = self.me_and_key() else { return };
+        tags.hush.push(seat_tag(&identity.to_bytes(), &me.id.to_string(), wake_day(Utc::now().timestamp_millis())));
     }
 
     fn ring_url_for(&self, home_sync: Option<String>) -> Option<String> {

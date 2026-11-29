@@ -239,9 +239,12 @@ impl Session {
     }
 
     pub(super) fn ring_server_wake_everywhere(self: &Rc<Self>, split: BTreeMap<Option<String>, RingTags>, preview: Option<String>) {
-        for (home, tags) in split {
+        for (home, mut tags) in split {
             match home {
-                None => self.ring_server_wake(tags, preview.clone(), None),
+                None => {
+                    self.hush_own_phones(&mut tags);
+                    self.ring_server_wake(tags, preview.clone(), None);
+                }
                 Some(home) => {
                     let (this, preview) = (self.clone(), preview.clone());
                     spawn_local(async move {

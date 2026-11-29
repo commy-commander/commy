@@ -131,6 +131,11 @@ fn seat_tags(app: &App, days: &[i64]) -> Option<Vec<Tag>> {
     Some(days.iter().map(|day| (seat_tag(&identity.to_bytes(), &me, *day), *day)).collect())
 }
 
+pub fn hush_own_phones(app: &App, tags: &mut RingTags) {
+    let Some(seats) = seat_tags(app, &[today()]) else { return };
+    tags.hush.extend(seats.into_iter().map(|(seat, _)| seat));
+}
+
 pub async fn beat_seat(app: &App) {
     let Some(base) = sync_link::url().as_deref().and_then(wake_url) else { return };
     let Some(seats) = seat_tags(app, &[today()]) else { return };
@@ -827,6 +832,23 @@ pub fn on_resumed(handle: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn your_own_ring_hushes_your_own_phones_beside_the_channel() {
+        let app = App::default();
+        let mut tags = RingTags { broad: vec![[1; 32]], hush: vec![[2; 32]], ..Default::default() };
+        hush_own_phones(&app, &mut tags);
+        assert_eq!(tags.hush, vec![[2; 32]], "nothing to hush before sign-in");
+
+        let identity = commy_core::Identity::generate();
+        let profile = commy_core::UserProfile::new("ferris");
+        let seat = seat_tag(&identity.to_bytes(), &profile.id.to_string(), today());
+        *app.identity.lock_or_recover() = Some(identity);
+        *app.profile.lock_or_recover() = Some(profile);
+        hush_own_phones(&app, &mut tags);
+        let rings = tags.rings(None);
+        assert!(rings.iter().all(|ring| ring.hush == vec![Bytes([2; 32]), Bytes(seat)] && ring.hush_ok()));
+    }
 
     #[test]
     fn a_new_phone_sends_one_quick_burst_then_keeps_under_the_servers_refill() {

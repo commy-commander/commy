@@ -66,10 +66,11 @@ pub fn ring(app: &App, server: ServerId, message: &Message) {
     let preview = push_wake::preview(app, &keys, &me.to_string(), Some(message.channel.to_string()), &text, false, false);
     let lists = [whos.broad.as_slice(), whos.direct.as_slice(), whos.hush.as_slice(), whos.quiet.as_slice()];
     let split = commy_view::away::whos_by_home(lists, &homes);
-    for (home, tags) in commy_view::away::tags_by_home(split, |who| keys.wake_tag(who, today)) {
+    for (home, mut tags) in commy_view::away::tags_by_home(split, |who| keys.wake_tag(who, today)) {
         let (http, preview) = (app.http.clone(), preview.clone());
         match home {
             None => {
+                push_wake::hush_own_phones(app, &mut tags);
                 crate::account_session::spawn(push_wake::ring_tags(http, tags, preview));
             }
             Some(home) => {

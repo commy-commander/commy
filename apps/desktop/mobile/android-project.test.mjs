@@ -327,6 +327,14 @@ test("a phone shows a preview only when the named sender signed it", () => {
   assert.ok(signature.includes('"commy-wake-preview-signed/v1"'), "the same signed layout as the sending app");
 });
 
+test("a wake-up carrying only your own message shows nothing", () => {
+  const previews = readFileSync(new URL("./android/WakePreviews.kt", import.meta.url), "utf8");
+  const service = readFileSync(new URL("./android/WakeService.kt", import.meta.url), "utf8");
+  assert.ok(previews.includes('read.preview.optString("a") == me'), "a preview is yours when its signed author is you");
+  const own = service.indexOf("sealed.all { WakePreviews.fromMe(this, it) }");
+  assert.ok(own > 0 && own < service.indexOf('"New messages in Commy"'), "your own message skips the plain fallback alert");
+});
+
 test("every launcher layer ships as a square picture big enough for the largest screens", () => {
   for (const name of Object.values(LAUNCHER_LAYERS)) {
     const file = new URL(`./android-icon/${name}.png`, import.meta.url);
