@@ -1474,3 +1474,7 @@ test("a text channel shows one # after the window narrows with the list already 
   assert.ok(css.includes('html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel .hash > svg { display: none; }\n'));
   assert.ok(css.includes('html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel .pt-hash { display: grid; }\n'));
 });
+
+test("a long name in the Friends list ends in dots before the chevron", () => {
+  assert.ok(css.includes('html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .friend-row .dm-name { display: block; overflow: hidden; line-height: 1.15; white-space: nowrap; text-overflow: ellipsis; }'));
+});

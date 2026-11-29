@@ -612,6 +612,7 @@ html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread .pre
 }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread .presence-dot.idle { background: var(--bg-dark); box-shadow: 0 0 0 2.5px var(--bg-dark), inset 3.5px -3px 0 .5px var(--yellow); }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread .presence-dot:is(.offline, .invisible) { background: var(--bg-dark); box-shadow: 0 0 0 2.5px var(--bg-dark), inset 0 0 0 2px var(--text-faint); }
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .friend-row .dm-name { display: block; overflow: hidden; line-height: 1.15; white-space: nowrap; text-overflow: ellipsis; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread.pt-off .dm-name { color: var(--text-muted); font-weight: 500; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel-group.dm-group { height: 32px; padding: 14px 12px 0; align-items: center; font: 600 13px/1 var(--font); letter-spacing: 0; text-transform: none; color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread.active:not(:active) { background: none; box-shadow: none; }
