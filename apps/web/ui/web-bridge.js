@@ -396,7 +396,7 @@
     if (typeof showModal === "function") showModal("modal-web-unlock");
   }
 
-  const oneTab = webOneTab({ locks: navigator.locks, storage: window.sessionStorage, reload: () => window.location.reload() });
+  const oneTab = webOneTab({ locks: navigator.locks, storage: window.sessionStorage, reload: () => window.location.reload(), page: window });
 
   function elsewhereModal() {
     let modal = document.getElementById("modal-web-elsewhere");
@@ -421,6 +421,7 @@
       unlocked = new Promise(resolve => { resolveUnlocked = resolve; });
       oneTab.claim().then(where => {
         if (where === "elsewhere") {
+          starting.unlock = "elsewhere";
           elsewhereModal();
           if (typeof showModal === "function") showModal("modal-web-elsewhere");
           return;

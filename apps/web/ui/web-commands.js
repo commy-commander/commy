@@ -32,7 +32,7 @@ const WEB_DEFAULTS = {
 const WEB_SERVER_WAIT_MS = 20000;
 const WEB_SESSION_CHECK_MS = 45_000;
 const WEB_START_SKIP_AFTER_MS = 4000;
-const WEB_WAITS_FOR_YOU = ["asking", "locked", "signed_out"];
+const WEB_WAITS_FOR_YOU = ["asking", "locked", "signed_out", "elsewhere"];
 
 function webStartupStep(state, detail, progress = null) {
   return { state, detail, progress };
@@ -374,7 +374,11 @@ function webBrowserCopy(idb) {
 const WEB_TAB_LOCK = "commy.this-tab";
 const WEB_ELSEWHERE_KEY = "commy.open-elsewhere";
 
-function webOneTab({ locks, storage, reload }) {
+const WEB_TAB_LOCK_WAIT_MS = 3000;
+
+function webOneTab({ locks, storage, reload, page, waitMs = WEB_TAB_LOCK_WAIT_MS }) {
+  let leaving = false;
+  let lostWhileLeaving = false;
   const read = () => {
     try {
       return storage && storage.getItem(WEB_ELSEWHERE_KEY) === "1";
@@ -388,31 +392,57 @@ function webOneTab({ locks, storage, reload }) {
       else storage.removeItem(WEB_ELSEWHERE_KEY);
     } catch {}
   };
-  function claim() {
-    if (read()) return Promise.resolve("elsewhere");
-    if (!locks || typeof locks.request !== "function") return Promise.resolve("here");
+  if (page && typeof page.addEventListener === "function") {
+    page.addEventListener("pagehide", () => { leaving = true; });
+    page.addEventListener("pageshow", (event) => {
+      leaving = false;
+      if (event && event.persisted && lostWhileLeaving) reload();
+    });
+  }
+  function lost() {
+    if (leaving) {
+      lostWhileLeaving = true;
+      return;
+    }
+    mark(true);
+    reload();
+  }
+  function hold(options) {
     return new Promise(resolve => {
       let held = false;
+      const timer = setTimeout(() => resolve("here"), waitMs);
+      const done = (where) => {
+        clearTimeout(timer);
+        resolve(where);
+      };
       let request;
       try {
-        request = locks.request(WEB_TAB_LOCK, { steal: true }, () => {
+        request = locks.request(WEB_TAB_LOCK, options, (lock) => {
+          if (!lock) {
+            done("elsewhere");
+            return undefined;
+          }
           held = true;
-          resolve("here");
+          done("here");
           return new Promise(() => {});
         });
       } catch {
-        resolve("here");
+        done("here");
         return;
       }
       Promise.resolve(request).catch(() => {
-        if (!held) {
-          resolve("here");
-          return;
-        }
-        mark(true);
-        reload();
+        if (held) lost();
+        else done("here");
       });
     });
+  }
+  async function claim() {
+    const marked = read();
+    if (!locks || typeof locks.request !== "function") return marked ? "elsewhere" : "here";
+    if (!marked) return hold({ steal: true });
+    const where = await hold({ ifAvailable: true });
+    if (where === "here") mark(false);
+    return where;
   }
   function takeOver() {
     mark(false);
@@ -422,5 +452,5 @@ function webOneTab({ locks, storage, reload }) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome, WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, webOneTab };
+  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome, WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, WEB_TAB_LOCK_WAIT_MS, webOneTab };
 }

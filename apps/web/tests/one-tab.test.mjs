@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, webOneTab } = require("../ui/web-commands.js");
+const { WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, webOneTab, webStartupView } = require("../ui/web-commands.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..");
 
@@ -24,13 +24,28 @@ function browserLocks() {
   return {
     request(name, options, callback) {
       assert.equal(name, WEB_TAB_LOCK);
-      assert.equal(options.steal, true, "the newest tab takes over");
+      if (options.ifAvailable) {
+        if (holder) return Promise.resolve(callback(null));
+      } else {
+        assert.equal(options.steal, true, "the newest tab takes over");
+      }
       return new Promise((resolve, reject) => {
         if (holder) holder.reject(Object.assign(new Error("stolen"), { name: "AbortError" }));
         holder = { reject };
         Promise.resolve(callback({ name })).then(resolve, reject);
       });
     },
+    free() {
+      holder = null;
+    },
+  };
+}
+
+function page() {
+  const handlers = new Map();
+  return {
+    addEventListener: (name, handler) => handlers.set(name, handler),
+    fire: (name, event = {}) => handlers.get(name)?.(event),
   };
 }
 
@@ -68,4 +83,54 @@ test("the browser node starts only once this tab holds the lock", () => {
   const bridge = readFileSync(join(repo, "apps", "web", "ui", "web-bridge.js"), "utf8");
   assert.match(bridge, /oneTab\.claim\(\)\.then\(where => \{\n\s+if \(where === "elsewhere"\) \{[\s\S]*?backend\("web_unlock"\)/);
   assert.equal((bridge.match(/backend\("web_unlock"\)/g) || []).length, 1);
+});
+
+test("a mark left behind with no other tab holding Commy does not keep this tab waiting", async () => {
+  const locks = browserLocks();
+  const tab = { storage: storage(), reloads: 0 };
+  tab.storage.setItem(WEB_ELSEWHERE_KEY, "1");
+  const reopened = webOneTab({ locks, storage: tab.storage, reload: () => tab.reloads++ });
+  assert.equal(await reopened.claim(), "here");
+  assert.equal(tab.storage.getItem(WEB_ELSEWHERE_KEY), null);
+  assert.equal(tab.reloads, 0);
+});
+
+test("reloading the same tab never leaves it waiting on itself", async () => {
+  const locks = browserLocks();
+  const tab = { storage: storage(), reloads: 0 };
+  const view = page();
+  const before = webOneTab({ locks, storage: tab.storage, reload: () => tab.reloads++, page: view });
+  assert.equal(await before.claim(), "here");
+  view.fire("pagehide");
+  const after = webOneTab({ locks, storage: tab.storage, reload: () => tab.reloads++, page: page() });
+  assert.equal(await after.claim(), "here");
+  await settle();
+  assert.equal(tab.storage.getItem(WEB_ELSEWHERE_KEY), null, "the page being left does not mark the tab");
+  assert.equal(tab.reloads, 0);
+});
+
+test("a page brought back from history after losing the lock reloads to take it again", async () => {
+  const locks = browserLocks();
+  const tab = { storage: storage(), reloads: 0 };
+  const view = page();
+  assert.equal(await webOneTab({ locks, storage: tab.storage, reload: () => tab.reloads++, page: view }).claim(), "here");
+  view.fire("pagehide");
+  assert.equal(await webOneTab({ locks, storage: storage(), reload: () => {} }).claim(), "here");
+  await settle();
+  assert.equal(tab.reloads, 0);
+  view.fire("pageshow", { persisted: true });
+  assert.equal(tab.reloads, 1);
+  assert.equal(tab.storage.getItem(WEB_ELSEWHERE_KEY), null);
+});
+
+test("a lock the browser never hands over still opens Commy", async () => {
+  const stuck = { request: () => new Promise(() => {}) };
+  assert.equal(await webOneTab({ locks: stuck, storage: storage(), reload: () => assert.fail("no reload"), waitMs: 5 }).claim(), "here");
+});
+
+test("the sync cover steps aside so the open-in-another-tab card shows", () => {
+  assert.equal(webStartupView({ signedIn: true, unlock: "elsewhere" }), null);
+  const bridge = readFileSync(join(repo, "apps", "web", "ui", "web-bridge.js"), "utf8");
+  assert.match(bridge, /if \(where === "elsewhere"\) \{\n\s+starting\.unlock = "elsewhere";/);
+  assert.match(bridge, /webOneTab\(\{[^}]*page: window \}\)/);
 });
