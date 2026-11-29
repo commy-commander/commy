@@ -368,4 +368,100 @@ mod tests {
         assert_eq!(mine.card_effect.as_deref(), Some("snow"));
         assert!(shared_fields_match(&mine, &theirs));
     }
+
+    const SHARED_WITH_YOUR_DEVICES: &[&str] = &["username", "display_name", "avatar", "banner", "about", "avatar_border", "card_effect", "server_tag"];
+    const KEPT_PER_DEVICE: &[&str] = &[
+        "id",
+        "presence",
+        "custom_status",
+        "node",
+        "status_emoji",
+        "activity",
+        "activity_cover",
+        "activity_since",
+        "identity",
+        "presence_until",
+        "phone_until",
+        "home",
+    ];
+
+    fn every_field_set() -> UserProfile {
+        let person = commy_core::Identity::generate();
+        let server = commy_core::Identity::generate();
+        let mut theirs = UserProfile::new("sam_elsewhere");
+        theirs.display_name = Some("Sammy".into());
+        theirs.avatar = Some("\u{1f980}".into());
+        theirs.presence = Presence::Idle;
+        theirs.custom_status = Some("on the train".into());
+        theirs.node = Some("other-device-node".into());
+        theirs.status_emoji = Some("\u{1f682}".into());
+        theirs.activity = Some("Playing chess".into());
+        theirs.activity_cover = Some("co1".into());
+        theirs.activity_since = Some(1_700_000_000);
+        theirs.about = Some("hello from the phone".into());
+        theirs.identity = Some(person.public());
+        theirs.presence_until = Some(1_800_000_000_000);
+        theirs.banner = Some("blob:".to_string() + &"cd".repeat(32));
+        theirs.server_tag = Some(commy_core::server_tag::WornTag {
+            server: commy_core::ServerId::new(),
+            name: "Rust Hangout".into(),
+            tag: commy_core::server_tag::ServerTag { letters: "RUST".into(), emoji: None, color: "orange".into(), effect: "shine".into() },
+        });
+        theirs.avatar_border = Some("orbit".into());
+        theirs.card_effect = Some("snow".into());
+        theirs.phone_until = Some(1_800_000_000_000);
+        theirs.home = Some(commy_core::home::HomeCard {
+            home: "https://example.org".into(),
+            user: theirs.id,
+            identity: person.public(),
+            key: server.public(),
+            issued: 1,
+            expires: 2,
+            sig: commy_core::server_key::sign(&server, "test", "https://example.org", b"card"),
+        });
+        theirs
+    }
+
+    fn fields_of(profile: &UserProfile) -> serde_json::Map<String, serde_json::Value> {
+        match serde_json::to_value(profile).expect("a profile turns into JSON") {
+            serde_json::Value::Object(fields) => fields,
+            other => panic!("a profile is a JSON object, got {other}"),
+        }
+    }
+
+    #[test]
+    fn every_profile_field_is_either_shared_with_your_devices_or_kept_per_device() {
+        let named: Vec<&str> = SHARED_WITH_YOUR_DEVICES.iter().chain(KEPT_PER_DEVICE).copied().collect();
+        let unnamed: Vec<String> = fields_of(&UserProfile::new("sam")).keys().filter(|field| !named.contains(&field.as_str())).cloned().collect();
+        assert!(unnamed.is_empty(), "decide whether these profile fields follow you to your other devices, then add them to SHARED_WITH_YOUR_DEVICES or KEPT_PER_DEVICE: {unnamed:?}");
+    }
+
+    #[test]
+    fn each_shared_field_set_on_another_device_reaches_this_one_and_nothing_else_does() {
+        let mine = UserProfile::new("sam");
+        let mut elsewhere = every_field_set();
+        elsewhere.id = mine.id;
+        if let Some(card) = elsewhere.home.as_mut() {
+            card.user = mine.id;
+        }
+        let mine_fields = fields_of(&mine);
+        let elsewhere_fields = fields_of(&elsewhere);
+        for (field, value) in &elsewhere_fields {
+            if field == "id" {
+                continue;
+            }
+            assert_ne!(Some(value), mine_fields.get(field), "every_field_set must give {field} a value this device does not have");
+        }
+        let mut taken = mine.clone();
+        assert!(take_shared_fields(&mut taken, &elsewhere));
+        let taken_fields = fields_of(&taken);
+        for field in SHARED_WITH_YOUR_DEVICES {
+            assert_eq!(taken_fields.get(*field), elsewhere_fields.get(*field), "{field} set on another device never reaches this one");
+        }
+        for field in KEPT_PER_DEVICE {
+            assert_eq!(taken_fields.get(*field), mine_fields.get(*field), "{field} is kept per device, but another device overwrote it");
+        }
+        assert!(shared_fields_match(&taken, &elsewhere));
+    }
 }
+

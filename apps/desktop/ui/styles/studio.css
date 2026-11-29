@@ -839,7 +839,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .pet-widget {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-figure { width: 56px; height: 56px; }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-info { gap: 0; }
-html[data-look="studio"]:not([data-fit="slim"]) .pet-head { align-items: center; gap: 8px; padding-right: 8px; }
+html[data-look="studio"]:not([data-fit="slim"]) .pet-head { align-items: center; gap: 8px; padding-right: 28px; }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-name { color: var(--header-primary); font: 700 19px/24px var(--font-display); letter-spacing: -.015em; }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-level {
   height: 18px;
@@ -1703,12 +1703,12 @@ html[data-look="studio"]:not([data-fit="slim"]) .vr-clock {
   font-variant-numeric: tabular-nums;
   letter-spacing: -.01em;
 }
-html[data-look="studio"]:not([data-fit="slim"]) .vr-tools { display: flex; flex: none; justify-content: flex-end; gap: 2px; width: 319px; margin-left: auto; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-tools { display: flex; flex: none; justify-content: flex-end; gap: 2px; min-width: 319px; margin-left: auto; }
 @media (max-width: 1179px) {
-  html[data-look="studio"]:not([data-fit="slim"]) .vr-tools { width: 173px; }
+  html[data-look="studio"]:not([data-fit="slim"]) .vr-tools { min-width: 173px; }
 }
 @media (max-width: 1040px) {
-  html[data-look="studio"]:not([data-fit="slim"]) .vr-tools { width: 101px; }
+  html[data-look="studio"]:not([data-fit="slim"]) .vr-tools { min-width: 101px; }
 }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-grid {
   --vr-gap: 16;

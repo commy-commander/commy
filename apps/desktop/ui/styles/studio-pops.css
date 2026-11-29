@@ -170,6 +170,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .channel.dm-thread.active:hover 
 }
 html[data-look="studio"]:not([data-fit="slim"]) .channel.dm-thread > .avatar { flex: none; width: 30px; height: 30px; }
 html[data-look="studio"]:not([data-fit="slim"]) .channel.dm-thread > .dm-meta { display: grid; gap: 5px; }
+html[data-look="studio"]:not([data-fit="slim"]) .channel.friend-request > .dm-meta { grid-template-columns: minmax(0, 1fr); }
+html[data-look="studio"]:not([data-fit="slim"]) .channel.friend-request > .dm-meta > :is(.dm-name, .friend-note) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 html[data-look="studio"]:not([data-fit="slim"]) .channel.dm-thread .dm-top { align-items: center; }
 html[data-look="studio"]:not([data-fit="slim"]) .channel.dm-thread .dm-name { color: var(--header-primary); font: 500 14px/1 var(--font); }
 html[data-look="studio"]:not([data-fit="slim"]) .channel.dm-thread .dm-preview { color: var(--text-muted); font: 400 12px/1.1 var(--font); }
