@@ -1842,7 +1842,11 @@ function watchStudioPhone() {
     decorateTray();
   });
   watch($("video-pane"), { attributes: true, attributeFilter: ["class"] }, syncStreamFull);
-  watch($("activity-panel"), { attributes: true, attributeFilter: ["class"] }, placeActivityPanel);
+  watch($("activity-panel"), { attributes: true, attributeFilter: ["class"] }, () => {
+    placeActivityPanel();
+    syncPhoneWatching();
+  });
+  $("activity-panel").addEventListener("pointerdown", showPhoneWatchTools, { capture: true, passive: true });
   watch(document.documentElement, { attributes: true, attributeFilter: ["data-fit"] }, () => setTimeout(placeActivityPanel));
   watch($("video-label"), { childList: true, characterData: true, subtree: true }, paintWatch);
   watch($("messages"), { childList: true }, paintWatch);
@@ -2778,18 +2782,51 @@ function restStreamTools() {
   showStreamTools(streamToolsStay($("stage-ink").dataset.tool));
 }
 
-function phoneWatching() {
+function phoneWatchingStream() {
   return document.body.classList.contains("mobile-app") && state.stageMode === "watch" && !$("video-pane").classList.contains("hidden");
+}
+
+function phoneWatchingTogether() {
+  const panel = $("activity-panel");
+  const run = typeof activityUi !== "undefined" ? activityUi.run : null;
+  return document.body.classList.contains("mobile-app") && Boolean(run) && run.kind === "watch" && !panel.classList.contains("hidden") && !panel.classList.contains("mini");
+}
+
+function phoneWatching() {
+  return phoneWatchingStream() || phoneWatchingTogether();
 }
 
 function syncPhoneWatching() {
   const root = document.documentElement;
   const on = phoneWatching() && (studioSlim() || root.classList.contains("phone-watching"));
   if (root.classList.contains("phone-watching") !== on) root.classList.toggle("phone-watching", on);
-  if (on && phoneSideways() && studioSlim() && phonePane() === "chat" && !$("app").classList.contains("pt-stream-full")) {
+  syncPhoneWatchSide(on && phoneSideways() && phoneWatchingTogether());
+  if (on && phoneSideways() && studioSlim() && phoneWatchingStream() && phonePane() === "chat" && !$("app").classList.contains("pt-stream-full")) {
     $("app").classList.add("pt-stream-full");
     syncStreamFull();
   }
+}
+
+const PHONE_WATCH_TOOLS_MS = 3500;
+let phoneWatchToolsTimer = 0;
+
+function syncPhoneWatchSide(side) {
+  const panel = $("activity-panel");
+  if (panel.classList.contains("pt-watch-side") === side) return;
+  panel.classList.toggle("pt-watch-side", side);
+  if (side) showPhoneWatchTools();
+  else {
+    clearTimeout(phoneWatchToolsTimer);
+    panel.classList.remove("pt-watch-tools");
+  }
+}
+
+function showPhoneWatchTools() {
+  const panel = $("activity-panel");
+  if (!panel.classList.contains("pt-watch-side")) return;
+  panel.classList.add("pt-watch-tools");
+  clearTimeout(phoneWatchToolsTimer);
+  phoneWatchToolsTimer = setTimeout(() => panel.classList.remove("pt-watch-tools"), PHONE_WATCH_TOOLS_MS);
 }
 
 function phoneSideways() {

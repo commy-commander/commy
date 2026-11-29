@@ -25,7 +25,7 @@ test("a phone turned sideways while watching a stream keeps the phone layout", (
 test("the phone app marks when it is watching a stream and goes full screen when turned sideways", () => {
   assert.match(phone, /return document\.body\.classList\.contains\("mobile-app"\) && state\.stageMode === "watch" && !\$\("video-pane"\)\.classList\.contains\("hidden"\);/);
   assert.match(phone, /const on = phoneWatching\(\) && \(studioSlim\(\) \|\| root\.classList\.contains\("phone-watching"\)\);/);
-  assert.match(phone, /if \(on && phoneSideways\(\) && studioSlim\(\) && phonePane\(\) === "chat" && !\$\("app"\)\.classList\.contains\("pt-stream-full"\)\) \{/);
+  assert.match(phone, /if \(on && phoneSideways\(\) && studioSlim\(\) && phoneWatchingStream\(\) && phonePane\(\) === "chat" && !\$\("app"\)\.classList\.contains\("pt-stream-full"\)\) \{/);
   assert.match(phone, /watch\(\$\("video-pane"\), \{ attributes: true, attributeFilter: \["class"\] \}, syncPhoneWatching\);\n  window\.addEventListener\("resize", syncPhoneWatching\);/);
 });
 
