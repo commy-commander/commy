@@ -22437,9 +22437,59 @@ function fitPhoneViewport() {
   const portrait = window.matchMedia("(orientation: portrait)");
   const shortSide = Math.min(screen.width, screen.height);
   const longSide = Math.max(screen.width, screen.height);
-  const content = phoneAppViewport(portrait.matches ? shortSide : longSide, portrait.matches, studioLook(), tabletScreen(shortSide, longSide));
+  const content = phoneAppViewport(portrait.matches ? shortSide : longSide, portrait.matches, studioLook(), tabletScreen(shortSide, longSide), lookTallChosen());
+  setViewportMeta(content);
+}
+
+function setViewportMeta(content) {
   const meta = document.querySelector('meta[name="viewport"]');
-  if (meta.getAttribute("content") !== content) meta.setAttribute("content", content);
+  if (meta && meta.getAttribute("content") !== content) meta.setAttribute("content", content);
+}
+
+function browserTab() {
+  return !document.documentElement.classList.contains("mobile-app") && (inBrowserApp() || !window.__TAURI__);
+}
+
+function fitBrowserViewport() {
+  if (!browserTab()) return;
+  const portrait = window.matchMedia("(orientation: portrait)").matches;
+  const shortSide = Math.min(screen.width, screen.height);
+  const longSide = Math.max(screen.width, screen.height);
+  setViewportMeta(browserViewport(portrait ? shortSide : longSide, portrait, lookTallChosen()));
+}
+
+function fitLayoutViewport() {
+  if (document.documentElement.classList.contains("mobile-app")) fitPhoneViewport();
+  else fitBrowserViewport();
+}
+
+const TALL_LAYOUT_NOTES = { "zoom-in": "appearance.tallLayout.zoomIn", "too-narrow": "appearance.tallLayout.tooNarrow" };
+
+function paintTallLayoutNote() {
+  const hint = $("tall-layout-hint");
+  if (!hint) return;
+  const key = TALL_LAYOUT_NOTES[lookTallNote()];
+  hint.classList.toggle("hidden", !key);
+  if (key) hint.textContent = t(key);
+}
+
+function showTallLayoutChoice(phoneApp) {
+  const tablet = tabletScreen(screen.width, screen.height);
+  $("tall-layout-row").classList.toggle("hidden", phoneApp && !tablet);
+}
+
+function wireTallLayoutChoice() {
+  const select = $("tall-layout-select");
+  select.value = lookTallChosen();
+  select.addEventListener("change", e => {
+    e.target.value = setLookTall(e.target.value).choice;
+    fitLayoutViewport();
+    paintTallLayoutNote();
+  });
+  window.addEventListener("resize", paintTallLayoutNote);
+  window.matchMedia("(orientation: portrait)").addEventListener("change", fitBrowserViewport);
+  fitBrowserViewport();
+  paintTallLayoutNote();
 }
 
 const KEYBOARD_HEIGHT_KEY = "commy.keyboard-height";
@@ -22576,6 +22626,7 @@ async function markMobileApp() {
   document.body.classList.toggle("mobile-app", Boolean(mobile));
   document.documentElement.classList.toggle("mobile-app", Boolean(mobile));
   if (mobile) lockPhoneViewport();
+  showTallLayoutChoice(Boolean(mobile));
   keepCameraAvatarsOffOnPhones();
   const share = mobile ? await invoke("can_share_screen").catch(() => false) : true;
   document.body.classList.toggle("can-share-screen", Boolean(share));
@@ -25574,6 +25625,7 @@ function wireEvents() {
     appearance.textStyles = e.target.checked;
     saveAppearance(appearance);
   });
+  wireTallLayoutChoice();
   $("tall-stack-toggle").checked = lookStackChosen();
   $("tall-stack-toggle").addEventListener("change", e => {
     e.target.checked = setLookStack(e.target.checked);

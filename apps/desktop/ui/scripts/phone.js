@@ -9,6 +9,7 @@ const TWO_PANE_LAYOUT_WIDTH_PX = 704;
 const TWO_PANE_VIEWPORT = `width=${TWO_PANE_LAYOUT_WIDTH_PX}, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content`;
 const SLIM_LAYOUT_WIDTH_PX = 550;
 const SLIM_VIEWPORT = `width=${SLIM_LAYOUT_WIDTH_PX}, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content`;
+const BROWSER_VIEWPORT = "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content";
 
 function isPhoneWidth(width) {
   return width <= PHONE_MAX_WIDTH_PX;
@@ -36,11 +37,16 @@ function rowOpensConversation(rowClasses, tappedButton) {
   return classes.has("channel") && !classes.has("sidebar-link") && !classes.has("friend-request");
 }
 
-function phoneAppViewport(screenWidth, portrait, studio = false, tablet = false) {
+function phoneAppViewport(screenWidth, portrait, studio = false, tablet = false, tall = "auto") {
+  if (tablet && portrait && tall === "phone") return SLIM_VIEWPORT;
   if (tablet) return screenWidth < TWO_PANE_LAYOUT_WIDTH_PX ? TWO_PANE_VIEWPORT : PHONE_APP_VIEWPORT;
   if (studio && portrait && screenWidth > SLIM_LAYOUT_WIDTH_PX) return SLIM_VIEWPORT;
   const twoPane = portrait && screenWidth >= TWO_PANE_MIN_WIDTH_PX && screenWidth <= PHONE_MAX_WIDTH_PX;
   return twoPane ? TWO_PANE_VIEWPORT : PHONE_APP_VIEWPORT;
+}
+
+function browserViewport(screenWidth, portrait, tall) {
+  return tall === "phone" && portrait && screenWidth > PHONE_MAX_WIDTH_PX ? SLIM_VIEWPORT : BROWSER_VIEWPORT;
 }
 
 function tapEndsScroll(lastScrollAt, now) {
@@ -56,5 +62,5 @@ function headerTapLeavesPeople(pane, buttonId) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PHONE_MAX_WIDTH_PX, PHONE_APP_VIEWPORT, TWO_PANE_VIEWPORT, TWO_PANE_LAYOUT_WIDTH_PX, SLIM_VIEWPORT, SLIM_LAYOUT_WIDTH_PX, isPhoneWidth, phoneAppViewport, phonePaneAfter, phonePaneGoesDeeper, backKeepsGoing, PHONE_BACK_STEPS, rowOpensConversation, tapEndsScroll, LONG_PRESS, longPressDrifted, headerTapLeavesPeople };
+  module.exports = { PHONE_MAX_WIDTH_PX, PHONE_APP_VIEWPORT, TWO_PANE_VIEWPORT, TWO_PANE_LAYOUT_WIDTH_PX, SLIM_VIEWPORT, SLIM_LAYOUT_WIDTH_PX, BROWSER_VIEWPORT, isPhoneWidth, phoneAppViewport, browserViewport, phonePaneAfter, phonePaneGoesDeeper, backKeepsGoing, PHONE_BACK_STEPS, rowOpensConversation, tapEndsScroll, LONG_PRESS, longPressDrifted, headerTapLeavesPeople };
 }

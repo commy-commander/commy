@@ -1,6 +1,8 @@
 const LOOK_FX_KEY = "commy.fx";
 const LOOK_ZOOM_KEY = "commy.zoom";
 const LOOK_STACK_KEY = "commy.tallStack";
+const LOOK_TALL_KEY = "commy.tallLayout";
+const TALL_LAYOUTS = ["auto", "phone", "midsize"];
 const LOOK_FIT = { slimWidth: 700, roomyWidth: 1180, roomyHeight: 760, phoneWidth: 550, stackHeight: 1800, tallRatio: 2, zoomMax: 8, tabletSide: 600, threePaneWidth: 1024 };
 const LOOK_ROOT_DATA = ["look", "fit", "fx", "stack", "touch", "panes", "fold"];
 const LOOK_FOLD_QUERIES = ["(horizontal-viewport-segments: 2)", "(vertical-viewport-segments: 2)"];
@@ -27,27 +29,50 @@ function foldPosture(segments) {
   return null;
 }
 
-function windowFit(width, height, phoneApp = false, tablet = false) {
+function tallLayoutChosen(stored) {
+  return TALL_LAYOUTS.includes(stored) ? stored : "auto";
+}
+
+function portraitWindow(width, height) {
+  return height > width;
+}
+
+function autoSlim(width, height, phoneApp) {
+  return height >= width * LOOK_FIT.tallRatio || (phoneApp && portraitWindow(width, height));
+}
+
+function slimWindow(width, height, phoneApp, tall) {
+  if (width <= LOOK_FIT.slimWidth) return true;
+  if (!portraitWindow(width, height)) return false;
+  if (tall === "phone") return true;
+  if (tall === "midsize") return false;
+  return autoSlim(width, height, phoneApp);
+}
+
+function windowFit(width, height, phoneApp = false, tablet = false, tall = "auto") {
   if (phoneApp && tablet) return tabletFit(width, height);
-  if (width <= LOOK_FIT.slimWidth || height >= width * LOOK_FIT.tallRatio) return "slim";
-  if (phoneApp && height > width) return "slim";
+  if (slimWindow(width, height, phoneApp, tall)) return "slim";
   if (width >= LOOK_FIT.roomyWidth && height >= LOOK_FIT.roomyHeight) return "roomy";
   return "compact";
 }
 
-function windowZoom(width, height) {
-  if (windowFit(width, height) !== "slim" || !(width > LOOK_FIT.phoneWidth)) return 1;
+function windowZoom(width, height, tall = "auto") {
+  if (windowFit(width, height, false, false, tall) !== "slim" || !(width > LOOK_FIT.phoneWidth)) return 1;
   return Math.min(LOOK_FIT.zoomMax, width / LOOK_FIT.phoneWidth);
 }
 
-function windowLayout({ width, height, zoom = 1, canZoom = false }) {
+function windowLayout({ width, height, zoom = 1, canZoom = false, tall = "auto" }) {
   const real = { width: width * zoom, height: height * zoom };
-  const want = canZoom ? windowZoom(real.width, real.height) : 1;
+  const want = canZoom ? windowZoom(real.width, real.height, tall) : 1;
   return { zoom: want, width: real.width / want, height: real.height / want };
 }
 
-function windowStack(width, height) {
-  return windowFit(width, height) === "slim" && height / windowZoom(width, height) >= LOOK_FIT.stackHeight;
+function windowStack(width, height, tall = "auto") {
+  return windowFit(width, height, false, false, tall) === "slim" && height / windowZoom(width, height, tall) >= LOOK_FIT.stackHeight;
+}
+
+function phoneLayoutHeldWide(fit, { width, phoneApp, canZoom }) {
+  return fit === "slim" && !phoneApp && !canZoom && width > LOOK_FIT.slimWidth;
 }
 
 function stackChosen(stored) {
@@ -69,22 +94,32 @@ function resolveFx(stored, { fit, phoneApp }) {
   return fit === "slim" || phoneApp ? "lite" : "glass";
 }
 
-function lookAttributes({ storedFx, storedStack = null, width, height, phoneApp, tablet = false, zoom = 1, segments = null }) {
+function lookAttributes({ storedFx, storedStack = null, storedTall = null, width, height, phoneApp, tablet = false, zoom = 1, canZoom = true, segments = null }) {
   const real = { width: width * zoom, height: height * zoom };
-  const fit = windowFit(real.width, real.height, phoneApp, tablet);
-  const stack = !phoneApp && stackChosen(storedStack) && windowStack(real.width, real.height);
+  const tall = tallLayoutChosen(storedTall);
+  const wanted = windowFit(real.width, real.height, phoneApp, tablet, tall);
+  const held = phoneLayoutHeldWide(wanted, { width, phoneApp, canZoom });
+  const fit = held ? windowFit(real.width, real.height, phoneApp, tablet, "midsize") : wanted;
+  const stack = !phoneApp && !held && stackChosen(storedStack) && windowStack(real.width, real.height, tall);
   const attrs = {
     look: "studio",
     fit,
     fx: resolveFx(storedFx, { fit, phoneApp }) === "lite" ? "lite" : null,
     stack: stack ? "on" : null,
   };
+  if (held) attrs.held = true;
   if (phoneApp && tablet && fit !== "slim") {
     const fold = foldPosture(segments);
     Object.assign(attrs, { touch: "tablet", panes: fold === "book" ? "2" : tabletPanes(real.width) });
     if (fold) attrs.fold = fold;
   }
   return attrs;
+}
+
+function tallLayoutNote(choice, attrs) {
+  if (choice === "phone" && attrs.held) return "zoom-in";
+  if (choice === "midsize" && attrs.fit === "slim") return "too-narrow";
+  return null;
 }
 
 function studioLook() {
@@ -99,7 +134,7 @@ function storedLookValue(key) {
   }
 }
 
-const lookWindow = { zoom: 1, moving: false, broken: false, hops: 0, idle: 0 };
+const lookWindow = { zoom: 1, moving: false, broken: false, hops: 0, idle: 0, attrs: null };
 
 function lookWebview() {
   const tauri = window.__TAURI__;
@@ -154,7 +189,7 @@ function setWindowZoom(view, want) {
 function fitWindowZoom() {
   const view = lookWebview();
   if (!view || lookWindow.moving) return;
-  const want = windowLayout({ width: window.innerWidth, height: window.innerHeight, zoom: lookWindow.zoom, canZoom: true }).zoom;
+  const want = windowLayout({ width: window.innerWidth, height: window.innerHeight, zoom: lookWindow.zoom, canZoom: true, tall: lookTallChosen() }).zoom;
   const hop = zoomHop(lookWindow.zoom, want, lookWindow.hops);
   if (hop === "stay") {
     lookWindow.hops = 0;
@@ -179,13 +214,16 @@ function applyLook() {
   const attrs = lookAttributes({
     storedFx: storedLookValue(LOOK_FX_KEY),
     storedStack: storedLookValue(LOOK_STACK_KEY),
+    storedTall: storedLookValue(LOOK_TALL_KEY),
     width: window.innerWidth,
     height: window.innerHeight,
     phoneApp: root.classList.contains("mobile-app"),
     tablet: Boolean(window.screen) && tabletScreen(window.screen.width, window.screen.height),
     zoom: lookWindow.zoom,
+    canZoom: Boolean(lookWebview()),
     segments: window.viewport && window.viewport.segments,
   });
+  lookWindow.attrs = attrs;
   for (const name of LOOK_ROOT_DATA) setRootData(root, name, attrs[name]);
   const media = attrs.look ? "all" : "not all";
   for (const sheet of document.querySelectorAll('link[id^="studio-"]')) if (sheet.media !== media) sheet.media = media;
@@ -218,6 +256,24 @@ function lookStackChosen() {
   return stackChosen(storedLookValue(LOOK_STACK_KEY));
 }
 
+function setLookTall(choice) {
+  try {
+    window.localStorage.setItem(LOOK_TALL_KEY, tallLayoutChosen(choice));
+  } catch {
+    return { choice: "auto", attrs: applyLook() };
+  }
+  lookWindow.hops = 0;
+  return { choice: lookTallChosen(), attrs: applyLook() };
+}
+
+function lookTallChosen() {
+  return tallLayoutChosen(storedLookValue(LOOK_TALL_KEY));
+}
+
+function lookTallNote() {
+  return lookWindow.attrs ? tallLayoutNote(lookTallChosen(), lookWindow.attrs) : null;
+}
+
 if (typeof document !== "undefined") {
   try {
     lookWindow.zoom = knownZoom(window.sessionStorage.getItem(LOOK_ZOOM_KEY));
@@ -239,5 +295,5 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { LOOK_FX_KEY, LOOK_ZOOM_KEY, LOOK_STACK_KEY, LOOK_FIT, foldPosture, tabletScreen, tabletFit, tabletPanes, windowFit, windowZoom, windowLayout, windowStack, stackChosen, zoomHop, knownZoom, resolveFx, lookAttributes };
+  module.exports = { LOOK_FX_KEY, LOOK_ZOOM_KEY, LOOK_STACK_KEY, LOOK_TALL_KEY, TALL_LAYOUTS, LOOK_FIT, foldPosture, tallLayoutChosen, tallLayoutNote, phoneLayoutHeldWide, tabletScreen, tabletFit, tabletPanes, windowFit, windowZoom, windowLayout, windowStack, stackChosen, zoomHop, knownZoom, resolveFx, lookAttributes };
 }
