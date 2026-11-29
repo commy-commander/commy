@@ -2744,13 +2744,32 @@ function showModal(id) {
 
 const MODAL_FIRST_FOCUS = { "modal-invite-link": "invite-link-join" };
 let modalOpener = null;
+let lastPressed = null;
+
+function pressedFocusable(node) {
+  return node?.closest?.('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') || null;
+}
+
+document.addEventListener("pointerdown", e => {
+  lastPressed = pressedFocusable(e.target);
+}, true);
+
+function focusBefore(modal) {
+  const active = document.activeElement;
+  if (active && active !== document.body && active !== document.documentElement) return active;
+  return lastPressed && !modal.contains(lastPressed) ? lastPressed : active;
+}
+
+function isTabKey(e) {
+  return e.key === "Tab" || e.code === "Tab" || e.keyCode === 9 || e.key === "ISO_Left_Tab";
+}
 
 function holdFocusInModal(modal) {
   if (!modal.hasAttribute("role")) modal.setAttribute("role", "dialog");
   modal.setAttribute("aria-modal", "true");
   if (!modal.hasAttribute("tabindex")) modal.tabIndex = -1;
   if (modal.contains(document.activeElement)) return;
-  if (!modalOpener) modalOpener = document.activeElement;
+  if (!modalOpener) modalOpener = focusBefore(modal);
   const first = MODAL_FIRST_FOCUS[modal.id] ? $(MODAL_FIRST_FOCUS[modal.id]) : null;
   (first || modal).focus({ preventScroll: true });
 }
@@ -2769,13 +2788,11 @@ function modalTabTarget(stops, active, back) {
   if (!stops.length) return null;
   const at = stops.indexOf(active);
   if (at < 0) return back ? stops[stops.length - 1] : stops[0];
-  if (back && at === 0) return stops[stops.length - 1];
-  if (!back && at === stops.length - 1) return stops[0];
-  return null;
+  return stops[(at + (back ? stops.length - 1 : 1)) % stops.length];
 }
 
 function keepTabInModal(e) {
-  if (e.key !== "Tab") return;
+  if (!isTabKey(e)) return;
   const modal = shownModal();
   if (!modal) return;
   const stops = modalTabStops(modal);
