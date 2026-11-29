@@ -15,13 +15,31 @@ async function openWithoutFlagEmoji(browser, url) {
 
 async function fontsDrawing(page, selector) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("DOM.enable");
-  await cdp.send("CSS.enable");
-  const { root } = await cdp.send("DOM.getDocument");
-  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
-  assert.ok(nodeId, `${selector} is on the page`);
-  const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
-  await cdp.detach();
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument");
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+    if (!nodeId) return [];
+    const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+    return fonts;
+  } catch {
+    return [];
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
+async function fontsOnceSettled(page, place, selector) {
+  const deadline = Date.now() + 10000;
+  let fonts = [];
+  while (Date.now() < deadline) {
+    await page.evaluate(place, ITALY);
+    await page.evaluate(() => document.fonts.ready.then(() => new Promise(requestAnimationFrame)));
+    fonts = await fontsDrawing(page, selector);
+    if (drawnFromBundledFlags(fonts)) return fonts;
+    await page.waitForTimeout(250);
+  }
   return fonts;
 }
 
@@ -51,36 +69,35 @@ const drawnFromBundledFlags = fonts => fonts.some(font => font.isCustomFont && f
 test("on a device without flag emoji, a flag in a channel name draws from the bundled flag font in the Tonal look", async () => {
   await withApp(async page => {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.look), "studio");
-    await page.evaluate(flag => {
+    const fonts = await fontsOnceSettled(page, flag => {
       const label = document.querySelector("#channel-list .channel-label");
       label.id = "flag-channel";
       label.textContent = flag;
-    }, ITALY);
-    const fonts = await fontsDrawing(page, "#flag-channel");
+    }, "#flag-channel");
     assert.ok(drawnFromBundledFlags(fonts), JSON.stringify(fonts));
   });
 });
 
 test("on a device without flag emoji, a flag in a chat message draws from the bundled flag font", async () => {
   await withApp(async page => {
-    await page.evaluate(flag => {
+    const fonts = await fontsOnceSettled(page, flag => {
+      if (document.getElementById("flag-message")) return;
       const body = renderMarkdown(flag);
       body.id = "flag-message";
       document.getElementById("messages").appendChild(body);
-    }, ITALY);
-    const fonts = await fontsDrawing(page, "#flag-message");
+    }, "#flag-message");
     assert.ok(drawnFromBundledFlags(fonts), JSON.stringify(fonts));
   });
 });
 
 test("on a device without flag emoji, the Italy flag in the emoji picker draws from the bundled flag font", async () => {
   await withApp(async page => {
-    await page.evaluate(flag => {
+    const fonts = await fontsOnceSettled(page, flag => {
+      if (document.getElementById("flag-pick")) return;
       openEmojiPop(document.getElementById("channel-list"), () => {});
       const cell = [...document.querySelectorAll("#emoji-pop button")].find(button => button.textContent.trim() === flag);
-      cell.id = "flag-pick";
-    }, ITALY);
-    const fonts = await fontsDrawing(page, "#flag-pick");
+      if (cell) cell.id = "flag-pick";
+    }, "#flag-pick");
     assert.ok(drawnFromBundledFlags(fonts), JSON.stringify(fonts));
   });
 });
