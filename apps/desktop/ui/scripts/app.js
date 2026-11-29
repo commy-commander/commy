@@ -4648,11 +4648,12 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
   } else {
     row.title = full ? t("ui.this-channel-is-full") : isStageChannel(channel) ? t("ui.click-to-join-the-audience") : t("ui.click-to-join-voice");
   }
-  if (channel.activity && activityPillLabel(channel.activity)) {
+  const running = channel.activity || mediaActivity(channel.media_watch);
+  if (running && activityPillLabel(running)) {
     const pill = el("span", "voice-activity-pill");
-    pill.appendChild(svgIcon(activityKindInfo(channel.activity).icon, 12));
-    pill.appendChild(el("span", null, activityPillLabel(channel.activity)));
-    pill.title = t("ui.is-running-here", { value: activityName(channel.activity) });
+    pill.appendChild(svgIcon(activityKindInfo(running).icon, 12));
+    pill.appendChild(el("span", null, activityPillLabel(running)));
+    pill.title = t("ui.is-running-here", { value: activityName(running) });
     if (studioDesk() && channel.id === state.voiceChannelId && activityUi.run) {
       pill.classList.add("mine");
       pill.onclick = e => {
@@ -7134,7 +7135,7 @@ function paintVoiceRoomHead(channel, left) {
   fold.setAttribute("aria-label", fold.title);
   $("vr-invite").classList.toggle("hidden", !server.can_invite || Boolean(left));
   $("vr-activities").classList.toggle("hidden", Boolean(left) || (!activityUi.run && !voiceServerAllowsActivities()));
-  $("vr-activities").classList.toggle("is-on", Boolean(activityUi.run));
+  paintRoomActivityKey();
   const whole = Boolean(document.fullscreenElement);
   const full = $("vr-full");
   if (full.dataset.whole !== String(whole)) {
@@ -7804,10 +7805,7 @@ function wireVoiceRoom() {
     if (channel && canSetVoiceStatus({ channel, server: state.currentServer, me: state.user && state.user.id })) openVoiceStatusModal(channel);
   };
   $("vr-invite").onclick = () => $("invite-btn").click();
-  $("vr-activities").onclick = () => {
-    if (activityUi.run) toggleActivityPanel(true);
-    else openActivityPicker();
-  };
+  $("vr-activities").onclick = openRunningActivity;
   $("vr-full").onclick = toggleVoiceRoomFull;
   $("vr-chat").onclick = $("vr-chat-x").onclick = () => {
     voiceRoom.chat = !voiceRoom.chat;
@@ -20258,6 +20256,7 @@ const ACTIVITY_DUCK_KEY = "commy.activity-duck";
 const PLEX_REPORT_MS = 10000;
 const PLEX_SIGN_IN_POLL_MS = 2000;
 const PLEX_SIGN_IN_TRIES = 150;
+const PLEX_LOAD_WAIT_MS = 45000;
 const HLS_LIBRARY = "vendor/hls/hls.min.js";
 const WATCH_SOUND_WORKLET = "scripts/watch-sound-tap.js";
 const WATCH_SOUND_RATE = 48000;
@@ -20370,9 +20369,51 @@ function adoptActivity(activity, by) {
   } else {
     activityUi.queue = freshQueue();
     activityUi.open = activity.starter === me;
-    if (by && by !== me) toast(`${activityMemberName(by)} started ${activityName(activity)}`);
+    if (activity.starter !== me && !isParticipant(activityUi.run, me)) inviteToActivity(activity);
   }
   renderActivityUi();
+}
+
+function runningActivityWord(run) {
+  if (!run) return t("ui.activities");
+  const value = activityName(run.activity);
+  return isParticipant(run, activityMe()) ? t("ui.open-5", { value }) : t("ui.join-5", { value });
+}
+
+function openRunningActivity() {
+  const run = activityUi.run;
+  if (!run) return openActivityPicker();
+  if (isParticipant(run, activityMe())) toggleActivityPanel(true);
+  else joinRunningActivity();
+}
+
+function paintRoomActivityKey() {
+  const key = document.getElementById("vr-activities");
+  if (!key) return;
+  const run = activityUi.run;
+  const word = runningActivityWord(run);
+  key.classList.toggle("is-live", Boolean(run));
+  key.title = word;
+  key.setAttribute("aria-label", word);
+  let text = key.querySelector(".vr-tool-word");
+  if (!text) {
+    text = el("span", "vr-tool-word");
+    key.appendChild(text);
+  }
+  text.textContent = run ? word : "";
+}
+
+function joinRunningActivity() {
+  const run = activityUi.run;
+  if (!run) return;
+  toggleActivityPanel(true);
+  if (!isParticipant(run, activityMe())) sendActivityInput("join");
+}
+
+function inviteToActivity(activity) {
+  const words = { name: activityMemberName(activity.starter), activity: activityName(activity) };
+  const ask = document.documentElement.dataset.fit === "slim" ? "ui.started-activity-tap-to-join" : "ui.started-activity-click-to-join";
+  toast(t(ask, words), { onClick: joinRunningActivity });
 }
 
 function endActivityLocally(by) {
@@ -20691,6 +20732,7 @@ function onActivityFullscreenChange() {
 function renderActivityUi() {
   renderActivityPanel();
   renderVoicePanelActivity();
+  paintRoomActivityKey();
 }
 
 function voiceServerAllowsActivities() {
@@ -20708,9 +20750,9 @@ function renderVoicePanelActivity() {
   btn.classList.toggle("hidden", !vs || Boolean(vs.call) || (!run && !voiceServerAllowsActivities()));
   btn.classList.toggle("running", Boolean(run));
   const info = run ? activityKindInfo(run.activity) : null;
-  btn.replaceChildren(svgIcon(info ? info.icon : "gamepad", 16), el("span", null, run ? t("ui.open-5", { value: activityName(run.activity) }) : t("ui.activities")));
+  btn.replaceChildren(svgIcon(info ? info.icon : "gamepad", 16), el("span", null, runningActivityWord(run)));
   btn.title = run ? t("ui.is-running-in-your-voice-channel", { value: activityName(run.activity) }) : t("ui.start-something-together-with-everyone");
-  btn.onclick = () => (run ? toggleActivityPanel() : openActivityPicker());
+  btn.onclick = () => (run && isParticipant(run, activityMe()) ? toggleActivityPanel() : openRunningActivity());
 }
 
 function activityVideoLoaded(video) {
@@ -20915,6 +20957,7 @@ function showActivityScreenNote(text, asking, ask = "youtube") {
   $("activity-screen-note-text").textContent = text;
   $("activity-youtube-allow").classList.toggle("hidden", !asking || ask !== "youtube");
   $("activity-plex-sign-in").classList.toggle("hidden", !asking || ask !== "plex");
+  $("activity-retry").classList.toggle("hidden", !text || asking || ask !== "retry");
   $("activity-screen-note").classList.toggle("hidden", !text);
 }
 
@@ -21054,7 +21097,7 @@ function untapWatchSound() {
 
 function showPlexState(view) {
   if (view.needsSignIn) return showActivityScreenNote(t("ui.sign-in-with-plex-to-watch"), true, "plex");
-  showActivityScreenNote(view.error || "", false);
+  showActivityScreenNote(view.error || "", false, "retry");
 }
 
 function plexRunKey(run, plex) {
@@ -21080,14 +21123,22 @@ async function loadPlexVideo(run, plex) {
     return showPlexState(activityUi.plex);
   }
   $("activity-video-wait").classList.remove("hidden");
+  const slow = setTimeout(() => {
+    if (!current() || !activityUi.plex.loading) return;
+    $("activity-video-wait").classList.add("hidden");
+    activityUi.plex.error = t("ui.plex-is-taking-too-long");
+    showPlexState(activityUi.plex);
+  }, PLEX_LOAD_WAIT_MS);
   try {
     const stream = await invoke("plex_play", { server: plex.library, item: plex.item, maxKbps: null });
     if (!current()) return;
     activityUi.plex.session = stream.session || null;
     await attachPlexStream($("activity-video"), stream, load);
+    if (current()) activityUi.plex.error = null;
   } catch (e) {
     if (current()) activityUi.plex.error = e && e.message ? e.message : String(e);
   } finally {
+    clearTimeout(slow);
     if (current()) {
       $("activity-video-wait").classList.add("hidden");
       activityUi.plex.loading = false;
@@ -21138,16 +21189,20 @@ function waitMs(ms) {
 
 async function signInWithPlex() {
   const browse = activityUi.plexBrowse;
-  if (browse.signingIn) return false;
-  browse.signingIn = true;
+  const attempt = {};
+  browse.signingIn = attempt;
+  const mine = () => activityUi.plexBrowse.signingIn === attempt;
   const tab = inBrowserApp() ? window.open("about:blank", "_blank") : null;
   renderPlexPicker();
   try {
     const start = await invoke("plex_sign_in");
+    if (!mine()) return false;
     showPlexSignInPage(tab, start.url);
-    for (let attempt = 0; attempt < PLEX_SIGN_IN_TRIES; attempt++) {
+    for (let tries = 0; tries < PLEX_SIGN_IN_TRIES; tries++) {
       await waitMs(PLEX_SIGN_IN_POLL_MS);
+      if (!mine()) return false;
       if (await invoke("plex_sign_in_check", { pin: start.pin })) {
+        if (!mine()) return false;
         activityUi.plexBrowse = { ...freshPlexBrowse(), signedIn: true };
         return true;
       }
@@ -21156,12 +21211,22 @@ async function signInWithPlex() {
     return false;
   } catch (e) {
     if (tab && !tab.closed) tab.close();
-    toast(String(e));
+    if (mine()) toast(String(e));
     return false;
   } finally {
-    activityUi.plexBrowse.signingIn = false;
+    if (mine()) activityUi.plexBrowse.signingIn = false;
     renderPlexPicker();
   }
+}
+
+function paintPlexSignInKey() {
+  const key = $("activity-plex-sign-in");
+  key.textContent = activityUi.plexBrowse.signingIn ? t("ui.waiting-for-plex-start-again") : t("ui.sign-in-with-plex");
+}
+
+function retryPlexVideo() {
+  releasePlexStream();
+  renderActivityUi();
 }
 
 function showPlexSignInPage(tab, url) {
@@ -21302,8 +21367,8 @@ function renderPlexPicker() {
   const browse = activityUi.plexBrowse;
   const signedIn = Boolean(browse.signedIn);
   const connect = $("activity-plex-connect");
-  connect.disabled = browse.signingIn;
-  connect.textContent = browse.signingIn ? t("ui.waiting-for-plex") : signedIn ? t("ui.disconnect-plex") : t("ui.sign-in-with-plex");
+  connect.textContent = browse.signingIn ? t("ui.waiting-for-plex-start-again") : signedIn ? t("ui.disconnect-plex") : t("ui.sign-in-with-plex");
+  paintPlexSignInKey();
   connect.onclick = () => (signedIn ? signOutOfPlex() : signInWithPlex().then(ok => ok && openPlexPicker()));
   const servers = $("activity-plex-server");
   servers.classList.toggle("hidden", !signedIn || browse.servers.length < 2);
@@ -21671,6 +21736,7 @@ function initActivityUi() {
   window.addEventListener("message", onYouTubeMessage);
   $("activity-youtube-allow").onclick = allowYouTubeForRun;
   $("activity-plex-sign-in").onclick = signInToWatchPlex;
+  $("activity-retry").onclick = retryPlexVideo;
   $("activity-plex-search").addEventListener("keydown", event => {
     const text = $("activity-plex-search").value.trim();
     if (event.key === "Enter" && text) browsePlex({ at: "search", text });
@@ -26696,8 +26762,7 @@ function wireEvents() {
   wireVoicePop();
   $("chm-activities").onclick = () => {
     closeFloating();
-    if (activityUi.run) toggleActivityPanel(true);
-    else openActivityPicker();
+    openRunningActivity();
   };
   let dockFit = document.documentElement.dataset.fit;
   window.addEventListener("resize", () => {
@@ -30578,7 +30643,7 @@ function showVoiceCallMenuItems(channel) {
   const run = activityUi.run;
   const here = voice && studioDesk() && state.voiceChannelId === channel.id && (Boolean(run) || voiceServerAllowsActivities());
   $("chm-activities").classList.toggle("hidden", !here);
-  $("chm-activities").textContent = run ? t("ui.open-5", { value: activityName(run.activity) }) : t("ui.activities");
+  $("chm-activities").textContent = runningActivityWord(run);
 }
 
 function voiceInviteSource(serverId, channelId) {
