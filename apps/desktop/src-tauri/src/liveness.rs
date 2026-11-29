@@ -44,9 +44,10 @@ pub fn settle_device_presence(
 }
 
 pub fn sweep(app: &App, me: UserId, now: Instant, wall_ms: i64, expire: Duration) -> Vec<ServerId> {
+    let voice_here = app.voice_session.lock_or_recover().as_ref().map(|s| s.server);
     let mut servers = app.servers.lock_or_recover();
     let mut live = app.liveness.lock_or_recover();
-    live.sweep(servers.iter_mut(), me, now, wall_ms, expire)
+    live.sweep_from_device(servers.iter_mut(), me, voice_here, now, wall_ms, expire)
 }
 
 fn hear_voice_peers(app: &App, now: Instant) {

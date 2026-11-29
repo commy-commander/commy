@@ -159,6 +159,30 @@ impl Liveness {
         wall_ms: i64,
         expire: Duration,
     ) -> Vec<ServerId> {
+        self.sweep_watching(servers, me, |_| false, now, wall_ms, expire)
+    }
+
+    pub fn sweep_from_device<'a>(
+        &mut self,
+        servers: impl IntoIterator<Item = (&'a ServerId, &'a mut ServerState)>,
+        me: UserId,
+        voice_here: Option<ServerId>,
+        now: Instant,
+        wall_ms: i64,
+        expire: Duration,
+    ) -> Vec<ServerId> {
+        self.sweep_watching(servers, me, |server| voice_here != Some(server), now, wall_ms, expire)
+    }
+
+    fn sweep_watching<'a>(
+        &mut self,
+        servers: impl IntoIterator<Item = (&'a ServerId, &'a mut ServerState)>,
+        me: UserId,
+        own_seat_held_elsewhere: impl Fn(ServerId) -> bool,
+        now: Instant,
+        wall_ms: i64,
+        expire: Duration,
+    ) -> Vec<ServerId> {
         let asleep = self.last_sweep_ms.is_some_and(|last| wall_ms.saturating_sub(last) > expire.as_millis() as i64);
         self.last_sweep_ms = Some(wall_ms);
         if asleep {
@@ -192,9 +216,11 @@ impl Liveness {
                     continue;
                 }
                 alive.insert((*sid, user));
-                if self.goodbye_stood(state, user, now) || self.voice_device_went_quiet(state, user, now, expire) || self.seat_went_unconfirmed(state, user, now, expire) {
-                    gone |= state.end_voice(user);
-                }
+                gone |= self.end_seat_if_dead(state, user, now, expire);
+            }
+            if own_seat_held_elsewhere(*sid) && state.voice_states.contains_key(&me) {
+                alive.insert((*sid, me));
+                gone |= self.end_seat_if_dead(state, me, now, expire);
             }
             if gone {
                 changed.push(*sid);
@@ -206,6 +232,11 @@ impl Liveness {
         self.seats_heard.retain(|key, _| alive.contains(key));
         self.goodbyes.retain(|key, _| alive.contains(key));
         changed
+    }
+
+    fn end_seat_if_dead(&mut self, state: &mut ServerState, user: UserId, now: Instant, expire: Duration) -> bool {
+        let dead = self.goodbye_stood(state, user, now) || self.voice_device_went_quiet(state, user, now, expire) || self.seat_went_unconfirmed(state, user, now, expire);
+        dead && state.end_voice(user)
     }
 
     fn goodbye_stood(&mut self, state: &ServerState, user: UserId, now: Instant) -> bool {
@@ -389,6 +420,51 @@ mod tests {
             at += BEAT;
         }
         assert_eq!(room.seated(), Some(voice));
+    }
+
+    fn seat_ourselves_on(room: &mut Room, node: [u8; 32]) {
+        let (sid, me, voice) = (room.sid, room.me, room.voice);
+        let event = ServerEvent::DeviceAnnounce { server: sid, user: me, node: node_hex(&node), voice: Some(voice), since: Some(1_000) };
+        room.state().apply(event).unwrap();
+    }
+
+    #[test]
+    fn our_seat_on_another_of_our_devices_stays_while_it_beats_and_ends_when_it_goes_quiet() {
+        let mut room = room();
+        let mut live = Liveness::default();
+        let (sid, me, friend, voice) = (room.sid, room.me, room.friend, room.voice);
+        seat_ourselves_on(&mut room, DESKTOP);
+        let mut at = Instant::now();
+        for beat in 0..4 {
+            live.heard(sid, friend, at);
+            live.heard_device(sid, me, &node_hex(&DESKTOP), at);
+            live.heard_seat_news(&room.servers[&sid], Some((me, voice)), at);
+            assert!(live.sweep_from_device(room.servers.iter_mut(), me, None, at, beat * 15_000, EXPIRE).is_empty());
+            at += BEAT;
+        }
+        assert_eq!(room.servers[&sid].voice_states.get(&me), Some(&voice), "our desktop keeps beating");
+        let quiet = at + EXPIRE;
+        live.heard(sid, friend, quiet);
+        assert_eq!(live.sweep_from_device(room.servers.iter_mut(), me, None, quiet, 60_000, EXPIRE), vec![sid]);
+        assert_eq!(room.servers[&sid].voice_states.get(&me), None, "our desktop went quiet");
+        assert_eq!(room.servers[&sid].profiles[&me].presence, Presence::Online, "we never time ourselves out");
+    }
+
+    #[test]
+    fn our_own_seat_is_never_swept_on_the_device_that_holds_it() {
+        let mut room = room();
+        let mut live = Liveness::default();
+        let (sid, me, friend, voice) = (room.sid, room.me, room.friend, room.voice);
+        seat_ourselves_on(&mut room, PHONE);
+        let start = Instant::now();
+        for step in 0..12 {
+            let at = start + SWEEP_EVERY * step;
+            live.heard(sid, friend, at);
+            let wall_ms = i64::from(step) * 15_000;
+            assert!(live.sweep_from_device(room.servers.iter_mut(), me, Some(sid), at, wall_ms, EXPIRE).is_empty());
+            assert!(live.sweep(room.servers.iter_mut(), me, at, wall_ms, EXPIRE).is_empty());
+        }
+        assert_eq!(room.servers[&sid].voice_states.get(&me), Some(&voice));
     }
 
     #[test]

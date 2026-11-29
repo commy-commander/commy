@@ -48,6 +48,7 @@ pub struct VoiceSession {
     linked_at: HashMap<UserId, std::time::Instant>,
     link_joins: HashMap<UserId, i64>,
     answered: HashMap<UserId, i64>,
+    sibling_answers: HashMap<String, std::time::Instant>,
     devices: StreamGuards,
     on_speaking: SpeakingSink,
     mic_tx: mpsc::UnboundedSender<Vec<i16>>,
@@ -254,6 +255,7 @@ impl VoiceSession {
             linked_at: HashMap::new(),
             link_joins: HashMap::new(),
             answered: HashMap::new(),
+            sibling_answers: HashMap::new(),
             devices,
             on_speaking,
             mic_tx,
@@ -355,6 +357,15 @@ impl VoiceSession {
         let owed = crate::devices::new_join(self.answered.get(&user).copied(), here, since);
         if let Some(since) = since.filter(|_| owed) {
             self.answered.insert(user, since);
+        }
+        owed
+    }
+
+    pub fn owes_sibling_answer(&mut self, node: &str) -> bool {
+        let node = node.to_ascii_lowercase();
+        let owed = commy_view::voice_links::sibling_answer_due(self.sibling_answers.get(&node).map(|at| at.elapsed()));
+        if owed {
+            self.sibling_answers.insert(node, std::time::Instant::now());
         }
         owed
     }

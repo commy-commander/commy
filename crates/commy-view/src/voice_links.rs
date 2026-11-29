@@ -2,6 +2,8 @@ use std::time::Duration;
 
 pub const LINK_GRACE: Duration = Duration::from_secs(2);
 
+pub const SIBLING_ANSWER_GAP: Duration = Duration::from_secs(5);
+
 pub fn same_link(link: Option<(&str, Duration)>, node: &str) -> bool {
     link.is_some_and(|(linked, _)| linked.eq_ignore_ascii_case(node))
 }
@@ -14,6 +16,10 @@ pub fn link_outlived(link: Option<(&str, Duration)>, here: bool, node: &str, lin
 
 pub fn new_join(answered: Option<i64>, here: bool, since: Option<i64>) -> bool {
     here && since.is_some() && answered != since
+}
+
+pub fn sibling_answer_due(since_last_answer: Option<Duration>) -> bool {
+    since_last_answer.is_none_or(|ago| ago >= SIBLING_ANSWER_GAP)
 }
 
 #[cfg(test)]
@@ -46,5 +52,12 @@ mod tests {
         assert!(new_join(Some(1_000), true, Some(9_000)), "they restarted and joined again");
         assert!(!new_join(None, false, Some(1_000)), "they joined another room");
         assert!(!new_join(None, true, None), "an announce without a join");
+    }
+
+    #[test]
+    fn our_other_device_is_answered_again_only_after_a_gap() {
+        assert!(sibling_answer_due(None), "the first greeting we hear from it");
+        assert!(!sibling_answer_due(Some(Duration::from_secs(1))), "a burst of greetings gets one answer");
+        assert!(sibling_answer_due(Some(SIBLING_ANSWER_GAP)), "it reconnected later");
     }
 }

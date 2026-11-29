@@ -50,6 +50,11 @@ pub(crate) fn takes_over(me: UserId, ours: &str, joined_ms: i64, event: &ServerE
     *user == me && !node.eq_ignore_ascii_case(ours) && *since > joined_ms
 }
 
+pub(crate) fn greeting_from_sibling<'a>(me: UserId, ours: &str, event: &'a ServerEvent) -> Option<&'a str> {
+    let ServerEvent::DeviceAnnounce { user, node, voice: None, .. } = event else { return None };
+    (*user == me && !node.eq_ignore_ascii_case(ours)).then_some(node.as_str())
+}
+
 pub(crate) async fn on_announce(handle: &tauri::AppHandle, server: ServerId, event: &ServerEvent) {
     let ServerEvent::DeviceAnnounce { user, node, voice, .. } = event else { return };
     let app = handle.state::<App>();
@@ -61,6 +66,14 @@ pub(crate) async fn on_announce(handle: &tauri::AppHandle, server: ServerId, eve
             hand_over(&app, handle).await;
             return;
         }
+    }
+    if let Some(sibling) = greeting_from_sibling(me, &ours, event) {
+        let owed = app.voice_session.lock_or_recover().as_mut().filter(|s| s.server == server).is_some_and(|s| s.owes_sibling_answer(sibling));
+        if owed {
+            tracing::info!("telling our other device that we are in voice here");
+            crate::liveness::keep_seat(&app).await;
+        }
+        return;
     }
     if *user != me && follow_device(&app, handle, server, *user, node, *voice, since_of(event)) {
         tracing::info!("answering {user}'s voice join with our seat");
@@ -131,6 +144,16 @@ mod tests {
         assert!(!takes_over(me, &ours, 1_000, &announce_from(me, &tablet, None, None)), "it is not in voice");
         assert!(!takes_over(me, &ours, 1_000, &announce_from(me, &ours.to_uppercase(), Some(room), Some(2_000))), "that is us");
         assert!(!takes_over(me, &ours, 1_000, &announce_from(UserId::new(), &tablet, Some(room), Some(2_000))), "someone else");
+    }
+
+    #[test]
+    fn our_other_device_greeting_us_is_told_where_we_are() {
+        let (me, room) = (UserId::new(), ChannelId::new());
+        let (ours, phone) = ("ab".repeat(32), "cd".repeat(32));
+        assert_eq!(greeting_from_sibling(me, &ours, &announce_from(me, &phone, None, None)), Some(phone.as_str()));
+        assert_eq!(greeting_from_sibling(me, &ours, &announce_from(me, &phone, Some(room), Some(2_000))), None, "it joined voice itself");
+        assert_eq!(greeting_from_sibling(me, &ours, &announce_from(me, &ours.to_uppercase(), None, None)), None, "that is us");
+        assert_eq!(greeting_from_sibling(me, &ours, &announce_from(UserId::new(), &phone, None, None)), None, "someone else");
     }
 
     #[test]

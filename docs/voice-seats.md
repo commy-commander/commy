@@ -106,6 +106,12 @@ a seat when any of these happens:
   seats whose leave we missed, for example while our app was restarting,
   even when the member stays online.
 
+Your own seat follows the same rules on every device of yours that is not in
+voice there (`Liveness::sweep_from_device`), so a phone that missed your
+desktop's leave while it was in the background does not keep showing you in
+the room. The device that is in voice never ends its own seat this way, and
+your own presence never times out on your own devices.
+
 "Heard" means any live signed word from the member (presence beat, seat
 news, typing and so on) or live media from them in our own call. The voice
 device repeats its `DeviceAnnounce` and `VoiceState` every `BEAT` (45
@@ -170,6 +176,13 @@ join, or is refused at the door, so a bench run can show which side failed.
   (`DeviceAnnounce` and `VoiceState`). Otherwise the restarted device would
   refuse their calls until their next beat, because it would not yet know
   their device or seat.
+- Your own other devices are no newcomers either: you are already online, so
+  nobody greets a phone that opens or comes back from the background, and the
+  snapshot leaves your own seat out. When your device in voice hears another
+  of your devices greet a server it is talking in (a `DeviceAnnounce` without
+  a room), it answers with its seat, at most once every
+  `SIBLING_ANSWER_GAP` (5 seconds) per device, so the other device shows you
+  in the room at once instead of after the next beat.
 - A server snapshot's voice list is the sender's hearsay. It only fills seats
   the receiver does not already know. Seats nobody then hears from end
   through the liveness rules above.
@@ -195,7 +208,10 @@ channel however many devices they have. Dial their media through
   a seat nobody confirms, news about another room, someone appearing
   offline, a seat beating only through the sync service, a missed leave while
   the service still hears them, going offline on the voice device and a
-  stale goodbye, a goodbye taken back by a reconnect, waking from sleep.
+  stale goodbye, a goodbye taken back by a reconnect, waking from sleep, our
+  own seat on another of our devices, our own seat on the device holding it.
+- `commy-view` `voice_links` and the desktop `devices`: our other device's
+  greeting is answered, once per burst.
 
 The app also holds the leave sound for `LEAVE_CUE_HOLD_MS` (2.5 seconds) and
 drops it, and the join sound, when that person is back in the room by then
