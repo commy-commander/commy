@@ -3282,6 +3282,20 @@ const LOCALE_ES = {
   "ui.private-backup-turned-off": "Las copias están desactivadas. La última copia se conserva hasta que caduque.",
   "ui.private-backup-restored": "Se recuperaron las conversaciones privadas con {count} personas.",
   "ui.private-backup-restored-one": "Se recuperaron las conversaciones privadas con 1 persona.",
+  "ui.back": "Atrás",
+  "ui.bigger-view": "Vista más grande",
+  "ui.smaller-view": "Vista más pequeña",
+  "ui.seasons": "Temporadas",
+  "ui.episodes": "Episodios",
+  "ui.plex-shows": "Series",
+  "ui.plex-movies": "Películas",
+  "ui.plex-seasons": "Temporadas",
+  "ui.plex-episodes": "Episodios",
+  "ui.episode-count-one": "1 episodio",
+  "ui.episode-count-many": "{count} episodios",
+  "ui.minutes-short": "{count} min",
+  "ui.episode-number": "{number}. {title}",
+  "ui.loading-episodes": "Cargando episodios desde Plex",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

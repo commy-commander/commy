@@ -8043,6 +8043,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-plex-head { display: flex; align-items: center; gap: 8px; }
 .activity-plex-head .activity-setup-title { flex: 1; }
 .activity-plex-head select { max-width: 180px; }
+.activity-plex-head .btn-small { flex: none; white-space: nowrap; }
 .activity-plex-places { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .activity-plex-tab {
   flex: none;
@@ -8097,6 +8098,126 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 }
 .activity-plex-art img { width: 100%; height: 100%; object-fit: cover; }
 .activity-plex-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.activity-plex-sub { color: var(--text-muted); font-size: 11px; }
+.activity-plex-group { grid-column: 1 / -1; padding: 6px 2px 0; color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.activity-plex-group:first-child { padding-top: 0; }
+.activity-plex-wide {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.activity-plex-wide:hover, .activity-plex-wide[aria-pressed="true"] { background: var(--bg-active); color: var(--header-primary); }
+.activity-plex-wide.hidden { display: none; }
+html[data-fit="slim"] .activity-plex-wide { display: none; }
+.activity-plex-show { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.activity-plex-show.hidden { display: none; }
+.activity-plex-show-head { display: flex; align-items: center; gap: 10px; }
+.activity-plex-back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--header-primary);
+  cursor: pointer;
+}
+.activity-plex-back:hover { background: var(--bg-active); }
+.activity-plex-show-art { flex: none; width: 34px; }
+.activity-plex-show-art .activity-plex-art { width: 100%; }
+.activity-plex-show-text { display: flex; flex-direction: column; min-width: 0; }
+.activity-plex-show-title { color: var(--header-primary); font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-plex-show-sub { color: var(--text-muted); font-size: 12px; }
+.activity-plex-show-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.activity-plex-seasons { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.activity-plex-seasons.hidden { display: none; }
+.activity-plex-season {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.activity-plex-season:hover { background: var(--bg-active); }
+.activity-plex-season[aria-selected="true"] { background: var(--bg-active); color: var(--header-primary); border-color: var(--accent); }
+.activity-plex-season-count { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.activity-plex-episodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.activity-plex-episode {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--header-primary);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.activity-plex-episode:hover { background: var(--bg-active); }
+.activity-plex-episode[aria-pressed="true"] { border-color: var(--accent); background: var(--bg-active); }
+.activity-plex-still {
+  flex: none;
+  width: 104px;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--bg-darkest);
+  color: var(--text-faint);
+  overflow: hidden;
+}
+.activity-plex-still img { width: 100%; height: 100%; object-fit: cover; }
+.activity-plex-episode-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; }
+.activity-plex-episode-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-plex-episode-meta { color: var(--text-muted); font-size: 12px; }
+.activity-plex-episode-summary { display: none; color: var(--text-muted); font-size: 12px; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#modal-activities.plex-wide { width: min(1180px, calc(100vw - 48px)); height: min(880px, calc(100vh - 48px)); max-height: none; }
+#modal-activities.plex-wide > p,
+#modal-activities.plex-wide > .activity-cards,
+#modal-activities.plex-wide .activity-setup-watch > :not(.activity-plex) { display: none; }
+#modal-activities.plex-wide .activity-setup.watching { flex: 1; height: auto; max-height: none; min-height: 0; overflow: hidden; }
+#modal-activities.plex-wide .activity-setup-watch { flex: 1; min-height: 0; }
+#modal-activities.plex-wide .activity-plex { flex: 1; min-height: 0; margin-top: 0; padding-top: 0; border-top: 0; gap: 12px; }
+#modal-activities.plex-wide .activity-plex-head .activity-setup-title { font-size: 16px; }
+#modal-activities.plex-wide .activity-plex-items { flex: 1; max-height: none; min-height: 0; align-content: start; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 12px; font-size: 13px; }
+#modal-activities.plex-wide .activity-plex-item { font-size: 13px; }
+#modal-activities.plex-wide .activity-plex-show { flex: 1; }
+#modal-activities.plex-wide .activity-plex-show-art { width: 48px; }
+#modal-activities.plex-wide .activity-plex-show-title { font-size: 19px; }
+#modal-activities.plex-wide .activity-plex-show-body { flex: 1; flex-direction: row; gap: 16px; }
+#modal-activities.plex-wide .activity-plex-seasons { flex: 0 0 200px; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+#modal-activities.plex-wide .activity-plex-season { width: 100%; padding: 9px 12px; font-size: 13px; }
+#modal-activities.plex-wide .activity-plex-episodes { flex: 1; max-height: none; gap: 6px; }
+#modal-activities.plex-wide .activity-plex-episode { gap: 14px; padding: 8px; }
+#modal-activities.plex-wide .activity-plex-still { width: 200px; }
+#modal-activities.plex-wide .activity-plex-episode-name { font-size: 14px; }
+#modal-activities.plex-wide .activity-plex-episode-summary { display: -webkit-box; }
 
 .bots-actions { display: flex; align-items: center; gap: 12px; }
 .bots-actions .btn-primary { width: 128px; }

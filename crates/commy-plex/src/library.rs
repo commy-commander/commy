@@ -135,6 +135,16 @@ pub struct Item {
     pub thumb: Option<String>,
     #[serde(default)]
     pub grandparent_thumb: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub leaf_count: Option<u32>,
+    #[serde(default)]
+    pub parent_rating_key: Option<String>,
+    #[serde(default)]
+    pub grandparent_rating_key: Option<String>,
+    #[serde(default)]
+    pub parent_title: Option<String>,
     #[serde(default, rename = "Media")]
     pub media: Vec<Media>,
 }
@@ -165,6 +175,34 @@ impl Item {
 
     pub fn first_part(&self) -> Option<&Part> {
         self.media.first().and_then(|media| media.parts.first())
+    }
+
+    pub fn show_key(&self) -> Option<&str> {
+        match self.kind() {
+            ItemKind::Show => Some(&self.rating_key),
+            ItemKind::Season => self.parent_rating_key.as_deref(),
+            ItemKind::Episode => self.grandparent_rating_key.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub fn show_title(&self) -> Option<&str> {
+        match self.kind() {
+            ItemKind::Show => Some(&self.title),
+            ItemKind::Season => self.parent_title.as_deref(),
+            ItemKind::Episode => self.grandparent_title.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub fn search_rank(&self) -> u8 {
+        match self.kind() {
+            ItemKind::Show => 0,
+            ItemKind::Movie => 1,
+            ItemKind::Season => 2,
+            ItemKind::Episode => 3,
+            ItemKind::Other => 4,
+        }
     }
 
     pub fn artwork(&self) -> Option<&str> {
@@ -294,6 +332,20 @@ mod tests {
         let found = parse_items(body).unwrap();
         assert_eq!(found.iter().map(|i| i.rating_key.as_str()).collect::<Vec<_>>(), ["1", "2"]);
         assert!(!found[1].playable(), "a show opens its seasons");
+    }
+
+    #[test]
+    fn seasons_and_episodes_know_their_show() {
+        let body = r#"{"MediaContainer":{"Metadata":[
+          {"ratingKey":"20","type":"season","title":"Season 2","index":2,"leafCount":8,"parentRatingKey":"300","parentTitle":"Harbor Lights"},
+          {"ratingKey":"21","type":"episode","title":"Low Tide","summary":"The boats come in.","grandparentRatingKey":"300","grandparentTitle":"Harbor Lights"},
+          {"ratingKey":"300","type":"show","title":"Harbor Lights","leafCount":16}]}}"#;
+        let found = parse_items(body).unwrap();
+        assert_eq!(found.iter().map(Item::show_key).collect::<Vec<_>>(), [Some("300"); 3]);
+        assert_eq!(found.iter().map(Item::show_title).collect::<Vec<_>>(), [Some("Harbor Lights"); 3]);
+        assert_eq!(found[0].leaf_count, Some(8));
+        assert_eq!(found[1].summary.as_deref(), Some("The boats come in."));
+        assert_eq!(found.iter().map(Item::search_rank).collect::<Vec<_>>(), [2, 3, 0]);
     }
 
     #[test]

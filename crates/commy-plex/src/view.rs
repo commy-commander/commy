@@ -47,11 +47,20 @@ pub struct SectionView {
 pub struct ItemView {
     pub key: String,
     pub title: String,
+    pub name: String,
     pub kind: &'static str,
     pub playable: bool,
     pub art: Option<String>,
+    pub still: Option<String>,
     pub duration_ms: Option<u64>,
     pub offset_ms: Option<u64>,
+    pub index: Option<u32>,
+    pub season: Option<u32>,
+    pub year: Option<u32>,
+    pub summary: Option<String>,
+    pub episodes: Option<u32>,
+    pub show_key: Option<String>,
+    pub show_title: Option<String>,
 }
 
 #[derive(Debug, Serialize, Default, PartialEq)]
@@ -164,16 +173,32 @@ pub fn place_request(device: &Device, base: &str, token: &str, place: &Place) ->
     }
 }
 
-pub fn item_view(item: &Item, art: Option<String>) -> ItemView {
+pub fn item_view(item: &Item, art: Option<String>, still: Option<String>) -> ItemView {
     ItemView {
         key: item.rating_key.clone(),
         title: item.display_title(),
+        name: item.title.clone(),
         kind: kind_name(item.kind()),
         playable: item.playable(),
         art,
+        still,
         duration_ms: item.duration,
         offset_ms: item.view_offset,
+        index: item.index,
+        season: item.parent_index,
+        year: item.year,
+        summary: item.summary.clone().filter(|text| !text.trim().is_empty()),
+        episodes: item.leaf_count,
+        show_key: item.show_key().map(str::to_string),
+        show_title: item.show_title().map(str::to_string),
     }
+}
+
+fn ranked_for_search(items: Vec<Item>) -> Vec<Item> {
+    let mut seen = std::collections::HashSet::new();
+    let mut items: Vec<Item> = items.into_iter().filter(|item| seen.insert(item.rating_key.clone())).collect();
+    items.sort_by_key(Item::search_rank);
+    items
 }
 
 pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str) -> Option<String>) -> Result<BrowseView, String> {
@@ -182,8 +207,15 @@ pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str) -> Option<Strin
         let sections = sections.into_iter().map(|s| SectionView { key: s.key, title: s.title, kind: s.kind }).collect();
         return Ok(BrowseView { sections, items: Vec::new() });
     }
-    let items = library::parse_items(body).map_err(|e| e.to_string())?;
-    Ok(BrowseView { sections: Vec::new(), items: items.iter().map(|item| item_view(item, item.artwork().and_then(&art))).collect() })
+    let mut items = library::parse_items(body).map_err(|e| e.to_string())?;
+    if matches!(place, Place::Search { .. }) {
+        items = ranked_for_search(items);
+    }
+    let view = |item: &Item| {
+        let still = if item.kind() == ItemKind::Episode { item.thumb.as_deref().and_then(&art) } else { None };
+        item_view(item, item.artwork().and_then(&art), still)
+    };
+    Ok(BrowseView { sections: Vec::new(), items: items.iter().map(view).collect() })
 }
 
 pub fn first_item(body: &str) -> Result<Item, String> {
@@ -251,6 +283,27 @@ mod tests {
         assert_eq!(view.items[1].art, None);
         assert_eq!(first_item(ITEMS).unwrap().rating_key, "7");
         assert_eq!(first_item(r#"{"MediaContainer":{"Metadata":[]}}"#).unwrap_err(), GONE);
+    }
+
+    #[test]
+    fn search_puts_shows_first_then_movies_then_episodes() {
+        let body = r#"{"MediaContainer":{"Hub":[
+          {"type":"episode","Metadata":[{"ratingKey":"21","type":"episode","title":"Harbor Night","grandparentTitle":"Harbor Lights","grandparentRatingKey":"300","parentIndex":1,"index":4,"thumb":"/e.jpg","grandparentThumb":"/s.jpg"}]},
+          {"type":"movie","Metadata":[{"ratingKey":"7","type":"movie","title":"Harbor","year":2001}]},
+          {"type":"season","Metadata":[{"ratingKey":"20","type":"season","title":"Season 1","parentRatingKey":"300","parentTitle":"Harbor Lights"}]},
+          {"type":"show","Metadata":[{"ratingKey":"300","type":"show","title":"Harbor Lights","leafCount":16},{"ratingKey":"7","type":"movie","title":"Harbor"}]}]}}"#;
+        let place = Place::Search { text: "harbor".into() };
+        let view = browse_view(body, &place, |thumb| Some(format!("art:{thumb}"))).unwrap();
+        assert_eq!(view.items.iter().map(|i| i.kind).collect::<Vec<_>>(), ["show", "movie", "season", "episode"]);
+        assert_eq!(view.items[0].episodes, Some(16));
+        let episode = &view.items[3];
+        assert_eq!((episode.title.as_str(), episode.name.as_str()), ("Harbor Lights S1E4: Harbor Night", "Harbor Night"));
+        assert_eq!((episode.season, episode.index), (Some(1), Some(4)));
+        assert_eq!((episode.art.as_deref(), episode.still.as_deref()), (Some("art:/s.jpg"), Some("art:/e.jpg")));
+        assert_eq!(episode.show_key.as_deref(), Some("300"));
+        assert_eq!(view.items[2].show_title.as_deref(), Some("Harbor Lights"));
+        let listed = browse_view(body, &Place::Continue, |_| None).unwrap();
+        assert_eq!(listed.items[0].kind, "episode", "only search is reordered");
     }
 
     #[test]

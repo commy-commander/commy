@@ -790,10 +790,25 @@
               <span class="activity-setup-title" data-i18n="ui.from-plex">From Plex</span>
               <select class="hidden" id="activity-plex-server" aria-label="Plex server" data-i18n-aria-label="ui.plex-server"></select>
               <button class="btn-secondary btn-small" id="activity-plex-connect" type="button" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
+              <button class="activity-plex-wide hidden" id="activity-plex-wide" type="button" title="Bigger view" aria-label="Bigger view" aria-pressed="false" data-i18n-title="ui.bigger-view" data-i18n-aria-label="ui.bigger-view"></button>
             </div>
             <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
             <input class="hidden" id="activity-plex-search" type="search" placeholder="Search this server" data-i18n-placeholder="ui.search-this-server" spellcheck="false" autocomplete="off" />
             <ul class="activity-plex-items hidden" id="activity-plex-items"></ul>
+            <div class="activity-plex-show hidden" id="activity-plex-show">
+              <div class="activity-plex-show-head">
+                <button class="activity-plex-back" id="activity-plex-back" type="button" title="Back" aria-label="Back" data-i18n-title="ui.back" data-i18n-aria-label="ui.back"></button>
+                <span class="activity-plex-show-art" id="activity-plex-show-art"></span>
+                <span class="activity-plex-show-text">
+                  <span class="activity-plex-show-title" id="activity-plex-show-title"></span>
+                  <span class="activity-plex-show-sub" id="activity-plex-show-sub"></span>
+                </span>
+              </div>
+              <div class="activity-plex-show-body">
+                <div class="activity-plex-seasons" id="activity-plex-seasons" role="tablist" aria-label="Seasons" data-i18n-aria-label="ui.seasons"></div>
+                <ul class="activity-plex-episodes" id="activity-plex-episodes" aria-label="Episodes" data-i18n-aria-label="ui.episodes"></ul>
+              </div>
+            </div>
             <div class="setting-sub" id="activity-plex-note" data-i18n="ui.plex-each-viewer-note">Everyone plays it straight from the server with their own Plex sign-in, so each person needs access to that server.</div>
           </div>
         </div>

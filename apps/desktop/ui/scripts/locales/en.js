@@ -3282,6 +3282,20 @@ const LOCALE_EN = {
   "ui.private-backup-turned-off": "Backups are off. The last backup stays until it expires.",
   "ui.private-backup-restored": "Restored private conversations with {count} people.",
   "ui.private-backup-restored-one": "Restored private conversations with 1 person.",
+  "ui.back": "Back",
+  "ui.bigger-view": "Bigger view",
+  "ui.smaller-view": "Smaller view",
+  "ui.seasons": "Seasons",
+  "ui.episodes": "Episodes",
+  "ui.plex-shows": "Shows",
+  "ui.plex-movies": "Movies",
+  "ui.plex-seasons": "Seasons",
+  "ui.plex-episodes": "Episodes",
+  "ui.episode-count-one": "1 episode",
+  "ui.episode-count-many": "{count} episodes",
+  "ui.minutes-short": "{count} min",
+  "ui.episode-number": "{number}. {title}",
+  "ui.loading-episodes": "Loading episodes from Plex",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

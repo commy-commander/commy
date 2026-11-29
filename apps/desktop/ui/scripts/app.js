@@ -210,14 +210,23 @@ let mockActivitySeq = 0;
 function mockPlexBrowse(place) {
   if (!mock.plexSignedIn) throw "Sign in with Plex first";
   if (place.at === "libraries") return { sections: [{ key: "1", title: "Movies", kind: "movie" }, { key: "2", title: "TV Shows", kind: "show" }], items: [] };
-  const film = (key, title) => ({ key, title, kind: "movie", playable: true, art: null, duration_ms: 6_120_000, offset_ms: null });
-  const show = (key, title) => ({ key, title, kind: "show", playable: false, art: null, duration_ms: null, offset_ms: null });
-  const episode = (key, n, title) => ({ key, title: `Harbor Lights S1E${n}: ${title}`, kind: "episode", playable: true, art: null, duration_ms: 2_700_000, offset_ms: null });
-  if (place.at === "library" && place.key === "2") return { sections: [], items: [show("300", "Harbor Lights"), show("301", "Quiet Orbit")] };
-  if (place.at === "children") return { sections: [], items: [episode("310", 1, "Low Tide"), episode("311", 2, "The Bridge"), episode("312", 3, "Fog Signal")] };
-  if (place.at === "search") return { sections: [], items: [film("4512", "Night Train (2019)")] };
-  if (place.at === "library") return { sections: [], items: [film("4512", "Night Train (2019)"), film("4513", "Paper Kites (2021)"), film("4514", "The Long Field (2017)")] };
-  return { sections: [], items: [episode("311", 2, "The Bridge"), film("4513", "Paper Kites (2021)")] };
+  const blank = { art: null, still: null, duration_ms: null, offset_ms: null, index: null, season: null, year: null, summary: null, episodes: null, show_key: null, show_title: null };
+  const film = (key, name, year) => ({ ...blank, key, title: `${name} (${year})`, name, kind: "movie", playable: true, duration_ms: 6_120_000, year });
+  const show = (key, name, episodes) => ({ ...blank, key, title: name, name, kind: "show", playable: false, episodes, show_key: key, show_title: name });
+  const season = (key, n, episodes) => ({ ...blank, key, title: n ? `Season ${n}` : "Specials", name: n ? `Season ${n}` : "Specials", kind: "season", playable: false, index: n, episodes, show_key: "300", show_title: "Harbor Lights" });
+  const names = ["Low Tide", "The Bridge", "Fog Signal", "Harbor Night", "Dry Dock", "North Light", "Salt", "Homecoming"];
+  const episode = (s, n) => ({ ...blank, key: `3${s}${n}`, title: `Harbor Lights S${s}E${n}: ${names[(n + s) % names.length]}`, name: names[(n + s) % names.length], kind: "episode", playable: true, duration_ms: 2_520_000 + n * 60_000, index: n, season: s, summary: "The keeper's logbook turns up a name nobody in town will say out loud, and the ferry runs late again.", show_key: "300", show_title: "Harbor Lights" });
+  const seasons = { "3000": 0, "3001": 1, "3002": 2 };
+  if (place.at === "library" && place.key === "2") return { sections: [], items: [show("300", "Harbor Lights", 18), show("301", "Quiet Orbit", 10)] };
+  if (place.at === "children" && place.key === "300") return { sections: [], items: [season("3000", 0, 2), season("3001", 1, 8), season("3002", 2, 8)] };
+  if (place.at === "children" && place.key in seasons) {
+    const s = seasons[place.key];
+    return { sections: [], items: Array.from({ length: s ? 8 : 2 }, (_, i) => episode(s, i + 1)) };
+  }
+  if (place.at === "children") return { sections: [], items: [1, 2, 3].map(n => episode(1, n)) };
+  if (place.at === "search") return { sections: [], items: [show("300", "Harbor Lights", 18), film("4515", "Harbor", 2001), season("3002", 2, 8), episode(1, 4), episode(2, 3)] };
+  if (place.at === "library") return { sections: [], items: [film("4512", "Night Train", 2019), film("4513", "Paper Kites", 2021), film("4514", "The Long Field", 2017)] };
+  return { sections: [], items: [episode(1, 2), film("4513", "Paper Kites", 2021)] };
 }
 
 function mockActivityOpponent(server, channel, input) {
@@ -20374,7 +20383,7 @@ function freshPlexView() {
 }
 
 function freshPlexBrowse() {
-  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "continue" }, items: [], busy: false, error: null };
+  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "continue" }, items: [], busy: false, error: null, show: null };
 }
 
 function loadActivityDuck() {
@@ -21473,17 +21482,207 @@ async function browsePlex(place) {
   const browse = activityUi.plexBrowse;
   if (!browse.server) return;
   browse.place = place;
+  browse.show = null;
   browse.busy = true;
   browse.error = null;
   renderPlexPicker();
   try {
-    browse.items = (await invoke("plex_browse", { server: browse.server, place })).items;
+    const items = (await invoke("plex_browse", { server: browse.server, place })).items;
+    if (activityUi.plexBrowse.place !== place) return;
+    browse.items = items;
   } catch (e) {
+    if (activityUi.plexBrowse.place !== place) return;
     browse.items = [];
     browse.error = String(e);
   }
   browse.busy = false;
   renderPlexPicker();
+}
+
+async function plexChildren(key) {
+  const browse = activityUi.plexBrowse;
+  return (await invoke("plex_browse", { server: browse.server, place: { at: "children", key } })).items;
+}
+
+async function openPlexShow(key, title, season = null) {
+  const browse = activityUi.plexBrowse;
+  if (!browse.server || !key) return;
+  const show = { key, title, art: null, year: null, episodes: null, seasons: [], season: null, list: [], busy: true, error: null };
+  browse.show = show;
+  renderPlexPicker();
+  try {
+    const children = await plexChildren(key);
+    if (browse.show !== show) return;
+    const seasons = children.filter(item => item.kind === "season");
+    if (seasons.length) {
+      show.seasons = seasons;
+      const opening = seasons.find(item => item.key === season) || seasons.find(item => (item.index || 0) > 0) || seasons[0];
+      show.art = opening.art;
+      show.busy = false;
+      return await openPlexSeason(opening.key);
+    }
+    show.list = children;
+    show.art = children.length ? children[0].art : null;
+  } catch (e) {
+    if (browse.show !== show) return;
+    show.error = String(e);
+  }
+  show.busy = false;
+  renderPlexPicker();
+}
+
+async function openPlexSeason(key) {
+  const show = activityUi.plexBrowse.show;
+  if (!show) return;
+  show.season = key;
+  show.list = [];
+  show.busy = true;
+  show.error = null;
+  renderPlexPicker();
+  try {
+    const episodes = await plexChildren(key);
+    if (activityUi.plexBrowse.show !== show || show.season !== key) return;
+    show.list = episodes;
+  } catch (e) {
+    if (activityUi.plexBrowse.show !== show || show.season !== key) return;
+    show.error = String(e);
+  }
+  show.busy = false;
+  renderPlexPicker();
+  const picked = document.querySelector("#activity-plex-episodes [aria-pressed=\"true\"]");
+  if (picked) picked.scrollIntoView({ block: "nearest" });
+}
+
+function closePlexShow() {
+  activityUi.plexBrowse.show = null;
+  renderPlexPicker();
+}
+
+function openPlexItem(item) {
+  if (item.playable) return pickPlexItem(item);
+  if (item.kind === "show") return openPlexShow(item.key, item.title);
+  if (item.kind === "season" && item.show_key) return openPlexShow(item.show_key, item.show_title || item.title, item.key);
+  return browsePlex({ at: "children", key: item.key });
+}
+
+function pickPlexItem(item) {
+  const browse = activityUi.plexBrowse;
+  activityUi.plexPick = { library: browse.server, item: item.key, title: item.title };
+  activityUi.chip = null;
+  $("activity-link-input").value = "";
+  renderActivityPicker();
+}
+
+function plexPicked(item) {
+  const pick = activityUi.plexPick;
+  return Boolean(pick && pick.item === item.key && pick.library === activityUi.plexBrowse.server);
+}
+
+function plexArt(className, src, icon = "movie") {
+  const art = el("span", className);
+  if (src) {
+    const img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = plexMediaUrl(src);
+    img.onerror = () => img.replaceWith(svgIcon(icon, 18));
+    art.appendChild(img);
+  } else {
+    art.appendChild(svgIcon(icon, 18));
+  }
+  return art;
+}
+
+function plexEpisodeCount(count) {
+  return count === 1 ? t("ui.episode-count-one") : t("ui.episode-count-many", { count });
+}
+
+function plexMinutes(ms) {
+  return ms ? t("ui.minutes-short", { count: Math.max(1, Math.round(ms / 60000)) }) : "";
+}
+
+function plexSeasonTab(season, current) {
+  const tab = el("button", "activity-plex-season");
+  tab.type = "button";
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", String(season.key === current));
+  tab.appendChild(el("span", "activity-plex-season-name", season.name || season.title));
+  if (season.episodes) tab.appendChild(el("span", "activity-plex-season-count", plexEpisodeCount(season.episodes)));
+  tab.onclick = () => season.key !== current && openPlexSeason(season.key);
+  return tab;
+}
+
+function plexEpisodeRow(item) {
+  const row = el("li");
+  const pick = el("button", "activity-plex-episode");
+  pick.type = "button";
+  pick.setAttribute("aria-pressed", String(plexPicked(item)));
+  const name = item.kind === "episode" ? item.name || item.title : item.title;
+  const heading = item.kind === "episode" && item.index != null ? t("ui.episode-number", { number: item.index, title: name }) : name;
+  const text = el("span", "activity-plex-episode-text");
+  text.appendChild(el("span", "activity-plex-episode-name", heading));
+  const minutes = plexMinutes(item.duration_ms);
+  if (minutes) text.appendChild(el("span", "activity-plex-episode-meta", minutes));
+  if (item.summary) text.appendChild(el("span", "activity-plex-episode-summary", item.summary));
+  pick.append(plexArt("activity-plex-still", item.still || item.art), text);
+  pick.onclick = () => openPlexItem(item);
+  row.appendChild(pick);
+  return row;
+}
+
+function renderPlexShow() {
+  const show = activityUi.plexBrowse.show;
+  $("activity-plex-show").classList.toggle("hidden", !show);
+  if (!show) return;
+  const back = $("activity-plex-back");
+  if (!back.firstChild) back.appendChild(svgIcon("chevronLeft", 18));
+  back.onclick = closePlexShow;
+  $("activity-plex-show-art").replaceChildren(plexArt("activity-plex-art", show.art).firstChild);
+  $("activity-plex-show-title").textContent = show.title;
+  const season = show.seasons.find(item => item.key === show.season);
+  const count = season ? season.episodes : show.list.length;
+  $("activity-plex-show-sub").textContent = count ? plexEpisodeCount(count) : "";
+  const seasons = $("activity-plex-seasons");
+  seasons.classList.toggle("hidden", !show.seasons.length);
+  seasons.replaceChildren(...show.seasons.map(item => plexSeasonTab(item, show.season)));
+  $("activity-plex-episodes").replaceChildren(...show.list.map(plexEpisodeRow));
+}
+
+const PLEX_SEARCH_GROUPS = { show: "ui.plex-shows", movie: "ui.plex-movies", season: "ui.plex-seasons", episode: "ui.plex-episodes" };
+const PLEX_SEARCH_WAIT_MS = 400;
+
+function plexSearchRows(items) {
+  const rows = [];
+  let kind = null;
+  for (const item of items) {
+    if (item.kind !== kind && PLEX_SEARCH_GROUPS[item.kind]) {
+      kind = item.kind;
+      rows.push(el("li", "activity-plex-group", t(PLEX_SEARCH_GROUPS[kind])));
+    }
+    rows.push(plexItemRow(item));
+  }
+  return rows;
+}
+
+function searchPlexSoon() {
+  clearTimeout(activityUi.plexSearchTimer);
+  const text = $("activity-plex-search").value.trim();
+  activityUi.plexSearchTimer = setTimeout(() => {
+    const browse = activityUi.plexBrowse;
+    if (text.length >= 2) browsePlex({ at: "search", text });
+    else if (!text && browse.place.at === "search") browsePlex({ at: "continue" });
+  }, PLEX_SEARCH_WAIT_MS);
+}
+
+function setPlexWide(wide) {
+  activityUi.plexWide = wide;
+  $("modal-activities").classList.toggle("plex-wide", wide);
+  const key = $("activity-plex-wide");
+  key.replaceChildren(svgIcon(wide ? "collapse" : "expand", 16));
+  const word = wide ? t("ui.smaller-view") : t("ui.bigger-view");
+  key.title = word;
+  key.setAttribute("aria-label", word);
+  key.setAttribute("aria-pressed", String(wide));
 }
 
 function plexPlaceTab(label, place) {
@@ -21498,31 +21697,16 @@ function plexPlaceTab(label, place) {
 }
 
 function plexItemRow(item) {
-  const browse = activityUi.plexBrowse;
   const row = el("li");
   const pick = el("button", "activity-plex-item");
   pick.type = "button";
-  const picked = activityUi.plexPick && activityUi.plexPick.item === item.key && activityUi.plexPick.library === browse.server;
-  pick.setAttribute("aria-pressed", String(Boolean(picked)));
-  const art = el("span", "activity-plex-art");
-  if (item.art) {
-    const img = el("img");
-    img.alt = "";
-    img.loading = "lazy";
-    img.src = plexMediaUrl(item.art);
-    img.onerror = () => img.replaceWith(svgIcon("movie", 18));
-    art.appendChild(img);
-  } else {
-    art.appendChild(svgIcon("movie", 18));
-  }
-  pick.append(art, el("span", "activity-plex-name", item.title));
-  pick.onclick = () => {
-    if (!item.playable) return browsePlex({ at: "children", key: item.key });
-    activityUi.plexPick = { library: browse.server, item: item.key, title: item.title };
-    activityUi.chip = null;
-    $("activity-link-input").value = "";
-    renderActivityPicker();
-  };
+  pick.dataset.kind = item.kind;
+  pick.setAttribute("aria-pressed", String(plexPicked(item)));
+  const name = el("span", "activity-plex-name", item.title);
+  pick.append(plexArt("activity-plex-art", item.art), name);
+  const sub = item.kind === "show" && item.episodes ? plexEpisodeCount(item.episodes) : item.kind === "season" && item.show_title ? item.show_title : "";
+  if (sub) pick.appendChild(el("span", "activity-plex-sub", sub));
+  pick.onclick = () => openPlexItem(item);
   row.appendChild(pick);
   return row;
 }
@@ -21544,17 +21728,24 @@ function renderPlexPicker() {
   }));
   servers.onchange = () => choosePlexServer(servers.value);
   const browsing = signedIn && Boolean(browse.server);
-  $("activity-plex-places").classList.toggle("hidden", !browsing);
+  const show = browsing ? browse.show : null;
+  $("activity-plex-wide").classList.toggle("hidden", !browsing);
+  $("activity-plex-places").classList.toggle("hidden", !browsing || Boolean(show));
   $("activity-plex-search").classList.toggle("hidden", !browsing);
-  $("activity-plex-items").classList.toggle("hidden", !browsing);
+  $("activity-plex-items").classList.toggle("hidden", !browsing || Boolean(show));
+  renderPlexShow();
   $("activity-plex-places").replaceChildren(
     plexPlaceTab(t("ui.continue-watching"), { at: "continue" }),
     ...browse.sections.map(section => plexPlaceTab(section.title, { at: "library", key: section.key, start: 0 })),
   );
-  const items = browse.items.map(plexItemRow);
+  const items = browse.place.at === "search" ? plexSearchRows(browse.items) : browse.items.map(plexItemRow);
   $("activity-plex-items").replaceChildren(...items);
   let note = t("ui.plex-each-viewer-note");
-  if (browse.error) note = browse.error;
+  if (show && show.error) note = show.error;
+  else if (show && show.busy) note = t("ui.loading-episodes");
+  else if (show && !show.list.length) note = t("ui.nothing-here-yet");
+  else if (show) note = t("ui.plex-each-viewer-note");
+  else if (browse.error) note = browse.error;
   else if (browse.busy) note = t("ui.loading-from-plex");
   else if (signedIn && !browse.servers.length) note = t("ui.no-plex-servers-on-this-account");
   else if (browsing && !items.length) note = t("ui.nothing-here-yet");
@@ -21817,6 +22008,7 @@ function openActivityPicker() {
   activityUi.chip = null;
   activityUi.plexPick = null;
   $("activity-link-input").value = "";
+  setPlexWide(false);
   renderActivityPicker();
   showModal("modal-activities");
 }
@@ -21901,9 +22093,13 @@ function initActivityUi() {
   $("activity-youtube-allow").onclick = allowYouTubeForRun;
   $("activity-plex-sign-in").onclick = signInToWatchPlex;
   $("activity-retry").onclick = retryPlexVideo;
+  $("activity-plex-wide").onclick = () => setPlexWide(!activityUi.plexWide);
+  $("activity-plex-search").addEventListener("input", searchPlexSoon);
   $("activity-plex-search").addEventListener("keydown", event => {
     const text = $("activity-plex-search").value.trim();
-    if (event.key === "Enter" && text) browsePlex({ at: "search", text });
+    if (event.key !== "Enter" || !text) return;
+    clearTimeout(activityUi.plexSearchTimer);
+    browsePlex({ at: "search", text });
   });
   $("activity-link-input").addEventListener("input", () => {
     if ($("activity-link-input").value.trim()) {
