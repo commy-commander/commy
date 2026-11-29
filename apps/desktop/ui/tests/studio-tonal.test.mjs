@@ -92,3 +92,16 @@ test("unread and pin counts wear periwinkle with white ink on desktop and web, l
   assert.match(css, /:root \.header-actions > #studio-more-btn\[data-dot\]::after \{ background: var\(--accent\); \}/);
   assert.match(css, /:root \.app\[data-pane\] \.rail-btn\.strip-tile \.strip-badge \{ background: var\(--accent\); color: #ffffff; \}/);
 });
+
+test("mentions of you and other waiting things are orchid, with a clean wash behind the row and no yellow left", () => {
+  const css = readFileSync(new URL("../styles/studio-tonal.css", import.meta.url), "utf8");
+  assert.ok(css.includes('html[data-look="studio"]:root .theme-dark { --accent-2: #b48cff; --accent-2-top: #cdb2ff; --accent-2-ink: #1c0d3f; --accent-2-deep: #7a52d6; --mention-me-ink: #1c0d3f; }'));
+  assert.ok(css.includes('html[data-look="studio"]:root .theme-light { --accent-2: #a57bff; --accent-2-top: #c2a6ff; --accent-2-ink: #1c0d3f; --accent-2-deep: #6a43c8; --mention-me-ink: #1c0d3f; }'));
+  assert.ok(css.includes('html[data-look="studio"]:root .mention.me.mention.me { background: linear-gradient(180deg in oklab, var(--accent-2-top), var(--accent-2));'));
+  assert.match(css, /--mention-wash: linear-gradient\(90deg in oklab, color-mix\(in oklab, var\(--accent-2\) 24%, var\(--bg-raised\)\)/);
+  assert.ok(css.includes('html[data-look="studio"][data-fit="slim"]:root .msg:has(.mention.me) { margin-block: 4px; padding-inline: 12px; border-radius: 18px; background: var(--mention-wash); box-shadow: none; }'));
+  assert.ok(css.includes('html[data-look="studio"][data-fit="slim"]:root .msg:has(.mention.me) + .msg,\nhtml[data-look="studio"][data-fit="slim"]:root .msg + .msg:has(.mention.me) { margin-top: 4px; }'));
+  assert.ok(css.includes('html[data-look="studio"]:root .star { --star-wait: var(--accent-2); }'));
+  assert.ok(css.includes('html[data-look="studio"]:root .msg.flash { animation-name: tonal-msg-flash; }'));
+  assert.doesNotMatch(css, /#ffb347|255, 200, 61/i);
+});

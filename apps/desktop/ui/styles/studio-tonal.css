@@ -521,3 +521,19 @@ html[data-look="studio"]:not([data-fit="slim"]):root :is(.members, .thread-panel
 html[data-look="studio"]:root :is(.count-badge, .server-icon.active + .count-badge, .pin-count, .studio-more-badge) { background: var(--accent); color: #ffffff; }
 html[data-look="studio"]:not([data-fit="slim"]):root .header-actions > #studio-more-btn[data-dot]::after { background: var(--accent); }
 html[data-look="studio"][data-fit="slim"][data-stack="on"]:root .app[data-pane] .rail-btn.strip-tile .strip-badge { background: var(--accent); color: #ffffff; }
+html[data-look="studio"]:root,
+html[data-look="studio"]:root .theme-dark { --accent-2: #b48cff; --accent-2-top: #cdb2ff; --accent-2-ink: #1c0d3f; --accent-2-deep: #7a52d6; --mention-me-ink: #1c0d3f; }
+html[data-look="studio"]:root[data-theme="light"],
+html[data-look="studio"]:root .theme-light { --accent-2: #a57bff; --accent-2-top: #c2a6ff; --accent-2-ink: #1c0d3f; --accent-2-deep: #6a43c8; --mention-me-ink: #1c0d3f; }
+html[data-look="studio"]:root .star { --star-wait: var(--accent-2); }
+html[data-look="studio"]:root .mention.me.mention.me { background: linear-gradient(180deg in oklab, var(--accent-2-top), var(--accent-2)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35); color: var(--accent-2-ink); font-weight: 600; }
+html[data-look="studio"]:root .msg:has(.mention.me) { --mention-wash: linear-gradient(90deg in oklab, color-mix(in oklab, var(--accent-2) 24%, var(--bg-raised)), color-mix(in oklab, var(--accent-2) 9%, var(--bg-raised)) 40%, var(--bg-raised) 85%); }
+html[data-look="studio"]:not([data-fit="slim"]):root .msg:has(.mention.me) { background: var(--mention-wash); }
+html[data-look="studio"][data-fit="slim"]:root .msg:has(.mention.me) { margin-block: 4px; padding-inline: 12px; border-radius: 18px; background: var(--mention-wash); box-shadow: none; }
+html[data-look="studio"][data-fit="slim"]:root .msg:has(.mention.me) + .msg,
+html[data-look="studio"][data-fit="slim"]:root .msg + .msg:has(.mention.me) { margin-top: 4px; }
+html[data-look="studio"]:root .msg.flash { animation-name: tonal-msg-flash; }
+@keyframes tonal-msg-flash {
+  0%, 30% { background: color-mix(in oklab, var(--accent-2) 22%, transparent); }
+  100% { background: transparent; }
+}
