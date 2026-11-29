@@ -3090,7 +3090,16 @@ async fn send_friend_signal(app: &App, to: UserId, signal: safety::FriendSignal,
         safety::FriendSignal::Remove | safety::FriendSignal::Decline => me.without_details(),
         safety::FriendSignal::Request | safety::FriendSignal::Accept => me,
     };
-    send_direct_dm(app, &me, hex.as_deref(), message, "they are offline right now; try again later", note).await
+    let dm = start_direct_dm(app, &me, hex.as_deref(), message, note, || {}).await?;
+    if dm.inboxed {
+        if let PeerSend::Dialing(send) = dm.peer {
+            tauri::async_runtime::spawn(async move {
+                let _ = send.await;
+            });
+        }
+        return Ok(());
+    }
+    finish_direct_dm(dm, "they are offline right now; try again later").await
 }
 
 async fn send_signed_dm(
@@ -3119,11 +3128,34 @@ async fn send_direct_dm_then(
     app: &App,
     me: &UserProfile,
     hex: Option<&str>,
-    mut message: DmMessage,
+    message: DmMessage,
     offline: &str,
     note: Option<String>,
     stored: impl FnOnce(),
 ) -> CmdResult<()> {
+    let dm = start_direct_dm(app, me, hex, message, note, stored).await?;
+    finish_direct_dm(dm, offline).await
+}
+
+enum PeerSend {
+    UnknownDevice,
+    NoNetwork,
+    Dialing(std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send>>),
+}
+
+struct StartedDm {
+    inboxed: bool,
+    peer: PeerSend,
+}
+
+async fn start_direct_dm(
+    app: &App,
+    me: &UserProfile,
+    hex: Option<&str>,
+    mut message: DmMessage,
+    note: Option<String>,
+    stored: impl FnOnce(),
+) -> CmdResult<StartedDm> {
     sign_dm(app, &mut message)?;
     let sender = app.profile_for(me, message.to);
     let to = message.to;
@@ -3131,20 +3163,26 @@ async fn send_direct_dm_then(
     let inboxed = dm_sync::post_inbox(app, to, &envelope).await;
     stored();
     let Some(hex) = hex else {
-        return if inboxed { Ok(()) } else { Err("that person's device is unknown".into()) };
+        return Ok(StartedDm { inboxed, peer: PeerSend::UnknownDevice });
     };
-    let send = {
-        let net = app.net.lock().await;
-        match net.as_ref() {
-            Some(node) => node.send_dm(hex, &envelope),
-            None if inboxed => return Ok(()),
-            None => return Err("network is not ready yet".into()),
-        }
+    let net = app.net.lock().await;
+    let peer = match net.as_ref() {
+        Some(node) => PeerSend::Dialing(Box::pin(node.send_dm(hex, &envelope))),
+        None => PeerSend::NoNetwork,
     };
-    match send.await {
-        Ok(()) => Ok(()),
-        Err(_) if inboxed => Ok(()),
-        Err(_) => Err(offline.to_string()),
+    Ok(StartedDm { inboxed, peer })
+}
+
+async fn finish_direct_dm(dm: StartedDm, offline: &str) -> CmdResult<()> {
+    match dm.peer {
+        PeerSend::Dialing(send) => match send.await {
+            Ok(()) => Ok(()),
+            Err(_) if dm.inboxed => Ok(()),
+            Err(_) => Err(offline.to_string()),
+        },
+        _ if dm.inboxed => Ok(()),
+        PeerSend::UnknownDevice => Err("that person's device is unknown".into()),
+        PeerSend::NoNetwork => Err("network is not ready yet".into()),
     }
 }
 
@@ -3421,6 +3459,30 @@ fn reach_of_report(owner: Option<CmdResult<()>>, host: Result<commy_sync::report
         (Some(Ok(())), Err(problem)) => Ok(ReportSent { owner: true, host: None, host_problem: Some(problem) }),
         (Some(Err(owner_problem)), Err(_)) => Err(owner_problem),
         (None, Err(problem)) => Err(format!("the report was not sent: {problem}")),
+    }
+}
+
+#[cfg(test)]
+mod direct_dm_tests {
+    use super::*;
+
+    fn dialing(answer: anyhow::Result<()>) -> PeerSend {
+        PeerSend::Dialing(Box::pin(async move { answer }))
+    }
+
+    #[tokio::test]
+    async fn a_message_in_their_inbox_counts_as_sent_whatever_the_direct_send_did() {
+        assert!(finish_direct_dm(StartedDm { inboxed: true, peer: dialing(Err(anyhow::anyhow!("unreachable"))) }, "offline").await.is_ok());
+        assert!(finish_direct_dm(StartedDm { inboxed: true, peer: PeerSend::UnknownDevice }, "offline").await.is_ok());
+        assert!(finish_direct_dm(StartedDm { inboxed: true, peer: PeerSend::NoNetwork }, "offline").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn without_the_inbox_only_a_confirmed_direct_send_counts() {
+        assert!(finish_direct_dm(StartedDm { inboxed: false, peer: dialing(Ok(())) }, "offline").await.is_ok());
+        assert_eq!(finish_direct_dm(StartedDm { inboxed: false, peer: dialing(Err(anyhow::anyhow!("unreachable"))) }, "offline").await.unwrap_err(), "offline");
+        assert_eq!(finish_direct_dm(StartedDm { inboxed: false, peer: PeerSend::UnknownDevice }, "offline").await.unwrap_err(), "that person's device is unknown");
+        assert_eq!(finish_direct_dm(StartedDm { inboxed: false, peer: PeerSend::NoNetwork }, "offline").await.unwrap_err(), "network is not ready yet");
     }
 }
 

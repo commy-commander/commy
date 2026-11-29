@@ -823,12 +823,33 @@ test("a friend request is a tungsten card with an Accept key and a plain x, and 
   assert.match(rule(".dm-thread.pt-wait + .dm-thread.pt-wait"), /margin-top: 8px;/);
   assert.match(rule(".dm-thread.pt-wait.pt-wait-held"), /display: none;/);
   assert.match(rule(".dm-thread.pt-wait:has(.friend-note:not(.hidden))"), /height: 84px; min-height: 84px;/);
-  assert.match(rule(".pt-wait .dm-name"), /font: 700 16px\/1 var\(--font\); color: inherit;/);
-  assert.match(rule(".pt-wait .pt-wait-line"), /font: 500 13\.5px\/1 var\(--font\);/);
+  assert.match(rule(".pt-wait .dm-name"), /font: 700 16px\/1\.15 var\(--font\); color: inherit;/);
+  assert.match(rule(".pt-wait .pt-wait-line"), /font: 500 13\.5px\/1\.15 var\(--font\);/);
   assert.match(rule(".pt-wait .friend-note"), /font: 400 13px\/1\.15 var\(--font\); color: inherit;/);
   assert.match(rule(".pt-wait .friend-yes"), /height: 44px;\s+padding: 0 18px;[\s\S]*background: var\(--pillow-top\), var\(--accent-2-ink\);[\s\S]*font: 600 14\.5px\/1 var\(--font\);/);
   assert.match(rule(".pt-wait .friend-no"), /width: 44px;\s+height: 44px;[\s\S]*background: none;/);
   assert.match(rule(".pt-wait-rest"), /height: 50px;\s+padding: 0 12px;/);
+});
+
+test("a long name on a friend request card ends in dots instead of running under Accept", () => {
+  const rule = selector => {
+    const at = css.indexOf(`html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] ${selector} {`);
+    assert.notEqual(at, -1, selector);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(rule(".pt-wait .dm-meta"), /grid-template-columns: minmax\(0, 1fr\);/);
+  for (const selector of [".pt-wait .dm-name", ".pt-wait .pt-wait-line"]) {
+    assert.match(rule(selector), /display: block; overflow: hidden;[\s\S]*white-space: nowrap; text-overflow: ellipsis;/, selector);
+  }
+});
+
+test("Accept and the x on a friend request stay pressed until the answer is sent, so a second tap can't send it twice", () => {
+  const app = read("scripts", "app.js");
+  const styles = read("styles", "styles.css");
+  assert.match(app, /yes\.onclick = e => \{\n\s+e\.stopPropagation\(\);\n\s+answerFriendRequest\(row, req, "accept"\);/);
+  assert.match(app, /no\.onclick = e => \{\n\s+e\.stopPropagation\(\);\n\s+answerFriendRequest\(row, req, "decline"\);/);
+  assert.match(app, /async function answerFriendRequest\(row, req, action\) \{\n\s+if \(row\.classList\.contains\("answering"\)\) return;[\s\S]*for \(const key of keys\) key\.disabled = true;\n\s+await friendAction\(req\.id, action, req\.name\);/);
+  assert.ok(styles.includes(".friend-request.answering > button { opacity: .55; }"));
 });
 
 test("the Messages glue builds the card, the compose key and the side column from the app's own rows", () => {

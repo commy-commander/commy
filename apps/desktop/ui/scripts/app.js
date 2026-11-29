@@ -15394,6 +15394,16 @@ async function friendAction(userId, action, name, note) {
   }
 }
 
+async function answerFriendRequest(row, req, action) {
+  if (row.classList.contains("answering")) return;
+  const keys = [...row.querySelectorAll("button")];
+  row.classList.add("answering");
+  for (const key of keys) key.disabled = true;
+  await friendAction(req.id, action, req.name);
+  row.classList.remove("answering");
+  for (const key of keys) key.disabled = false;
+}
+
 function friendButton(person, onDone) {
   const st = friendState(person.id);
   const labels = { none: t("ui.add-friend"), outgoing: t("ui.request-sent-2"), incoming: t("ui.accept-friend"), friend: t("ui.friends-2") };
@@ -22761,14 +22771,14 @@ async function renderDmThreads() {
       yes.appendChild(svgIcon("check", 16));
       yes.onclick = e => {
         e.stopPropagation();
-        friendAction(req.id, "accept", req.name);
+        answerFriendRequest(row, req, "accept");
       };
       const no = el("button", "icon-btn friend-no");
       no.title = t("ui.decline");
       no.appendChild(svgIcon("close", 16));
       no.onclick = e => {
         e.stopPropagation();
-        friendAction(req.id, "decline", req.name);
+        answerFriendRequest(row, req, "decline");
       };
       row.append(yes, no);
       list.appendChild(row);

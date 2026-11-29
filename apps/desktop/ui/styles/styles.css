@@ -5457,6 +5457,7 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .invite-card-sub { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .friend-request .icon-btn { width: 28px; height: 28px; flex: none; }
+.friend-request.answering > button { opacity: .55; }
 .friend-note { height: 16px; line-height: 16px; }
 .add-friend-who { display: flex; align-items: center; gap: 10px; }
 .add-friend-who .avatar { flex: none; }

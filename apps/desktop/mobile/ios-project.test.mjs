@@ -116,8 +116,10 @@ test("the extension shows a preview only when the named sender signed it", async
   assert.ok(extension.includes("Curve25519.Signing.PublicKey(rawRepresentation: signer)"));
 });
 
-test("the share menu opens as the full-width sheet on iPhone and only points at the screen on iPad", async () => {
+test("the share menu rises from the bottom on every iPhone, the unfolded iPhone Duo too, and only points at the screen when it is a popover", async () => {
   const { readFileSync } = await import("node:fs");
   const swift = readFileSync(new URL("../apple-sign-in/ios/Sources/ShareSheet.swift", import.meta.url), "utf8");
-  assert.match(swift, /if UIDevice\.current\.userInterfaceIdiom == \.pad, let popover = menu\.popoverPresentationController \{/);
+  assert.match(swift, /if UIDevice\.current\.userInterfaceIdiom != \.pad \{\n\s+AppleSignInPlugin\.riseFromBottom\(menu\)\n\s+\}\n\s+if let popover = menu\.popoverPresentationController \{\n\s+popover\.sourceView = host\.view/);
+  assert.match(swift, /menu\.modalPresentationStyle = \.pageSheet/);
+  assert.match(swift, /sheet\.detents = \[\.medium\(\), \.large\(\)\]/);
 });

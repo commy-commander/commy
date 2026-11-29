@@ -28,13 +28,22 @@ extension AppleSignInPlugin {
         answered = true
         invoke.resolve(ShareResult(shared: completed))
       }
-      if UIDevice.current.userInterfaceIdiom == .pad, let popover = menu.popoverPresentationController {
+      if UIDevice.current.userInterfaceIdiom != .pad {
+        AppleSignInPlugin.riseFromBottom(menu)
+      }
+      if let popover = menu.popoverPresentationController {
         popover.sourceView = host.view
         popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 1, width: 1, height: 1)
         popover.permittedArrowDirections = []
       }
       host.present(menu, animated: true)
     }
+  }
+
+  private static func riseFromBottom(_ menu: UIViewController) {
+    menu.modalPresentationStyle = .pageSheet
+    guard #available(iOS 15.0, *), let sheet = menu.sheetPresentationController else { return }
+    sheet.detents = [.medium(), .large()]
   }
 
   private static func frontScreen() -> UIViewController? {

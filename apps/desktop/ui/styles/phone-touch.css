@@ -633,9 +633,9 @@ html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread.pt-w
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread.pt-wait.pt-wait-held { display: none; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .dm-thread.pt-wait:has(.friend-note:not(.hidden)) { height: 84px; min-height: 84px; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .presence-dot { display: none; }
-html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .dm-meta { gap: 6px; }
-html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .dm-name { font: 700 16px/1 var(--font); color: inherit; white-space: nowrap; }
-html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .pt-wait-line { display: block; font: 500 13.5px/1 var(--font); white-space: nowrap; }
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .dm-meta { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .dm-name { display: block; overflow: hidden; font: 700 16px/1.15 var(--font); color: inherit; white-space: nowrap; text-overflow: ellipsis; }
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .pt-wait-line { display: block; overflow: hidden; font: 500 13.5px/1.15 var(--font); white-space: nowrap; text-overflow: ellipsis; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .friend-note { font: 400 13px/1.15 var(--font); color: inherit; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .pt-wait .friend-yes {
   display: inline-flex;
