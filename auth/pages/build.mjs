@@ -30,8 +30,8 @@ await Promise.all([
   build({ entryPoints: [join(src, "pages.css")], outfile: join(out, "pages.css"), bundle: true, minify: true, logLevel: "warning", loader: { ".woff2": "file" }, assetNames: "[name]-[hash]" }),
 ]);
 
-await copyFile(join(src, "logo.svg"), join(out, "logo.svg"));
+for (const name of ["logo.svg", "favicon.svg", "apple-touch-icon.png"]) await copyFile(join(src, name), join(out, name));
 
-const VERSIONED = ["client.js", "pages.css", "logo.svg"];
+const VERSIONED = ["client.js", "pages.css", "logo.svg", "favicon.svg", "apple-touch-icon.png"];
 const assets = Object.fromEntries(await Promise.all(VERSIONED.map(async (name) => [name, await contentHash(join(out, name))])));
 await writeFile(join(out, "assets.json"), JSON.stringify(assets));

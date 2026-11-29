@@ -12,7 +12,7 @@ import { accessToken } from "../src/access.js";
 import { buildAuthOptions } from "../src/auth.js";
 import { discoveryDocument, loadConfig } from "../src/config.js";
 import { createRequestHandler } from "../src/http.js";
-import { createPages, escapeHtml, linksFromHeader, safeLink, scriptJson, SITE_LINKS_HEADER, siteLinks } from "../src/pages.js";
+import { createPages, escapeHtml, linksFromHeader, pageDocument, safeLink, scriptJson, SITE_LINKS_HEADER, siteLinks } from "../src/pages.js";
 import { accountError, createLoaders, isPagePath, providersFrom } from "../pages/src/loaders.js";
 
 const ORIGIN = "http://localhost:3001";
@@ -236,6 +236,15 @@ test("assets are cached for good only at their own version", async () => {
   const fontRes = await page(`/api/auth/commy/pages/${font}`);
   assert.equal(fontRes.headers.get("content-type"), "font/woff2");
   assert.match(fontRes.headers.get("cache-control"), /immutable/);
+  const favicon = body.match(/<link rel="icon" href="(\/api\/auth\/commy\/pages\/favicon\.svg\?v=[0-9a-f]+)" type="image\/svg\+xml">/)[1];
+  const faviconRes = await page(favicon);
+  assert.equal(faviconRes.headers.get("content-type"), "image/svg+xml");
+  assert.match(faviconRes.body, /prefers-color-scheme:light/);
+  const touch = await page(body.match(/<link rel="apple-touch-icon" href="(\/api\/auth\/commy\/pages\/apple-touch-icon\.png\?v=[0-9a-f]+)">/)[1]);
+  assert.equal(touch.status, 200);
+  assert.equal(touch.headers.get("content-type"), "image/png");
+  assert.match(touch.headers.get("cache-control"), /immutable/);
+  assert.match(body, /<meta name="theme-color" content="#0b0e24">/);
   for (const hidden of ["server.js", "assets.json", "..%2Fpackage.json"]) {
     assert.equal((await page(`/api/auth/commy/pages/${hidden}`)).status, 404, hidden);
   }
@@ -337,4 +346,11 @@ test("loaders read only what each page shows", async () => {
   assert.equal(accountError("SOMETHING_NEW"), "Sign-in did not complete, please try again.");
   assert.equal(accountError("constructor"), "Sign-in did not complete, please try again.");
   assert.equal(accountError(""), "");
+});
+
+test("a server with its own logo keeps it as the browser icon", () => {
+  const site = { name: "Pixel", logo: "https://pixel.example/logo.png", links: { home: "/" } };
+  const html = pageDocument({ loaded: { title: "Account" }, html: "", data: { turnstile: false }, site, assets: { script: "/c.js", style: "/p.css", icons: null } });
+  assert.match(html, /<link rel="icon" href="https:\/\/pixel\.example\/logo\.png">/);
+  assert.doesNotMatch(html, /apple-touch-icon|favicon\.svg/);
 });

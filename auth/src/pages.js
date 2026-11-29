@@ -70,6 +70,7 @@ const CONTENT_TYPES = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".woff2": "font/woff2",
 };
 const SERVER_ONLY = new Set(["server.js", "assets.json"]);
@@ -107,13 +108,21 @@ function footerLinks(site, consentSettings) {
   return items.join("");
 }
 
+function iconLinks(site, icons) {
+  if (!icons) return `<link rel="icon" href="${escapeHtml(site.logo)}">`;
+  return [
+    `<link rel="icon" href="${escapeHtml(icons.svg)}" type="image/svg+xml">`,
+    `<link rel="apple-touch-icon" href="${escapeHtml(icons.touch)}">`,
+  ].join("");
+}
+
 export function pageDocument({ loaded, html, data, site, assets }) {
   const consentSettings = data.turnstile;
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-    '<meta name="theme-color" content="#090a0e">',
+    '<meta name="theme-color" content="#0b0e24">',
     headTags(loaded),
-    `<link rel="icon" href="${escapeHtml(site.logo)}">`,
+    iconLinks(site, assets.icons),
     `<link rel="stylesheet" href="${escapeHtml(assets.style)}">`,
     "</head><body>",
     '<a href="#commy-page" class="skip-link">Skip to content</a>',
@@ -148,7 +157,9 @@ export function createPages({ auth, config, discovery, env = process.env, dist =
   const assetBase = `${basePath}${PAGE_ASSETS_PATH}`;
   const assetUrl = (name) => `${assetBase}/${name}?v=${built.files[name].version}`;
   const links = siteLinks(env);
-  const logo = safeLink(env.COMMY_LOGO_URL) ?? assetUrl("logo.svg");
+  const customLogo = safeLink(env.COMMY_LOGO_URL);
+  const logo = customLogo ?? assetUrl("logo.svg");
+  const icons = customLogo ? null : { svg: assetUrl("favicon.svg"), touch: assetUrl("apple-touch-icon.png") };
   const host = new URL(config.baseURL).host;
   const standalone = env.COMMY_PAGES !== "false";
   const serverModule = import(join(dist, "server.js")).then((mod) => (built.server = mod));
@@ -185,7 +196,7 @@ export function createPages({ auth, config, discovery, env = process.env, dist =
   }
 
   function assets() {
-    return { script: assetUrl("client.js"), style: assetUrl("pages.css") };
+    return { script: assetUrl("client.js"), style: assetUrl("pages.css"), icons };
   }
 
   async function servePage(req, res, url) {
