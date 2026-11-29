@@ -2197,8 +2197,15 @@ async function mockInvoke(cmd, args = {}) {
       return null;
     }
     case "delete_role":
-    case "set_member_role":
+    case "set_member_role": {
+      const server = mock.servers[args.serverId];
+      if (!server) return null;
+      const toggle = roles => args.grant ? [...new Set([...(roles || []), args.roleId])] : (roles || []).filter(id => id !== args.roleId);
+      const member = (server.members || []).find(m => m.id === args.userId);
+      if (member) member.roles = toggle(member.roles);
+      else if (args.userId === "me") server.myRoles = toggle(server.myRoles);
       return null;
+    }
     case "open_url":
       window.open(args.url, "_blank");
       return null;

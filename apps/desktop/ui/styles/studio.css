@@ -1429,6 +1429,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .awaited-bar {
   font: 400 13px/1 var(--font);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .main > .awaited-bar { translate: 0 26px; }
+html[data-look="studio"]:not([data-fit="slim"]) .main:has(> .dm-request-bar:not(.hidden)) > .awaited-bar,
+html[data-look="studio"]:not([data-fit="slim"]) .main:has(> .reply-bar:not(.hidden)) > .awaited-bar { translate: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .main > .awaited-bar:not(.hidden) + .typing-strip { translate: 0 -32px; }
 html[data-look="studio"]:not([data-fit="slim"]) .awaited-bar .awaited-icon { color: var(--accent-2); }
 html[data-look="studio"]:not([data-fit="slim"]) .awaited-bar .awaited-icon svg { width: 15px !important; height: 15px !important; }

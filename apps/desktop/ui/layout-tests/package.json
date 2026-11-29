@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "ux-bench": "node ux-bench/run.mjs"
   },
   "devDependencies": {
     "playwright": "1.64.1"
