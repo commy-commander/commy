@@ -141,8 +141,14 @@ pub fn rides_plain(payload: &WirePayload) -> bool {
     match payload {
         WirePayload::SyncRequest => true,
         WirePayload::SyncResponse { server, recent_messages, .. } => recent_messages.is_empty() && older_apps_may_still_join(server),
+        WirePayload::Signed(signed) => is_community_grant(&signed.event),
+        WirePayload::Event(event) => is_community_grant(event),
         _ => false,
     }
+}
+
+fn is_community_grant(event: &commy_core::ServerEvent) -> bool {
+    matches!(event, commy_core::ServerEvent::CommunityKeyGrant { .. })
 }
 
 pub fn seal_with(keys: Option<&ServerKeys>, server: ServerId, payload: WirePayload) -> WirePayload {
@@ -372,6 +378,27 @@ mod tests {
         assert!(!newcomer.may_send(&message("plain")), "nothing goes out in plain");
         let again = with_given(owners.clone(), Some(invite));
         assert_eq!(again.held.len(), owners.held.len(), "a key already held is not added twice");
+    }
+
+    #[test]
+    fn a_member_without_the_key_can_still_ask_for_it_and_be_answered_in_plain() {
+        let (mut state, channel, owner) = commy_core::test_support::fixture();
+        let server = state.server.id;
+        let mut ring = community_ring(&mut state, owner);
+        let owners = server_keys(&state, &ring);
+        let keyless = ServerKeys { keyed: true, ..ServerKeys::default() };
+        let member = commy_core::test_support::join(&mut state, "member");
+        let ask = ring.task_events(&state, KeyScope::Community, commy_core::channel_key::KeyTask::Release { me: member }, 0).remove(0);
+        let sent = seal_with(Some(&keyless), server, WirePayload::Event(ask.clone()));
+        assert_eq!(sent, WirePayload::Event(ask), "the ask goes out as it is");
+        assert!(keyless.may_send(&sent));
+        let (key, _) = owners.sealing.clone().unwrap();
+        let answer = ring.grant_events(&state, KeyScope::Community, key, &[member]).remove(0);
+        let signed = WirePayload::Signed(commy_core::action::SignedEvent::sign(server, owner, 0, answer, &commy_core::test_support::identity_for(owner)));
+        assert_eq!(seal_with(Some(&owners), server, signed.clone()), signed, "the grant is already sealed to its reader");
+        assert!(owners.may_send(&signed));
+        let words = WirePayload::Event(ServerEvent::MessageCreate { message: Message::new(channel, member, "still hidden") });
+        assert!(!keyless.may_send(&seal_with(Some(&keyless), server, words)), "everything else waits for the key");
     }
 
     #[test]

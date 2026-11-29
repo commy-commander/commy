@@ -262,7 +262,7 @@ impl KeyHolder {
         let Some((me, identity)) = &self.me else { return Vec::new() };
         let mut ring = Keyring::unlock_scope(state, scope, *me, identity);
         let now = chrono::Utc::now().timestamp_millis();
-        let mut events = match task_for(state, scope, *me, &ring) {
+        let mut events = match task_for(state, scope, *me, &ring, now) {
             Some(task) => ring.task_events(state, scope, task, now),
             None => Vec::new(),
         };
@@ -330,8 +330,9 @@ impl KeyHolder {
             .chain(private)
             .filter(|scope| {
                 let ring = Keyring::unlock_scope(state, *scope, *me, identity);
-                let days = *scope == KeyScope::Community && self.day_work(state, chrono::Utc::now().timestamp_millis()).is_some();
-                days || task_for(state, *scope, *me, &ring).is_some()
+                let now = chrono::Utc::now().timestamp_millis();
+                let days = *scope == KeyScope::Community && self.day_work(state, now).is_some();
+                days || task_for(state, *scope, *me, &ring, now).is_some()
             })
             .collect()
     }
@@ -351,10 +352,10 @@ enum DayWork {
     Keys(DayKeyring, day_keys::DayTask),
 }
 
-fn task_for(state: &ServerState, scope: KeyScope, me: UserId, ring: &Keyring) -> Option<channel_key::KeyTask> {
+fn task_for(state: &ServerState, scope: KeyScope, me: UserId, ring: &Keyring, now: i64) -> Option<channel_key::KeyTask> {
     match scope {
         KeyScope::Channel(channel) => channel_key::key_task(state, channel, me, ring),
-        KeyScope::Community => channel_key::community_key_task(state, me, ring),
+        KeyScope::Community => channel_key::community_key_task_at(state, me, ring, now),
     }
 }
 

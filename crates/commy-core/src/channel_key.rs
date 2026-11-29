@@ -545,6 +545,33 @@ pub fn community_key_task(state: &ServerState, me: UserId, ring: &Keyring) -> Op
     (!to.is_empty()).then_some(KeyTask::Grant { key: newest, to })
 }
 
+pub const ASK_AGAIN_MS: i64 = 60_000;
+
+pub fn community_key_task_at(state: &ServerState, me: UserId, ring: &Keyring, now: i64) -> Option<KeyTask> {
+    match community_key_task(state, me, ring) {
+        Some(KeyTask::Release { .. }) if asked_lately(state, me, now) => None,
+        Some(task) => Some(task),
+        None => stuck_without_key(state, me, ring, now).then_some(KeyTask::Release { me }),
+    }
+}
+
+fn asked_lately(state: &ServerState, me: UserId, now: i64) -> bool {
+    state.action_time(&KeyScope::Community.grant_subject(me)).is_some_and(|at| now.saturating_sub(at) < ASK_AGAIN_MS)
+}
+
+fn stuck_without_key(state: &ServerState, me: UserId, ring: &Keyring, now: i64) -> bool {
+    let server = &state.server;
+    let keys = state.community_keys();
+    let settled = |at: i64| now.saturating_sub(at) >= ASK_AGAIN_MS;
+    let joined_a_while_ago = server.members.iter().any(|m| m.user == me && settled(m.joined_at.timestamp_millis()));
+    server.is_current_member(me)
+        && joined_a_while_ago
+        && state.identity_of(me).is_some()
+        && keys.newest().is_some_and(|newest| settled(newest.at))
+        && !keys.keys.iter().any(|record| ring.holds(record.id))
+        && !asked_lately(state, me, now)
+}
+
 #[derive(Serialize, Deserialize)]
 struct Body {
     content: String,
@@ -1260,6 +1287,84 @@ mod tests {
         let newest = state.community_keys().newest().unwrap().id;
         assert_ne!(newest, held);
         assert_eq!(community_secret(&state, owner), Some(newest), "the owner holds the newest key");
+    }
+
+    fn signed_task(state: &mut ServerState, me: UserId, task: KeyTask, at: i64) {
+        let mut ring = Keyring::unlock_community(state, me, &identity_for(me));
+        let events = ring.task_events(state, KeyScope::Community, task, at);
+        sign_and_apply(state, me, events, |state, event| state.signing_time(event, at));
+    }
+
+    #[test]
+    fn a_member_who_never_got_the_key_asks_again_and_a_holder_answers() {
+        let (mut owners, _, owner) = fixture();
+        settle_community(&mut owners, owner);
+        let member = join(&mut owners, "member");
+        let mut theirs = owners.clone();
+        let now = chrono::Utc::now().timestamp_millis();
+        let ring = Keyring::unlock_community(&owners, owner, &identity_for(owner));
+        let task = community_key_task_at(&owners, owner, &ring, now).unwrap();
+        signed_task(&mut owners, owner, task, now);
+        let newest = owners.community_keys().newest().unwrap().id;
+        assert_eq!(community_secret(&owners, member), Some(newest), "the owner's copy already has a grant for the member");
+        assert_eq!(community_secret(&theirs, member), None, "but it never reached the member");
+
+        let ring = Keyring::unlock_community(&theirs, member, &identity_for(member));
+        assert_eq!(community_key_task(&theirs, member, &ring), None, "without asking the member would wait forever");
+        assert_eq!(community_key_task_at(&theirs, member, &ring, now), None, "a fresh member waits a moment first");
+        let later = now + ASK_AGAIN_MS;
+        assert_eq!(community_key_task_at(&theirs, member, &ring, later), Some(KeyTask::Release { me: member }));
+
+        let mut ask = Keyring::unlock_community(&theirs, member, &identity_for(member));
+        let events = ask.task_events(&theirs, KeyScope::Community, KeyTask::Release { me: member }, later);
+        sign_and_apply(&mut theirs, member, events.clone(), |state, event| state.signing_time(event, later));
+        sign_and_apply(&mut owners, member, events, |state, event| state.signing_time(event, later));
+        let ring = Keyring::unlock_community(&theirs, member, &identity_for(member));
+        assert_eq!(community_key_task_at(&theirs, member, &ring, later + 1_000), None, "one ask a minute at most");
+        assert_eq!(community_key_task_at(&theirs, member, &ring, later + ASK_AGAIN_MS + 1), Some(KeyTask::Release { me: member }));
+
+        let ring = Keyring::unlock_community(&owners, owner, &identity_for(owner));
+        let answer = community_key_task_at(&owners, owner, &ring, later + 1_000).unwrap();
+        assert_eq!(answer, KeyTask::Grant { key: newest, to: vec![member] });
+        let mut ring = Keyring::unlock_community(&owners, owner, &identity_for(owner));
+        let events = ring.task_events(&owners, KeyScope::Community, answer, later + 1_000);
+        sign_and_apply(&mut theirs, owner, events, |state, event| state.signing_time(event, later + 1_000));
+        assert_eq!(community_secret(&theirs, member), Some(newest));
+        let ring = Keyring::unlock_community(&theirs, member, &identity_for(member));
+        assert_eq!(community_key_task_at(&theirs, member, &ring, later + 10 * ASK_AGAIN_MS), None, "nothing more to ask for");
+    }
+
+    #[test]
+    fn a_member_holding_an_older_key_does_not_ask() {
+        let (mut state, _, owner) = fixture();
+        let member = join(&mut state, "member");
+        settle_community(&mut state, owner);
+        let before = state.community_keys().newest().unwrap().id;
+        let mut ring = Keyring::unlock_community(&state, owner, &identity_for(owner));
+        let rotate = ring.task_events(&state, KeyScope::Community, KeyTask::Rotate { links: vec![before] }, chrono::Utc::now().timestamp_millis());
+        state.apply(rotate[0].clone()).unwrap();
+        let ring = Keyring::unlock_community(&state, member, &identity_for(member));
+        assert!(ring.holds(before));
+        let later = chrono::Utc::now().timestamp_millis() + 10 * ASK_AGAIN_MS;
+        assert_eq!(community_key_task_at(&state, member, &ring, later), None);
+    }
+
+    #[test]
+    fn a_grant_this_device_cannot_open_is_given_back_at_most_once_a_minute() {
+        let (mut state, _, owner) = fixture();
+        settle_community(&mut state, owner);
+        let member = join(&mut state, "member");
+        let other = join(&mut state, "other");
+        let owners = Keyring::unlock_community(&state, owner, &identity_for(owner));
+        let (newest, secret) = owners.newest_in(&state, KeyScope::Community).map(|(id, s)| (id, s.clone())).unwrap();
+        let server = state.server.id;
+        let wrong = SealedKey::seal(server, KeyScope::Community, member, &identity_for(other).public(), newest, &secret).unwrap();
+        let now = chrono::Utc::now().timestamp_millis() + ASK_AGAIN_MS;
+        sign_and_apply(&mut state, owner, vec![ServerEvent::CommunityKeyGrant { server, user: member, grant: wrong }], |_, _| now);
+        let ring = Keyring::unlock_community(&state, member, &identity_for(member));
+        assert_eq!(community_key_task(&state, member, &ring), Some(KeyTask::Release { me: member }));
+        assert_eq!(community_key_task_at(&state, member, &ring, now + 1_000), None, "a grant was just written");
+        assert_eq!(community_key_task_at(&state, member, &ring, now + ASK_AGAIN_MS), Some(KeyTask::Release { me: member }));
     }
 
     #[test]
