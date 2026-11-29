@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
@@ -9,21 +9,32 @@ pub const MAGIC: &[u8] = b"commy-sealed-v1\n";
 const NONCE_BYTES: usize = 12;
 
 static DEVICE_KEY: OnceLock<[u8; 32]> = OnceLock::new();
-static FOLDER_KEY: OnceLock<(PathBuf, [u8; 32])> = OnceLock::new();
+static FOLDER_KEY: RwLock<Option<(PathBuf, [u8; 32])>> = RwLock::new(None);
 
 pub fn install(key: [u8; 32]) -> bool {
     DEVICE_KEY.set(key).is_ok()
 }
 
 pub fn install_folder(dir: &Path, key: [u8; 32]) -> bool {
-    FOLDER_KEY.set((dir.to_path_buf(), key)).is_ok()
+    let mut open = FOLDER_KEY.write().unwrap_or_else(|e| e.into_inner());
+    let fresh = open.as_ref().is_none_or(|(held_dir, held)| held_dir != dir || *held != key);
+    *open = Some((dir.to_path_buf(), key));
+    fresh
 }
 
-fn key_for(path: &Path) -> Option<&'static [u8; 32]> {
-    match FOLDER_KEY.get() {
-        Some((dir, key)) if path.starts_with(dir) => Some(key),
-        _ => DEVICE_KEY.get(),
+pub fn close_folder() {
+    *FOLDER_KEY.write().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn folder_key_for(path: &Path) -> Option<[u8; 32]> {
+    match FOLDER_KEY.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        Some((dir, key)) if path.starts_with(dir) => Some(*key),
+        _ => None,
     }
+}
+
+fn key_for(path: &Path) -> Option<[u8; 32]> {
+    folder_key_for(path).or_else(|| DEVICE_KEY.get().copied())
 }
 
 pub fn reseal_for_folder(path: &Path, folder_key: &[u8; 32]) -> io::Result<bool> {
@@ -73,13 +84,21 @@ pub fn open_with(key: Option<&[u8; 32]>, bytes: Vec<u8>) -> io::Result<Vec<u8>> 
 
 pub fn seal(path: &Path, plain: &[u8]) -> Vec<u8> {
     match key_for(path) {
-        Some(key) => seal_with(key, plain),
+        Some(key) => seal_with(&key, plain),
         None => plain.to_vec(),
     }
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
-    open_with(key_for(path), std::fs::read(path)?)
+    open_either(folder_key_for(path), DEVICE_KEY.get(), std::fs::read(path)?)
+}
+
+fn open_either(folder_key: Option<[u8; 32]>, device_key: Option<&[u8; 32]>, bytes: Vec<u8>) -> io::Result<Vec<u8>> {
+    let Some(folder_key) = folder_key else { return open_with(device_key, bytes) };
+    match open_with(Some(&folder_key), bytes.clone()) {
+        Err(e) if e.kind() == io::ErrorKind::InvalidData && device_key.is_some() => open_with(device_key, bytes).map_err(|_| e),
+        opened => opened,
+    }
 }
 
 pub fn read_to_string(path: &Path) -> io::Result<String> {
@@ -138,7 +157,7 @@ mod tests {
         let folder_key = [9u8; 32];
         std::fs::write(folder.join("old.json"), b"older").unwrap();
         assert!(install_folder(&folder, folder_key));
-        assert!(!install_folder(&folder, [1; 32]), "one folder per process");
+        assert!(!install_folder(&folder, folder_key), "the same folder and key again changes nothing");
 
         write(&folder.join("dms.json"), b"secret").unwrap();
         let raw = std::fs::read(folder.join("dms.json")).unwrap();
@@ -151,7 +170,29 @@ mod tests {
         assert!(reseal_for_folder(&folder.join("old.json"), &folder_key).unwrap());
         assert!(!reseal_for_folder(&folder.join("old.json"), &folder_key).unwrap());
         assert_eq!(read(&folder.join("old.json")).unwrap(), b"older");
+
+        let next = base.join("accounts").join("b");
+        std::fs::create_dir_all(&next).unwrap();
+        let next_key = [4u8; 32];
+        assert!(install_folder(&next, next_key), "another account opened in place brings its own key");
+        write(&next.join("profile.json"), b"second account").unwrap();
+        assert_eq!(open_with(Some(&next_key), std::fs::read(next.join("profile.json")).unwrap()).unwrap(), b"second account");
+        assert!(read(&folder.join("dms.json")).is_err(), "the closed account's files stay closed");
+        close_folder();
+        write(&next.join("after.json"), b"plain").unwrap();
+        assert_eq!(std::fs::read(next.join("after.json")).unwrap(), b"plain", "nothing uses a closed folder's key");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_file_sealed_with_the_device_key_still_opens_inside_a_locked_folder() {
+        let device = [3u8; 32];
+        let folder = [5u8; 32];
+        assert_eq!(open_either(Some(folder), Some(&device), seal_with(&device, b"written before")).unwrap(), b"written before");
+        assert_eq!(open_either(Some(folder), Some(&device), seal_with(&folder, b"usual")).unwrap(), b"usual");
+        assert_eq!(open_either(Some(folder), None, seal_with(&device, b"lost")).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(open_either(Some(folder), Some(&device), seal_with(&[6; 32], b"neither")).is_err());
+        assert_eq!(open_either(None, Some(&device), seal_with(&device, b"device")).unwrap(), b"device");
     }
 
     #[test]

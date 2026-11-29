@@ -54,6 +54,7 @@ pub async fn close(handle: &AppHandle) {
     }
     crate::forget_account_statics();
     app.forget_account();
+    commy_core::at_rest::close_folder();
     tracing::info!(stopped, "the account is closed; this copy of Commy can open another one");
     RELOAD_PENDING.store(true, std::sync::atomic::Ordering::SeqCst);
 }

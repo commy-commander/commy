@@ -133,12 +133,18 @@ pub fn load_or_create(dir: &Path) -> io::Result<Identity> {
                 return Ok(Identity::from_bytes(&secret));
             }
         }
-        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => set_aside(dir, &path)?,
         Err(e) => return Err(e),
     }
     let identity = Identity::generate();
     write_secret_atomically(dir, &path, &to_hex(&identity.to_bytes()))?;
     Ok(identity)
+}
+
+fn set_aside(dir: &Path, path: &Path) -> io::Result<()> {
+    let aside = dir.join(format!("{IDENTITY_FILE}.unreadable-{}", to_hex(&rand::random::<[u8; 6]>())));
+    std::fs::rename(path, aside)
 }
 
 fn write_secret_atomically(dir: &Path, path: &Path, contents: &str) -> io::Result<()> {
@@ -426,6 +432,22 @@ mod tests {
             let stored = std::fs::read_to_string(dir.join(IDENTITY_FILE)).unwrap();
             assert_eq!(stored, to_hex(&id.to_bytes()));
         }
+    }
+
+    #[test]
+    fn an_identity_sealed_with_a_key_this_device_lacks_is_kept_aside() {
+        let dir = temp_dir("sealed-elsewhere");
+        let sealed = at_rest::seal_with(&[8; 32], b"an identity from before");
+        std::fs::write(dir.join(IDENTITY_FILE), &sealed).unwrap();
+        let id = load_or_create(&dir).unwrap();
+        assert_eq!(load_or_create(&dir).unwrap().public(), id.public());
+        let kept: Vec<Vec<u8>> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&format!("{IDENTITY_FILE}.unreadable-")))
+            .map(|entry| std::fs::read(entry.path()).unwrap())
+            .collect();
+        assert_eq!(kept, vec![sealed], "the old identity is never written over");
     }
 
     #[test]
