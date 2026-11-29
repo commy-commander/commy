@@ -87,7 +87,7 @@ impl Session {
                         Some(worn.ok_or("unknown server")??)
                     }
                 };
-                self.edit_profile(false, |p| p.server_tag = worn)?
+                self.edit_profile(true, |p| p.server_tag = worn)?
             }
             "set_status_expiry" => {
                 let now = Utc::now().timestamp();
@@ -122,13 +122,23 @@ impl Session {
     }
 
     pub(super) fn refresh_worn_tag(&self) {
-        let Some((me, worn)) = self.client.borrow().profile().and_then(|p| p.server_tag.clone().map(|w| (p.id, w))) else {
-            return;
-        };
-        let fresh = self.with_servers(|servers| worn.refreshed(servers.get(&worn.server).map(|s| &s.server), me));
+        let Some((me, worn)) = self.worn_tag() else { return };
+        let fresh = self.with_servers(|servers| worn.refreshed_where_known(servers.get(&worn.server).map(|s| &s.server), me));
         if fresh.as_ref() != Some(&worn) {
             let _ = self.edit_profile(false, |p| p.server_tag = fresh);
         }
+    }
+
+    pub(super) fn drop_worn_tag_of(&self, left: commy_core::ServerId) {
+        let Some((_, worn)) = self.worn_tag() else { return };
+        let kept = worn.kept_after_leaving(left);
+        if kept.as_ref() != Some(&worn) {
+            let _ = self.edit_profile(true, |p| p.server_tag = kept);
+        }
+    }
+
+    fn worn_tag(&self) -> Option<(commy_core::UserId, commy_core::server_tag::WornTag)> {
+        self.client.borrow().profile().and_then(|p| p.server_tag.clone().map(|w| (p.id, w)))
     }
 
     pub(super) fn personal(&self) -> Personal {

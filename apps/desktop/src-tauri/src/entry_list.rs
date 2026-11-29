@@ -866,7 +866,7 @@ async fn leave_departed(handle: &AppHandle, app: &App, merged: &EntryList, local
         return;
     }
     for (id, at) in gone {
-        crate::leave_from_another_device(app, id).await;
+        crate::leave_from_another_device(app, handle, id).await;
         record_leave_at(app, id, at);
     }
     let _ = handle.emit("servers-changed", ());
@@ -878,7 +878,7 @@ pub async fn entry_list_answer_held(handle: AppHandle, leave: bool) -> Result<En
     let held = std::mem::take(&mut *HELD.lock_or_recover());
     for HeldLeave { id, at, .. } in held {
         if leave {
-            crate::leave_from_another_device(&app, id).await;
+            crate::leave_from_another_device(&app, &handle, id).await;
             record_leave_at(&app, id, at);
         } else {
             record_join(&app, id);

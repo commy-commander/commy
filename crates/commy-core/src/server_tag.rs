@@ -65,6 +65,17 @@ impl WornTag {
         WornTag::of(server)
     }
 
+    pub fn refreshed_where_known(&self, server: Option<&Server>, wearer: UserId) -> Option<WornTag> {
+        match server {
+            None => Some(self.clone()),
+            known => self.refreshed(known, wearer),
+        }
+    }
+
+    pub fn kept_after_leaving(&self, left: ServerId) -> Option<WornTag> {
+        (self.server != left).then(|| self.clone())
+    }
+
     pub fn shown_in(&self, server: &Server, wearer: UserId) -> Option<ServerTag> {
         if self.server != server.id {
             return self.is_valid().then(|| self.tag.clone());
@@ -126,6 +137,28 @@ mod tests {
         assert_eq!(worn.refreshed(None, owner), None);
         server.tag = None;
         assert_eq!(worn.refreshed(Some(&server), owner), None);
+    }
+
+    #[test]
+    fn a_device_not_yet_in_the_tags_server_keeps_the_tag() {
+        let owner = UserId::new();
+        let mut server = Server::new("Rocket Club", owner);
+        server.tag = Some(tag("rkt"));
+        let worn = WornTag::of(&server).unwrap();
+        assert_eq!(worn.refreshed_where_known(None, owner), Some(worn.clone()));
+        server.tag = Some(tag("rc"));
+        assert_eq!(worn.refreshed_where_known(Some(&server), owner).unwrap().tag.letters, "RC");
+        assert_eq!(worn.refreshed_where_known(Some(&server), UserId::new()), None);
+    }
+
+    #[test]
+    fn leaving_the_tags_server_drops_it_and_leaving_another_keeps_it() {
+        let owner = UserId::new();
+        let mut server = Server::new("Rocket Club", owner);
+        server.tag = Some(tag("rkt"));
+        let worn = WornTag::of(&server).unwrap();
+        assert_eq!(worn.kept_after_leaving(server.id), None);
+        assert_eq!(worn.kept_after_leaving(ServerId::new()), Some(worn));
     }
 
     #[test]

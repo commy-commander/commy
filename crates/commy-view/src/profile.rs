@@ -156,6 +156,7 @@ pub fn shared_fields_match(a: &UserProfile, b: &UserProfile) -> bool {
         && a.about == b.about
         && a.avatar_border == b.avatar_border
         && a.card_effect == b.card_effect
+        && a.server_tag == b.server_tag
 }
 
 pub fn take_shared_fields(profile: &mut UserProfile, shared: &UserProfile) -> bool {
@@ -169,6 +170,7 @@ pub fn take_shared_fields(profile: &mut UserProfile, shared: &UserProfile) -> bo
     profile.about = shared.about.clone();
     profile.avatar_border = shared.avatar_border.clone();
     profile.card_effect = shared.card_effect.clone();
+    profile.server_tag = shared.server_tag.clone();
     true
 }
 
@@ -335,6 +337,22 @@ mod tests {
         theirs.banner = None;
         assert!(take_shared_fields(&mut mine, &theirs));
         assert_eq!(mine.banner, None);
+    }
+
+    #[test]
+    fn a_server_tag_worn_on_another_device_is_worn_here_too() {
+        let owner = commy_core::UserId::new();
+        let mut server = commy_core::Server::new("Rocket Club", owner);
+        server.tag = commy_core::server_tag::ServerTag::new("rkt", None, "blue", "none");
+        let mut mine = UserProfile::new("sam");
+        let mut theirs = mine.clone();
+        theirs.server_tag = commy_core::server_tag::WornTag::of(&server);
+        assert!(!shared_fields_match(&mine, &theirs));
+        assert!(take_shared_fields(&mut mine, &theirs));
+        assert_eq!(mine.server_tag, theirs.server_tag);
+        theirs.server_tag = None;
+        assert!(take_shared_fields(&mut mine, &theirs));
+        assert_eq!(mine.server_tag, None);
     }
 
     #[test]

@@ -4351,7 +4351,7 @@ async fn leave_server(
     .await;
     leave_server_topic(&app, sid).await;
     forget_server_locally(&app, sid);
-    refresh_worn_tag(&app, &handle).await;
+    drop_worn_tag_of(&app, &handle, sid, Sharing::Shared).await;
     entry_list::record_leave(&app, sid);
     entry_list::schedule(&handle);
     let _ = handle.emit("servers-changed", ());
@@ -4367,10 +4367,11 @@ pub(crate) async fn leave_without_trace(app: &App, handle: &tauri::AppHandle, si
     let _ = handle.emit("servers-changed", ());
 }
 
-pub(crate) async fn leave_from_another_device(app: &App, sid: ServerId) {
+pub(crate) async fn leave_from_another_device(app: &App, handle: &tauri::AppHandle, sid: ServerId) {
     end_voice_in(app, sid);
     leave_server_topic(app, sid).await;
     forget_server_locally(app, sid);
+    drop_worn_tag_of(app, handle, sid, Sharing::ThisDevice).await;
 }
 
 async fn leave_server_topic(app: &App, sid: ServerId) {
@@ -6209,7 +6210,7 @@ fn removal_of_me(event: &ServerEvent, action: Option<&commy_core::Action>, me: O
 async fn on_removed(app: &App, handle: &tauri::AppHandle, sid: ServerId, notice: &str, at: Option<i64>) {
     let name = forget_server_locally(app, sid).map(|s| s.server.name);
     end_voice_in(app, sid);
-    refresh_worn_tag(app, handle).await;
+    drop_worn_tag_of(app, handle, sid, Sharing::ThisDevice).await;
     leave_server_topic(app, sid).await;
     entry_list::record_removal(app, sid, at);
     entry_list::schedule(handle);
@@ -6228,7 +6229,7 @@ fn retire_deleted_server(app: &App, handle: &tauri::AppHandle, sid: ServerId, no
     }
     end_voice_in(app, sid);
     let later = handle.clone();
-    account_session::spawn(async move { refresh_worn_tag(&later.state::<App>(), &later).await });
+    account_session::spawn(async move { drop_worn_tag_of(&later.state::<App>(), &later, sid, Sharing::ThisDevice).await });
     let kept = deleted::DeletedServer { name: name.clone(), notice, ticket };
     app.deleted.lock_or_recover().insert(sid, kept);
     app.persist_deleted();
@@ -6786,23 +6787,44 @@ async fn wear_server_tag(app: tauri::State<'_, App>, handle: tauri::AppHandle, s
         }
     };
     let profile = edit_profile(&app, |profile| profile.server_tag = worn)?;
-    publish_profile(&app, &handle, &profile).await;
+    publish_shared_profile(&app, &handle, &profile).await;
     Ok(profile)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Sharing {
+    Shared,
+    ThisDevice,
+}
+
 async fn refresh_worn_tag(app: &App, handle: &tauri::AppHandle) {
+    update_worn_tag(app, handle, Sharing::ThisDevice, |worn, servers, me| {
+        worn.refreshed_where_known(servers.get(&worn.server).map(|s| &s.server), me)
+    })
+    .await;
+}
+
+async fn drop_worn_tag_of(app: &App, handle: &tauri::AppHandle, left: ServerId, sharing: Sharing) {
+    update_worn_tag(app, handle, sharing, |worn, _, _| worn.kept_after_leaving(left)).await;
+}
+
+async fn update_worn_tag(
+    app: &App,
+    handle: &tauri::AppHandle,
+    sharing: Sharing,
+    next: impl FnOnce(&commy_core::server_tag::WornTag, &std::collections::HashMap<ServerId, ServerState>, UserId) -> Option<commy_core::server_tag::WornTag>,
+) {
     let Some((me, worn)) = app.profile.lock_or_recover().as_ref().and_then(|p| p.server_tag.clone().map(|w| (p.id, w))) else {
         return;
     };
-    let fresh = {
-        let servers = app.servers.lock_or_recover();
-        worn.refreshed(servers.get(&worn.server).map(|s| &s.server), me)
-    };
+    let fresh = next(&worn, &app.servers.lock_or_recover(), me);
     if fresh.as_ref() == Some(&worn) {
         return;
     }
-    if let Ok(profile) = edit_profile(app, |profile| profile.server_tag = fresh) {
-        publish_profile(app, handle, &profile).await;
+    let Ok(profile) = edit_profile(app, |profile| profile.server_tag = fresh) else { return };
+    match sharing {
+        Sharing::Shared => publish_shared_profile(app, handle, &profile).await,
+        Sharing::ThisDevice => publish_profile(app, handle, &profile).await,
     }
 }
 
