@@ -320,6 +320,7 @@ html[data-look="studio"] .set-pick > .i:first-child:not(:last-child) { left: 18p
 html[data-look="studio"] .set-pick:has(> .i:first-child:not(:last-child)) > select { padding-left: 45px; }
 html[data-look="studio"] .setting-row > .set-pick { flex: 0 0 auto; min-width: 180px; }
 html[data-look="studio"] .inline-row > .set-pick { flex: 0 0 auto; min-width: 128px; }
+html[data-look="studio"] .settings-layer .inline-row > .set-pick > select { padding-right: 48px; }
 
 html[data-look="studio"] .settings-layer .slider-row {
   display: grid;

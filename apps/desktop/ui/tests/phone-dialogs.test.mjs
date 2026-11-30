@@ -34,7 +34,8 @@ test("the phone dialog files sit with the other phone files, before the off look
 });
 
 test("a dialog on the phone is a bottom sheet as tall as its content, stopping under the status bar", () => {
-  assert.match(rule(`${SLIM} .modal-backdrop:has(> .modal.dialog:not(.hidden))`), /align-items: flex-end;.*padding: 0 0 var\(--keyboard-height, 0px\);\n  background: var\(--scrim\);/s);
+  assert.match(rule(`${SLIM} .modal-backdrop:has(> .modal.dialog:not(.hidden))`), /align-items: flex-end;.*bottom: auto;\n  height: var\(--app-height, 100%\);\n  padding: 0;\n  background: var\(--scrim\);/s);
+  assert.match(rule(`${SLIM}.keyboard-up ${S.slice(SLIM.length + 1)}`), /padding-bottom: 16px;/);
   const sheet = rule(S);
   assert.match(sheet, /width: 100% !important;/);
   assert.match(sheet, /max-height: calc\(var\(--app-height, 100dvh\) - env\(safe-area-inset-top\) - 56px\) !important;/);

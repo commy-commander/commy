@@ -1,7 +1,9 @@
 html[data-look="studio"][data-fit="slim"] .modal-backdrop:has(> .modal.dialog:not(.hidden)) {
   align-items: flex-end;
   justify-content: stretch;
-  padding: 0 0 var(--keyboard-height, 0px);
+  bottom: auto;
+  height: var(--app-height, 100%);
+  padding: 0;
   background: var(--scrim);
 }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab {
@@ -25,6 +27,7 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.slab {
   animation: none;
 }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab::-webkit-scrollbar { display: none; }
+html[data-look="studio"][data-fit="slim"].keyboard-up .modal.dialog.slab { padding-bottom: 16px; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab > * { flex-shrink: 0; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab.pt-dragging { transition: none; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab::after {
@@ -249,7 +252,7 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.dc > .signin-back::after
 html[data-look="studio"][data-fit="slim"] .modal.dialog .pin-unpin { opacity: 1; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog .pin-unpin:hover { background: transparent; color: var(--text-faint); }
 html[data-look="studio"][data-fit="slim"] .modal.dialog .pin-unpin::after { content: ""; position: absolute; inset: -10px; }
-html[data-look="studio"][data-fit="slim"] .modal.pd-scrolls .activity-setup.watching { max-height: none; overflow: visible; }
+html[data-look="studio"][data-fit="slim"] .modal.dialog.slab .activity-setup.watching { max-height: none; overflow: visible; }
 
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > h2 { order: 1; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > p { order: 2; }

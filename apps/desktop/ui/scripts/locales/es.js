@@ -277,6 +277,8 @@ const LOCALE_ES = {
   "ui.people-streaming-and-on-camera": "Personas transmitiendo y con cámara",
   "ui.hide-chat": "Ocultar chat",
   "ui.activity": "Actividad",
+  "ui.activity-plex": "Actividad: Plex",
+  "ui.activity-watch-together": "Actividad: Ver juntos",
   "ui.join": "Unirse",
   "ui.leave": "Salir",
   "ui.end": "Terminar",

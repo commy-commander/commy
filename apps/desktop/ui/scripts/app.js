@@ -9542,7 +9542,7 @@ function createKindToSend() {
 }
 
 function channelNamePlaceholder(kind) {
-  if (kind === ACTIVITY_CREATE_KIND) return t("ui.movie-night");
+  if (kind === ACTIVITY_CREATE_KIND || isActivityCreateKind(kind)) return t("ui.movie-night");
   const stageHint = stageCreateHint(kind);
   return stageHint ? stageHint.placeholder : kind === "voice" ? t("ui.hangout") : kind === "category" ? t("ui.games") : kind === "announcement" ? "news" : kind === "forum" ? "ideas" : kind === "drive" ? "shared-files" : "new-channel";
 }

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -95,4 +96,13 @@ test("the countdown counts whole seconds down to zero", () => {
   assert.equal(countdownLeft(10_000, 9_001), 1);
   assert.equal(countdownLeft(10_000, 10_000), 0);
   assert.equal(countdownLeft(10_000, 12_000), 0);
+});
+
+test("Server Settings' channel type list offers both activity kinds", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const list = html.slice(html.indexOf('<select id="new-channel-kind">'), html.indexOf("</select>", html.indexOf('<select id="new-channel-kind">')));
+  const kinds = [...list.matchAll(/<option value="([a-z-]+)"/g)].map(m => m[1]);
+  assert.ok(kinds.includes(activityCreateKind("watch")));
+  assert.ok(kinds.includes(activityCreateKind("plex")));
+  assert.ok(kinds.filter(isActivityCreateKind).every(kind => activityCreateKind(kind.slice("activity-".length)) === kind));
 });
