@@ -58,7 +58,7 @@ async function openPartners(opts) {
 }
 
 function haves(opts) {
-  return [opts.url && "web", opts.url && plexAccount() && "plex", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared"].filter(Boolean);
+  return [!opts.url && "mock", opts.url && "web", opts.url && plexAccount() && "plex", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared"].filter(Boolean);
 }
 
 const escape = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -135,7 +135,7 @@ async function run() {
     if (ui) await ui.close();
   }
   const manual = features.filter(feature => feature.manual);
-  const staging = features.filter(feature => !feature.manual && (feature.needs || []).some(need => !have.includes(need)));
+  const staging = features.filter(feature => !feature.manual && !(feature.needs || []).includes("mock") && (feature.needs || []).some(need => !have.includes(need)));
   writeFileSync(join(out, "index.html"), report(rows, missing, manual, staging));
   writeFileSync(join(out, "results.json"), JSON.stringify({ browser: BROWSER_CHANNEL || "chromium", rows, missing }, null, 2));
   for (const pr of missing) console.log(`MISSING feature PR #${pr} has no reach check`);

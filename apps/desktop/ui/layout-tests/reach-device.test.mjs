@@ -59,6 +59,7 @@ test("every feature has steps for the layouts it runs on, or says why a person c
     if (feature.manual) continue;
     assert.ok(feature.phone || feature.wide, feature.id);
     if (feature.start) assert.ok(STARTS[feature.start], `${feature.id} starts from ${feature.start}`);
+    if (feature.only && feature.only.every(where => where === "ios" || where === "android")) continue;
     const layouts = Object.entries(LAYOUTS).filter(([name, layout]) => runsOn(feature, name, layout, feature.needs || []));
     assert.ok(layouts.length, `${feature.id} runs on no layout`);
   }
@@ -67,4 +68,11 @@ test("every feature has steps for the layouts it runs on, or says why a person c
 test("names fill in and feature PRs without a check are listed", () => {
   assert.equal(fill("{server} options", { server: "Reach 1130" }), "Reach 1130 options");
   assert.deepEqual(uncovered([607, 99999]), [99999]);
+});
+
+test("a step the device cannot do stops that feature with the reason, not the whole run", async () => {
+  const driver = { find: async () => ({}), tap: async () => {}, names: async () => [], type: async () => { throw new Error("no field has the keyboard"); } };
+  const result = await walkDevice(driver, [{ tap: "Server Name" }, { type: "Reach" }], {}, null);
+  assert.deepEqual(result, { ok: false, index: 1, step: 'type "Reach"', kind: "device-error", onScreen: ["no field has the keyboard"] });
+  assert.equal((await walkDevice(driver, [{ plays: true }], {}, null)).kind, "browser-only");
 });

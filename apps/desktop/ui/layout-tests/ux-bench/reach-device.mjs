@@ -71,19 +71,20 @@ function androidDriver(serial, pkg) {
   };
 }
 
-async function iosDriver(appium, udid, bundleId) {
+async function iosDriver(appium, udid, bundleId, wda = {}) {
   const call = async (method, path, body) => {
     const response = await fetch(`${appium}${path}`, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const data = await response.json();
     if (!response.ok) throw new Error(`${method} ${path}: ${JSON.stringify(data.value).slice(0, 300)}`);
     return data.value;
   };
-  const session = await call("POST", "/session", { capabilities: { alwaysMatch: { platformName: "iOS", "appium:automationName": "XCUITest", "appium:udid": udid, "appium:bundleId": bundleId, "appium:noReset": true, "appium:newCommandTimeout": 600 } } });
+  const session = await call("POST", "/session", { capabilities: { alwaysMatch: { platformName: "iOS", "appium:automationName": "XCUITest", "appium:udid": udid, "appium:bundleId": bundleId, "appium:noReset": true, "appium:newCommandTimeout": 600, "appium:isHeadless": true, "appium:wdaLaunchTimeout": 600000, "appium:wdaConnectionTimeout": 600000, ...(wda.port ? { "appium:wdaLocalPort": wda.port } : {}), ...(wda.dir ? { "appium:derivedDataPath": wda.dir } : {}) } } });
   const id = session.sessionId;
   const quote = text => text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const elementId = element => element["element-6066-11e4-a07f-4e5e1b8a3c9b"] || element.ELEMENT;
   const window = await call("GET", `/session/${id}/window/rect`);
   const screen = { width: window.width, height: window.height };
+  let lastField = null;
   const nodesFor = async predicate => {
     const found = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: predicate });
     const nodes = [];
@@ -105,6 +106,8 @@ async function iosDriver(appium, udid, bundleId) {
     async find(name) {
       const q = quote(name);
       for (let tries = 0; tries < 4; tries++) {
+        const field = (await nodesFor(`visible == 1 AND type IN {"XCUIElementTypeTextField", "XCUIElementTypeTextView", "XCUIElementTypeSecureTextField"} AND (label ==[c] "${q}" OR name ==[c] "${q}")`))[0];
+        if (field) return field;
         const node = pickByName(await nodesFor(`visible == 1 AND (label ==[c] "${q}" OR label BEGINSWITH[c] "${q} " OR label BEGINSWITH[c] "${q}," OR label BEGINSWITH[c] "${q}:" OR name ==[c] "${q}")`), name, screen);
         if (node) return node;
         if (tries === 1 || tries === 2) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: swipe", args: [{ direction: "up" }] }).catch(() => {});
@@ -114,22 +117,33 @@ async function iosDriver(appium, udid, bundleId) {
     },
     async tap(node, hold) {
       if (hold) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: touchAndHold", args: [{ elementId: node.eid, duration: 0.9 }] });
-      else await call("POST", `/session/${id}/element/${node.eid}/click`, {});
+      else {
+        const kind = await call("GET", `/session/${id}/element/${node.eid}/attribute/type`).catch(() => "");
+        if (/TextField|TextView/.test(kind)) { lastField = node.eid; await call("POST", `/session/${id}/element/${node.eid}/click`, {}); }
+        else {
+          const rect = await call("GET", `/session/${id}/element/${node.eid}/rect`);
+          await call("POST", `/session/${id}/execute/sync`, { script: "mobile: tap", args: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+        }
+      }
     },
     async type(text) {
       const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
-      if (!focused.length) throw new Error("no field has the keyboard");
-      await call("POST", `/session/${id}/element/${elementId(focused[0])}/value`, { text });
+      const target = focused.length ? elementId(focused[0]) : lastField;
+      if (!target) throw new Error("no field has the keyboard");
+      await call("POST", `/session/${id}/element/${target}/value`, { text });
     },
     async press(key) {
       const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
-      if (focused.length) await call("POST", `/session/${id}/element/${elementId(focused[0])}/value`, { text: key === "Enter" ? "\n" : key });
+      const target = focused.length ? elementId(focused[0]) : lastField;
+      if (target) await call("POST", `/session/${id}/element/${target}/value`, { text: key === "Enter" ? "\n" : key });
     },
     async shot() { return Buffer.from(await call("GET", `/session/${id}/screenshot`), "base64"); },
     async relaunch() {
       await call("POST", `/session/${id}/execute/sync`, { script: "mobile: terminateApp", args: [{ bundleId }] }).catch(() => {});
       await call("POST", `/session/${id}/execute/sync`, { script: "mobile: activateApp", args: [{ bundleId }] });
-      await new Promise(done => setTimeout(done, 6000));
+      await new Promise(done => setTimeout(done, 12000));
+      await call("POST", `/session/${id}/execute/sync`, { script: "mobile: tap", args: [{ x: screen.width / 2, y: screen.height / 2 }] });
+      await new Promise(done => setTimeout(done, 1000));
     },
     async close() { await call("DELETE", `/session/${id}`).catch(() => {}); },
   };
@@ -138,40 +152,50 @@ async function iosDriver(appium, udid, bundleId) {
 export async function walkDevice(driver, steps, names, answerCommand, typing = []) {
   for (const [index, step] of steps.entries()) {
     const what = describe(step, names);
-    if (step.choose || step.turn || step.file) return { ok: false, index, step: what, kind: "browser-only", onScreen: [] };
-    if (step.wait) {
-      await new Promise(done => setTimeout(done, step.wait));
-      continue;
+    try {
+      const stopped = await stepOnDevice(driver, step, what, index, names, answerCommand, typing);
+      if (stopped) return stopped;
+    } catch (error) {
+      return { ok: false, index, step: what, kind: "device-error", onScreen: [String(error.message || error).slice(0, 200)] };
     }
-    if (step.press) {
-      await driver.press(step.press);
-      await new Promise(done => setTimeout(done, 800));
-      continue;
-    }
-    if (step.answer) {
-      if (!answerCommand) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [] };
-      execSync(answerCommand, { stdio: "inherit" });
-      await new Promise(done => setTimeout(done, 3000));
-      continue;
-    }
-    if (step.type) {
-      await driver.type(fill(step.type, names));
-      await new Promise(done => setTimeout(done, 900));
-      if (driver.shot) typing.push({ what, png: await driver.shot() });
-      continue;
-    }
-    const label = fill(step.tap || step.hold || step.see, names);
-    const node = await driver.find(label);
-    if (!node) return { ok: false, index, step: what, kind: step.see ? "not-shown" : "nothing-to-tap", onScreen: await driver.names() };
-    if (step.see) continue;
-    await driver.tap(node, Boolean(step.hold));
-    await new Promise(done => setTimeout(done, 1200));
   }
   return { ok: true };
 }
 
+async function stepOnDevice(driver, step, what, index, names, answerCommand, typing) {
+  if (step.choose || step.turn || step.file || step.icons || step.plexSignIn || step.plays) return { ok: false, index, step: what, kind: "browser-only", onScreen: [] };
+  if (step.wait) {
+    await new Promise(done => setTimeout(done, step.wait));
+    return null;
+  }
+  if (step.press) {
+    await driver.press(step.press);
+    await new Promise(done => setTimeout(done, 800));
+    return null;
+  }
+  if (step.answer) {
+    if (!answerCommand) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [] };
+    execSync(answerCommand, { stdio: "inherit" });
+    await new Promise(done => setTimeout(done, 3000));
+    return null;
+  }
+  if (step.type) {
+    await driver.type(fill(step.type, names));
+    await new Promise(done => setTimeout(done, 900));
+    if (driver.shot) typing.push({ what, png: await driver.shot() });
+    return null;
+  }
+  const label = fill(step.tap || step.hold || step.see, names);
+  const node = await driver.find(label);
+  if (!node) return { ok: false, index, step: what, kind: step.see ? "not-shown" : "nothing-to-tap", onScreen: await driver.names() };
+  if (step.see) return null;
+  await driver.tap(node, Boolean(step.hold));
+  await new Promise(done => setTimeout(done, 1200));
+  return null;
+}
+
 function options(argv) {
-  const opts = { android: false, serial: null, pkg: "chat.commy.mobile.beta", ios: false, appium: "http://127.0.0.1:4725", udid: null, bundleId: "chat.commy.mobile.beta", phone: true, current: null, friend: null, server: null, feature: null, answer: null, out: "ux-bench/reach-device-out", since: null };
+  const opts = { android: false, serial: null, pkg: "chat.commy.mobile.beta", ios: false, appium: "http://127.0.0.1:4725", udid: null, wdaPort: null, wdaDir: null, bundleId: "chat.commy.mobile.beta", phone: true, current: null, friend: null, server: null, feature: null, answer: null, out: "ux-bench/reach-device-out", since: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--android") opts.android = true;
@@ -180,6 +204,8 @@ function options(argv) {
     else if (arg === "--ios") opts.ios = true;
     else if (arg === "--appium") opts.appium = argv[++i];
     else if (arg === "--udid") opts.udid = argv[++i];
+    else if (arg === "--wda-port") opts.wdaPort = Number(argv[++i]);
+    else if (arg === "--wda-dir") opts.wdaDir = argv[++i];
     else if (arg === "--bundle") opts.bundleId = argv[++i];
     else if (arg === "--wide") opts.phone = false;
     else if (arg === "--current") opts.current = argv[++i];
@@ -205,7 +231,7 @@ async function run() {
   const form = opts.phone ? "phone" : "wide";
   const wanted = opts.feature ? opts.feature.split(",") : null;
   const features = FEATURES.filter(feature => !feature.manual && !feature.needs && feature[form] && (!wanted || wanted.includes(feature.id)) && (!feature.only || feature.only.includes(form) || (opts.android && feature.only.includes("android")) || (opts.ios && feature.only.includes("ios"))));
-  const driver = opts.android ? androidDriver(opts.serial, opts.pkg) : await iosDriver(opts.appium, opts.udid, opts.bundleId);
+  const driver = opts.android ? androidDriver(opts.serial, opts.pkg) : await iosDriver(opts.appium, opts.udid, opts.bundleId, { port: opts.wdaPort, dir: opts.wdaDir });
   const rows = [];
   let made = false;
   try {
