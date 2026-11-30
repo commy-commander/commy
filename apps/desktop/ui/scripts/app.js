@@ -123,6 +123,13 @@ function mockAuditLog() {
   ];
 }
 
+function mockListedBots() {
+  return [
+    { slug: "stellar", name: "Stellar", maker: "Night Sky Club", tagline: "Tonight's sky for your town, every evening.", about: "Stellar posts what you can see in the sky tonight: planets, the moon, and passes of the space station.", category: "fun", commands: ["sky", "planet", "moon"], needs: "Send Messages in the channel it posts to.", support: "help@example.org", privacy: "https://example.org/privacy", user: null, picture: null },
+    { slug: "quizzard", name: "Quizzard", maker: "Trivia Works", tagline: "Quick trivia rounds with a server scoreboard.", about: "Start a round, answer in chat, and see who tops the board each week.", category: "fun", commands: ["quiz", "scores"], needs: null, support: "https://example.org/help", privacy: "https://example.org/privacy", user: null, picture: null },
+  ];
+}
+
 function mockInvites() {
   if (!mock.invites) {
     const me = mock.user ? mock.user.username : "you";
@@ -277,7 +284,7 @@ function mockSeed() {
       { id: "m3", name: "sleepy", presence: "offline", custom_status: null, phone: true },
       { id: "m5", name: "quill", presence: "offline", custom_status: null, about: "Only friends get to read this.", pronouns: "she / her", profile_policy: "friends" },
       { id: "m4", name: "Tidy", presence: "online", custom_status: "Keeping chat tidy", bot: true, roles: ["r2"] },
-      { id: "m10", name: "Quotebook", presence: "offline", custom_status: null, bot: true },
+      { id: "m10", name: "Holo", presence: "online", custom_status: "Playing your characters", bot: true },
       { id: "m6", name: "ash", presence: "online", custom_status: "hosting tonight", roles: ["r2"] },
       { id: "m7", name: "pip", presence: "online", custom_status: null },
       { id: "m8", name: "lumen", presence: "idle", custom_status: null },
@@ -482,6 +489,12 @@ function mockSeed() {
     { id: "c2", channel: server.channels[1].id, author_id: "m4", author_name: "Tidy",
       content: "nova rolled a 14 on a 20-sided die", created_at: new Date(Date.now() - 239e3).toISOString(), edited: false, attachments: [],
       reply_to: "c1", reply_preview: { author_id: "m2", author_name: "nova", excerpt: "/roll 20" } },
+    { id: "h1", channel: server.channels[1].id, author_id: "m10", author_name: "Holo",
+      content: "Shields up. Whoever is on the east ridge, fall back to the ship.", created_at: new Date(Date.now() - 200e3).toISOString(), edited: false, attachments: [],
+      persona: { name: "Captain Vega", picture: null, by: "m2", by_name: "nova" } },
+    { id: "h2", channel: server.channels[1].id, author_id: "m10", author_name: "Holo",
+      content: "Already moving, captain.", created_at: new Date(Date.now() - 190e3).toISOString(), edited: false, attachments: [],
+      persona: { name: "Rook", picture: null, by: "m1", by_name: "ferris" } },
   ];
   mock.messages[server.channels[1].id].push(
     { id: "vi1", channel: server.channels[1].id, author_id: "m2", author_name: "nova", content: "",
@@ -898,6 +911,11 @@ async function mockInvoke(cmd, args = {}) {
     }
     case "join_server": throw "joining requires the desktop app";
     case "get_invite": return "commy" + "x".repeat(80) + " (mock invite, browser preview)";
+    case "store_crew": return { available: true, bots: STORE_BOTS.filter(b => b.ready).map(b => ({ name: b.name, slug: b.slug, user: null })) };
+    case "add_store_bot": return { status: "joining", bot: args.bot, server: args.serverId };
+    case "store_listings": return { available: true, bots: mockListedBots() };
+    case "add_listed_bot": return { status: "joining", bot: args.bot };
+    case "report_listed_bot": return { ok: true };
     case "create_invite_link": {
       const hours = { "1h": 1, "1d": 24, "7d": 168, "30d": 720 }[args.expires || "7d"];
       if (!hours && !mock.servers[args.serverId]?.public) throw "Only links to a public server can last forever";
@@ -2346,6 +2364,7 @@ const ICONS = {
   bellOff: "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6zM3.3 4.7l1.4-1.4 16 16-1.4 1.4z",
   lock: "M12 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm6-9h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM8.9 6a3.1 3.1 0 0 1 6.2 0v2H8.9zM18 20H6V10h12z",
   people: "M16.5 13c-1.2 0-3.07.34-4.5 1-1.43-.67-3.3-1-4.5-1C5.33 13 1 14.08 1 16.25V19h22v-2.75c0-2.17-4.33-3.25-6.5-3.25zm-4 4.5h-10v-1.25c0-.54 2.56-1.75 5-1.75s5 1.21 5 1.75v1.25zm9 0H14v-1.25c0-.46-.2-.86-.52-1.22.88-.3 1.96-.53 3.02-.53 2.44 0 5 1.21 5 1.75v1.25zM7.5 12c1.93 0 3.5-1.57 3.5-3.5S9.43 5 7.5 5 4 6.57 4 8.5 5.57 12 7.5 12zm0-5.5c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm9 5.5c1.93 0 3.5-1.57 3.5-3.5S18.43 5 16.5 5 13 6.57 13 8.5s1.57 3.5 3.5 3.5zm0-5.5c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2z",
+  bot: "M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zm-2 10H6V7h12v12zm-9-6c-.83 0-1.5-.67-1.5-1.5S8.17 10 9 10s1.5.67 1.5 1.5S9.83 13 9 13zm7.5-1.5c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5zM8 15h8v2H8v-2z",
   gamepad: "M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h18v8zM6 15h2v-2h2v-2H8V9H6v2H4v2h2v2zm8.5-3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm4-3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
   paste: "M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z",
   search: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
@@ -9832,10 +9851,10 @@ function renderMessages(messages) {
       lastAuthor = null;
       continue;
     }
-    const grouped = !message.reply_to && message.author_id === lastAuthor && time - lastTime < 5 * 60e3;
+    const grouped = !message.reply_to && speakerOf(message) === lastAuthor && time - lastTime < 5 * 60e3;
     const row = box.appendChild(buildMessageRow(message, grouped, { replies: replyCounts.get(message.id) || 0 }));
     if (landing.has(message.id)) row.classList.add("land");
-    lastAuthor = message.held ? null : message.author_id;
+    lastAuthor = message.held ? null : speakerOf(message);
     lastTime = time;
   }
   if (state.view === "server" && state.historyAnchor && state.currentChannel && state.historyAnchor.channel === state.currentChannel.id) {
@@ -10643,6 +10662,46 @@ function heldMark(reason) {
   return mark;
 }
 
+function speakerOf(message) {
+  return message.persona ? `${message.author_id}\u0000${message.persona.name}` : message.author_id;
+}
+
+function messageAuthorName(message) {
+  return message.persona ? message.persona.name : message.author_name;
+}
+
+function messageAvatar(message, className = "avatar") {
+  const persona = message.persona;
+  if (!persona) return makeAvatar(message.author_id, message.author_name, className);
+  const node = el("div", `${className} persona-avatar`);
+  node.style.setProperty("--tint", personTint(speakerOf(message)));
+  const face = el("span", "avatar-face", initials(persona.name));
+  node.appendChild(face);
+  const picture = persona.picture;
+  if (picture && picture.blob) {
+    loadAvatarImageUntil(picture.blob, picture.provider, [], () => node.contains(face)).then(url => {
+      if (!url || !node.contains(face)) return;
+      const img = el("img", "avatar-face");
+      img.src = url;
+      img.alt = "";
+      img.draggable = false;
+      face.replaceWith(img);
+      node.classList.add("image-avatar");
+    }).catch(() => {});
+  }
+  return node;
+}
+
+function personaMark(message) {
+  const persona = message.persona;
+  const text = persona.by_name
+    ? t("ui.persona-via-by", { bot: message.author_name, writer: persona.by_name })
+    : t("ui.persona-via", { bot: message.author_name });
+  const mark = el("span", "msg-persona", text);
+  mark.title = t("ui.persona-explained", { bot: message.author_name });
+  return mark;
+}
+
 function blockedHomeRow(message) {
   const row = el("div", "msg first msg-blocked-home");
   row.dataset.id = message.id;
@@ -10662,16 +10721,17 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
   row.appendChild(messageActions(message, inThread, replies));
   if (message.reply_to) row.appendChild(replyReference(message));
 
-  const avatar = grouped ? el("div", "avatar spacer", "") : makeAvatar(message.author_id, message.author_name);
+  const avatar = grouped ? el("div", "avatar spacer", "") : messageAvatar(message);
   row.appendChild(avatar);
 
   const body = el("div", "msg-body");
   if (!grouped) {
     const head = el("div", "msg-head");
-    const author = el("span", "msg-author", message.author_name);
+    const author = el("span", "msg-author", messageAuthorName(message));
     head.appendChild(author);
     decorateAuthor(author, message.author_id);
     head.appendChild(el("span", "msg-time", formatTime(message.created_at)));
+    if (message.persona) head.appendChild(personaMark(message));
     if (message.pinned) head.appendChild(pinnedMark());
     if (message.tts) head.appendChild(ttsMark());
     if (held) head.appendChild(heldMark(message.held));
@@ -10867,10 +10927,10 @@ function pinRow(pin, { jump, showChannel = false } = {}) {
   row.dataset.id = message.id;
   row.setAttribute("role", "button");
   row.tabIndex = 0;
-  row.appendChild(makeAvatar(message.author_id, message.author_name, "avatar avatar-sm"));
+  row.appendChild(messageAvatar(message, "avatar avatar-sm"));
   const body = el("div", "pin-body");
   const head = el("div", "pin-head");
-  const author = el("span", "pin-author", message.author_name);
+  const author = el("span", "pin-author", messageAuthorName(message));
   decorateAuthor(author, message.author_id);
   head.appendChild(author);
   head.appendChild(el("span", "pin-time", formatTime(message.created_at)));
@@ -11190,10 +11250,10 @@ function highlightedExcerpt(message, terms) {
 function searchRow(message, terms, label, gated, onPick) {
   const row = el("div", "pin-row search-row");
   row.dataset.id = message.id;
-  row.appendChild(makeAvatar(message.author_id, message.author_name, "avatar avatar-sm"));
+  row.appendChild(messageAvatar(message, "avatar avatar-sm"));
   const body = el("div", "pin-body");
   const head = el("div", "pin-head");
-  const author = el("span", "pin-author", message.author_name);
+  const author = el("span", "pin-author", messageAuthorName(message));
   decorateAuthor(author, message.author_id);
   head.append(author, el("span", "pin-time", formatTime(message.created_at)), el("span", "pin-channel", label));
   body.append(head, gated ? el("div", "pin-text search-text muted", SENSITIVE_PREVIEW) : highlightedExcerpt(message, terms));
@@ -23137,6 +23197,7 @@ function serverSwitchRows() {
     ...railServers().map(server => narrowMenuRow(shownServerName(server), icon => paintNarrowServerIcon(icon, server), () => selectServer(server.id), Boolean(current) && server.id === current.id)),
     narrowMenuRow(t("nav.addServer"), narrowGlyph("plus"), () => $("add-server-btn").click()),
     narrowMenuRow(t("nav.discover"), narrowGlyph("globe"), () => $("discover-btn").click()),
+    narrowMenuRow(t("store.title"), narrowGlyph("bot"), () => $("store-btn").click()),
   ];
 }
 
@@ -30434,6 +30495,323 @@ function wireBots() {
   $("add-bot-done").onclick = closeAddBot;
 }
 
+const botStore = { category: null, bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], invite: "", busy: false, request: 0, reporting: false };
+
+function botStoreOpen() {
+  return !$("modal-backdrop").classList.contains("hidden") && !$("modal-bot-store").classList.contains("hidden");
+}
+
+function paintStoreBadge(box, bot) {
+  const picture = el("img");
+  picture.src = storeAvatar(bot);
+  picture.alt = "";
+  picture.draggable = false;
+  box.replaceChildren(picture);
+  box.style.setProperty("--store-tint", bot.tint);
+}
+
+function renderStoreChips() {
+  const box = $("store-chips");
+  box.innerHTML = "";
+  for (const id of [null, ...STORE_CATEGORIES]) {
+    const button = el("button", "discover-chip", id ? storeCategoryName(id) : t("ui.all"));
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(botStore.category === id));
+    button.onclick = () => {
+      botStore.category = id;
+      renderStoreChips();
+      renderStoreGrid();
+    };
+    box.appendChild(button);
+  }
+}
+
+function storeCard(bot) {
+  const card = el("button", "store-card" + (bot.ready ? "" : " soon"));
+  card.type = "button";
+  const top = el("div", "store-card-top");
+  const badge = el("div", "store-badge");
+  badge.setAttribute("aria-hidden", "true");
+  paintStoreBadge(badge, bot);
+  top.appendChild(badge);
+  const titles = el("div", "store-card-titles");
+  titles.appendChild(el("div", "discover-card-name", bot.name));
+  titles.appendChild(el("div", "store-meta", storeCategoryName(bot.category)));
+  top.appendChild(titles);
+  card.appendChild(top);
+  card.appendChild(el("div", "discover-card-text", storeText(bot, "tagline")));
+  const foot = el("div", "store-card-foot");
+  foot.appendChild(el("span", "store-maker", storeMadeBy(bot)));
+  foot.appendChild(el("span", bot.ready ? "store-pill" : "store-pill soon", bot.ready ? t("store.view") : t("store.soon")));
+  card.appendChild(foot);
+  card.onclick = () => openStoreBot(bot.slug);
+  return card;
+}
+
+function renderStoreGrid() {
+  $("store-grid").replaceChildren(...storeBots(botStore.category, botStore.listed).map(storeCard));
+}
+
+function paintStoreListings() {
+  const open = botStore.listing;
+  $("store-sub").textContent = botStore.listed.length ? t("store.sub-listed") : t("store.sub");
+  $("store-own-text").textContent = open ? t("store.own-text-listed") : t("store.own-text");
+  $("store-list-bot").classList.toggle("hidden", !open || !botStore.origin);
+}
+
+async function loadStoreListings() {
+  let reply = { available: false, bots: [] };
+  try {
+    reply = await invoke("store_listings");
+  } catch {}
+  botStore.listing = Boolean(reply && reply.available);
+  botStore.listed = botStore.listing ? listedStoreBots(reply.bots) : [];
+  if (botStore.listing && !botStore.origin) {
+    try {
+      botStore.origin = (await invoke("account_server_info")).origin || "";
+    } catch {}
+  }
+  paintStoreListings();
+  if (botStoreOpen() && !botStore.bot) renderStoreGrid();
+}
+
+function showStorePane(detail) {
+  $("store-list").classList.toggle("hidden", detail);
+  $("store-detail").classList.toggle("hidden", !detail);
+}
+
+async function openBotStore() {
+  closeDiscover();
+  botStore.bot = null;
+  showStorePane(false);
+  renderStoreChips();
+  renderStoreGrid();
+  paintStoreListings();
+  showModal("modal-bot-store");
+  const listings = loadStoreListings();
+  try {
+    botStore.roster = await invoke("store_crew");
+  } catch {
+    botStore.roster = { available: false, bots: [] };
+  }
+  await listings;
+}
+
+async function storeServerViews() {
+  const summaries = await invoke("list_servers");
+  const views = [];
+  for (const summary of summaries) {
+    if (summary.group) continue;
+    try {
+      views.push(await invoke("get_server", { serverId: summary.id }));
+    } catch {}
+  }
+  return views;
+}
+
+function storeRun() {
+  if (botStore.bot && botStore.bot.listed) return "listed";
+  return $("store-run-commy").checked ? "commy" : "self";
+}
+
+function storeMakerLink(label, url) {
+  const link = el("a", "store-link", label);
+  link.title = url;
+  return wireExternalLink(link, url);
+}
+
+function paintStoreMaker(bot) {
+  const links = [];
+  if (bot.listed && bot.support && bot.support.kind === "link") links.push(storeMakerLink(t("store.support"), bot.support.text));
+  if (bot.listed && bot.support && bot.support.kind === "email") {
+    const email = el("button", "store-link", bot.support.text);
+    email.type = "button";
+    email.title = t("store.copy-email");
+    email.onclick = () => copyText(bot.support.text, t("store.email-copied"));
+    links.push(email);
+  }
+  if (bot.listed && bot.privacy) links.push(storeMakerLink(t("store.privacy"), bot.privacy));
+  $("store-maker-links").replaceChildren(...links);
+  $("store-maker-box").classList.toggle("hidden", !links.length);
+}
+
+function closeStoreReport() {
+  botStore.reporting = false;
+  $("store-report-form").classList.add("hidden");
+  $("store-report-open").classList.remove("hidden");
+  $("store-report-reason").value = "";
+  $("store-report-send").disabled = false;
+}
+
+function paintStoreReportResult(text, error = false) {
+  const box = $("store-report-result");
+  box.textContent = text;
+  box.classList.toggle("error", error);
+  box.classList.toggle("hidden", !text);
+}
+
+async function sendStoreReport() {
+  const bot = botStore.bot;
+  const reason = $("store-report-reason").value.trim();
+  if (!bot || !bot.listed || botStore.reporting) return;
+  if (!reason) {
+    paintStoreReportResult(t("store.report-empty"), true);
+    return;
+  }
+  const request = botStore.request;
+  botStore.reporting = true;
+  $("store-report-send").disabled = true;
+  paintStoreReportResult("");
+  try {
+    await invoke("report_listed_bot", { slug: bot.slug, reason });
+    if (request !== botStore.request) return;
+    closeStoreReport();
+    $("store-report-open").classList.add("hidden");
+    paintStoreReportResult(t("store.report-sent"));
+  } catch (e) {
+    if (request !== botStore.request) return;
+    botStore.reporting = false;
+    $("store-report-send").disabled = false;
+    paintStoreReportResult(String(e), true);
+  }
+}
+
+function paintStoreResult(text, error = false) {
+  $("store-result").textContent = text;
+  $("store-result").classList.toggle("error", error);
+  $("store-result").classList.toggle("hidden", !text);
+}
+
+function paintStoreAddButton() {
+  const choice = botStore.choices.find(c => c.id === $("store-server").value);
+  const usable = Boolean(choice && choice.can && !choice.here);
+  $("store-add-btn").disabled = botStore.busy || !usable;
+  $("store-add-btn").textContent = botStore.busy ? t("store.adding") : storeRun() === "self" ? t("store.show-steps") : t("store.add");
+}
+
+function storeResetResult() {
+  paintStoreResult("");
+  $("store-self-commands").classList.add("hidden");
+  $("store-self-commands").replaceChildren();
+  paintStoreAddButton();
+}
+
+async function openStoreBot(slug) {
+  const bot = storeBot(slug, botStore.listed);
+  if (!bot) return;
+  botStore.bot = bot;
+  botStore.busy = false;
+  const request = ++botStore.request;
+  paintStoreBadge($("store-detail-badge"), bot);
+  $("store-detail-name").textContent = bot.name;
+  $("store-detail-meta").textContent = `${storeCategoryName(bot.category)} · ${storeMadeBy(bot)}`;
+  $("store-detail-about").textContent = storeText(bot, "about");
+  $("store-detail-commands").replaceChildren(...bot.commands.map(name => el("span", "bot-command", `/${name}`)));
+  $("store-detail-commands-box").classList.toggle("hidden", !bot.ready || !bot.commands.length);
+  const needs = bot.ready ? storeText(bot, "needs") : "";
+  $("store-detail-needs").textContent = needs;
+  $("store-detail-needs-box").classList.toggle("hidden", !needs);
+  paintStoreMaker(bot);
+  closeStoreReport();
+  paintStoreReportResult("");
+  $("store-report").classList.toggle("hidden", !bot.listed);
+  $("store-who-runs").classList.toggle("hidden", Boolean(bot.listed));
+  $("store-runs").classList.toggle("hidden", Boolean(bot.listed));
+  $("store-listed-runs").classList.toggle("hidden", !bot.listed);
+  $("store-add").classList.toggle("hidden", !bot.ready);
+  $("store-soon").classList.toggle("hidden", bot.ready);
+  showStorePane(true);
+  if (!bot.ready) return;
+  const hosted = Boolean(botStore.roster && botStore.roster.available);
+  $("store-run-commy").disabled = !hosted;
+  $("store-run-commy-box").classList.toggle("off", !hosted);
+  $("store-run-commy-sub").textContent = hosted ? t("store.commy-runs-sub") : t("store.commy-off");
+  $("store-run-commy").checked = hosted;
+  $("store-run-self").checked = !hosted;
+  const select = $("store-server");
+  select.replaceChildren(el("option", "", t("store.pick-server")));
+  select.disabled = true;
+  botStore.choices = [];
+  storeResetResult();
+  let views = [];
+  try {
+    views = await storeServerViews();
+  } catch (e) {
+    paintStoreResult(String(e), true);
+  }
+  if (request !== botStore.request) return;
+  botStore.choices = storeServerChoices(views, storeRosterUser(botStore.roster, bot));
+  const options = botStore.choices.map(choice => {
+    const option = el("option", "", storeChoiceLabel(choice));
+    option.value = choice.id;
+    option.disabled = !choice.can || choice.here;
+    return option;
+  });
+  select.replaceChildren(...options);
+  const first = botStore.choices.find(c => c.can && !c.here);
+  if (first) select.value = first.id;
+  select.disabled = !botStore.choices.length;
+  $("store-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
+  paintStoreAddButton();
+}
+
+async function addFromStore() {
+  const bot = botStore.bot;
+  const choice = botStore.choices.find(c => c.id === $("store-server").value);
+  if (!bot || !choice || botStore.busy) return;
+  const request = botStore.request;
+  botStore.busy = true;
+  storeResetResult();
+  try {
+    if (storeRun() === "listed") {
+      const reply = await invoke("add_listed_bot", { serverId: choice.id, slug: bot.slug, bot: bot.name });
+      if (request !== botStore.request) return;
+      paintStoreResult(storeAddOutcome(bot, choice.name, reply));
+    } else if (storeRun() === "commy") {
+      const reply = await invoke("add_store_bot", { serverId: choice.id, bot: bot.name });
+      if (request !== botStore.request) return;
+      paintStoreResult(storeAddOutcome(bot, choice.name, reply));
+    } else {
+      const invite = await invoke("get_invite", { serverId: choice.id });
+      if (request !== botStore.request) return;
+      const commands = storeSelfCommands(bot, invite);
+      paintStoreResult(t("store.self-steps", { server: choice.name }));
+      const box = $("store-self-commands");
+      box.replaceChildren(botCodeRow(commands.create), botCodeRow(commands.join), botCodeRow(commands.run), el("div", "setting-sub", t("store.self-keep")));
+      box.classList.remove("hidden");
+    }
+  } catch (e) {
+    if (request === botStore.request) paintStoreResult(String(e), true);
+  }
+  if (request !== botStore.request) return;
+  botStore.busy = false;
+  paintStoreAddButton();
+}
+
+function wireBotStore() {
+  $("store-btn").onclick = openBotStore;
+  $("bots-store").onclick = openBotStore;
+  $("store-back").onclick = () => {
+    botStore.request++;
+    botStore.bot = null;
+    showStorePane(false);
+  };
+  wireExternalLink($("store-guide"), BOT_GUIDE_URL);
+  $("store-list-bot").onclick = () => botStore.origin && invoke("open_url", { url: `${botStore.origin}/bots/developer` }).catch(err => toast(String(err)));
+  $("store-report-open").onclick = () => {
+    $("store-report-open").classList.add("hidden");
+    $("store-report-form").classList.remove("hidden");
+    paintStoreReportResult("");
+    $("store-report-reason").focus();
+  };
+  $("store-report-cancel").onclick = closeStoreReport;
+  $("store-report-send").onclick = sendStoreReport;
+  $("store-server").addEventListener("change", storeResetResult);
+  $("store-run-commy").addEventListener("change", storeResetResult);
+  $("store-run-self").addEventListener("change", storeResetResult);
+  $("store-add-btn").onclick = addFromStore;
+}
+
 const onServerEvent = coalescedRuns(afterServerEvent);
 
 async function afterServerEvent(serverId) {
@@ -30682,6 +31060,7 @@ async function boot() {
   wireModerationModal();
   wireActivityPing();
   wireBots();
+  wireBotStore();
   if (IS_TAURI) {
     await invoke("ui_ready");
   } else {

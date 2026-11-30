@@ -176,6 +176,17 @@ pub fn member(state: &ServerState, text: &str) -> Option<UserId> {
         .filter(|id| state.server.is_current_member(*id))
 }
 
+pub fn banned(state: &ServerState, text: &str) -> Option<UserId> {
+    let text = text.trim();
+    let bare = text.strip_prefix("<@").and_then(|t| t.strip_suffix('>')).map(|t| t.trim_start_matches('!')).unwrap_or(text);
+    let name = bare.trim_start_matches('@');
+    let named = |id: &UserId| {
+        state.profiles.get(id).is_some_and(|p| p.visible_name().eq_ignore_ascii_case(name) || p.username.eq_ignore_ascii_case(name))
+    };
+    let parsed = bare.parse::<UserId>().ok();
+    state.server.banned.iter().copied().filter(|id| state.server.is_banned(*id)).find(|id| Some(*id) == parsed || named(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

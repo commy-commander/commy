@@ -38,10 +38,10 @@ is not on 47620.
 ## Objects
 
 - `Client`: `user`, `servers`, `server(nameOrId)`, `command(name, run)`, `slashCommand(name, run)`, `registerCommands(server, commands)`, `login(options)`, `destroy()`, `refresh(serverId)`.
-- `Server`: `id`, `name`, `channels`, `roles`, `members`, `channel(nameOrId)`, `role(nameOrId)`, `member(id)`.
+- `Server`: `id`, `name`, `channels`, `roles`, `members`, `channel(nameOrId)`, `role(nameOrId)`, `member(id)`, `unban(user)`.
 - `Channel`: `id`, `name`, `kind`, `send(textOrOptions)`.
 - `Message`: `id`, `content`, `author`, `member`, `channel`, `server`, `createdAt`, `editedAt`, `replyTo`, `mentions`, `attachments`, `reactions`, `late`, `reply()`, `edit()`, `delete()`, `react(emoji)`, `unreact(emoji)`.
-- `Member`: `id`, `name`, `username`, `bot`, `owner`, `roles.has()`, `roles.add()`, `roles.remove()`, `kick()`, `ban()`.
+- `Member`: `id`, `name`, `username`, `bot`, `owner`, `roles.has()`, `roles.add()`, `roles.remove()`, `kick()`, `ban({ minutes })`, `timeout(minutes)`, `endTimeout()`.
 
 `send`, `reply` and `edit` take a string or `{ content, embeds }`. Every action
 returns a promise that rejects with the bot's reason when it is not allowed.

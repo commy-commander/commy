@@ -60,6 +60,84 @@ fn a_handler_answers_commands_and_greets_newcomers() {
     assert_eq!(sent(&out).iter().map(|m| m.content.as_str()).collect::<Vec<_>>(), vec!["welcome newcomer"]);
 }
 
+fn clock(ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
+    match event {
+        BotEvent::Tick => {
+            let general = ctx.state.server.channels[0].id;
+            vec![Act::Send { channel: general, content: format!("tick {}", ctx.now.timestamp()), reply_to: None }]
+        }
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn handlers_get_a_tick_for_each_server_they_are_in() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot.with(clock));
+    let sid = world.sid();
+    let now = Utc::now();
+    let out = world.bot.tick(&[sid], now);
+    assert_eq!(out.len(), 1);
+    assert!(out.iter().all(|(server, _)| *server == sid));
+    let payloads: Vec<_> = out.into_iter().map(|(_, p)| p).collect();
+    assert_eq!(sent(&payloads)[0].content, format!("tick {}", now.timestamp()));
+    assert!(world.bot.tick(&[commy_core::ServerId::new()], now).is_empty(), "no tick for servers the bot is not in");
+}
+
+#[derive(Default)]
+struct Board {
+    id: Option<commy_core::MessageId>,
+}
+
+impl commy_bot::Handler for Board {
+    fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
+        if *event != BotEvent::Tick || self.id.is_some() {
+            return Vec::new();
+        }
+        let id = *self.id.insert(ctx.message_id());
+        vec![Act::Post { id, channel: ctx.state.server.channels[0].id, content: "board".into() }]
+    }
+
+    fn keeps(&self, _server: commy_core::ServerId) -> Vec<commy_core::MessageId> {
+        self.id.into_iter().collect()
+    }
+}
+
+#[test]
+fn handlers_post_with_their_own_ids_and_keep_those_messages() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot.with(Board::default()).with(pong));
+    let sid = world.sid();
+    let foreign = Act::Post { id: commy_core::MessageId::for_author(world.member), channel: world.channel, content: "x".into() };
+    assert_eq!(world.bot.perform(sid, foreign, Utc::now()).unwrap_err(), ActError::ForeignId);
+    let now = Utc::now();
+    let out: Vec<_> = world.bot.tick(&[sid], now).into_iter().map(|(_, p)| p).collect();
+    let board = sent(&out);
+    assert_eq!(board.len(), 1);
+    let id = board[0].id;
+    let ping = post(&world.owner_state, world.channel, world.member, "!ping");
+    let reply = sent(&world.posted(ping))[0].id;
+    let kept = |world: &World, id| world.bot.replica(sid).unwrap().state.as_ref().unwrap().has_message(id);
+    assert!(kept(&world, id) && kept(&world, reply));
+    world.bot.tidy(now + chrono::Duration::hours(commy_bot::KEEP_HOURS + 1));
+    assert!(kept(&world, id), "a message a handler keeps outlasts the bot's day of messages");
+    assert!(!kept(&world, reply));
+    let again = world.bot.perform(sid, Act::Post { id, channel: world.channel, content: "again".into() }, now);
+    assert_eq!(again.unwrap_err(), ActError::Duplicate);
+}
+
+#[test]
+fn a_bot_can_leave_and_then_forgets_the_server() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot);
+    let sid = world.sid();
+    assert!(world.bot.take_left().is_empty());
+    let clock_behind_the_join = Utc::now() - chrono::Duration::seconds(1);
+    let out = world.bot.perform(sid, Act::Leave, clock_behind_the_join).unwrap();
+    world.deliver(vec![out]);
+    assert!(!world.owner_state.server.is_current_member(world.bot_id), "members accept the bot leaving");
+    assert_eq!(world.bot.take_left(), vec![sid]);
+    assert!(world.bot.replica(sid).is_none());
+    assert!(world.bot.take_left().is_empty());
+}
+
 fn dice() -> Vec<BotCommand> {
     vec![
         BotCommand {
@@ -238,6 +316,44 @@ fn actions_are_checked_against_the_bots_roles() {
 }
 
 #[test]
+fn bots_time_out_ban_for_a_while_and_unban() {
+    let mut world = World::joined(Policy::default());
+    let sid = world.sid();
+    let now = Utc::now();
+    let soon = now + chrono::Duration::minutes(10);
+    let member = world.member;
+    assert_eq!(world.bot.perform(sid, Act::Timeout { user: member, until: Some(soon) }, now), Err(ActError::Missing("Time Out Members")));
+    assert_eq!(world.bot.perform(sid, Act::BanFor { user: member, until: soon }, now), Err(ActError::Missing("Ban Members")));
+
+    world.promote(Permissions::BAN_MEMBERS | Permissions::TIME_OUT_MEMBERS | Permissions::SEND_MESSAGES);
+    let past = now - chrono::Duration::minutes(1);
+    assert_eq!(world.bot.perform(sid, Act::Timeout { user: member, until: Some(past) }, now), Err(ActError::EndsInPast));
+    assert_eq!(world.bot.perform(sid, Act::Timeout { user: world.owner, until: Some(soon) }, now), Err(ActError::Owner));
+    assert_eq!(world.bot.perform(sid, Act::Unban { user: member }, now), Err(ActError::NotBanned));
+
+    let quiet = world.bot.perform(sid, Act::Timeout { user: member, until: Some(soon) }, now).unwrap();
+    world.deliver(vec![quiet]);
+    assert!(world.owner_state.server.is_timed_out(member, Utc::now()), "members accept the bot's timeout");
+    let lifted_at = now + chrono::Duration::seconds(1);
+    let lifted = world.bot.perform(sid, Act::Timeout { user: member, until: None }, lifted_at).unwrap();
+    world.deliver(vec![lifted]);
+    assert!(!world.owner_state.server.is_timed_out(member, lifted_at));
+
+    let banned_at = lifted_at + chrono::Duration::seconds(1);
+    let hour = banned_at + chrono::Duration::hours(1);
+    let ban = world.bot.perform(sid, Act::BanFor { user: member, until: hour }, banned_at).unwrap();
+    world.deliver(vec![ban]);
+    assert!(world.owner_state.server.is_banned(member));
+    assert_eq!(world.owner_state.server.ban_until(member), Some(hour.timestamp_millis()));
+
+    let unbanned_at = banned_at + chrono::Duration::seconds(1);
+    let unban = world.bot.perform(sid, Act::Unban { user: member }, unbanned_at).unwrap();
+    world.deliver(vec![unban]);
+    assert!(!world.owner_state.server.is_banned(member));
+    assert_eq!(world.bot.perform(sid, Act::Unban { user: member }, unbanned_at), Err(ActError::NotBanned));
+}
+
+#[test]
 fn auto_moderation_applies_to_what_the_bot_sends() {
     let mut world = World::joined(Policy::default());
     world.block("gold");
@@ -382,4 +498,128 @@ fn the_bridge_token_is_kept_until_reset() {
     assert_eq!(data.bridge_token(false).unwrap(), token);
     assert_ne!(data.bridge_token(true).unwrap(), token);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_bot_makes_a_private_channel_keeps_its_key_and_cleans_up() {
+    use commy_core::channel_key::{self, Keyring};
+    use commy_core::test_support::identity_for;
+    use commy_core::{ChannelId, Role, RoleId};
+    let mut world = World::joined_with(Policy::default(), |bot| bot);
+    let sid = world.sid();
+    let staff = Role {
+        id: RoleId::new(),
+        name: "crew".into(),
+        color: None,
+        permissions: Permissions::MANAGE_ROLES | Permissions::MANAGE_CHANNELS,
+        position: 5,
+        hoist: false,
+        self_assignable: false,
+        mentionable: false,
+        tag: None,
+        banner: None,
+    };
+    let staff_id = staff.id;
+    world.by_owner(ServerEvent::RoleCreate { server: sid, role: staff });
+    world.by_owner(ServerEvent::RoleAssign { server: sid, user: world.bot_id, role: staff_id });
+
+    let now = Utc::now();
+    let ticket = RoleId::new();
+    let room = ChannelId::new();
+    let act = |world: &mut World, act: Act| {
+        let out = world.bot.perform(sid, act, now).unwrap();
+        let tended = world.bot.tend_channel_keys(sid, now);
+        world.deliver(std::iter::once(out).chain(tended).collect());
+    };
+    act(&mut world, Act::CreateRole { id: ticket, name: "ticket-1".into() });
+    act(&mut world, Act::CreateChannel { id: room, name: "ticket-1".into(), parent: None, view: vec![ticket, staff_id] });
+    assert!(world.owner_state.server.channel(room).unwrap().is_private());
+    assert!(world.owner_state.channel_keys(room).is_some_and(|k| k.newest().is_some()), "the bot keys the channel it made");
+    let member = world.member;
+    act(&mut world, Act::AddRole { user: member, role: ticket });
+    let member_ring = Keyring::unlock(&world.owner_state, room, world.member, &identity_for(world.member));
+    assert!(member_ring.sending_key(&world.owner_state, room).is_some(), "the person with the ticket gets the key");
+
+    let sent = world.bot.perform(sid, Act::Send { channel: room, content: "How can we help?".into(), reply_to: None }, now).unwrap();
+    world.deliver(vec![sent]);
+    let stored = world.owner_state.messages(room).last().unwrap().clone();
+    assert!(channel_key::is_sealed(&stored.content));
+    assert_eq!(channel_key::read_message(sid, &stored, &member_ring).unwrap().content, "How can we help?");
+
+    act(&mut world, Act::DeleteChannel { channel: room });
+    act(&mut world, Act::DeleteRole { role: ticket });
+    assert!(world.owner_state.server.channel(room).is_none());
+    assert!(!world.owner_state.server.roles.iter().any(|r| r.id == ticket));
+    assert_eq!(world.bot.perform(sid, Act::DeleteRole { role: staff_id }, now).unwrap_err(), ActError::RoleAbove);
+    assert_eq!(world.bot.perform(sid, Act::CreateRole { id: RoleId::new(), name: "  ".into() }, now).unwrap_err(), ActError::BadName);
+}
+
+fn speaker(ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
+    match event {
+        BotEvent::MessageCreate(m) if m.content.starts_with("vega: ") && m.author != ctx.me => vec![
+            Act::KeepPicture { blob: "f".repeat(64), provider: Some("writer-node".into()), size: 900 },
+            Act::SendAs {
+                id: ctx.message_id(),
+                channel: m.channel,
+                content: m.content["vega: ".len()..].into(),
+                reply_to: None,
+                persona: commy_core::Persona::new("Vega", Some(m.author)).unwrap(),
+                picture: Some(commy_core::PersonaPicture { blob: "f".repeat(64), size_bytes: 900, provider: Some("writer-node".into()) }),
+            },
+        ],
+        BotEvent::MessageCreate(m) if m.content == "forget" => vec![Act::ForgetPicture { blob: "f".repeat(64) }],
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn a_bot_speaks_as_a_character_and_keeps_its_picture() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot.with(speaker));
+    world.bot.set_node("bot-node".into());
+    let sid = world.sid();
+    let everyone = world.owner_state.server.roles.iter().find(|r| r.position == commy_core::server::EVERYONE_ROLE_POSITION).unwrap().clone();
+    let mut no_files = everyone.clone();
+    no_files.permissions.remove(Permissions::ATTACH_FILES);
+    world.by_owner(ServerEvent::RoleUpdate { server: sid, role: no_files });
+    let said = post(&world.owner_state, world.channel, world.member, "vega: Hold the line!");
+    let out = world.posted(said);
+    let spoken = sent(&out);
+    assert_eq!(spoken.len(), 1);
+    let (persona, picture) = spoken[0].persona().unwrap();
+    assert_eq!((spoken[0].content.as_str(), persona.name.as_str(), persona.by), ("Hold the line!", "Vega", Some(world.member)));
+    assert!(picture.is_none(), "without Attach Files the character speaks without a picture");
+    assert_eq!(world.bot.take_picture_jobs(), vec![commy_bot::PictureJob::Keep { blob: "f".repeat(64), provider: Some("writer-node".into()), size: 900 }]);
+    world.deliver(out);
+    assert!(world.owner_state.has_message(spoken[0].id));
+    world.by_owner(ServerEvent::RoleUpdate { server: sid, role: everyone });
+
+    let again = post(&world.owner_state, world.channel, world.member, "vega: Again!");
+    let out = world.posted(again);
+    let picture = sent(&out)[0].persona().unwrap().1.unwrap();
+    assert_eq!((picture.blob, picture.provider), ("f".repeat(64), Some("bot-node".into())), "apps fetch the picture from the bot");
+    world.deliver(out);
+    assert_eq!(world.owner_state.messages(world.channel).last().unwrap().content, "Again!");
+    world.bot.take_picture_jobs();
+    let forget = post(&world.owner_state, world.channel, world.member, "forget");
+    assert!(world.posted(forget).is_empty());
+    assert_eq!(world.bot.take_picture_jobs(), vec![commy_bot::PictureJob::Forget { blob: "f".repeat(64) }]);
+    let bad = Act::SendAs { id: commy_core::MessageId::for_author(world.bot_id), channel: world.channel, content: "hi".into(), reply_to: None, persona: commy_core::Persona { name: String::new(), by: None }, picture: None };
+    assert_eq!(world.bot.perform(sid, bad, Utc::now()), Err(ActError::BadPersona));
+}
+
+#[test]
+fn a_bot_keeps_pictures_in_its_folder() {
+    let dir = std::env::temp_dir().join(format!("commy-bot-pictures-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let png = [&[0x89, b'P', b'N', b'G'][..], &[0u8; 60][..]].concat();
+    let blob = commy_net::node::blob_hash(&png);
+    assert!(!data.keeps_picture(&blob));
+    data.keep_picture(&blob, &png).unwrap();
+    assert!(data.keeps_picture(&blob));
+    assert_eq!(data.kept_pictures(), vec![(blob.clone(), png.clone())]);
+    assert!(data.keep_picture("../escape", &png).is_err());
+    assert!(data.keep_picture(&blob, b"not a picture").is_err());
+    assert!(data.forget_picture(&blob).unwrap());
+    assert!(data.kept_pictures().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
 }

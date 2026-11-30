@@ -408,3 +408,51 @@ fn private_channels_are_reviewed_through_the_bots_own_key() {
     let opened = channel_key::read_message(sid, &note, &member_ring).expect("readers open the note");
     assert_eq!(opened.content, "Removed a message from member: blocked word");
 }
+
+#[test]
+fn a_running_bot_picks_up_servers_added_to_its_folder() {
+    let world = World::new(Policy::default());
+    let dir = std::env::temp_dir().join(format!("commy-bot-pickup-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let (other, _, other_owner) = fixture();
+    let first = ticket(&world.owner_state, world.owner);
+    data.save_server(&first, None).unwrap();
+    let World { bot, .. } = world;
+    let (out, _outgoing) = tokio::sync::mpsc::unbounded_channel();
+    let store = BotStore::new(Arc::new(Mutex::new(bot)), out);
+    assert!(commy_bot::runner::pick_up_new_servers(&data, &store).is_empty(), "servers it already has are left alone");
+    let second = ticket(&other, other_owner);
+    data.save_server(&second, None).unwrap();
+    let added = commy_bot::runner::pick_up_new_servers(&data, &store);
+    assert_eq!(added.iter().map(|t| t.server_id).collect::<Vec<_>>(), vec![other.server.id]);
+    assert!(store.bot().replica(other.server.id).is_some());
+    assert!(commy_bot::runner::pick_up_new_servers(&data, &store).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_bot_keeps_one_picture_in_its_folder_and_members_see_it() {
+    let dir = std::env::temp_dir().join(format!("commy-bot-avatar-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    assert_eq!(data.avatar().unwrap(), None);
+    let png = [&[0x89, b'P', b'N', b'G'][..], &[0u8; 64]].concat();
+    assert!(data.save_avatar(b"not a picture".to_vec()).is_err());
+    assert!(data.save_avatar(vec![0x89; commy_bot::storage::MAX_AVATAR_BYTES + 1]).is_err());
+    data.save_avatar(png.clone()).unwrap();
+    assert_eq!(data.avatar().unwrap(), Some(png));
+    assert!(data.clear_avatar().unwrap());
+    assert!(!data.clear_avatar().unwrap());
+    let _ = std::fs::remove_dir_all(dir);
+
+    let mut world = World::new(Policy::default());
+    let sid = world.sid();
+    let mut profile = world.bot.profile().clone();
+    commy_bot::runner::wear_avatar(&mut profile, "abc123".into(), "0f".repeat(32));
+    world.bot = commy_bot::Bot::new(world.bot.identity().clone(), profile, commy_bot::Moderator::new(Policy::default()));
+    world.bot.add(commy_bot::Replica::new(ticket(&world.owner_state, world.owner), None));
+    let hello = world.bot.announcements(sid, Utc::now().timestamp_millis());
+    world.deliver(hello);
+    let seen = world.owner_state.profiles.get(&world.bot_id).expect("members know the bot");
+    assert_eq!(seen.avatar.as_deref(), Some("blob:abc123"));
+    assert_eq!(seen.node.as_deref(), Some("0f".repeat(32).as_str()));
+}

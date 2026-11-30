@@ -40,6 +40,20 @@ function rowsFor(db, token) {
   return db.doorbellRing.filter((row) => row.token === token);
 }
 
+test("discovery names the bot store service only when CREW_URL is set", () => {
+  const off = discoveryDocument(loadConfig(ENV));
+  assert.equal(off.features.crew, false);
+  assert.equal(off.endpoints.crew, null);
+  const config = loadConfig({ ...ENV, CREW_URL: "https://dev.commy.chat/crew/" });
+  const on = discoveryDocument(config);
+  assert.equal(on.features.crew, true);
+  assert.equal(on.endpoints.crew, "https://dev.commy.chat/crew");
+  assert.match(featureSummary(config), /crew=on/);
+  for (const bad of ["http://commy.chat/crew", "wss://commy.chat/crew", "commy.chat/crew", "https://bad host/crew"]) {
+    assert.throws(() => loadConfig({ ...ENV, CREW_URL: bad }), /CREW_URL/, bad);
+  }
+});
+
 test("discovery names the sync service only when SYNC_URL is set", () => {
   const off = discoveryDocument(loadConfig(ENV));
   assert.equal(off.features.sync, false);

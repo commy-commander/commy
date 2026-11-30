@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "crates/commy-bot/**"
+      - "crates/commy-crew/**"
       - ".github/workflows/bot.yml"
   workflow_call:
   workflow_dispatch:
@@ -59,17 +60,21 @@ jobs:
           mkdir -p bin
           IFS=, read -ra targets <<< "$TARGETS"
           for target in "${targets[@]}"; do
-            cargo build --release --locked -p commy-bot --target "$target"
+            cargo build --release --locked -p commy-bot -p commy-crew --target "$target"
           done
           case "$RUNNER_OS" in
-            Windows) cp "target/${targets[0]}/release/commy-bot.exe" bin/ ;;
+            Windows) cp "target/${targets[0]}/release/commy-bot.exe" "target/${targets[0]}/release/commy-crew.exe" bin/ ;;
             macOS)
               lipo -create -output bin/commy-bot \
                 target/aarch64-apple-darwin/release/commy-bot \
                 target/x86_64-apple-darwin/release/commy-bot
+              lipo -create -output bin/commy-crew \
+                target/aarch64-apple-darwin/release/commy-crew \
+                target/x86_64-apple-darwin/release/commy-crew
               lipo -info bin/commy-bot
+              lipo -info bin/commy-crew
               ;;
-            Linux) cp "target/${targets[0]}/release/commy-bot" bin/ ;;
+            Linux) cp "target/${targets[0]}/release/commy-bot" "target/${targets[0]}/release/commy-crew" bin/ ;;
           esac
 
       - name: Smoke test
@@ -77,9 +82,10 @@ jobs:
           data="$RUNNER_TEMP/commy-bot-smoke"
           smoke="$RUNNER_TEMP/smoke-bin"
           mkdir -p "$smoke"
-          cp bin/commy-bot* "$smoke/"
+          cp bin/commy-bot* bin/commy-crew* "$smoke/"
           "$smoke"/commy-bot* --data "$data" init Smoke
           "$smoke"/commy-bot* --data "$data" servers
+          "$smoke"/commy-crew* --data "$data-crew" init Airlock
 
       - name: Package
         env:
@@ -89,9 +95,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             zip_bot() {
               if command -v 7z >/dev/null; then
-                7z a -tzip "dist/$ARTIFACT.zip" ./bin/commy-bot.exe
+                7z a -tzip "dist/$ARTIFACT.zip" ./bin/commy-bot.exe ./bin/commy-crew.exe
               else
-                powershell -NoProfile -Command "\$ErrorActionPreference = 'Stop'; Compress-Archive -Force -Path 'bin/commy-bot.exe' -DestinationPath 'dist/$ARTIFACT.zip'"
+                powershell -NoProfile -Command "\$ErrorActionPreference = 'Stop'; Compress-Archive -Force -Path 'bin/commy-bot.exe','bin/commy-crew.exe' -DestinationPath 'dist/$ARTIFACT.zip'"
               fi
             }
             for attempt in 1 2 3 4 5 6; do
@@ -101,8 +107,8 @@ jobs:
             done
             [ -f "dist/$ARTIFACT.zip" ]
           else
-            chmod +x bin/commy-bot
-            tar -czf "dist/$ARTIFACT.tar.gz" -C bin commy-bot
+            chmod +x bin/commy-bot bin/commy-crew
+            tar -czf "dist/$ARTIFACT.tar.gz" -C bin commy-bot commy-crew
           fi
           ls -la dist
 
@@ -154,17 +160,21 @@ jobs:
           mkdir -p bin
           IFS=, read -ra targets <<< "$TARGETS"
           for target in "${targets[@]}"; do
-            cargo build --release --locked -p commy-bot --target "$target"
+            cargo build --release --locked -p commy-bot -p commy-crew --target "$target"
           done
           case "$RUNNER_OS" in
-            Windows) cp "target/${targets[0]}/release/commy-bot.exe" bin/ ;;
+            Windows) cp "target/${targets[0]}/release/commy-bot.exe" "target/${targets[0]}/release/commy-crew.exe" bin/ ;;
             macOS)
               lipo -create -output bin/commy-bot \
                 target/aarch64-apple-darwin/release/commy-bot \
                 target/x86_64-apple-darwin/release/commy-bot
+              lipo -create -output bin/commy-crew \
+                target/aarch64-apple-darwin/release/commy-crew \
+                target/x86_64-apple-darwin/release/commy-crew
               lipo -info bin/commy-bot
+              lipo -info bin/commy-crew
               ;;
-            Linux) cp "target/${targets[0]}/release/commy-bot" bin/ ;;
+            Linux) cp "target/${targets[0]}/release/commy-bot" "target/${targets[0]}/release/commy-crew" bin/ ;;
           esac
 
       - name: Smoke test
@@ -172,9 +182,10 @@ jobs:
           data="$RUNNER_TEMP/commy-bot-smoke"
           smoke="$RUNNER_TEMP/smoke-bin"
           mkdir -p "$smoke"
-          cp bin/commy-bot* "$smoke/"
+          cp bin/commy-bot* bin/commy-crew* "$smoke/"
           "$smoke"/commy-bot* --data "$data" init Smoke
           "$smoke"/commy-bot* --data "$data" servers
+          "$smoke"/commy-crew* --data "$data-crew" init Airlock
 
       - name: Package
         env:
@@ -184,9 +195,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             zip_bot() {
               if command -v 7z >/dev/null; then
-                7z a -tzip "dist/$ARTIFACT.zip" ./bin/commy-bot.exe
+                7z a -tzip "dist/$ARTIFACT.zip" ./bin/commy-bot.exe ./bin/commy-crew.exe
               else
-                powershell -NoProfile -Command "\$ErrorActionPreference = 'Stop'; Compress-Archive -Force -Path 'bin/commy-bot.exe' -DestinationPath 'dist/$ARTIFACT.zip'"
+                powershell -NoProfile -Command "\$ErrorActionPreference = 'Stop'; Compress-Archive -Force -Path 'bin/commy-bot.exe','bin/commy-crew.exe' -DestinationPath 'dist/$ARTIFACT.zip'"
               fi
             }
             for attempt in 1 2 3 4 5 6; do
@@ -196,8 +207,8 @@ jobs:
             done
             [ -f "dist/$ARTIFACT.zip" ]
           else
-            chmod +x bin/commy-bot
-            tar -czf "dist/$ARTIFACT.tar.gz" -C bin commy-bot
+            chmod +x bin/commy-bot bin/commy-crew
+            tar -czf "dist/$ARTIFACT.tar.gz" -C bin commy-bot commy-crew
           fi
           ls -la dist
 

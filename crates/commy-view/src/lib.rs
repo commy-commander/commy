@@ -1023,11 +1023,42 @@ pub struct MessageView {
     pub poll: Option<PollView>,
     pub tts: bool,
     pub command: Option<CommandUseView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub persona: Option<PersonaView>,
     pub embeds: bool,
     pub pending: bool,
     pub pinned: bool,
     pub held: Option<String>,
     pub voice_invite: Option<crate::voice_invite::VoiceInviteView>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct PersonaView {
+    pub name: String,
+    pub picture: Option<PersonaPictureView>,
+    pub by: Option<String>,
+    pub by_name: Option<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct PersonaPictureView {
+    pub blob: String,
+    pub provider: Option<String>,
+}
+
+impl PersonaView {
+    pub fn build(message: &Message, state: &ServerState) -> Option<Self> {
+        if !state.is_bot(message.author) {
+            return None;
+        }
+        let (persona, picture) = message.persona()?;
+        Some(Self {
+            name: persona.name,
+            picture: picture.map(|p| PersonaPictureView { blob: p.blob, provider: p.provider }),
+            by: persona.by.map(|u| u.to_string()),
+            by_name: persona.by.map(|u| display_name(state, u)),
+        })
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1241,7 +1272,7 @@ impl MessageView {
                 }
                 Some(ReplyPreview {
                     author_id: original.author.to_string(),
-                    author_name: display_name(state, original.author),
+                    author_name: PersonaView::build(&original, state).map_or_else(|| display_name(state, original.author), |p| p.name),
                     excerpt,
                 })
             }),
@@ -1259,6 +1290,7 @@ impl MessageView {
             poll: (!sealed).then(|| PollView::build(message, state, keys.user())).flatten(),
             tts: !sealed && !state.server.tts_off && message.speaks_for(author_permissions),
             command: (!sealed).then(|| CommandUseView::build(message, state)).flatten(),
+            persona: (!sealed).then(|| PersonaView::build(message, state)).flatten(),
             embeds: message.embeds_for(author_permissions),
             pending: false,
             pinned: state.server.is_pinned(message.id),
@@ -1678,6 +1710,50 @@ mod tests {
         assert!(shown.attachments.is_empty(), "the marker is not shown as a file");
         state.apply(ServerEvent::MemberLeave { server: sid, user: bot_id }).unwrap();
         assert!(ServerView::for_viewer(&state, Some(owner.id), &KeyHolder::default()).commands.is_empty());
+    }
+
+    #[test]
+    fn a_bot_can_speak_as_a_character_and_says_who_wrote_it() {
+        use commy_core::{Persona, PersonaPicture};
+        let owner = UserProfile::new("owner");
+        let server = Server::new("s", owner.id);
+        let sid = server.id;
+        let channel = server.channels[0].id;
+        let mut state = ServerState::new(server);
+        state.profiles.insert(owner.id, owner.clone());
+        let bot_key = Identity::generate();
+        let mut bot = UserProfile::new("Holo");
+        bot.identity = Some(bot_key.public());
+        let bot_id = bot.id;
+        state.apply(ServerEvent::MemberJoin { server: sid, profile: bot }).unwrap();
+        state.apply(ServerEvent::BotSet { server: sid, user: bot_id, bot: true }).unwrap();
+        let card = || Persona::new("Captain Vega", Some(owner.id)).unwrap();
+        let picture = PersonaPicture { blob: "p".repeat(52), size_bytes: 900, provider: Some("bot-node".into()) };
+        let mut said = Message::new(channel, bot_id, "Hold the line!");
+        said.attachments.push(card().into_attachment(Some(picture)));
+        let keys = KeyHolder::default();
+        let shown = MessageView::build(&said, &state, &keys);
+        assert_eq!(
+            shown.persona,
+            Some(PersonaView {
+                name: "Captain Vega".into(),
+                picture: Some(PersonaPictureView { blob: "p".repeat(52), provider: Some("bot-node".into()) }),
+                by: Some(owner.id.to_string()),
+                by_name: Some("owner".into()),
+            })
+        );
+        assert_eq!(shown.author_name, "Holo");
+        assert!(shown.attachments.is_empty());
+        said.sign(sid, &bot_key);
+        state.apply(ServerEvent::MessageCreate { message: said.clone() }).unwrap();
+        let mut answer = Message::new(channel, owner.id, "aye");
+        answer.reply_to = Some(said.id);
+        assert_eq!(MessageView::build(&answer, &state, &keys).reply_preview.unwrap().author_name, "Captain Vega");
+        let mut posing = Message::new(channel, owner.id, "I am the captain");
+        posing.attachments.push(card().into_attachment(None));
+        let plain = MessageView::build(&posing, &state, &keys);
+        assert!(plain.persona.is_none() && plain.attachments.is_empty(), "only bots speak as characters");
+        assert!(serde_json::to_value(&plain).unwrap().get("persona").is_none());
     }
 
     #[test]

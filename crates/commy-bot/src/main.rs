@@ -3,7 +3,7 @@ use commy_bot::moderator::MAX_BAN_AFTER;
 use commy_bot::runner::{require_profile, run, status_line, Setup};
 use commy_bot::storage::{ticket_in, DataDir};
 use commy_bot::webhook::{self, Webhook};
-use commy_bot::{bridge, compat};
+use commy_bot::{bridge, compat, installs};
 use std::net::SocketAddr;
 
 const USAGE: &str = "\
@@ -13,7 +13,8 @@ Usage:
   commy-bot [--data FOLDER] init NAME
   commy-bot [--data FOLDER] join INVITE
   commy-bot [--data FOLDER] servers
-  commy-bot [--data FOLDER] run [--log-channel NAME] [--ban-after COUNT] [--bridge [PORT]] [--webhooks [ADDRESS]]
+  commy-bot [--data FOLDER] run [--log-channel NAME] [--ban-after COUNT] [--bridge [PORT]] [--webhooks [ADDRESS]] [--installs [ADDRESS]]
+  commy-bot [--data FOLDER] avatar PICTURE | --clear
   commy-bot [--data FOLDER] token [--reset]
   commy-bot [--data FOLDER] webhook add SERVER CHANNEL [NAME]
   commy-bot [--data FOLDER] webhook list
@@ -23,6 +24,8 @@ FOLDER defaults to $COMMY_BOT_DATA, then ./commy-bot-data.
 INVITE is the code from Invite People > Copy Invite Code in the app (it starts with commy).
 --bridge lets bot code in any language connect on 127.0.0.1 (port 47620 unless given) with the token.
 --webhooks accepts webhook posts on 127.0.0.1:47621 unless an address is given.
+--installs answers bot store installs on 127.0.0.1:47622 unless an address is given; serve it over https.
+PICTURE is a PNG, JPEG or GIF up to 512 KB; the bot wears it from its next start.
 ";
 
 struct Args {
@@ -66,8 +69,12 @@ fn parse_setup(mut flags: &[String]) -> Result<Setup> {
                 setup.bridge = Some(port.unwrap_or(bridge::DEFAULT_PORT));
             }
             "--webhooks" => {
-                let addr = value.map(webhook_addr).transpose()?;
+                let addr = value.map(|text| listen_addr(text, "--webhooks", webhook::DEFAULT_PORT)).transpose()?;
                 setup.webhooks = Some(addr.unwrap_or_else(webhook::default_addr));
+            }
+            "--installs" => {
+                let addr = value.map(|text| listen_addr(text, "--installs", installs::DEFAULT_PORT)).transpose()?;
+                setup.installs = Some(addr.unwrap_or_else(installs::default_addr));
             }
             other => bail!("unknown option {other}\n\n{USAGE}"),
         }
@@ -76,11 +83,11 @@ fn parse_setup(mut flags: &[String]) -> Result<Setup> {
     Ok(setup)
 }
 
-fn webhook_addr(text: &str) -> Result<SocketAddr> {
+fn listen_addr(text: &str, flag: &str, port: u16) -> Result<SocketAddr> {
     if let Ok(port) = text.parse::<u16>() {
         return Ok(SocketAddr::from(([127, 0, 0, 1], port)));
     }
-    text.parse().with_context(|| format!("--webhooks takes a port or an address like 127.0.0.1:{}", webhook::DEFAULT_PORT))
+    text.parse().with_context(|| format!("{flag} takes a port or an address like 127.0.0.1:{port}"))
 }
 
 fn add_webhook(data: &DataDir, server: &str, channel: &str, name: &str) -> Result<Webhook> {
@@ -143,6 +150,19 @@ async fn main() -> Result<()> {
             };
             run(&args.data, setup, None, stop).await?;
         }
+        ["avatar", "--clear"] => {
+            let mut profile = require_profile(&args.data)?;
+            args.data.clear_avatar()?;
+            profile.avatar = None;
+            args.data.save_profile(&profile)?;
+            println!("Removed the picture. It goes away from servers the next time the bot starts.");
+        }
+        ["avatar", path] => {
+            require_profile(&args.data)?;
+            let bytes = std::fs::read(path).with_context(|| format!("could not read {path}"))?;
+            args.data.save_avatar(bytes)?;
+            println!("Saved the picture. The bot wears it from its next start.");
+        }
         ["token", rest @ ..] if rest.is_empty() || rest == ["--reset"] => {
             require_profile(&args.data)?;
             println!("{}", args.data.bridge_token(!rest.is_empty())?);
@@ -192,6 +212,9 @@ mod tests {
         assert_eq!(chosen.bridge, Some(5000));
         assert_eq!(chosen.webhooks, Some("0.0.0.0:8080".parse().unwrap()));
         assert_eq!(setup(&["--webhooks", "9000"]).unwrap().webhooks, Some("127.0.0.1:9000".parse().unwrap()));
+        assert_eq!(setup(&["--installs"]).unwrap().installs, Some(installs::default_addr()));
+        assert_eq!(setup(&["--installs", "0.0.0.0:8443"]).unwrap().installs, Some("0.0.0.0:8443".parse().unwrap()));
+        assert!(setup(&["--installs", "nowhere"]).is_err());
         assert!(setup(&["--bridge", "lots"]).is_err());
         assert!(setup(&["--log-channel"]).is_err());
         assert!(setup(&["--ban-after", "0"]).is_err());

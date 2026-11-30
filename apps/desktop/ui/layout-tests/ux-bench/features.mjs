@@ -152,6 +152,13 @@ export const FEATURES = [
     phone: [...PHONE_SETTINGS, { tap: "Overview" }, { tap: "Change server avatar", file: true }, { see: "Adjust your server avatar" }, { tap: "Save" }],
     wide: [{ tap: "Server Settings" }, { tap: "Change server avatar", file: true }, { see: "Adjust your server avatar" }, { tap: "Save" }],
   },
+  {
+    id: "bot-store",
+    prs: [561, 595, 601, 612, 616, 620, 639],
+    about: "Open the Bot Store and pick a bot to add to a server",
+    phone: [{ tap: "{current}" }, { tap: "Bot Store" }, { see: "Airlock" }, { tap: "Orbit FM" }, { see: "Add to server" }],
+    wide: [{ tap: "Bot Store" }, { see: "Airlock" }, { tap: "Orbit FM" }, { see: "Add to server" }],
+  },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
   { id: "plex-play", prs: [604, 600, 634], about: "Play a Plex episode, change quality, audio and subtitles, and join a watch someone else started", manual: "needs the real app and a Plex account: Activities > Watch together > From Plex, search arrested, open the show, check poster, seasons and episodes, start an episode and see it play" },
   { id: "plex-sign-in-sync", prs: [637], about: "A Plex sign-in on one device carries to your other devices, and Disconnect signs them all out", manual: "needs two signed-in devices and a Plex account: sign in on the phone, desktop From Plex is signed in without asking; Disconnect on one, the other is signed out" },

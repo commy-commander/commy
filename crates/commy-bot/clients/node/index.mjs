@@ -72,8 +72,16 @@ export class Member {
     return this.client.request("kick", { server: this.server.id, user: this.id });
   }
 
-  ban() {
-    return this.client.request("ban", { server: this.server.id, user: this.id });
+  ban({ minutes } = {}) {
+    return this.client.request("ban", { server: this.server.id, user: this.id, ...(minutes ? { minutes } : {}) });
+  }
+
+  timeout(minutes) {
+    return this.client.request("timeout", { server: this.server.id, user: this.id, minutes });
+  }
+
+  endTimeout() {
+    return this.client.request("timeout", { server: this.server.id, user: this.id });
   }
 }
 
@@ -120,6 +128,10 @@ export class Server {
 
   member(id) {
     return this.members.get(id) || null;
+  }
+
+  unban(user) {
+    return this.client.request("unban", { server: this.id, user: String(user) });
   }
 }
 

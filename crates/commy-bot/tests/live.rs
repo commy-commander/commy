@@ -174,3 +174,128 @@ async fn a_running_bot_joins_wears_its_badge_and_removes_held_messages() {
     node.shutdown().await.ok();
     std::fs::remove_dir_all(dir).ok();
 }
+
+struct Disc {
+    voice: commy_core::ChannelId,
+    track: commy_bot::Track,
+    ended: Arc<Mutex<Option<Option<String>>>>,
+}
+
+impl commy_bot::Handler for Disc {
+    fn handle(&mut self, _: &commy_bot::Ctx, event: &commy_bot::BotEvent) -> Vec<commy_bot::Act> {
+        match event {
+            commy_bot::BotEvent::Ready => vec![commy_bot::Act::JoinVoice { channel: self.voice }, commy_bot::Act::Play { track: self.track.clone() }],
+            commy_bot::BotEvent::TrackEnded { id, error } if *id == self.track.id => {
+                *self.ended.lock().unwrap() = Some(error.clone());
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_bot_plays_a_shared_file_to_the_voice_channel() {
+    use commy_net::media::{MediaHello, MediaPacket};
+    let (mut state, _, owner) = fixture();
+    let sid = state.server.id;
+    let voice = state.server.channels[1].id;
+    let (mut node, mut events, mut media, _) = CommyNode::spawn_with(None, Some(RelayMap::empty())).await.unwrap();
+    node.set_media_gate(Arc::new(|_, _| true));
+    let ours = node.node_id_hex();
+    state.profiles.get_mut(&owner).unwrap().node = Some(ours.clone());
+    state.apply(ServerEvent::VoiceState { user: owner, channel: Some(voice), muted: false, deafened: false, since: Some(chrono::Utc::now().timestamp()) }).unwrap();
+    let ticket = node.host_server(sid, &state.server.name, Some((owner, identity_for(owner).public()))).await.unwrap();
+
+    let tone: Vec<i16> = (0..48_000).map(|i| ((i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 8000.0) as i16).collect();
+    let bytes = commy_bot::player::wav(&tone, 48_000, 1);
+    let size = bytes.len() as u64;
+    let blob = node.add_blob(bytes).await.unwrap();
+    let track = commy_bot::Track {
+        id: 7,
+        title: "tone".into(),
+        source: commy_bot::TrackSource::File { blob, provider: Some(ours.clone()), size, name: "tone.wav".into() },
+    };
+
+    let dir = std::env::temp_dir().join(format!("commy-bot-voice-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let bot = data.create_profile("Disc").unwrap().id;
+    data.save_server(&ticket, None).unwrap();
+    let ended = Arc::new(Mutex::new(None));
+    let disc = Disc { voice, track, ended: ended.clone() };
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let runner = tokio::spawn(async move {
+        let result = commy_bot::runner::run_with(&data, Policy::default().into(), Some(RelayMap::empty()), async {
+            let _ = stopped.await;
+        }, move |b| b.with(disc))
+        .await;
+        (result, data)
+    });
+
+    let (heard_tx, mut heard) = tokio::sync::mpsc::unbounded_channel::<MediaPacket>();
+    let mut dialed = false;
+    let mut opus = 0;
+    tokio::time::timeout(WITHIN, async {
+        while opus < 60 {
+            tokio::select! {
+                event = events.recv() => match event.expect("owner node stopped") {
+                    NetEvent::SyncRequested { .. } => {
+                        let mut payload = build_sync_response(&state, 50, owner);
+                        sign_sync_response(&mut payload, chrono::Utc::now().timestamp_millis(), &identity_for(owner));
+                        node.broadcast(sid, payload).await.unwrap();
+                    }
+                    NetEvent::Event { event, action, .. } => {
+                        let _ = match action {
+                            Some(action) => state.apply_signed(&SignedEvent { action, event: event.clone() }),
+                            None => state.apply_unsigned(event.clone()),
+                        };
+                        let theirs = state.voice_node(bot);
+                        if !dialed && state.voice_states.get(&bot) == Some(&voice) && theirs.as_deref().is_some_and(|t| ours.as_str() < t) {
+                            dialed = true;
+                            let channel = node.media_dialer().connect(&theirs.unwrap(), MediaHello::Voice { user: owner, channel: voice }).await.expect("the bot takes the call");
+                            let tx = heard_tx.clone();
+                            tokio::spawn(async move {
+                                let mut incoming = channel.incoming;
+                                let _keep = (channel.outgoing, channel.connection);
+                                while let Some(packet) = incoming.recv().await {
+                                    let _ = tx.send(packet);
+                                }
+                            });
+                        }
+                    }
+                    _ => {}
+                },
+                Some(channel) = media.recv() => {
+                    assert_eq!(channel.hello, MediaHello::Voice { user: bot, channel: voice });
+                    let tx = heard_tx.clone();
+                    tokio::spawn(async move {
+                        let mut incoming = channel.incoming;
+                        let _keep = (channel.outgoing, channel.connection);
+                        while let Some(packet) = incoming.recv().await {
+                            let _ = tx.send(packet);
+                        }
+                    });
+                }
+                Some(packet) = heard.recv() => opus += matches!(packet, MediaPacket::Opus { .. }) as usize,
+            }
+        }
+    })
+    .await
+    .expect("no music reached the voice channel");
+    assert_eq!(state.voice_states.get(&bot), Some(&voice), "the bot sits in the channel");
+
+    tokio::time::timeout(WITHIN, async {
+        while ended.lock().unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the track never ended");
+    assert_eq!(*ended.lock().unwrap(), Some(None), "the track played to its end");
+
+    stop.send(()).unwrap();
+    let (result, _) = tokio::time::timeout(WITHIN, runner).await.unwrap().unwrap();
+    result.unwrap();
+    node.shutdown().await.ok();
+    std::fs::remove_dir_all(dir).ok();
+}

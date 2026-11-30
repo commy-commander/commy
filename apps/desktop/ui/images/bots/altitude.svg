@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<radialGradient id="g" cx="30%" cy="22%" r="95%"><stop offset="0" stop-color="#6aa8ff"/><stop offset="1" stop-color="#1f4fc2"/></radialGradient>
+<filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".22"/></filter>
+</defs>
+<rect width="512" height="512" fill="url(#g)"/>
+<circle cx="157" cy="413" r="3" fill="#fff" opacity="0.38"/><circle cx="329" cy="56" r="3" fill="#fff" opacity="0.50"/><circle cx="82" cy="235" r="4" fill="#fff" opacity="0.47"/><circle cx="120" cy="50" r="2.2" fill="#fff" opacity="0.71"/><circle cx="232" cy="43" r="3" fill="#fff" opacity="0.69"/><circle cx="436" cy="401" r="4" fill="#fff" opacity="0.73"/><circle cx="365" cy="461" r="2.2" fill="#fff" opacity="0.64"/><circle cx="442" cy="247" r="3" fill="#fff" opacity="0.62"/>
+<g filter="url(#s)">
+<g transform="rotate(35 256 256)">
+<path d="M256 96 C300 136 316 196 312 268 L200 268 C196 196 212 136 256 96 Z" fill="#ffffff"/>
+<circle cx="256" cy="196" r="22" fill="#1f4fc2" opacity=".55"/>
+<path d="M200 236 L160 290 L204 290 Z M312 236 L352 290 L308 290 Z" fill="#ffffff" fill-opacity=".85"/>
+<path d="M222 286 L290 286 L274 336 Q256 380 238 336 Z" fill="#ffffff" fill-opacity=".55"/>
+</g>
+<g stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity=".7">
+<line x1="110" y1="392" x2="150" y2="392"/><line x1="110" y1="352" x2="136" y2="352"/><line x1="110" y1="312" x2="150" y2="312"/><line x1="110" y1="272" x2="136" y2="272"/>
+</g>
+</g>
+</svg>

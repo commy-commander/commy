@@ -460,6 +460,10 @@ impl ServerState {
     }
 
     pub fn roll_off(&mut self, floor: Option<DateTime<Utc>>) -> usize {
+        self.roll_off_keeping(floor, &HashSet::new())
+    }
+
+    pub fn roll_off_keeping(&mut self, floor: Option<DateTime<Utc>>, kept: &HashSet<MessageId>) -> usize {
         self.local_floor = floor;
         let Some(floor) = floor else { return 0 };
         if !self.messages.values().flatten().any(|m| m.created_at < floor) {
@@ -473,7 +477,7 @@ impl ServerState {
             .messages
             .values()
             .flatten()
-            .filter(|m| m.created_at >= floor || pinned.contains(&m.id))
+            .filter(|m| m.created_at >= floor || pinned.contains(&m.id) || kept.contains(&m.id))
             .map(|m| m.id)
             .collect();
         let mut unvisited: Vec<MessageId> = keep.iter().copied().collect();
@@ -4933,6 +4937,16 @@ mod tests {
         assert_eq!(state.roll_off(Some(floor)), 2);
         assert_eq!(contents(&state, channel), vec!["10d"]);
         assert_eq!(state.roll_off(Some(floor)), 0);
+    }
+
+    #[test]
+    fn roll_off_can_keep_chosen_messages() {
+        let (mut state, channel, owner) = fixture();
+        let board = post_aged(&mut state, channel, owner, 200, None);
+        post_aged(&mut state, channel, owner, 100, None);
+        let floor = Utc::now() - chrono::Duration::days(90);
+        assert_eq!(state.roll_off_keeping(Some(floor), &HashSet::from([board.id])), 1);
+        assert_eq!(contents(&state, channel), vec!["200d"]);
     }
 
     #[test]

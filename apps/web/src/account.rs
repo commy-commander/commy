@@ -259,6 +259,20 @@ pub fn search_reply<T: serde::de::DeserializeOwned>(reply: &Reply) -> Result<Opt
     }
 }
 
+pub fn crew_path(reply: &Reply, origin: &str) -> Option<String> {
+    endpoint_path(reply, origin, "crew")
+}
+
+pub fn endpoint_path(reply: &Reply, origin: &str, name: &str) -> Option<String> {
+    if !reply.ok() {
+        return None;
+    }
+    let discovery: serde_json::Value = serde_json::from_str(&reply.body).ok()?;
+    let url = discovery.get("endpoints")?.get(name)?.as_str()?;
+    let path = url.strip_prefix(origin)?.trim_end_matches('/').to_string();
+    (path.starts_with('/') && !path.starts_with("//")).then_some(path)
+}
+
 pub fn sync_url(reply: &Reply, origin: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct Endpoints {
@@ -590,6 +604,24 @@ mod tests {
         assert!(kept_for_account("u1").contains(&locked_key_name("u1")));
         assert_ne!(locked_key_name("u1"), locked_key_name("u2"));
         assert_ne!(locked_key_name("u1"), ENTRY_KEY_KEY);
+    }
+
+    #[test]
+    fn finds_the_bot_store_service_only_on_this_site() {
+        let doc = |crew: &str| reply(200, &format!(r#"{{"endpoints":{{"crew":"{crew}"}}}}"#));
+        assert_eq!(crew_path(&doc("https://commy.chat/crew/"), "https://commy.chat").as_deref(), Some("/crew"));
+        assert_eq!(crew_path(&doc("https://commy.chat.evil.example/crew"), "https://commy.chat"), None);
+        assert_eq!(crew_path(&doc("https://elsewhere.example/crew"), "https://commy.chat"), None);
+        assert_eq!(crew_path(&reply(200, r#"{"endpoints":{}}"#), "https://commy.chat"), None);
+    }
+
+    #[test]
+    fn listed_bots_go_through_this_site_only() {
+        let doc = |install: &str| reply(200, &format!(r#"{{"endpoints":{{"botInstall":"{install}"}}}}"#));
+        assert_eq!(endpoint_path(&doc("https://commy.chat/api/auth/commy/bots/install"), "https://commy.chat", "botInstall").as_deref(), Some("/api/auth/commy/bots/install"));
+        assert_eq!(endpoint_path(&doc("https://evil.example/api/auth/commy/bots/install"), "https://commy.chat", "botInstall"), None);
+        assert_eq!(endpoint_path(&doc("https://commy.chat//evil.example"), "https://commy.chat", "botInstall"), None);
+        assert_eq!(endpoint_path(&doc("https://commy.chat/x"), "https://commy.chat", "botList"), None);
     }
 
     #[test]

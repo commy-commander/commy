@@ -31,6 +31,7 @@ use crate::store::WebStore;
 
 mod activities;
 mod away;
+mod bot_store;
 mod calls;
 mod checkpoints;
 mod cloud_files;
@@ -138,6 +139,8 @@ pub struct Session {
 #[serde(rename_all = "camelCase")]
 struct Args {
     server_id: Option<String>,
+    bot: Option<String>,
+    slug: Option<String>,
     version: Option<u64>,
     letters: Option<String>,
     effect: Option<String>,
@@ -591,6 +594,9 @@ impl Session {
             "get_attachment_preview" => self.file_command(cmd, args).await,
             "account_server_info" => self.invite_command(cmd, args).await,
             "get_invite" => self.invite_command(cmd, args).await,
+            "store_crew" => self.bot_store_command(cmd, args).await,
+            "add_store_bot" => self.bot_store_command(cmd, args).await,
+            "store_listings" | "add_listed_bot" | "report_listed_bot" => self.listing_command(cmd, args).await,
             "create_invite_link" => self.invite_command(cmd, args).await,
             "resolve_invite_link" => self.invite_command(cmd, args).await,
             "invite_full_link" => self.invite_command(cmd, args).await,

@@ -2113,6 +2113,7 @@ html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg > .avatar 
 html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg > .avatar.spacer { height: 0; box-shadow: none; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg > .msg-body { grid-column: 2; min-width: 0; margin: 0; padding: 0; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg-head { display: flex; align-items: baseline; gap: 8px; height: 20px; margin: 0; }
+html[data-look="studio"][data-fit="slim"] .app[data-pane] .msg-head:has(> .msg-persona) { flex-wrap: wrap; height: auto; min-height: 20px; row-gap: 4px; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg-author { font: 600 15.5px/1 var(--font); letter-spacing: inherit; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg-time { margin: 0; font: 400 13px/1 var(--font); color: var(--text-faint); }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="chat"] .msg-content { font: 400 var(--chat-font-size, 16px)/1.4375 var(--font); color: var(--text-normal); }

@@ -1,0 +1,123 @@
+pub mod airlock;
+pub mod altitude;
+pub mod cases;
+pub mod doorman;
+pub mod hatch;
+pub mod holo;
+pub mod kit;
+pub mod mission_control;
+pub mod moonrock;
+pub mod orbit_fm;
+pub mod patches;
+pub mod service;
+pub mod supply_drop;
+pub mod telemetry;
+
+use commy_bot::{Act, BotEvent, Ctx, Handler};
+use commy_core::{MessageId, ServerId};
+use std::path::Path;
+
+pub use airlock::Airlock;
+
+pub const CREW: &[&str] = &[airlock::NAME, hatch::NAME, patches::NAME, altitude::NAME, supply_drop::NAME, telemetry::NAME, moonrock::NAME, mission_control::NAME, holo::NAME, orbit_fm::NAME];
+
+pub fn crew_member(name: &str) -> Option<&'static str> {
+    let plain = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    CREW.iter().copied().find(|known| plain(known) == plain(name))
+}
+
+pub fn avatar(name: &str) -> Option<&'static [u8]> {
+    let bytes: &'static [u8] = match crew_member(name)? {
+        airlock::NAME => include_bytes!("../avatars/airlock.png"),
+        hatch::NAME => include_bytes!("../avatars/hatch.png"),
+        patches::NAME => include_bytes!("../avatars/patches.png"),
+        altitude::NAME => include_bytes!("../avatars/altitude.png"),
+        supply_drop::NAME => include_bytes!("../avatars/supply-drop.png"),
+        telemetry::NAME => include_bytes!("../avatars/telemetry.png"),
+        moonrock::NAME => include_bytes!("../avatars/moonrock.png"),
+        mission_control::NAME => include_bytes!("../avatars/mission-control.png"),
+        holo::NAME => include_bytes!("../avatars/holo.png"),
+        orbit_fm::NAME => include_bytes!("../avatars/orbit-fm.png"),
+        _ => return None,
+    };
+    Some(bytes)
+}
+
+pub fn dress(data: &commy_bot::storage::DataDir, name: &str) -> anyhow::Result<bool> {
+    let Some(bytes) = avatar(name) else { return Ok(false) };
+    if data.avatar()?.is_some() {
+        return Ok(false);
+    }
+    data.save_avatar(bytes.to_vec())?;
+    Ok(true)
+}
+
+pub struct Crewmate(Box<dyn Handler>);
+
+impl Handler for Crewmate {
+    fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
+        self.0.handle(ctx, event)
+    }
+
+    fn tidy(&mut self, now: chrono::DateTime<chrono::Utc>) {
+        self.0.tidy(now)
+    }
+
+    fn keeps(&self, server: ServerId) -> Vec<MessageId> {
+        self.0.keeps(server)
+    }
+}
+
+pub fn hire(name: &str, folder: Option<&Path>) -> anyhow::Result<Crewmate> {
+    let path = |stem: &str| folder.map(|f| f.join(format!("{stem}.json")));
+    let handler: Box<dyn Handler> = match crew_member(name) {
+        Some(airlock::NAME) => Box::new(Airlock::new(path("airlock-cases").map(kit::JsonFile::new))?),
+        Some(hatch::NAME) => Box::new(hatch::Hatch::new(path("hatch").map(kit::JsonFile::new))?),
+        Some(patches::NAME) => Box::new(patches::Patches::new(path("patches").map(kit::JsonFile::new))?),
+        Some(altitude::NAME) => Box::new(altitude::Altitude::new(path("altitude").map(kit::JsonFile::new))?),
+        Some(supply_drop::NAME) => Box::new(supply_drop::SupplyDrop::new(path("supply-drop").map(kit::JsonFile::new))?),
+        Some(telemetry::NAME) => Box::new(telemetry::Telemetry::new(path("telemetry").map(kit::JsonFile::new))?),
+        Some(moonrock::NAME) => Box::new(moonrock::Moonrock::new(path("moonrock").map(kit::JsonFile::new))?),
+        Some(mission_control::NAME) => Box::new(mission_control::MissionControl::new(path("mission-control").map(kit::JsonFile::new))?),
+        Some(holo::NAME) => Box::new(holo::Holo::new(path("holo").map(kit::JsonFile::new))?),
+        Some(orbit_fm::NAME) => Box::new(orbit_fm::OrbitFm::new()),
+        _ => anyhow::bail!("{name} is not one of the crew ({})", CREW.join(", ")),
+    };
+    Ok(Crewmate(handler))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_crew_member_can_be_hired_by_a_loose_name() {
+        assert_eq!(crew_member("supply-drop"), Some(supply_drop::NAME));
+        assert_eq!(crew_member(" airlock "), Some(airlock::NAME));
+        assert_eq!(crew_member("orbit-fm"), Some(orbit_fm::NAME));
+        assert_eq!(crew_member("Pluto"), None);
+        for name in CREW {
+            assert!(hire(name, None).is_ok(), "{name}");
+        }
+        assert!(hire("nobody", None).is_err());
+    }
+
+    #[test]
+    fn every_crew_member_wears_its_own_picture_unless_one_is_set() {
+        let mut seen = std::collections::HashSet::new();
+        for name in CREW {
+            let bytes = avatar(name).unwrap_or_else(|| panic!("{name} has no picture"));
+            assert!(commy_bot::storage::is_avatar_picture(bytes) && bytes.len() <= commy_bot::storage::MAX_AVATAR_BYTES, "{name}");
+            assert!(seen.insert(bytes.as_ptr()), "{name} shares a picture");
+        }
+        assert!(avatar("Pluto").is_none());
+        let dir = std::env::temp_dir().join(format!("commy-crew-dress-{}", rand::random::<u64>()));
+        let data = commy_bot::storage::DataDir::new(&dir);
+        assert!(dress(&data, "Hatch").unwrap());
+        assert_eq!(data.avatar().unwrap().as_deref(), avatar("Hatch"));
+        data.save_avatar(avatar("Airlock").unwrap().to_vec()).unwrap();
+        assert!(!dress(&data, "Hatch").unwrap(), "a picture the owner set stays");
+        assert_eq!(data.avatar().unwrap().as_deref(), avatar("Airlock"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

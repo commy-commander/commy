@@ -1,5 +1,5 @@
 use chrono::{DateTime, Duration, Utc};
-use commy_core::{BotCommand, ChannelId, Message, MessageId, RoleId, ServerId, ServerState, UserId};
+use commy_core::{BotCommand, ChannelId, Message, MessageId, Persona, PersonaPicture, RoleId, ServerId, ServerState, UserId};
 use std::collections::BTreeMap;
 
 pub const LATE_AFTER_SECONDS: i64 = 120;
@@ -15,6 +15,8 @@ pub enum BotEvent {
     MemberJoin(UserId),
     MemberLeave(UserId),
     CommandInvoked(CommandInvoked),
+    TrackEnded { id: u64, error: Option<String> },
+    Tick,
 }
 
 impl BotEvent {
@@ -47,14 +49,82 @@ impl CommandInvoked {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
     Send { channel: ChannelId, content: String, reply_to: Option<MessageId> },
+    Post { id: MessageId, channel: ChannelId, content: String },
     Edit { message: MessageId, content: String },
     Remove { message: MessageId },
     React { message: MessageId, emoji: String, active: bool },
     Kick { user: UserId },
     Ban { user: UserId },
+    BanFor { user: UserId, until: DateTime<Utc> },
+    Unban { user: UserId },
+    Timeout { user: UserId, until: Option<DateTime<Utc>> },
     AddRole { user: UserId, role: RoleId },
     RemoveRole { user: UserId, role: RoleId },
     SetCommands { commands: Vec<BotCommand> },
+    CreateRole { id: RoleId, name: String },
+    DeleteRole { role: RoleId },
+    CreateChannel { id: ChannelId, name: String, parent: Option<ChannelId>, view: Vec<RoleId> },
+    DeleteChannel { channel: ChannelId },
+    SendAs { id: MessageId, channel: ChannelId, content: String, reply_to: Option<MessageId>, persona: Persona, picture: Option<PersonaPicture> },
+    KeepPicture { blob: String, provider: Option<String>, size: u64 },
+    ForgetPicture { blob: String },
+    JoinVoice { channel: ChannelId },
+    LeaveVoice,
+    Play { track: Track },
+    Pause { paused: bool },
+    StopPlaying,
+    SetVolume { percent: u8 },
+    SetVoiceStatus { text: String },
+    Leave,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrackSource {
+    File { blob: String, provider: Option<String>, size: u64, name: String },
+    Stream { url: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Track {
+    pub id: u64,
+    pub title: String,
+    pub source: TrackSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VoiceJob {
+    Join(ChannelId),
+    Leave,
+    Play(Track),
+    Pause(bool),
+    Stop,
+    Volume(u8),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PictureJob {
+    Keep { blob: String, provider: Option<String>, size: u64 },
+    Forget { blob: String },
+}
+
+impl Act {
+    pub fn picture_job(&self) -> Option<PictureJob> {
+        match self {
+            Act::KeepPicture { blob, provider, size } => Some(PictureJob::Keep { blob: blob.clone(), provider: provider.clone(), size: *size }),
+            Act::ForgetPicture { blob } => Some(PictureJob::Forget { blob: blob.clone() }),
+            _ => None,
+        }
+    }
+
+    pub fn player_job(&self) -> Option<VoiceJob> {
+        match self {
+            Act::Play { track } => Some(VoiceJob::Play(track.clone())),
+            Act::Pause { paused } => Some(VoiceJob::Pause(*paused)),
+            Act::StopPlaying => Some(VoiceJob::Stop),
+            Act::SetVolume { percent } => Some(VoiceJob::Volume((*percent).min(crate::player::MAX_VOLUME))),
+            _ => None,
+        }
+    }
 }
 
 pub struct Ctx<'a> {
@@ -67,6 +137,10 @@ pub struct Ctx<'a> {
 impl Ctx<'_> {
     pub fn is_late(&self, message: &Message) -> bool {
         self.now - written(message) > Duration::seconds(LATE_AFTER_SECONDS)
+    }
+
+    pub fn message_id(&self) -> MessageId {
+        MessageId::for_author(self.me)
     }
 
     pub fn name_of(&self, user: UserId) -> &str {
@@ -82,6 +156,10 @@ pub trait Handler: Send {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act>;
 
     fn tidy(&mut self, _now: DateTime<Utc>) {}
+
+    fn keeps(&self, _server: ServerId) -> Vec<MessageId> {
+        Vec::new()
+    }
 }
 
 impl<F> Handler for F

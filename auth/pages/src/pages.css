@@ -679,6 +679,8 @@ pre code {
   font-weight: 600;
 }
 .signin-form input,
+.signin-form textarea,
+.signin-form select,
 .code-input,
 input[type="text"],
 input[type="email"],
@@ -1307,6 +1309,65 @@ input[aria-invalid="true"]:not([type="checkbox"]) {
 }
 .listing-checks .check-fail strong {
   color: var(--accent);
+}
+.signin-form textarea,
+.signin-form select {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: rgb(var(--lamp) / 0.07);
+  box-shadow: var(--glass-rim), inset 0 -7px 10px -8px rgb(var(--lamp) / 0.12);
+  font-family: var(--font);
+  font-weight: 400;
+  font-size: 15px;
+  color: var(--header-primary);
+}
+.signin-form textarea {
+  padding: 12px 18px;
+  border-radius: 22px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.signin-form select {
+  height: var(--tap-min);
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+}
+.signin-form select option {
+  background: var(--bg, #101218);
+}
+.bot-listing .listing-checks {
+  margin: 0.4rem 0 1.2rem;
+}
+.bot-listing + .form-actions,
+.account-card + .form-actions {
+  margin-top: 1.2rem;
+}
+.signin-form input[type="file"] {
+  min-height: 0;
+  padding: 0.5em 0;
+  background: none;
+}
+.bot-listing-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.6rem;
+}
+.bot-listing-head h2 {
+  margin: 0;
+}
+.bot-listing-head p {
+  margin: 0.15rem 0 0;
+}
+.bot-listing-picture {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.9rem;
+  background: var(--space);
+  object-fit: cover;
 }
 .signin-form .tucked {
   position: absolute;

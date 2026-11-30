@@ -53,7 +53,7 @@ function buildServerSwitcher() {
   const slot = el("div", "pt-servers-slot");
   slot.id = "pt-servers-slot";
   const keys = el("div", "pt-servers-keys");
-  keys.append(switcherKey("plus", t("ui.add-a-server"), "add-server-btn"), switcherKey("compass", t("ui.discover"), "discover-btn"));
+  keys.append(switcherKey("plus", t("ui.add-a-server"), "add-server-btn"), switcherKey("compass", t("ui.discover"), "discover-btn"), switcherKey("bot", t("store.title"), "store-btn"));
   sheet.append(grab, head, slot, keys);
   box.append(scrim, sheet);
   scrim.onclick = () => closeServerSwitcher();

@@ -163,6 +163,31 @@ test("slash commands register through the bridge and run with their parsed optio
   }
 });
 
+test("timed bans, timeouts and unbans send their lengths", async () => {
+  const bridge = await fakeBridge({ answer: () => ({ ok: true }) });
+  try {
+    const client = new Client();
+    await client.login({ token: "secret", port: bridge.port });
+    const server = client.server("s1");
+    const joined = once(client, "memberJoin");
+    bridge.push({ type: "member_join", server: "s1", member: { id: "u-new", name: "newbie", bot: false, roles: [] } });
+    const [member] = await joined;
+    await member.ban({ minutes: 60 });
+    assert.deepEqual(bridge.requests.at(-1), { op: "ban", nonce: 1, server: "s1", user: "u-new", minutes: 60 });
+    await member.ban();
+    assert.deepEqual(bridge.requests.at(-1), { op: "ban", nonce: 2, server: "s1", user: "u-new" });
+    await member.timeout(10);
+    assert.deepEqual(bridge.requests.at(-1), { op: "timeout", nonce: 3, server: "s1", user: "u-new", minutes: 10 });
+    await member.endTimeout();
+    assert.deepEqual(bridge.requests.at(-1), { op: "timeout", nonce: 4, server: "s1", user: "u-new" });
+    await server.unban("u-new");
+    assert.deepEqual(bridge.requests.at(-1), { op: "unban", nonce: 5, server: "s1", user: "u-new" });
+    client.destroy();
+  } finally {
+    bridge.close();
+  }
+});
+
 test("failed actions reject with the bridge's reason and members stay in step", async () => {
   const bridge = await fakeBridge({
     answer: request => (request.op === "ban" ? { ok: false, error: "the bot needs a role with Ban Members" } : { ok: true }),

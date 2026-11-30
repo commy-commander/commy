@@ -167,7 +167,7 @@ impl AccountState {
                 (Some(f), "stickers") => f.stickers,
                 (Some(f), "link_blocklist") => f.link_blocklist,
                 (Some(f), "relay_ticket") => f.relay_tickets,
-                (Some(_), "home_card" | "home_key") => true,
+                (Some(_), "home_card" | "home_key" | "bot_listing") => true,
                 _ => false,
             }
     }
@@ -475,6 +475,14 @@ pub(crate) struct Endpoints {
     register_device: String,
     #[serde(default)]
     sync: Option<String>,
+    #[serde(default)]
+    pub(crate) crew: Option<String>,
+    #[serde(default, rename = "botList")]
+    pub(crate) bot_list: Option<String>,
+    #[serde(default, rename = "botInstall")]
+    pub(crate) bot_install: Option<String>,
+    #[serde(default, rename = "botReport")]
+    pub(crate) bot_report: Option<String>,
     #[serde(default, rename = "accountDeleteStart")]
     account_delete_start: Option<String>,
     #[serde(default, rename = "accountDeleteFinish")]
@@ -502,8 +510,12 @@ pub(crate) struct Endpoints {
 }
 
 impl Endpoints {
-    fn optional(&self) -> [&Option<String>; 12] {
+    fn optional(&self) -> [&Option<String>; 16] {
         [
+            &self.crew,
+            &self.bot_list,
+            &self.bot_install,
+            &self.bot_report,
             &self.account_delete_start,
             &self.account_delete_finish,
             &self.sign_in_email,
@@ -1902,6 +1914,10 @@ mod tests {
                 app_sign_in_finish: Some(format!("{api}/commy/app-sign-in/finish")),
                 passkey_options: Some(format!("{api}/passkey/generate-authenticate-options")),
                 passkey_verify: Some(format!("{api}/passkey/verify-authentication")),
+                crew: None,
+                bot_list: None,
+                bot_install: None,
+                bot_report: None,
             },
             features: None,
             providers: Providers::default(),
@@ -1929,6 +1945,12 @@ mod tests {
         let mut passkey_elsewhere = doc("https://commy.chat");
         passkey_elsewhere.endpoints.passkey_verify = Some("https://evil.example/api/auth/passkey/verify-authentication".into());
         assert!(!passkey_elsewhere.same_origin("https://commy.chat"));
+        let mut installs_elsewhere = doc("https://commy.chat");
+        installs_elsewhere.endpoints.bot_install = Some("https://evil.example/api/auth/commy/bots/install".into());
+        assert!(!installs_elsewhere.same_origin("https://commy.chat"), "store installs go only to the account server");
+        let mut bots_elsewhere = doc("https://commy.chat");
+        bots_elsewhere.endpoints.crew = Some("https://evil.example/crew".into());
+        assert!(!bots_elsewhere.same_origin("https://commy.chat"), "bot install requests only go to the account server's site");
         let mut sheet_elsewhere = doc("https://commy.chat");
         sheet_elsewhere.endpoints.app_sign_in_finish = Some("https://evil.example/api/auth/commy/app-sign-in/finish".into());
         assert!(!sheet_elsewhere.same_origin("https://commy.chat"));

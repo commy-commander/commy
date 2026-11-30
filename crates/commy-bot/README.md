@@ -23,6 +23,8 @@ removals. On top of that:
   post into a channel (`--webhooks`). See [Webhooks](#webhooks).
 - **Slash commands** your bot registers show up in the composer of every
   member with a description and option hints. See [Slash commands](#slash-commands).
+- **Voice**: a bot can sit in a voice channel and play shared music files or
+  internet radio to everyone there. See [Voice](#voice).
 
 ## Hosting
 
@@ -84,6 +86,16 @@ The binary is `target/release/commy-bot` (`commy-bot.exe` on Windows).
 Stop it with Ctrl+C. `commy-bot servers` shows each server and what the bot may
 do there.
 
+To give the bot a profile picture, save a PNG, JPEG or GIF of up to 512 KB in
+its folder:
+
+```sh
+commy-bot avatar tidy.png
+```
+
+The bot wears it from its next start and shares it with members itself, so
+keep it running for the picture to load. `commy-bot avatar --clear` removes it.
+
 ## Options
 
 | Option | What it does |
@@ -93,6 +105,7 @@ do there.
 | `--ban-after COUNT` | Bans a member after COUNT removed messages within an hour. Needs Ban Members. Moderators and the owner are never banned. |
 | `--bridge [PORT]` | Lets bot code connect on 127.0.0.1 (port 47620 unless given). Only programs on the same machine that know the token can connect. |
 | `--webhooks [ADDRESS]` | Accepts webhook posts on 127.0.0.1:47621, or on the port or address given. |
+| `--installs [ADDRESS]` | Answers bot store installs on 127.0.0.1:47622, or on the port or address given. See [List it in the bot store](#list-it-in-the-bot-store). |
 
 `COMMY_RELAY_URLS` picks relays the same way as the desktop app.
 
@@ -145,7 +158,7 @@ talks to it over the bridge, a newline-delimited JSON connection on 127.0.0.1.
 
 3. Give the bot the roles its actions need: Send Messages to post, Manage
    Messages to delete other people's messages, Kick Members, Ban Members,
-   Manage Roles. Every action is signed with the bot's key, and members' apps
+   Time Out Members, Manage Roles. Every action is signed with the bot's key, and members' apps
    check kicks, bans and role changes against the bot's roles (message removal
    is not checked by other members yet, as noted above). The bot checks its own
    roles before acting, so a missing role fails with a reason such as "the bot
@@ -161,6 +174,8 @@ talks to it over the bridge, a newline-delimited JSON connection on 127.0.0.1.
 | Member joins and leaves | `memberJoin`, `memberLeave` |
 | Reply, react, edit or delete a message | `message.reply`, `react`, `unreact`, `edit`, `delete` (edits only on the bot's own messages) |
 | Kick, ban, add or remove a role | `member.kick()`, `member.ban()`, `member.roles.add(role)`, `member.roles.remove(role)` |
+| Ban for a while, unban | `member.ban({ minutes })`, `server.unban(user)` |
+| Time out, end a timeout | `member.timeout(minutes)`, `member.endTimeout()` |
 | Mentions written as `<@id>`, `<@!id>`, `<#id>`, `<@&id>` | Turned into `@name`, `#channel` and `@role` before sending. `${member}` and `${channel}` produce these. |
 | Timestamps written as `<t:1700000000>` | Turned into a UTC date and time. |
 | Custom emoji written as `<:name:id>` | This server's emoji of that name, or `:name:`. |
@@ -216,7 +231,10 @@ back in its `{"type": "result", "nonce": ..., "ok": true}` or
 | `edit` | `server`, `message`, `content` and/or `embeds` | |
 | `delete` | `server`, `message` | |
 | `react`, `unreact` | `server`, `message`, `emoji` | |
-| `kick`, `ban` | `server`, `user` | |
+| `kick` | `server`, `user` | |
+| `ban` | `server`, `user`, optional `minutes` (up to a year; without it the ban has no end) | |
+| `unban` | `server`, `user` (a banned person's id or name) | |
+| `timeout` | `server`, `user`, optional `minutes` (up to a year; without it the timeout ends now) | |
 | `add_role`, `remove_role` | `server`, `user`, `role` | |
 | `server` | `server` | `server` with its members |
 | `set_commands` | `server`, `commands` (see [Slash commands](#slash-commands)) | |
@@ -270,6 +288,38 @@ and listen for `command_invoked`; in JavaScript that is
 The list is signed by the bot and reaches members who were offline when it
 was set, and the bot repeats it whenever it connects.
 
+A Rust handler also gets `BotEvent::Tick` for each connected server about
+every 45 seconds, with `ctx.now` set, for anything that runs on a timer such as
+ending a giveaway or refreshing a stats card. It is not sent over the bridge;
+bridge clients use their own timers.
+
+To post something the handler will come back to, such as a board people react
+on, use `Act::Post { id: ctx.message_id(), .. }` and remember the id. The bot
+keeps one day of messages; a handler that returns ids from `Handler::keeps`
+keeps those messages longer, so it can still edit them and see reactions.
+
+## Voice
+
+A Rust handler can take a seat in a voice channel and play audio to everyone
+there. `Act::JoinVoice { channel }` seats the bot (it needs Connect and Speak
+there, and it sits deafened), and `Act::LeaveVoice` stands it up. While seated,
+`Act::Play { track }` plays a `Track` with an `id`, a `title` and a source:
+
+- `TrackSource::File { blob, provider, size, name }` plays a file a member
+  shared, fetched from the member who posted it or from the bot's neighbors,
+  up to 40 MB. MP3, AAC, M4A, Ogg, FLAC and WAV work.
+- `TrackSource::Stream { url }` plays an internet radio stream and follows
+  `.m3u` and `.pls` playlists. Only public internet addresses are fetched.
+
+`Act::Pause { paused }`, `Act::StopPlaying` and `Act::SetVolume { percent }`
+control what is playing, and a new `Play` replaces it. When a track finishes,
+stops or fails, the handler gets `BotEvent::TrackEnded { id, error }`. Audio
+goes straight from the bot to each listener, like members' voices.
+`Act::SetVoiceStatus { text }` shows a line (up to 80 characters) on the
+channel, such as what is playing. The bot keeps its seat while it runs, follows
+a moderator who moves it, and stands up when it stops. Voice is not offered
+over the bridge yet.
+
 ## Webhooks
 
 A webhook is a secret URL that posts into one channel as the bot.
@@ -298,3 +348,55 @@ webhook, 413 body over 32 KiB, 422 empty or blocked by auto moderation,
 working at once. Webhooks listen on 127.0.0.1 only unless you pass an address.
 For a service on the internet to reach one, put the port behind a reverse proxy
 with HTTPS on the machine that runs the bot, and treat each URL like a password.
+
+## List it in the bot store
+
+The bot store in the apps can list your bot next to Commy's own. When a server
+owner picks **Add**, the account server asks your bot to join their server.
+Your bot keeps running on your computer as before.
+
+1. **Answer installs.** Start the bot with `--installs`:
+
+   ```sh
+   commy-bot run --installs
+   ```
+
+   It then answers on 127.0.0.1:47622:
+
+   | Request | Answer |
+   |---|---|
+   | `GET /healthz` | `{"ok": true}` |
+   | `GET /bots` | The bot's name and member id |
+   | `POST /install` | Takes a signed install request and an invite, and joins that server |
+
+   The bot checks that the request is signed by someone in that server who
+   may add bots. If not, it leaves again. It takes 30 installs a minute at most.
+
+2. **Serve it over HTTPS.** The store only calls an `https://` address with no
+   port, so put the bot behind a reverse proxy on the same machine. With Caddy:
+
+   ```
+   bots.example.org {
+       handle_path /tidy/* {
+           reverse_proxy 127.0.0.1:47622
+       }
+   }
+   ```
+
+   Your install address is then `https://bots.example.org/tidy`. Check it with
+   `curl https://bots.example.org/tidy/healthz`.
+
+3. **Add the listing.** Sign in on the account server's website and open
+   **/bots/developer**. Fill in the bot's name exactly as `commy-bot init` set
+   it, a description, its commands, the install address, a support contact
+   and a privacy page that says what the bot keeps. Add a square PNG or JPEG
+   picture if you like.
+
+4. **Send it for review.** **Check and send for review** checks that the
+   address answers, that `/bots` lists a bot with that name, and that the
+   support and privacy links work. A person then reviews the listing, and you
+   get an email with the result. Each later change is reviewed again, and the
+   store keeps showing the last approved version until then.
+
+People can report a listed bot from the store. A reviewer can then take it out
+of the store, and you get an email with the reviewer's note if they left one.

@@ -185,6 +185,7 @@ export function createPages({ auth, config, discovery, env = process.env, dist =
       name: config.instanceName,
       providers,
       listing: config.listing?.enabled ?? false,
+      botListing: config.botListing?.enabled ?? false,
       hasAccess: (cookie) => hasAccess(cookie, config.accessCode),
     });
     const loaded = await load(pathname, query, req.headers.cookie ?? "");

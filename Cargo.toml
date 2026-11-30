@@ -6,6 +6,7 @@ members = [
     "crates/commy-audio",
     "crates/commy-media",
     "crates/commy-bot",
+    "crates/commy-crew",
     "crates/commy-view",
     "crates/commy-plex",
     "apps/desktop/src-tauri",

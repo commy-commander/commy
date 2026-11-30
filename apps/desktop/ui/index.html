@@ -108,6 +108,9 @@
         <button class="rail-btn rail-add rail-discover" id="discover-btn" title="Discover Servers" data-i18n-title="nav.discover" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19zM12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
         </button>
+        <button class="rail-btn rail-add rail-discover rail-store" id="store-btn" title="Bot Store" data-i18n-title="store.title" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zm-2 10H6V7h12v12zm-9-6c-.83 0-1.5-.67-1.5-1.5S8.17 10 9 10s1.5.67 1.5 1.5S9.83 13 9 13zm7.5-1.5c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5zM8 15h8v2H8v-2z"/></svg>
+        </button>
       </div>
       <div class="rail-spacer"></div>
       <footer class="user-panel">
@@ -942,6 +945,88 @@
       </ol>
       <div class="modal-actions">
         <button class="btn-primary" id="add-bot-done" data-i18n="settings.done">Done</button>
+      </div>
+    </div>
+
+    <div class="modal modal-wide modal-store hidden" id="modal-bot-store" role="dialog" aria-labelledby="store-title">
+      <div class="store-pane" id="store-list">
+        <h2 id="store-title" data-i18n="store.title">Bot Store</h2>
+        <p class="store-sub" id="store-sub" data-i18n="store.sub">Bots made by Commy. Pick one, choose a server you manage, and it joins with an invite like any member.</p>
+        <div class="discover-chips store-chips" id="store-chips" role="group" aria-label="Category" data-i18n-aria-label="ui.category"></div>
+        <div class="store-grid" id="store-grid"></div>
+        <div class="store-own">
+          <div>
+            <div class="store-own-title" data-i18n="store.own">Make your own bot</div>
+            <div class="setting-sub" id="store-own-text" data-i18n="store.own-text">Bots from other developers come later. The bot guide shows how to build one today.</div>
+          </div>
+          <div class="store-own-actions">
+            <button class="btn-secondary btn-small hidden" id="store-list-bot" data-i18n="store.list-bot">List a bot</button>
+            <button class="btn-secondary btn-small" id="store-guide" data-i18n="ui.bot-guide-2">Bot guide</button>
+          </div>
+        </div>
+      </div>
+      <div class="store-pane hidden" id="store-detail">
+        <button class="btn-link store-back" id="store-back" type="button" data-i18n="store.all-bots">All bots</button>
+        <div class="store-head">
+          <div class="store-badge" id="store-detail-badge" aria-hidden="true"></div>
+          <div>
+            <h2 id="store-detail-name"></h2>
+            <div class="store-meta" id="store-detail-meta"></div>
+          </div>
+        </div>
+        <p class="store-about" id="store-detail-about"></p>
+        <div class="store-section" id="store-detail-commands-box">
+          <div class="store-label" data-i18n="ui.commands">Commands</div>
+          <div class="bot-card-commands store-commands" id="store-detail-commands"></div>
+        </div>
+        <div class="store-section" id="store-detail-needs-box">
+          <div class="store-label" data-i18n="store.needs">Role it needs</div>
+          <div class="setting-sub" id="store-detail-needs"></div>
+        </div>
+        <div class="store-section hidden" id="store-maker-box">
+          <div class="store-label" data-i18n="store.maker">From its maker</div>
+          <div class="store-links" id="store-maker-links"></div>
+        </div>
+        <div class="store-section store-add" id="store-add">
+          <div class="store-label" data-i18n="store.add-title">Add it to a server</div>
+          <label class="field-label"><span data-i18n="store.server">Server</span>
+            <select id="store-server" class="compact-select"></select>
+          </label>
+          <div class="setting-sub hidden" id="store-no-servers" data-i18n="store.no-servers">You don't manage any servers yet. Adding a bot needs Manage Server.</div>
+          <div class="store-label" id="store-who-runs" data-i18n="store.who-runs">Who runs it</div>
+          <div class="setting-sub hidden" id="store-listed-runs" data-i18n="store.listed-runs">Its maker keeps it online on their own computers. Read its privacy page to see what it keeps.</div>
+          <div class="store-runs" id="store-runs" role="radiogroup" aria-label="Who runs it" data-i18n-aria-label="store.who-runs">
+            <label class="store-run" id="store-run-commy-box">
+              <input type="radio" name="store-run" id="store-run-commy" value="commy" />
+              <span><span class="store-run-title" data-i18n="store.commy-runs">Commy runs it</span><span class="setting-sub" id="store-run-commy-sub" data-i18n="store.commy-runs-sub">It stays online on Commy's computers. Nothing to set up.</span></span>
+            </label>
+            <label class="store-run">
+              <input type="radio" name="store-run" id="store-run-self" value="self" />
+              <span><span class="store-run-title" data-i18n="store.self-runs">I run it myself</span><span class="setting-sub" data-i18n="store.self-runs-sub">Run it on a computer of yours that stays on, such as a PC, a home server or a small VPS.</span></span>
+            </label>
+          </div>
+          <div class="store-result hidden" id="store-result"></div>
+          <div class="bot-commands hidden" id="store-self-commands"></div>
+          <div class="modal-actions">
+            <button class="btn-primary" id="store-add-btn" data-i18n="store.add">Add to server</button>
+          </div>
+        </div>
+        <div class="store-section store-report hidden" id="store-report">
+          <button class="btn-link" id="store-report-open" type="button" data-i18n="store.report">Report this bot</button>
+          <div class="store-report-form hidden" id="store-report-form">
+            <label class="field-label"><span data-i18n="store.report-why">What is wrong with it?</span>
+              <textarea id="store-report-reason" maxlength="1000" rows="3"></textarea>
+            </label>
+            <div class="modal-actions">
+              <button class="btn-secondary" id="store-report-cancel" type="button" data-i18n="signin.cancel">Cancel</button>
+              <button class="btn-primary" id="store-report-send" type="button" data-i18n="store.report-send">Send report</button>
+            </div>
+          </div>
+          <div class="store-result hidden" id="store-report-result"></div>
+        </div>
+        <div class="store-section hidden" id="store-soon">
+          <div class="setting-sub" data-i18n="store.soon-text">This bot is still being built and will be in the store soon.</div>
+        </div>
       </div>
     </div>
 
@@ -3646,6 +3731,7 @@
           <div class="setting-sub expr-intro" data-i18n="ui.bots-are-members-that-run-on-their-own">Bots are members that run on their own, on a computer or server someone keeps online. They join with an invite like anyone else, wear a BOT badge, and can only do what their roles allow.</div>
           <div class="bots-actions">
             <button class="btn-primary" id="bots-add" data-i18n="ui.add-a-bot">Add a Bot</button>
+            <button class="btn-secondary" id="bots-store" data-i18n="store.browse">Browse the Bot Store</button>
             <button class="btn-link" id="bots-guide" data-i18n="ui.bot-guide-2">Bot guide</button>
           </div>
           <h2 class="settings-subhead" id="bots-count" data-i18n="ui.installed">Installed</h2>
@@ -4126,6 +4212,7 @@
   <script src="scripts/tts.js"></script>
   <script src="scripts/slash-commands.js"></script>
   <script src="scripts/bots.js"></script>
+  <script src="scripts/bot-store.js"></script>
   <script src="scripts/permissions.js"></script>
   <script src="scripts/embeds.js"></script>
   <script src="scripts/chat-images.js"></script>

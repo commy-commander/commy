@@ -1,0 +1,27 @@
+[package]
+name = "commy-crew"
+description = "The Commy store's own bots, each a commy-bot handler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "commy-crew"
+path = "src/main.rs"
+
+[dependencies]
+commy-bot = { path = "../commy-bot" }
+commy-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+rand = "0.8"
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+hyper = "1"
+commy-net = { workspace = true }
+commy-core = { workspace = true, features = ["test-support"] }

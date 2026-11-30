@@ -85,6 +85,22 @@ pub enum Request {
         nonce: Value,
         server: String,
         user: String,
+        #[serde(default)]
+        minutes: Option<i64>,
+    },
+    Unban {
+        #[serde(default)]
+        nonce: Value,
+        server: String,
+        user: String,
+    },
+    Timeout {
+        #[serde(default)]
+        nonce: Value,
+        server: String,
+        user: String,
+        #[serde(default)]
+        minutes: Option<i64>,
     },
     AddRole {
         #[serde(default)]
@@ -125,6 +141,8 @@ impl Request {
             | Request::Unreact { nonce, .. }
             | Request::Kick { nonce, .. }
             | Request::Ban { nonce, .. }
+            | Request::Unban { nonce, .. }
+            | Request::Timeout { nonce, .. }
             | Request::AddRole { nonce, .. }
             | Request::RemoveRole { nonce, .. }
             | Request::Server { nonce, .. }
@@ -145,7 +163,7 @@ impl Tap {
 
 impl Handler for Tap {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
-        if self.events.receiver_count() > 0 {
+        if self.events.receiver_count() > 0 && *event != BotEvent::Tick {
             let _ = self.events.send(line(&event_json(ctx, event)));
         }
         Vec::new()
@@ -174,6 +192,8 @@ pub fn event_json(ctx: &Ctx, event: &BotEvent) -> Value {
         }
         BotEvent::MemberJoin(user) => json!({"type": "member_join", "server": server, "member": member_json(ctx.state, *user)}),
         BotEvent::MemberLeave(user) => json!({"type": "member_leave", "server": server, "user": user.to_string()}),
+        BotEvent::Tick => json!({"type": "tick", "server": server}),
+        BotEvent::TrackEnded { id, error } => json!({"type": "track_ended", "server": server, "track": id, "error": error}),
         BotEvent::CommandInvoked(invoked) => json!({
             "type": "command_invoked",
             "server": server,
@@ -353,9 +373,22 @@ fn resolve(bot: &Bot, request: Request) -> Result<Resolved, String> {
             let (id, state) = find(&server)?;
             (id, Act::Kick { user: user(state, &who)? })
         }
-        Request::Ban { server, user: who, .. } => {
+        Request::Ban { server, user: who, minutes, .. } => {
             let (id, state) = find(&server)?;
-            (id, Act::Ban { user: user(state, &who)? })
+            let who = user(state, &who)?;
+            match minutes.filter(|m| *m > 0) {
+                Some(m) => (id, Act::BanFor { user: who, until: from_now(m)? }),
+                None => (id, Act::Ban { user: who }),
+            }
+        }
+        Request::Unban { server, user: who, .. } => {
+            let (id, state) = find(&server)?;
+            (id, Act::Unban { user: compat::banned(state, &who).ok_or("that person is not banned")? })
+        }
+        Request::Timeout { server, user: who, minutes, .. } => {
+            let (id, state) = find(&server)?;
+            let until = minutes.filter(|m| *m > 0).map(from_now).transpose()?;
+            (id, Act::Timeout { user: user(state, &who)?, until })
         }
         Request::AddRole { server, user: who, role: which, .. } => {
             let (id, state) = find(&server)?;
@@ -368,6 +401,15 @@ fn resolve(bot: &Bot, request: Request) -> Result<Resolved, String> {
         Request::SetCommands { server, commands, .. } => (find(&server)?.0, Act::SetCommands { commands }),
     };
     Ok(Resolved::Act(act.0, act.1))
+}
+
+const MAX_MINUTES: i64 = 60 * 24 * 366;
+
+fn from_now(minutes: i64) -> Result<chrono::DateTime<Utc>, String> {
+    if minutes > MAX_MINUTES {
+        return Err("that is longer than a year".into());
+    }
+    Ok(Utc::now() + chrono::Duration::minutes(minutes))
 }
 
 pub struct Bridge {

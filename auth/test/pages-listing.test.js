@@ -76,3 +76,39 @@ test("tokens keep to their characters and length", () => {
   assert.equal(cleanToken("a b"), "");
   assert.equal(cleanToken("x".repeat(201), 200), "");
 });
+
+test("the bot pages exist only where bot listings are on, and the developer page asks signed-out people to sign in", async () => {
+  const off = createLoaders({ fetchAuth: async () => null, name: "Commy", providers: providersFrom({}), hasAccess: () => true });
+  assert.ok(isPagePath("/bots/developer") && isPagePath("/bots/review"));
+  assert.equal(await off("/bots/developer", new URLSearchParams(), ""), null);
+  const asked = [];
+  const answers = {
+    "/get-session": { user: { id: "u1", name: "Dev", email: "dev@example.org" } },
+    "/commy/bots/mine": { bots: [{ slug: "stellar", name: "Stellar" }], max: 5 },
+    "/commy/bots/review": { kind: "review", bot: { name: "Stellar", checks: [] } },
+  };
+  const make = (signedIn) =>
+    createLoaders({
+      fetchAuth: async (path) => {
+        asked.push(path);
+        const key = path.split("?")[0];
+        return key === "/get-session" && !signedIn ? null : (answers[key] ?? null);
+      },
+      name: "Commy",
+      providers: providersFrom({}),
+      hasAccess: () => true,
+      botListing: true,
+    });
+  const out = await make(false)("/bots/developer", new URLSearchParams(), "");
+  assert.equal(out.page, "bot-developer");
+  assert.equal(out.props.signedIn, false);
+  assert.ok(out.props.providers);
+  const mine = await make(true)("/bots/developer", new URLSearchParams(), "");
+  assert.deepEqual(mine.props.bots.map((b) => b.slug), ["stellar"]);
+  assert.equal(mine.props.max, 5);
+  assert.equal(mine.props.providers, null);
+  const review = await make(true)("/bots/review", new URLSearchParams("token=abc.def"), "");
+  assert.equal(review.props.review.bot.name, "Stellar");
+  assert.equal(review.props.token, "abc.def");
+  assert.equal((await make(true)("/bots/review", new URLSearchParams("token=<x>"), "")).props.review, null);
+});

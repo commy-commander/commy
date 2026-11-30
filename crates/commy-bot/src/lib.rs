@@ -2,25 +2,29 @@ pub mod actions;
 pub mod bridge;
 pub mod compat;
 pub mod handler;
+pub mod installs;
 pub mod moderator;
+pub mod player;
+pub mod radio;
 pub mod replica;
 pub mod runner;
 pub mod storage;
+pub mod voice;
 pub mod store;
 pub mod webhook;
 
 pub use actions::ActError;
-pub use handler::{Act, BotEvent, CommandInvoked, Ctx, Handler};
+pub use handler::{Act, BotEvent, CommandInvoked, Ctx, Handler, PictureJob, Track, TrackSource, VoiceJob};
 pub use moderator::{Moderator, Policy};
 pub use replica::Replica;
 pub use store::{BotStore, Outgoing};
 
 use chrono::{DateTime, Utc};
 use commy_core::channel_key::{self, KeyScope, Keyring};
-use commy_core::{action, Action, BotCommand, Identity, Message, MessageId, Presence, ServerEvent, ServerId, ServerState, SignedEvent, TombstoneProof, UserId, UserProfile};
+use commy_core::{action, Action, BotCommand, ChannelId, Identity, Message, MessageId, Presence, ServerEvent, ServerId, ServerState, SignedEvent, TombstoneProof, UserId, UserProfile};
 use commy_net::catchup::ApplyReport;
 use commy_net::WirePayload;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
 pub const KEEP_HOURS: i64 = 24;
@@ -35,13 +39,22 @@ pub struct Bot {
     handlers: Vec<Box<dyn Handler>>,
     commands: BTreeMap<ServerId, Vec<BotCommand>>,
     arrivals: HashMap<MessageId, DateTime<Utc>>,
+    pictures: Vec<PictureJob>,
+    seats: BTreeMap<ServerId, Seat>,
+    voice_jobs: Vec<(ServerId, VoiceJob)>,
+    pub(crate) left: BTreeSet<ServerId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seat {
+    pub channel: ChannelId,
 }
 
 impl Bot {
     pub fn new(identity: Identity, mut profile: UserProfile, moderator: Moderator) -> Self {
         profile.presence = Presence::Online;
         profile.identity = Some(identity.public());
-        Self { identity, profile, replicas: BTreeMap::new(), moderator, handlers: Vec::new(), commands: BTreeMap::new(), arrivals: HashMap::new() }
+        Self { identity, profile, replicas: BTreeMap::new(), moderator, handlers: Vec::new(), commands: BTreeMap::new(), arrivals: HashMap::new(), pictures: Vec::new(), seats: BTreeMap::new(), voice_jobs: Vec::new(), left: BTreeSet::new() }
     }
 
     pub fn with(mut self, handler: impl Handler + 'static) -> Self {
@@ -55,6 +68,75 @@ impl Bot {
 
     pub fn profile(&self) -> &UserProfile {
         &self.profile
+    }
+
+    pub fn set_node(&mut self, node: String) {
+        self.profile.node = Some(node);
+    }
+
+    pub fn take_picture_jobs(&mut self) -> Vec<PictureJob> {
+        std::mem::take(&mut self.pictures)
+    }
+
+    pub fn take_voice_jobs(&mut self) -> Vec<(ServerId, VoiceJob)> {
+        std::mem::take(&mut self.voice_jobs)
+    }
+
+    pub fn seat(&self, server: ServerId) -> Option<Seat> {
+        self.seats.get(&server).copied()
+    }
+
+    pub fn seats(&self) -> impl Iterator<Item = (ServerId, Seat)> + '_ {
+        self.seats.iter().map(|(s, seat)| (*s, *seat))
+    }
+
+    pub fn stand_up(&mut self, wall: DateTime<Utc>) -> Vec<(ServerId, WirePayload)> {
+        let seated: Vec<ServerId> = self.seats.keys().copied().collect();
+        let mut out = Vec::new();
+        for server in seated {
+            if let Ok(payload) = self.perform(server, Act::LeaveVoice, wall) {
+                out.push((server, payload));
+            }
+            self.sit(server, None);
+        }
+        out
+    }
+
+    pub fn on_track_ended(&mut self, server: ServerId, id: u64, error: Option<String>, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        self.review(server, vec![BotEvent::TrackEnded { id, error }], wall)
+    }
+
+    fn sit(&mut self, server: ServerId, channel: Option<ChannelId>) {
+        match channel {
+            Some(channel) => {
+                if self.seats.insert(server, Seat { channel }).map(|s| s.channel) != Some(channel) {
+                    self.voice_jobs.push((server, VoiceJob::Join(channel)));
+                }
+            }
+            None => {
+                if self.seats.remove(&server).is_some() {
+                    self.voice_jobs.push((server, VoiceJob::Leave));
+                }
+            }
+        }
+    }
+
+    fn voice_beats(&mut self, server: ServerId, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        let me = self.profile.id;
+        let Some(seat) = self.seats.get(&server).copied() else { return Vec::new() };
+        let seated = self.replicas.get(&server).and_then(|r| r.state.as_ref()).and_then(|s| s.voice_states.get(&me).copied());
+        if seated.is_some_and(|room| room != seat.channel) {
+            self.sit(server, seated);
+            return Vec::new();
+        }
+        match self.perform(server, Act::JoinVoice { channel: seat.channel }, wall) {
+            Ok(payload) => vec![payload],
+            Err(e) => {
+                tracing::warn!("left voice: {e}");
+                self.sit(server, None);
+                Vec::new()
+            }
+        }
     }
 
     pub fn replica(&self, server: ServerId) -> Option<&Replica> {
@@ -130,6 +212,7 @@ impl Bot {
         let mut out = self.announcements(server, wall.timestamp_millis());
         out.extend(self.review(server, fresh, wall));
         out.extend(self.tend_community_key(server, wall));
+        out.extend(self.tend_channel_keys(server, wall));
         out.extend(self.say_day_keys_ready(server, wall));
         Some(out)
     }
@@ -147,11 +230,33 @@ impl Bot {
         if let Some(message) = arriving(&event) {
             note_arrival(&mut self.arrivals, message, wall);
         }
+        let moved = match &event {
+            ServerEvent::VoiceMove { user, channel, .. } if *user == self.profile.id => Some(*channel),
+            _ => None,
+        };
         let fresh = replica.apply(event, action, now);
         let mut out = self.review(server, fresh, wall);
         if banned {
             out.extend(self.tend_community_key(server, wall));
         }
+        if let Some(moved) = moved {
+            out.extend(self.follow_move(server, moved, wall));
+        }
+        out
+    }
+
+    fn follow_move(&mut self, server: ServerId, moved: Option<ChannelId>, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        let me = self.profile.id;
+        let seated = self.replicas.get(&server).and_then(|r| r.state.as_ref()).and_then(|s| s.voice_states.get(&me).copied());
+        if seated != moved || self.seats.get(&server).map(|s| s.channel) == moved {
+            return Vec::new();
+        }
+        let act = match moved {
+            Some(channel) => Act::JoinVoice { channel },
+            None => Act::LeaveVoice,
+        };
+        let out = self.perform(server, act, wall).into_iter().collect();
+        self.sit(server, moved);
         out
     }
 
@@ -187,6 +292,26 @@ impl Bot {
                 break;
             }
             out.push(WirePayload::Signed(signed));
+        }
+        out
+    }
+
+    pub fn tend_channel_keys(&mut self, server: ServerId, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        let me = self.profile.id;
+        let Some(state) = self.replicas.get_mut(&server).and_then(|r| r.state.as_mut()) else { return Vec::new() };
+        let private: Vec<ChannelId> = state.server.channels.iter().filter(|c| c.is_private()).map(|c| c.id).collect();
+        let at = wall.timestamp_millis();
+        let mut out = Vec::new();
+        for channel in private {
+            let mut ring = Keyring::unlock(state, channel, me, &self.identity);
+            let Some(task) = channel_key::key_task(state, channel, me, &ring) else { continue };
+            for event in ring.task_events(state, KeyScope::Channel(channel), task, at) {
+                let signed = SignedEvent::sign(server, me, state.signing_time(&event, at), event, &self.identity);
+                if !action::authorized(&state.server, me, &signed.event) || state.apply_signed(&signed).is_err() {
+                    break;
+                }
+                out.push(WirePayload::Signed(signed));
+            }
         }
         out
     }
@@ -246,17 +371,61 @@ impl Bot {
                 acts
             };
             for act in acts {
-                let bans = matches!(act, Act::Ban { .. });
+                if let Some(job) = act.picture_job() {
+                    self.pictures.push(job);
+                    continue;
+                }
+                if let Some(job) = act.player_job() {
+                    if self.seats.contains_key(&server) || matches!(job, VoiceJob::Stop) {
+                        self.voice_jobs.push((server, job));
+                    }
+                    continue;
+                }
+                let seating = match &act {
+                    Act::JoinVoice { channel } => Some(Some(*channel)),
+                    Act::LeaveVoice => Some(None),
+                    _ => None,
+                };
+                let bans = matches!(act, Act::Ban { .. } | Act::BanFor { .. });
+                let reshapes = matches!(
+                    act,
+                    Act::CreateChannel { .. } | Act::DeleteChannel { .. } | Act::AddRole { .. } | Act::RemoveRole { .. } | Act::DeleteRole { .. }
+                );
                 match self.perform(server, act, wall) {
                     Ok(payload) => {
                         out.push(payload);
+                        if let Some(channel) = seating {
+                            self.sit(server, channel);
+                        }
                         if bans {
                             out.extend(self.tend_community_key(server, wall));
+                        }
+                        if reshapes {
+                            out.extend(self.tend_channel_keys(server, wall));
                         }
                     }
                     Err(e) => tracing::warn!("{}: {e}", self.replicas.get(&server).map_or("", |r| r.name())),
                 }
             }
+        }
+        out
+    }
+
+    pub fn take_left(&mut self) -> Vec<ServerId> {
+        let left = std::mem::take(&mut self.left);
+        for server in &left {
+            self.replicas.remove(server);
+            self.commands.remove(server);
+        }
+        left.into_iter().collect()
+    }
+
+    pub fn tick(&mut self, servers: &[ServerId], wall: DateTime<Utc>) -> Vec<(ServerId, WirePayload)> {
+        let mut out = Vec::new();
+        for &server in servers {
+            out.extend(self.review(server, vec![BotEvent::Tick], wall).into_iter().map(|p| (server, p)));
+            out.extend(self.voice_beats(server, wall).into_iter().map(|p| (server, p)));
+            out.extend(self.tend_channel_keys(server, wall).into_iter().map(|p| (server, p)));
         }
         out
     }
@@ -273,9 +442,11 @@ impl Bot {
             handler.tidy(wall);
         }
         let floor = wall - chrono::Duration::hours(KEEP_HOURS);
-        for state in self.replicas.values_mut().filter_map(|r| r.state.as_mut()) {
+        let handlers = &self.handlers;
+        for (server, state) in self.replicas.iter_mut().filter_map(|(id, r)| Some((*id, r.state.as_mut()?))) {
+            let kept: HashSet<MessageId> = handlers.iter().flat_map(|h| h.keeps(server)).collect();
             state.prune_expired(wall);
-            state.roll_off(Some(floor));
+            state.roll_off_keeping(Some(floor), &kept);
         }
     }
 }

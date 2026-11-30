@@ -1,4 +1,6 @@
 import AccountPage from "./account.jsx";
+import BotDeveloperPage from "./bot-developer.jsx";
+import BotReviewPage from "./bot-review.jsx";
 import DeleteAccountPage from "./delete-account.jsx";
 import DevicePage from "./device.jsx";
 import InvitePage from "./invite.jsx";
@@ -11,6 +13,8 @@ import VerifyEmailPage from "./verify-email.jsx";
 
 export const PAGES = {
   account: AccountPage,
+  "bot-developer": BotDeveloperPage,
+  "bot-review": BotReviewPage,
   "delete-account": DeleteAccountPage,
   device: DevicePage,
   invite: InvitePage,

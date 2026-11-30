@@ -186,16 +186,19 @@ html[data-look="studio"][data-fit="slim"] .pt-servers-sheet > .pt-servers-keys {
 html[data-look="studio"][data-fit="slim"] .pt-servers-keys > .pt-servers-key {
   display: flex;
   flex: 1 1 0;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 14px;
+  gap: 6px;
+  min-width: 0;
+  height: 64px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 20px;
   background: var(--pillow-top), var(--bg-raised);
   box-shadow: var(--pillow-sm);
-  font: 600 15px/1 var(--font);
+  font: 600 13px/1.1 var(--font);
+  text-align: center;
   color: var(--header-primary);
   -webkit-tap-highlight-color: transparent;
   transition: scale var(--t-hover) var(--ease-spring);

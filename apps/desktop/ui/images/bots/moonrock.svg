@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<radialGradient id="g" cx="30%" cy="22%" r="95%"><stop offset="0" stop-color="#b9bfd6"/><stop offset="1" stop-color="#4a5070"/></radialGradient>
+<filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".22"/></filter>
+</defs>
+<rect width="512" height="512" fill="url(#g)"/>
+<circle cx="447" cy="263" r="3" fill="#fff" opacity="0.48"/><circle cx="367" cy="103" r="3" fill="#fff" opacity="0.39"/><circle cx="446" cy="431" r="2.2" fill="#fff" opacity="0.64"/><circle cx="57" cy="286" r="3" fill="#fff" opacity="0.38"/><circle cx="437" cy="199" r="3" fill="#fff" opacity="0.43"/><circle cx="52" cy="68" r="3" fill="#fff" opacity="0.40"/>
+<g filter="url(#s)">
+<path d="M150 230 L188 150 L282 126 L356 172 L384 262 L346 352 L250 390 L166 350 L128 290 Z" fill="#ffffff" fill-opacity=".95" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
+<g fill="#4a5070" opacity=".45">
+<circle cx="230" cy="214" r="34"/><circle cx="312" cy="270" r="24"/><circle cx="216" cy="312" r="18"/><circle cx="300" cy="186" r="12"/><circle cx="268" cy="344" r="10"/>
+</g>
+<polygon points="384.0,106.0 391.0,125.0 410.0,132.0 391.0,139.0 384.0,158.0 377.0,139.0 358.0,132.0 377.0,125.0" fill="#ffffff" />
+</g>
+</svg>

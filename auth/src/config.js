@@ -9,6 +9,7 @@ import { MOVED_PATH, MOVED_SET_PATH } from "./moved.js";
 import { PASS_ISSUE_PATH, PASS_KEYS_PATH } from "./passes.js";
 import { RELAY_TICKET_PATH } from "./relay-ticket.js";
 import { contactKind } from "./listing-checks.js";
+import { BOT_INSTALL_PATH, BOT_LIST_PATH, BOT_REPORT_PATH } from "./bot-listing.js";
 import { SERVER_BLOCKLIST_PATH } from "./server-blocklist.js";
 import { SERVER_LIST_PATH } from "./server-list.js";
 import { SERVER_PROOF_PATH } from "./server-proof.js";
@@ -238,6 +239,11 @@ export function loadConfig(env = process.env) {
     throw new Error("Invalid auth server configuration:\n- SYNC_URL must be the sync service's WebSocket address, for example wss://commy.chat/sync");
   }
 
+  const crewUrl = (env.CREW_URL ?? "").trim().replace(/\/+$/, "") || null;
+  if (crewUrl && !/^https:\/\/[^/\s]+(\/\S*)?$/.test(crewUrl)) {
+    throw new Error("Invalid auth server configuration:\n- CREW_URL must be the bot store service's https address, for example https://commy.chat/crew");
+  }
+
   const turnstile =
     env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
       ? { siteKey: env.TURNSTILE_SITE_KEY, secretKey: env.TURNSTILE_SECRET_KEY }
@@ -253,6 +259,7 @@ export function loadConfig(env = process.env) {
     abuseContact: abuse,
     legal: { terms: absoluteLink(env.COMMY_TERMS_URL, baseURL), privacy: absoluteLink(env.COMMY_PRIVACY_URL, baseURL) },
     listing,
+    botListing: { enabled: env.BOT_LISTING === "on" },
     databaseUrl,
     baseURL,
     basePath: "/api/auth",
@@ -271,6 +278,7 @@ export function loadConfig(env = process.env) {
     invitesMaxPermanent: Number(env.INVITES_MAX_PERMANENT) > 0 ? Math.floor(Number(env.INVITES_MAX_PERMANENT)) : undefined,
     doorbell: env.DOORBELL !== "false",
     syncUrl,
+    crewUrl,
     linkBlocklistSources: linkBlocklistSources(env.LINK_BLOCKLIST_URLS),
     redisUrl: (env.REDIS_URL ?? "").trim() || null,
     trustedProxies,
@@ -307,6 +315,7 @@ export function featureSummary(config) {
     `games=${on(config.igdb)}${config.igdb && config.igdb === config.twitch ? " (twitch app)" : ""}`,
     `doorbell=${on(config.doorbell)}`,
     `sync=${on(config.syncUrl)}`,
+    `crew=${on(config.crewUrl)}`,
     `link_blocklist=${on(config.linkBlocklistSources.length)}`,
     `redis=${on(config.redisUrl)}`,
     `signup=${on(config.allowSignup)}`,
@@ -315,6 +324,7 @@ export function featureSummary(config) {
     `server_key=${config.serverKey.published.id}`,
     `server_blocklist=${config.serverBlocklistFile ? "file" : "empty"}`,
     `listing=${on(config.listing.enabled)}`,
+    `bot_listing=${on(config.botListing.enabled)}`,
     `throwaway_emails=${config.blockThrowawayEmails ? "blocked" : "allowed"}`,
     `unverified_cleanup=${on(config.smtp)}`,
     `leaked_passwords=${on(config.checkLeakedPasswords)}`,
@@ -388,6 +398,7 @@ export function discoveryDocument(config) {
       doorbellRing: `${api}/commy/doorbell/ring`,
       doorbellTake: `${api}/commy/doorbell/take`,
       sync: config.syncUrl,
+      crew: config.crewUrl,
       homeCard: `${api}${HOME_CARD_PATH}`,
       homeKey: `${api}${HOME_KEY_PATH}`,
       serverProof: `${api}${SERVER_PROOF_PATH}`,
@@ -397,6 +408,7 @@ export function discoveryDocument(config) {
       passes: `${api}${PASS_ISSUE_PATH}`,
       relayTicket: `${api}${RELAY_TICKET_PATH}`,
       ...(config.linkBlocklistSources.length ? { linkBlocklist: `${api}${LINK_BLOCKLIST_PATH}` } : {}),
+      ...(config.botListing.enabled ? { botList: `${api}${BOT_LIST_PATH}`, botInstall: `${api}${BOT_INSTALL_PATH}`, botReport: `${api}${BOT_REPORT_PATH}` } : {}),
     },
     features: {
       gifs: Boolean(config.klipyKey),
@@ -412,6 +424,8 @@ export function discoveryDocument(config) {
       accessCode: Boolean(config.accessCode),
       changeEmail: Boolean(config.smtp),
       sync: Boolean(config.syncUrl),
+      crew: Boolean(config.crewUrl),
+      botListing: config.botListing.enabled,
       linkBlocklist: config.linkBlocklistSources.length > 0,
       adultsOnly: config.adultsOnly,
       moving: true,

@@ -1,3 +1,4 @@
+import { BOT_REVIEW_PAGE, DEVELOPER_PAGE } from "./lib/bot-listing.js";
 import { APPLY_PAGE, cleanToken, REVIEW_PAGE } from "./lib/listing.js";
 import { safeNext } from "./lib/safe-next.js";
 import { cleanCode, cleanInviteCode } from "./lib/user-code.js";
@@ -79,7 +80,7 @@ function pick(list, keys) {
 }
 
 export function createLoaders(server) {
-  const { fetchAuth, name, providers, hasAccess, listing = false } = server;
+  const { fetchAuth, name, providers, hasAccess, listing = false, botListing = false } = server;
 
   const sessionUser = async () => {
     const data = await fetchAuth("/get-session");
@@ -203,7 +204,29 @@ export function createLoaders(server) {
     return { page: "listing-review", title: `Review a listing - ${name}`, robots: "noindex", props: { token, application: data?.application ?? null } };
   }
 
+  async function botDeveloper() {
+    if (!botListing) return null;
+    const page = {
+      page: "bot-developer",
+      title: `List your bot - ${name}`,
+      description: `How bot developers list their own bots in ${name}'s bot store.`,
+    };
+    const user = await sessionUser();
+    if (!user) return { ...page, props: { signedIn: false, providers, bots: [], max: 0 } };
+    const mine = await fetchAuth("/commy/bots/mine");
+    return { ...page, robots: "noindex", props: { signedIn: true, providers: null, bots: mine?.bots ?? [], max: mine?.max ?? 0 } };
+  }
+
+  async function botReview(query) {
+    if (!botListing) return null;
+    const token = cleanToken(query.get("token"));
+    const data = token ? await fetchAuth(`/commy/bots/review?token=${encodeURIComponent(token)}`) : null;
+    return { page: "bot-review", title: `Review a bot - ${name}`, robots: "noindex", props: { token, review: data?.bot ? { kind: data.kind, bot: data.bot } : null } };
+  }
+
   const routes = {
+    [DEVELOPER_PAGE]: botDeveloper,
+    [BOT_REVIEW_PAGE]: botReview,
     [APPLY_PAGE]: listServer,
     [REVIEW_PAGE]: listingReview,
     "/account": account,
@@ -222,7 +245,7 @@ export function createLoaders(server) {
   };
 }
 
-export const PAGE_PATHS = [APPLY_PAGE, REVIEW_PAGE, "/account", "/signup", "/account/two-factor", "/account/reset-password", "/account/verify-email", "/delete-account", "/device"];
+export const PAGE_PATHS = [DEVELOPER_PAGE, BOT_REVIEW_PAGE, APPLY_PAGE, REVIEW_PAGE, "/account", "/signup", "/account/two-factor", "/account/reset-password", "/account/verify-email", "/delete-account", "/device"];
 
 function inviteSegment(pathname) {
   if (!pathname.startsWith(INVITE_PREFIX)) return null;

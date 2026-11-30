@@ -15,6 +15,10 @@ pub const TOKEN_FILE: &str = "bridge.token";
 pub const WEBHOOKS_FILE: &str = "webhooks.json";
 pub const WEBHOOK_URLS_DIR: &str = "webhooks";
 pub const MAX_NAME_CHARS: usize = 32;
+pub const AVATAR_FILE: &str = "avatar.img";
+pub const MAX_AVATAR_BYTES: usize = 512 * 1024;
+pub const PICTURES_DIR: &str = "pictures";
+pub const MAX_KEPT_PICTURES: usize = 2000;
 
 #[derive(Serialize, Deserialize)]
 struct SavedServer {
@@ -55,6 +59,67 @@ impl DataDir {
         Ok(secret)
     }
 
+    pub fn avatar(&self) -> Result<Option<Vec<u8>>> {
+        match std::fs::read(self.root.join(AVATAR_FILE)) {
+            Ok(bytes) => Ok(Some(checked_avatar(bytes).context("avatar.img is not a usable picture; set it again with the avatar command")?)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).context("could not read avatar.img"),
+        }
+    }
+
+    pub fn save_avatar(&self, bytes: Vec<u8>) -> Result<()> {
+        let bytes = checked_avatar(bytes)?;
+        write_atomically(&self.root, &self.root.join(AVATAR_FILE), &bytes)
+    }
+
+    pub fn clear_avatar(&self) -> Result<bool> {
+        match std::fs::remove_file(self.root.join(AVATAR_FILE)) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e).context("could not remove avatar.img"),
+        }
+    }
+
+    fn picture_path(&self, blob: &str) -> Option<std::path::PathBuf> {
+        let plain = !blob.is_empty() && blob.len() <= 128 && blob.bytes().all(|b| b.is_ascii_alphanumeric());
+        plain.then(|| self.root.join(PICTURES_DIR).join(format!("{blob}.img")))
+    }
+
+    pub fn keeps_picture(&self, blob: &str) -> bool {
+        self.picture_path(blob).is_some_and(|p| p.exists())
+    }
+
+    pub fn keep_picture(&self, blob: &str, bytes: &[u8]) -> Result<()> {
+        let path = self.picture_path(blob).context("that is not a picture id")?;
+        let bytes = checked_avatar(bytes.to_vec())?;
+        if self.kept_pictures().len() >= MAX_KEPT_PICTURES {
+            bail!("the bot already keeps {MAX_KEPT_PICTURES} pictures");
+        }
+        write_atomically(&self.root.join(PICTURES_DIR), &path, &bytes)
+    }
+
+    pub fn forget_picture(&self, blob: &str) -> Result<bool> {
+        let Some(path) = self.picture_path(blob) else { return Ok(false) };
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e).context("could not remove a kept picture"),
+        }
+    }
+
+    pub fn kept_pictures(&self) -> Vec<(String, Vec<u8>)> {
+        let Ok(entries) = std::fs::read_dir(self.root.join(PICTURES_DIR)) else { return Vec::new() };
+        entries
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let blob = name.strip_suffix(".img")?.to_string();
+                let bytes = std::fs::read(entry.path()).ok().filter(|b| b.len() <= MAX_AVATAR_BYTES && is_avatar_picture(b))?;
+                Some((blob, bytes))
+            })
+            .collect()
+    }
+
     pub fn profile(&self) -> Result<Option<UserProfile>> {
         match std::fs::read(self.root.join(PROFILE_FILE)) {
             Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes).context("profile.json is damaged")?)),
@@ -79,6 +144,20 @@ impl DataDir {
     pub fn save_profile(&self, profile: &UserProfile) -> Result<()> {
         let bytes = serde_json::to_vec_pretty(profile)?;
         write_atomically(&self.root, &self.root.join(PROFILE_FILE), &bytes)
+    }
+
+    pub fn server_ids(&self) -> Vec<ServerId> {
+        let Ok(entries) = std::fs::read_dir(self.root.join(SERVERS_DIR)) else { return Vec::new() };
+        entries
+            .filter_map(|e| e.ok()?.path().file_name()?.to_str()?.strip_suffix(".json")?.parse().ok())
+            .collect()
+    }
+
+    pub fn server(&self, server: ServerId) -> Option<(ServerTicket, Option<ServerState>)> {
+        let bytes = std::fs::read(self.root.join(SERVERS_DIR).join(server_file(server))).ok()?;
+        let saved: SavedServer = serde_json::from_slice(&bytes).ok()?;
+        let ticket = ServerTicket::decode(&saved.ticket).ok()?;
+        Some((ticket, saved.state.map(ServerState::from_snapshot)))
     }
 
     pub fn servers(&self) -> Result<Vec<(ServerTicket, Option<ServerState>)>> {
@@ -174,6 +253,13 @@ impl DataDir {
         write_atomically(&self.root, &self.root.join(WEBHOOKS_FILE), &bytes)
     }
 
+    pub fn remove_server(&self, server: ServerId) -> Result<()> {
+        match std::fs::remove_file(self.root.join(SERVERS_DIR).join(server_file(server))) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e).context("could not forget the server"),
+            _ => Ok(()),
+        }
+    }
+
     pub fn has_server(&self, server: ServerId) -> bool {
         self.root.join(SERVERS_DIR).join(server_file(server)).exists()
     }
@@ -219,4 +305,18 @@ fn write_atomically(dir: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     result.with_context(|| format!("could not write {}", path.display()))
+}
+
+pub fn is_avatar_picture(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xff, 0xd8, 0xff]) || bytes.starts_with(&[0x89, b'P', b'N', b'G']) || bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")
+}
+
+fn checked_avatar(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    if bytes.len() > MAX_AVATAR_BYTES {
+        bail!("the picture is larger than {} KB", MAX_AVATAR_BYTES / 1024);
+    }
+    if !is_avatar_picture(&bytes) {
+        bail!("the picture must be a PNG, JPEG or GIF");
+    }
+    Ok(bytes)
 }

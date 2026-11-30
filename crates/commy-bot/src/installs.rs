@@ -1,0 +1,266 @@
+use crate::storage::{ticket_in, DataDir};
+use crate::{Act, BotEvent, Ctx, Handler};
+use anyhow::{Context, Result};
+use commy_core::bot_install::{BotInstall, InstallRefused, INSTALL_GOOD_FOR_MS};
+use commy_core::ServerId;
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{HeaderValue, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_TYPE, ORIGIN, VARY};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::convert::Infallible;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::net::TcpListener;
+use tokio::task::JoinSet;
+
+pub const DEFAULT_PORT: u16 = 47622;
+pub const PENDING_DIR: &str = "installs";
+pub const MAX_PENDING: usize = 500;
+pub const MAX_BODY_BYTES: usize = 16 * 1024;
+pub const INSTALLS_PER_MINUTE: usize = 30;
+pub const MAX_CONNECTIONS: usize = 64;
+const MINUTE: Duration = Duration::from_secs(60);
+const HEADER_WAIT: Duration = Duration::from_secs(10);
+
+pub fn default_addr() -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::LOCALHOST, DEFAULT_PORT))
+}
+
+pub fn slug(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect::<String>().trim().replace(' ', "-").to_lowercase()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    pub folder: PathBuf,
+}
+
+impl Listed {
+    pub fn new(name: impl Into<String>, folder: impl Into<PathBuf>) -> Self {
+        Self { name: name.into(), folder: folder.into() }
+    }
+}
+
+fn pending_path(folder: &Path, server: ServerId) -> PathBuf {
+    folder.join(PENDING_DIR).join(format!("{server}.json"))
+}
+
+pub fn pending(folder: &Path, server: ServerId) -> Option<BotInstall> {
+    serde_json::from_slice(&std::fs::read(pending_path(folder, server)).ok()?).ok()
+}
+
+pub fn pending_count(folder: &Path) -> usize {
+    std::fs::read_dir(folder.join(PENDING_DIR)).map_or(0, |entries| entries.count())
+}
+
+fn write_pending(folder: &Path, request: &BotInstall) -> Result<()> {
+    let dir = folder.join(PENDING_DIR);
+    std::fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
+    let path = pending_path(folder, request.server);
+    std::fs::write(&path, serde_json::to_vec(request)?).with_context(|| format!("could not write {}", path.display()))
+}
+
+pub struct Doorman {
+    bot: String,
+    folder: PathBuf,
+}
+
+impl Doorman {
+    pub fn new(bot: impl Into<String>, folder: impl Into<PathBuf>) -> Self {
+        Self { bot: bot.into(), folder: folder.into() }
+    }
+
+    fn arrived(&self, ctx: &Ctx) -> Vec<Act> {
+        let Some(request) = pending(&self.folder, ctx.server) else { return Vec::new() };
+        let verdict = request.check(&self.bot, ctx.state, ctx.now.timestamp_millis());
+        if matches!(verdict, Err(InstallRefused::NoKey | InstallRefused::NotMember)) {
+            return Vec::new();
+        }
+        if let Err(e) = std::fs::remove_file(pending_path(&self.folder, ctx.server)) {
+            tracing::warn!("could not clear the install request for {}: {e}", ctx.state.server.name);
+        }
+        match verdict {
+            Ok(()) => {
+                tracing::info!("{} added to {} by {}", self.bot, ctx.state.server.name, ctx.name_of(request.by));
+                Vec::new()
+            }
+            Err(refused) => {
+                tracing::warn!("leaving {}: {refused}", ctx.state.server.name);
+                vec![Act::Leave]
+            }
+        }
+    }
+}
+
+impl Handler for Doorman {
+    fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
+        match event {
+            BotEvent::Ready | BotEvent::Tick => self.arrived(ctx),
+            _ => Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Asked {
+    pub bot: String,
+    pub invite: String,
+    pub request: BotInstall,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Taken {
+    Joining { bot: String, server: ServerId },
+    Already { bot: String, server: ServerId },
+}
+
+pub fn take(bots: &[Listed], body: &[u8], now_ms: i64) -> Result<Taken, String> {
+    let asked: Asked = serde_json::from_slice(body).map_err(|_| "that isn't an install request".to_string())?;
+    let wanted = asked.bot.trim();
+    let listed = bots
+        .iter()
+        .find(|b| b.name.eq_ignore_ascii_case(wanted) || slug(&b.name) == wanted.to_lowercase())
+        .ok_or("no bot by that name")?;
+    let bot = listed.name.clone();
+    if !asked.request.bot.eq_ignore_ascii_case(&bot) {
+        return Err("the request is for another bot".into());
+    }
+    if (now_ms - asked.request.at).abs() > INSTALL_GOOD_FOR_MS {
+        return Err("the request is too old".into());
+    }
+    let ticket = ticket_in(&asked.invite).map_err(|_| "that invite code doesn't work".to_string())?;
+    if ticket.server_id != asked.request.server {
+        return Err("the invite is for another server".into());
+    }
+    let data = DataDir::new(&listed.folder);
+    if data.has_server(ticket.server_id) {
+        return Ok(Taken::Already { bot, server: ticket.server_id });
+    }
+    if pending_count(&listed.folder) >= MAX_PENDING {
+        return Err("too many bots are joining right now; try again in a few minutes".into());
+    }
+    write_pending(&listed.folder, &asked.request).map_err(|e| format!("{e:#}"))?;
+    data.save_server(&ticket, None).map_err(|e| format!("{e:#}"))?;
+    Ok(Taken::Joining { bot, server: ticket.server_id })
+}
+
+pub struct Desk {
+    bots: Vec<Listed>,
+    origins: Vec<String>,
+    recent: Mutex<VecDeque<Instant>>,
+}
+
+impl Desk {
+    pub fn new(bots: Vec<Listed>, origins: Vec<String>) -> Self {
+        Self { bots, origins, recent: Mutex::new(VecDeque::new()) }
+    }
+
+    pub fn roster(&self) -> Value {
+        let bots: Vec<Value> = self
+            .bots
+            .iter()
+            .map(|bot| {
+                let user = DataDir::new(&bot.folder).profile().ok().flatten().map(|p| p.id.to_string());
+                json!({ "name": bot.name, "slug": slug(&bot.name), "user": user })
+            })
+            .collect();
+        json!({ "bots": bots })
+    }
+
+    fn allowed(&self) -> bool {
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        while recent.front().is_some_and(|at| now.duration_since(*at) > MINUTE) {
+            recent.pop_front();
+        }
+        if recent.len() >= INSTALLS_PER_MINUTE {
+            return false;
+        }
+        recent.push_back(now);
+        true
+    }
+
+    pub fn install(&self, body: &[u8], now_ms: i64) -> (StatusCode, Value) {
+        if !self.allowed() {
+            return (StatusCode::TOO_MANY_REQUESTS, json!({ "error": "too many requests; try again in a minute" }));
+        }
+        match take(&self.bots, body, now_ms) {
+            Ok(Taken::Joining { bot, server }) => (StatusCode::ACCEPTED, json!({ "status": "joining", "bot": bot, "server": server.to_string() })),
+            Ok(Taken::Already { bot, server }) => (StatusCode::OK, json!({ "status": "already", "bot": bot, "server": server.to_string() })),
+            Err(error) => (StatusCode::BAD_REQUEST, json!({ "error": error })),
+        }
+    }
+
+    fn origin_for(&self, request: &Request<Incoming>) -> Option<HeaderValue> {
+        let origin = request.headers().get(ORIGIN)?.to_str().ok()?;
+        self.origins.iter().any(|o| o == origin || o == "*").then(|| HeaderValue::from_str(origin).ok()).flatten()
+    }
+
+    async fn answer(&self, request: Request<Incoming>) -> Response<Full<Bytes>> {
+        let origin = self.origin_for(&request);
+        let (status, body) = match (request.method(), request.uri().path()) {
+            (&Method::OPTIONS, _) => (StatusCode::NO_CONTENT, Value::Null),
+            (&Method::GET, "/bots") => (StatusCode::OK, self.roster()),
+            (&Method::GET, "/healthz") => (StatusCode::OK, json!({ "ok": true })),
+            (&Method::POST, "/install") => match Limited::new(request.into_body(), MAX_BODY_BYTES).collect().await {
+                Ok(collected) => self.install(&collected.to_bytes(), chrono::Utc::now().timestamp_millis()),
+                Err(_) => (StatusCode::PAYLOAD_TOO_LARGE, json!({ "error": "that request is too large" })),
+            },
+            _ => (StatusCode::NOT_FOUND, json!({ "error": "not found" })),
+        };
+        let bytes = if body.is_null() { Bytes::new() } else { Bytes::from(body.to_string()) };
+        let mut response = Response::new(Full::new(bytes));
+        *response.status_mut() = status;
+        let headers = response.headers_mut();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(VARY, HeaderValue::from_static("Origin"));
+        if let Some(origin) = origin {
+            headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+            headers.insert(ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, OPTIONS"));
+            headers.insert(ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type"));
+        }
+        response
+    }
+}
+
+pub async fn listen(listener: TcpListener, desk: Arc<Desk>) {
+    let mut connections = JoinSet::new();
+    loop {
+        let stream = match listener.accept().await {
+            Ok((stream, _)) => stream,
+            Err(e) => {
+                tracing::debug!("accept failed: {e}");
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                continue;
+            }
+        };
+        while connections.try_join_next().is_some() {}
+        if connections.len() >= MAX_CONNECTIONS {
+            continue;
+        }
+        let desk = desk.clone();
+        connections.spawn(async move {
+            let service = service_fn(move |request| {
+                let desk = desk.clone();
+                async move { Ok::<_, Infallible>(desk.answer(request).await) }
+            });
+            let connection = http1::Builder::new()
+                .timer(hyper_util::rt::TokioTimer::new())
+                .header_read_timeout(HEADER_WAIT)
+                .keep_alive(false)
+                .serve_connection(TokioIo::new(stream), service);
+            if let Err(e) = connection.await {
+                tracing::debug!("connection ended: {e}");
+            }
+        });
+    }
+}

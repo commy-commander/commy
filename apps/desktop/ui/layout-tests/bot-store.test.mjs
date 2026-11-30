@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chromium, devices } from "playwright";
+import { serveUi } from "./serve.mjs";
+
+async function openApp(browser, url, options, query = "") {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  await page.goto(`${url}/index.html${query}`);
+  await page.waitForFunction(() => typeof state !== "undefined" && state.user && document.getElementById("startup").classList.contains("hidden"));
+  await page.evaluate(() => hideModals());
+  return { context, page };
+}
+
+test("the bot store opens from the rail, lists the crew and adds a bot to a server you manage", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  try {
+    await page.click("#store-btn");
+    await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
+    await page.waitForFunction(() => document.querySelectorAll(".store-card").length === 12);
+    assert.equal(await page.locator(".store-card.soon").count(), 0);
+    await page.locator(".store-card", { hasText: "Airlock" }).click();
+    await page.waitForFunction(() => !document.getElementById("store-server").disabled);
+    assert.equal(await page.isChecked("#store-run-commy"), true);
+    await page.click("#store-add-btn");
+    await page.waitForFunction(() => !document.getElementById("store-result").classList.contains("hidden"));
+    assert.match(await page.textContent("#store-result"), /^Airlock is joining /);
+    await page.check("#store-run-self");
+    await page.click("#store-add-btn");
+    await page.waitForSelector("#store-self-commands:not(.hidden) .bot-code");
+    assert.match(await page.locator("#store-self-commands .bot-code").first().textContent(), /^commy-crew --data \.\/airlock init Airlock$/);
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
+test("a developer's bot shows its maker's links, joins through the store and can be reported", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  try {
+    await page.click("#store-btn");
+    await page.waitForSelector(".store-card:has-text('Stellar')");
+    assert.match(await page.textContent("#store-sub"), /other developers/);
+    assert.equal(await page.isVisible("#store-list-bot"), true);
+    assert.match(await page.locator(".store-card", { hasText: "Stellar" }).textContent(), /Made by Night Sky Club/);
+    await page.locator(".store-card", { hasText: "Stellar" }).click();
+    await page.waitForFunction(() => !document.getElementById("store-server").disabled);
+    assert.equal(await page.isVisible("#store-runs"), false);
+    assert.equal(await page.isVisible("#store-listed-runs"), true);
+    assert.deepEqual(await page.locator("#store-maker-links .store-link").allTextContents(), ["help@example.org", "Privacy page"]);
+    await page.click("#store-add-btn");
+    await page.waitForFunction(() => !document.getElementById("store-result").classList.contains("hidden"));
+    assert.match(await page.textContent("#store-result"), /^Stellar is joining /);
+    await page.click("#store-report-open");
+    await page.click("#store-report-send");
+    assert.match(await page.textContent("#store-report-result"), /Say what is wrong/);
+    await page.fill("#store-report-reason", "It posts every minute.");
+    await page.click("#store-report-send");
+    await page.waitForFunction(() => /reviewer/.test(document.getElementById("store-report-result").textContent));
+    assert.equal(await page.isVisible("#store-report-form"), false);
+    await page.click("#store-back");
+    await page.locator(".store-card", { hasText: "Airlock" }).click();
+    await page.waitForSelector("#store-detail:not(.hidden)");
+    assert.equal(await page.isVisible("#store-runs"), true);
+    assert.equal(await page.isVisible("#store-report"), false);
+    assert.equal(await page.isVisible("#store-maker-box"), false);
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
+test("the bot store fits a phone without sideways scrolling", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { ...devices["iPhone 14"] }, "?mobile&ios");
+  try {
+    await page.evaluate(() => openBotStore());
+    await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
+    await page.locator(".store-card", { hasText: "Hatch" }).click();
+    await page.waitForSelector("#store-detail:not(.hidden)");
+    const wide = await page.evaluate(() => {
+      const modal = document.getElementById("modal-bot-store");
+      return modal.scrollWidth - modal.clientWidth;
+    });
+    assert.ok(wide <= 1, `the store scrolls sideways by ${wide}px`);
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
+test("a character's message shows its name and picture and who wrote it, and groups by character", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  try {
+    const shown = await page.evaluate(() => {
+      const line = (id, name, by_name, content) => ({
+        id, channel: "c", author_id: "m10", author_name: "Holo", content, created_at: new Date().toISOString(), edited: false, attachments: [],
+        persona: { name, picture: null, by: "m2", by_name },
+      });
+      const row = buildMessageRow(line("h9", "Captain Vega", "nova", "Hold the line"), false);
+      return {
+        author: row.querySelector(".msg-author").textContent,
+        via: row.querySelector(".msg-persona").textContent,
+        face: row.querySelector(".persona-avatar").textContent,
+        same: speakerOf(line("a", "Vega", "nova", "x")) === speakerOf(line("b", "Vega", "nova", "y")),
+        other: speakerOf(line("a", "Vega", "nova", "x")) === speakerOf(line("b", "Rook", "nova", "y")),
+      };
+    });
+    assert.deepEqual(shown, { author: "Captain Vega", via: "via Holo, written by nova", face: "CV", same: true, other: false });
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});

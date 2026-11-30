@@ -3,6 +3,7 @@ mod account_folder;
 mod account_log;
 mod account_move;
 mod account_session;
+mod bot_store;
 mod away_homes;
 #[cfg(desktop)]
 mod beta_handover;
@@ -220,7 +221,7 @@ pub(crate) fn current_profile(app: &App) -> CmdResult<UserProfile> {
     Ok(profile)
 }
 
-fn signing_key(app: &App) -> CmdResult<Identity> {
+pub(crate) fn signing_key(app: &App) -> CmdResult<Identity> {
     app.identity().ok_or_else(|| "your identity key is not ready yet".to_string())
 }
 
@@ -716,11 +717,15 @@ fn get_server(app: tauri::State<App>, server_id: String) -> CmdResult<ServerView
 #[tauri::command]
 async fn get_invite(app: tauri::State<'_, App>, server_id: String) -> CmdResult<String> {
     let id = server_id.parse().map_err(err_to_string)?;
-    require_invite_permission(&app, id)?;
-    let ticket = owner_vouched_ticket(&app, id)?;
+    invite_code(&app, id).await
+}
+
+pub(crate) async fn invite_code(app: &App, id: ServerId) -> CmdResult<String> {
+    require_invite_permission(app, id)?;
+    let ticket = owner_vouched_ticket(app, id)?;
     let asks_to_join = app.servers.lock_or_recover().get(&id).is_some_and(|s| s.server.join_approval);
-    let community = (!asks_to_join).then(|| community_sync::invite_key(&app, id)).flatten();
-    Ok(reachable_ticket(&app, ticket).await.encode_with_key(community.as_ref().map(|(key, secret)| (*key, secret))))
+    let community = (!asks_to_join).then(|| community_sync::invite_key(app, id)).flatten();
+    Ok(reachable_ticket(app, ticket).await.encode_with_key(community.as_ref().map(|(key, secret)| (*key, secret))))
 }
 
 pub(crate) fn owner_vouched_ticket(app: &App, server: ServerId) -> CmdResult<ServerTicket> {
@@ -9486,6 +9491,11 @@ pub fn run() {
             list_servers,
             get_server,
             get_invite,
+            bot_store::store_crew,
+            bot_store::add_store_bot,
+            bot_store::store_listings,
+            bot_store::add_listed_bot,
+            bot_store::report_listed_bot,
             invite_link::resolve_invite_link,
             invite_link::create_invite_link,
             invite_link::list_invites,

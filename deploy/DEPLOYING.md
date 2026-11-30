@@ -473,6 +473,23 @@ website forwards both paths to the auth server's render endpoint, like the
 account pages. `docker compose exec auth node src/listing-cli.js list` shows
 every application.
 
+## Turning on bot listings
+
+Bot developers list their own bots in the bot store from `/bots/developer`,
+and each listing and each change to one is reviewed at `/bots/review` before
+the apps show it. Staging first; production only with the owner's go. Add to
+that environment's `deploy/.env`:
+
+```bash
+BOT_LISTING=on
+LISTING_REVIEW_EMAIL=<the listing review inbox>
+```
+
+Then restart auth only, as above. The discovery document then lists `botList`,
+and `/api/auth/commy/bot-list` answers an empty list. On commy.chat the website
+forwards `/bots/developer` and `/bots/review` to the auth server's render
+endpoint, like the server listing pages.
+
 ## Hardening the server
 
 After `setup-vps.sh`, run once:
