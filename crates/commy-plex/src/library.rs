@@ -222,31 +222,37 @@ struct Envelope {
 #[derive(Deserialize, Default)]
 struct Container {
     #[serde(default, rename = "Directory")]
-    directories: Vec<Section>,
+    directories: Vec<serde_json::Value>,
     #[serde(default, rename = "Metadata")]
-    metadata: Vec<Item>,
+    metadata: Vec<serde_json::Value>,
     #[serde(default, rename = "Hub")]
     hubs: Vec<Hub>,
 }
 
 #[derive(Deserialize, Default)]
 struct Hub {
+    #[serde(default, rename = "Directory")]
+    directories: Vec<serde_json::Value>,
     #[serde(default, rename = "Metadata")]
-    metadata: Vec<Item>,
+    metadata: Vec<serde_json::Value>,
 }
 
 fn container(body: &str) -> PlexResult<Container> {
     serde_json::from_str::<Envelope>(body).map(|e| e.container).map_err(|_| PlexError::Unreadable)
 }
 
+fn readable<T: serde::de::DeserializeOwned>(entries: Vec<serde_json::Value>) -> impl Iterator<Item = T> {
+    entries.into_iter().filter_map(|entry| serde_json::from_value(entry).ok())
+}
+
 pub fn parse_sections(body: &str) -> PlexResult<Vec<Section>> {
-    Ok(container(body)?.directories.into_iter().filter(Section::holds_video).collect())
+    Ok(readable(container(body)?.directories).filter(Section::holds_video).collect())
 }
 
 pub fn parse_items(body: &str) -> PlexResult<Vec<Item>> {
     let found = container(body)?;
-    let from_hubs = found.hubs.into_iter().flat_map(|hub| hub.metadata);
-    Ok(found.metadata.into_iter().chain(from_hubs).filter(|item| item.kind() != ItemKind::Other).collect())
+    let entries = found.metadata.into_iter().chain(found.directories).chain(found.hubs.into_iter().flat_map(|hub| hub.metadata.into_iter().chain(hub.directories)));
+    Ok(readable::<Item>(entries.collect()).filter(|item| item.kind() != ItemKind::Other).collect())
 }
 
 fn at(base: &str, path: &str) -> String {
@@ -332,6 +338,22 @@ mod tests {
         let found = parse_items(body).unwrap();
         assert_eq!(found.iter().map(|i| i.rating_key.as_str()).collect::<Vec<_>>(), ["1", "2"]);
         assert!(!found[1].playable(), "a show opens its seasons");
+    }
+
+    #[test]
+    fn a_show_with_an_all_episodes_entry_still_lists_its_seasons() {
+        let body = r#"{"MediaContainer":{"size":3,"key":"300","title1":"TV Shows","title2":"Arrested Development",
+          "Directory":[{"leafCount":68,"thumb":"/library/metadata/300/thumb/1","viewedLeafCount":0,"key":"/library/metadata/300/allLeaves","title":"All episodes"}],
+          "Metadata":[
+            {"ratingKey":"301","key":"/library/metadata/301/children","parentRatingKey":"300","type":"season","title":"Season 1","parentTitle":"Arrested Development","index":1,"leafCount":22,"thumb":"/s1.jpg","addedAt":1600000000,"Guid":[{"id":"tvdb://1"}]},
+            {"ratingKey":"302","type":"season","title":"Season 2","index":2,"leafCount":18,"weird":{"nested":[1,2]}},
+            {"type":"season","title":"Broken entry without a key"}]}}"#;
+        let seasons = parse_items(body).unwrap();
+        assert_eq!(seasons.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Season 1", "Season 2"]);
+        assert_eq!(seasons[0].leaf_count, Some(22));
+        assert_eq!(parse_sections(body).unwrap(), Vec::<Section>::new());
+        let hub = r#"{"MediaContainer":{"Hub":[{"type":"show","Directory":[{"ratingKey":"300","type":"show","title":"Arrested Development","thumb":"/show.jpg"}]}]}}"#;
+        assert_eq!(parse_items(hub).unwrap()[0].artwork(), Some("/show.jpg"));
     }
 
     #[test]

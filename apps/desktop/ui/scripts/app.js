@@ -22072,10 +22072,10 @@ async function plexChildren(key) {
   return (await invoke("plex_browse", { server: browse.server, place: { at: "children", key } })).items;
 }
 
-async function openPlexShow(key, title, season = null) {
+async function openPlexShow(key, title, season = null, art = null) {
   const browse = activityUi.plexBrowse;
   if (!browse.server || !key) return;
-  const show = { key, title, art: null, year: null, episodes: null, seasons: [], season: null, list: [], busy: true, error: null };
+  const show = { key, title, art, year: null, episodes: null, seasons: [], season: null, list: [], busy: true, error: null };
   browse.show = show;
   renderPlexPicker();
   try {
@@ -22085,12 +22085,12 @@ async function openPlexShow(key, title, season = null) {
     if (seasons.length) {
       show.seasons = seasons;
       const opening = seasons.find(item => item.key === season) || seasons.find(item => (item.index || 0) > 0) || seasons[0];
-      show.art = opening.art;
+      show.art = show.art || opening.art;
       show.busy = false;
       return await openPlexSeason(opening.key);
     }
     show.list = children;
-    show.art = children.length ? children[0].art : null;
+    show.art = show.art || (children.length ? children[0].art : null);
   } catch (e) {
     if (browse.show !== show) return;
     show.error = String(e);
@@ -22128,8 +22128,8 @@ function closePlexShow() {
 
 function openPlexItem(item) {
   if (item.playable) return pickPlexItem(item);
-  if (item.kind === "show") return openPlexShow(item.key, item.title);
-  if (item.kind === "season" && item.show_key) return openPlexShow(item.show_key, item.show_title || item.title, item.key);
+  if (item.kind === "show") return openPlexShow(item.key, item.title, null, item.art);
+  if (item.kind === "season" && item.show_key) return openPlexShow(item.show_key, item.show_title || item.title, item.key, item.art);
   return browsePlex({ at: "children", key: item.key });
 }
 
@@ -22205,7 +22205,7 @@ function renderPlexShow() {
   const back = $("activity-plex-back");
   if (!back.firstChild) back.appendChild(svgIcon("chevronLeft", 18));
   back.onclick = closePlexShow;
-  $("activity-plex-show-art").replaceChildren(plexArt("activity-plex-art", show.art).firstChild);
+  $("activity-plex-show-art").replaceChildren(plexArt("activity-plex-art", show.art));
   $("activity-plex-show-title").textContent = show.title;
   const season = show.seasons.find(item => item.key === show.season);
   const count = season ? season.episodes : show.list.length;
