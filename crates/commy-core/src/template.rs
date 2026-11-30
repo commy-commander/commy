@@ -35,6 +35,8 @@ pub struct TemplateChannel {
     pub send_roles: Vec<usize>,
     #[serde(default)]
     pub sensitive: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<crate::server::ChannelActivity>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TemplateForumTag>,
 }
@@ -236,6 +238,7 @@ impl ServerTemplate {
                 send_roles: role_indexes(&c.send_roles),
                 sensitive: c.sensitive,
                 tags: portable_forum_tags(&c.tags),
+                activity: c.activity().map(|a| crate::server::ChannelActivity { plex: None, ..a.clone() }),
             })
             .collect();
         let everyone = server
@@ -296,6 +299,7 @@ impl ServerTemplate {
                 send_roles: if is_text_like(c.kind) { role_picks(&c.send_roles, self.roles.len()) } else { vec![] },
                 sensitive: c.sensitive && is_text_like(c.kind),
                 tags: clean_template_tags(&c.tags, c.kind),
+                activity: c.activity.clone().filter(|a| c.kind == ChannelKind::Voice && a.valid()),
             });
         }
         if !channels.iter().any(|c| c.kind != ChannelKind::Category) {
@@ -310,6 +314,7 @@ impl ServerTemplate {
                 send_roles: vec![],
                 sensitive: false,
                 tags: vec![],
+                activity: None,
             });
         }
         let mut roles = Vec::with_capacity(self.roles.len());
@@ -356,6 +361,7 @@ impl ServerTemplate {
                 user_limit: c.user_limit,
                 color: c.color.clone(),
                 sensitive: c.sensitive,
+                activity: c.activity.clone().filter(|a| c.kind == ChannelKind::Voice && a.valid()),
                 ..Channel::new(c.name.clone(), c.kind, i as u32)
             })
             .collect();
@@ -490,6 +496,7 @@ impl Draft {
             send_roles: vec![],
             sensitive: false,
             tags: vec![],
+            activity: None,
         });
         self.channels.len() - 1
     }
@@ -877,6 +884,7 @@ mod tests {
             send_roles: vec![],
             sensitive: false,
             tags: vec![],
+            activity: None,
         }];
         template.afk_channel = None;
         let cleaned = template.cleaned().unwrap();

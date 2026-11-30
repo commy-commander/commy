@@ -1040,6 +1040,8 @@ impl ServerState {
             | E::ChannelKindSet { channel, .. }
             | E::ChannelAccessSet { channel, .. }
             | E::ChannelSensitiveSet { channel, .. }
+            | E::ChannelActivitySet { channel, .. }
+            | E::ChannelAutoplaySet { channel, .. }
             | E::VoiceStatusSet { channel, .. }
             | E::ChannelKeyAdd { channel, .. }
             | E::ChannelKeyGrant { channel, .. }
@@ -1378,8 +1380,11 @@ impl ServerState {
                     Ok(false)
                 }
             }
-            ServerEvent::ChannelCreate { server, channel } => {
+            ServerEvent::ChannelCreate { server, mut channel } => {
                 self.same_server(server)?;
+                if channel.activity.as_ref().is_some_and(|a| channel.kind != ChannelKind::Voice || !a.valid()) {
+                    channel.activity = None;
+                }
                 if self.server.channel(channel.id).is_some()
                     || self.server.deleted_channels.contains(&channel.id)
                 {
@@ -2288,6 +2293,21 @@ impl ServerState {
                         Ok(true)
                     }
                 }
+            }
+            ServerEvent::ChannelActivitySet { server, channel, activity } => {
+                self.same_server(server)?;
+                let Some(target) = self.server.channel_mut(channel) else { return Ok(false) };
+                if target.kind != ChannelKind::Voice || activity.as_ref().is_some_and(|a| !a.valid()) {
+                    return Ok(false);
+                }
+                let activity = activity.map(|next| next.keeping_autoplay_of(target.activity.as_ref()));
+                Ok(replace(&mut target.activity, activity))
+            }
+            ServerEvent::ChannelAutoplaySet { server, channel, on, .. } => {
+                self.same_server(server)?;
+                let pinned = self.server.channel_mut(channel).filter(|c| c.kind == ChannelKind::Voice).and_then(|c| c.activity.as_mut());
+                let Some(pinned) = pinned else { return Ok(false) };
+                Ok(replace(&mut pinned.autoplay_off, !on))
             }
             ServerEvent::ChannelKindSet { server, channel, kind } => {
                 self.same_server(server)?;

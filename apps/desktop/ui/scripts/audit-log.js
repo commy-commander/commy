@@ -49,6 +49,7 @@ const AUDIT_GROUP_OF = {
   channel_banner: "channels",
   channel_color: "channels",
   channel_kind: "channels",
+  channel_activity: "channels",
   forum_tags: "channels",
   forum_post_edit: "messages",
   role_create: "roles",
@@ -165,6 +166,7 @@ function describeAudit(entry) {
     case "channel_banner": return [detail === "removed" ? t("ui.removed-the-banner-of") : t("ui.changed-the-banner-of"), channel];
     case "channel_color": return [detail ? "changed the color of " : "removed the color of ", channel];
     case "channel_kind": return ["turned ", channel, ` into a ${CHANNEL_KIND_WORDS[detail] || "channel"}`];
+    case "channel_activity": return detail === "plex" ? ["made ", channel, " a Plex channel"] : detail === "watch" ? ["made ", channel, " a Watch together channel"] : ["made ", channel, " a plain voice channel"];
     case "forum_tags": return count > 0 ? [`set ${auditCount(count, "post tag", "post tags")} in `, channel] : ["removed the post tags in ", channel];
     case "forum_post_edit": return ["changed the post ", auditStrong(detail || "a post"), " in ", channel];
     case "channel_access": return detail === "private" ? ["made ", channel, " private"] : detail === "send" ? ["limited who can send in ", channel] : ["opened ", channel, " to everyone"];

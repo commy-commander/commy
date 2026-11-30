@@ -218,6 +218,8 @@ struct Args {
     origin: Option<String>,
     template: Option<String>,
     kind: Option<String>,
+    plex_server: Option<String>,
+    plex_library: Option<String>,
     parent_id: Option<String>,
     item_id: Option<String>,
     retention_days: Option<u32>,
@@ -559,7 +561,7 @@ impl Session {
             "answer_dm_call" => self.call_command(cmd, args).await,
             "end_dm_call" => self.call_command(cmd, args).await,
             "set_voice_channel" => self.call_command(cmd, args).await,
-            "set_activity" | "set_media_watch" | "send_activity_input" | "send_activity_queue" => self.activity_command(cmd, args).await,
+            "set_activity" | "set_media_watch" | "send_activity_input" | "send_activity_queue" | "set_channel_autoplay" => self.activity_command(cmd, args).await,
             "plex_status" | "plex_sign_in" | "plex_sign_in_check" | "plex_sign_out" | "plex_servers" | "plex_browse" | "plex_play" | "plex_report" | "plex_stop" | "plex_stop_all" => {
                 self.plex_command(cmd, args).await
             }
@@ -605,6 +607,7 @@ impl Session {
             "update_channel" => self.server_command(cmd, args).await,
             "delete_channel" => self.server_command(cmd, args).await,
             "set_channel_kind" => self.server_command(cmd, args).await,
+            "set_channel_activity" => self.server_command(cmd, args).await,
             "move_channels" => self.server_command(cmd, args).await,
             "delete_server" => self.server_command(cmd, args).await,
             "transfer_ownership" => self.server_command(cmd, args).await,

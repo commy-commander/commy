@@ -138,6 +138,7 @@ pub struct ChannelView {
     pub speakers: Vec<String>,
     pub hands: Vec<String>,
     pub activity: Option<commy_core::Activity>,
+    pub activity_channel: Option<commy_core::ChannelActivity>,
     pub media_watch: Option<commy_core::MediaWatch>,
 }
 
@@ -547,6 +548,7 @@ impl ServerView {
                     speakers: c.speakers.iter().map(|u| u.to_string()).collect(),
                     hands: if can_view { state.hands_in(c.id).iter().map(|u| u.to_string()).collect() } else { Vec::new() },
                     activity: if can_view { state.activities.get(&c.id).cloned() } else { None },
+                    activity_channel: c.activity().cloned(),
                     media_watch: if can_view { state.media_watches.get(&c.id).cloned() } else { None },
                 }
             })

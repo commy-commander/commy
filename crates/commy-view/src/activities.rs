@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
-use commy_core::activity::{admits_input, admits_media_set, admits_queue, admits_set};
-use commy_core::{Activity, ActivityInput, ChannelId, MediaWatch, QueueChange, ServerEvent, ServerState, UserId};
+use commy_core::activity::{admits_input, admits_media_set, admits_queue, admits_set, fits_channel, media_fits_channel, pinned, present};
+use commy_core::{Activity, ActivityInput, ChannelId, MediaWatch, PinnedActivity, QueueChange, ServerEvent, ServerState, UserId};
 use serde::Serialize;
 
 use crate::act::{not_timed_out, Act};
@@ -12,6 +12,21 @@ pub const UNSUPPORTED_MEDIA: &str = "that title cannot be shared from this media
 pub const ACTIVITIES_OFF: &str = "Activities are turned off in this server's settings";
 
 pub const QUEUE_NOT_ALLOWED: &str = "that cannot go in the queue right now";
+
+pub const PLEX_ONLY: &str = "this channel only plays Plex";
+
+pub const WATCH_ONLY: &str = "this channel is for watching together";
+
+pub const NOT_AN_ACTIVITY_CHANNEL: &str = "auto-play is only in activity channels";
+
+fn not_for_this_channel(state: &ServerState, channel: ChannelId) -> String {
+    match pinned(state, channel) {
+        None => ACTIVITIES_OFF,
+        Some(PinnedActivity::Plex) => PLEX_ONLY,
+        Some(PinnedActivity::Watch) => WATCH_ONLY,
+    }
+    .into()
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -45,8 +60,8 @@ fn running_here(state: &ServerState, channel: ChannelId) -> bool {
 
 pub fn set(state: &ServerState, me: UserId, channel: ChannelId, activity: Option<Activity>, now: DateTime<Utc>) -> Act<ServerEvent> {
     not_timed_out(state, me, now)?;
-    if activity.is_some() && !state.server.activities_enabled {
-        return Err(ACTIVITIES_OFF.into());
+    if activity.as_ref().is_some_and(|a| !fits_channel(state, channel, a)) {
+        return Err(not_for_this_channel(state, channel));
     }
     if activity.as_ref().is_some_and(|a| !a.valid()) {
         return Err(UNSUPPORTED_SOURCE.into());
@@ -60,8 +75,8 @@ pub fn set(state: &ServerState, me: UserId, channel: ChannelId, activity: Option
 
 pub fn set_media(state: &ServerState, me: UserId, channel: ChannelId, watch: Option<MediaWatch>, now: DateTime<Utc>) -> Act<ServerEvent> {
     not_timed_out(state, me, now)?;
-    if watch.is_some() && !state.server.activities_enabled {
-        return Err(ACTIVITIES_OFF.into());
+    if watch.as_ref().is_some_and(|w| !media_fits_channel(state, channel, w)) {
+        return Err(not_for_this_channel(state, channel));
     }
     if watch.as_ref().is_some_and(|w| !w.valid()) {
         return Err(UNSUPPORTED_MEDIA.into());
@@ -87,6 +102,17 @@ pub fn queue(state: &ServerState, me: UserId, channel: ChannelId, seq: u64, chan
         return Err(QUEUE_NOT_ALLOWED.into());
     }
     Ok(ServerEvent::ActivityQueue { server: state.server.id, channel, seq, change, by: me })
+}
+
+pub fn autoplay_set(state: &ServerState, me: UserId, channel: ChannelId, on: bool, now: DateTime<Utc>) -> Act<ServerEvent> {
+    not_timed_out(state, me, now)?;
+    if pinned(state, channel).is_none() {
+        return Err(NOT_AN_ACTIVITY_CHANNEL.into());
+    }
+    if !present(state, me, channel) {
+        return Err("you are not in this voice channel".into());
+    }
+    Ok(ServerEvent::ChannelAutoplaySet { server: state.server.id, channel, on, by: me })
 }
 
 pub fn heard_input(state: &ServerState, my_channel: ChannelId, event: &ServerEvent) -> Option<InputView> {
@@ -222,5 +248,27 @@ mod tests {
         let view = HeardInput::Queue { queue: QueueChange::Skip { run: "run-1".into() } };
         assert_eq!(serde_json::to_string(&view).unwrap(), r#"{"queue":{"skip":{"run":"run-1"}}}"#);
         assert_eq!(serde_json::to_string(&HeardInput::Input(ActivityInput::Join)).unwrap(), r#""join""#);
+    }
+
+    #[test]
+    fn activity_channels_play_their_own_kind_with_the_switch_off() {
+        let (mut state, voice, owner, member) = room();
+        state.server.activities_enabled = false;
+        let now = Utc::now();
+        assert_eq!(set(&state, member, voice, Some(film(member)), now), Err(ACTIVITIES_OFF.into()));
+        assert_eq!(autoplay_set(&state, member, voice, false, now), Err(NOT_AN_ACTIVITY_CHANNEL.into()));
+        let sid = state.server.id;
+        let pin = |kind| ServerEvent::ChannelActivitySet { server: sid, channel: voice, activity: Some(commy_core::ChannelActivity::new(kind)) };
+        state.apply(pin(PinnedActivity::Plex)).unwrap();
+        assert_eq!(set(&state, member, voice, Some(film(member)), now), Err(PLEX_ONLY.into()));
+        let event = autoplay_set(&state, member, voice, false, now).unwrap();
+        assert!(matches!(event, ServerEvent::ChannelAutoplaySet { on: false, by, .. } if by == member));
+        state.apply(event).unwrap();
+        assert!(!state.server.channel(voice).unwrap().activity().unwrap().autoplay());
+        state.apply(pin(PinnedActivity::Watch)).unwrap();
+        assert!(set(&state, member, voice, Some(film(member)), now).is_ok());
+        let leave = ServerEvent::VoiceState { user: owner, channel: None, muted: false, deafened: false, since: None };
+        state.apply(leave).unwrap();
+        assert!(autoplay_set(&state, owner, voice, true, now).is_err(), "only people in the room flip auto-play");
     }
 }

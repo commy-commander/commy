@@ -101,7 +101,8 @@ pub fn actor(event: &ServerEvent) -> Option<UserId> {
         | E::ActivitySet { by, .. }
         | E::ActivityInput { by, .. }
         | E::ActivityQueue { by, .. }
-        | E::MediaWatchSet { by, .. } => Some(*by),
+        | E::MediaWatchSet { by, .. }
+        | E::ChannelAutoplaySet { by, .. } => Some(*by),
         _ => None,
     }
 }
@@ -140,6 +141,8 @@ pub fn subject(event: &ServerEvent) -> Option<String> {
         E::ChannelBanner { channel, .. } => format!("channel.banner:{channel}"),
         E::ChannelColor { channel, .. } => format!("channel.color:{channel}"),
         E::ChannelKindSet { channel, .. } => format!("channel.kind:{channel}"),
+        E::ChannelActivitySet { channel, .. } => format!("channel.activity:{channel}"),
+        E::ChannelAutoplaySet { channel, .. } => format!("channel.autoplay:{channel}"),
         E::ChannelAccessSet { channel, .. } => format!("channel.access:{channel}"),
         E::ChannelSensitiveSet { channel, .. } => format!("channel.sensitive:{channel}"),
         E::VoiceStatusSet { channel, .. } => format!("voice-status:{channel}"),
@@ -286,7 +289,8 @@ fn channel_of(event: &ServerEvent) -> Option<crate::ids::ChannelId> {
         | E::ActivitySet { channel, .. }
         | E::ActivityInput { channel, .. }
         | E::ActivityQueue { channel, .. }
-        | E::MediaWatchSet { channel, .. } => Some(*channel),
+        | E::MediaWatchSet { channel, .. }
+        | E::ChannelAutoplaySet { channel, .. } => Some(*channel),
         _ => None,
     }
 }
@@ -374,7 +378,12 @@ pub fn authorized(server: &Server, by: UserId, event: &ServerEvent) -> bool {
         | E::ChannelColor { .. }
         | E::ChannelKindSet { .. }
         | E::ChannelAccessSet { .. }
-        | E::ChannelSensitiveSet { .. } => allows(Permissions::MANAGE_CHANNELS),
+        | E::ChannelSensitiveSet { .. }
+        | E::ChannelActivitySet { .. } => allows(Permissions::MANAGE_CHANNELS),
+        E::ChannelAutoplaySet { channel, .. } => {
+            let pinned = server.channel(*channel).is_some_and(|c| c.activity().is_some());
+            pinned && member && speaks && actor(event) == Some(by) && sees(event)
+        }
         E::ServerRename { .. }
         | E::ServerImages { .. }
         | E::PublicSet { .. }

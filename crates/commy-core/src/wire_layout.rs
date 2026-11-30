@@ -206,6 +206,7 @@ later_fields! {
     dm_private_copy = 13,
     keeper_group_out = 14,
     keeper_group_in = 15,
+    channel_activity = 16,
 }
 
 pub fn last_key() -> u16 {

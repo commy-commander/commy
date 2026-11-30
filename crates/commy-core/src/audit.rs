@@ -91,6 +91,7 @@ pub enum AuditKind {
     SyncHost,
     BlockedHomes,
     DayKeys,
+    ChannelActivity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,6 +272,15 @@ fn describe(state: &ServerState, by: UserId, event: &ServerEvent) -> Option<Desc
             let (target, label) = channel(id);
             let kind = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_string));
             (K::ChannelKind, target, label, kind)
+        }
+        E::ChannelActivitySet { channel: id, activity, .. } => {
+            let (target, label) = channel(id);
+            let detail = match activity.as_ref().map(|a| a.kind) {
+                Some(crate::server::PinnedActivity::Plex) => "plex",
+                Some(crate::server::PinnedActivity::Watch) => "watch",
+                None => "voice",
+            };
+            (K::ChannelActivity, target, label, Some(detail.into()))
         }
         E::ChannelAccessSet { channel: id, view, send, .. } => {
             let (target, label) = channel(id);

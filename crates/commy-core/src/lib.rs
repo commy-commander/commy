@@ -65,7 +65,7 @@ pub use onboarding::Onboarding;
 pub use message::{Attachment, Message, Reaction, TombstoneProof, MAX_MESSAGE_BYTES};
 pub use permissions::Permissions;
 pub use poll::{Poll, PollTally};
-pub use server::{Channel, ChannelKind, ForumPost, ForumTag, Member, Role, Server, SoundboardSound};
+pub use server::{Channel, ChannelActivity, ChannelKind, ForumPost, ForumTag, Member, PinnedActivity, PlexPlace, Role, Server, SoundboardSound};
 pub use store::{ReactionMark, ServerState, Snapshot, StoreError};
 pub use template::{BuiltinTemplate, ServerTemplate, TemplateError};
 pub use server_tag::{ServerTag, WornTag};

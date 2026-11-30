@@ -243,6 +243,12 @@ impl Session {
                 let kind = args.kind.as_deref().unwrap_or("");
                 vec![client().act(server, |state, me, _, _| manage::channel_kind_set(state, me.perms, channel, kind))?]
             }
+            "set_channel_activity" => {
+                let channel = channel()?;
+                let kind = args.kind.as_deref();
+                let plex = args.plex_server.clone().zip(args.plex_library.clone()).map(|(server, library)| commy_core::PlexPlace { server, library });
+                vec![client().act(server, |state, me, _, _| manage::channel_activity_set(state, me.perms, channel, kind, plex.clone()))?]
+            }
             "move_channels" => {
                 let mut moves = Vec::new();
                 for m in args.moves.unwrap_or_default().into_iter().take(manage::MAX_CHANNEL_MOVES) {

@@ -1,7 +1,7 @@
 use crate::ids::{ChannelId, UserId};
 use crate::message::Attachment;
 use crate::permissions::Permissions;
-use crate::server::Server;
+use crate::server::{PinnedActivity, Server};
 use crate::store::ServerState;
 use serde::{Deserialize, Serialize};
 
@@ -127,7 +127,7 @@ impl WatchSource {
     }
 }
 
-fn plain_media_key(key: &str, max: usize) -> bool {
+pub(crate) fn plain_media_key(key: &str, max: usize) -> bool {
     !key.is_empty() && key.len() <= max && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
@@ -267,8 +267,28 @@ fn may_replace_running(state: &ServerState, by: UserId, channel: ChannelId) -> b
     activity && media
 }
 
+pub fn pinned(state: &ServerState, channel: ChannelId) -> Option<PinnedActivity> {
+    state.server.channel(channel).and_then(|c| c.activity()).map(|a| a.kind)
+}
+
+pub fn fits_channel(state: &ServerState, channel: ChannelId, activity: &Activity) -> bool {
+    match pinned(state, channel) {
+        None => state.server.activities_enabled,
+        Some(PinnedActivity::Watch) => matches!(activity.kind, ActivityKind::Watch { .. }),
+        Some(PinnedActivity::Plex) => false,
+    }
+}
+
+pub fn media_fits_channel(state: &ServerState, channel: ChannelId, watch: &MediaWatch) -> bool {
+    match pinned(state, channel) {
+        None => state.server.activities_enabled,
+        Some(PinnedActivity::Watch) => true,
+        Some(PinnedActivity::Plex) => watch.media.provider == PLEX_PROVIDER,
+    }
+}
+
 pub fn admits_set(state: &ServerState, by: UserId, channel: ChannelId, activity: Option<&Activity>) -> bool {
-    if !present(state, by, channel) || (activity.is_some() && !state.server.activities_enabled) {
+    if !present(state, by, channel) || activity.is_some_and(|a| !fits_channel(state, channel, a)) {
         return false;
     }
     match activity {
@@ -278,7 +298,7 @@ pub fn admits_set(state: &ServerState, by: UserId, channel: ChannelId, activity:
 }
 
 pub fn admits_media_set(state: &ServerState, by: UserId, channel: ChannelId, watch: Option<&MediaWatch>) -> bool {
-    if !present(state, by, channel) || (watch.is_some() && !state.server.activities_enabled) {
+    if !present(state, by, channel) || watch.is_some_and(|w| !media_fits_channel(state, channel, w)) {
         return false;
     }
     match watch {
@@ -604,5 +624,106 @@ mod tests {
         assert_eq!(json, r#"{"skip":{"run":"run-1"}}"#);
         let add = QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "Song".into() };
         assert_eq!(serde_json::to_string(&add).unwrap(), r#"{"add":{"source":{"youtube":{"video":"dQw4w9WgXcQ"}},"title":"Song"}}"#);
+    }
+
+    fn voice_channel(state: &ServerState) -> ChannelId {
+        state.server.channels.iter().find(|c| c.kind == crate::server::ChannelKind::Voice).map(|c| c.id).unwrap()
+    }
+
+    fn pin(state: &mut ServerState, channel: ChannelId, kind: PinnedActivity) {
+        let sid = state.server.id;
+        let set = ServerEvent::ChannelActivitySet { server: sid, channel, activity: Some(crate::server::ChannelActivity::new(kind)) };
+        assert_eq!(state.apply(set), Ok(true));
+    }
+
+    #[test]
+    fn an_activity_channel_plays_without_the_server_switch() {
+        let (mut state, _, _) = fixture();
+        assert!(!state.server.activities_enabled);
+        let voice = voice_channel(&state);
+        let user = join(&mut state, "user");
+        enter_voice(&mut state, user, voice);
+        assert!(!admits_media_set(&state, user, voice, Some(&plex(user, "1"))), "plain voice channels follow the switch");
+        pin(&mut state, voice, PinnedActivity::Plex);
+        assert!(admits_media_set(&state, user, voice, Some(&plex(user, "1"))));
+        assert!(!admits_set(&state, user, voice, Some(&watch(user, "https://cdn.example/a.mp4"))), "a Plex channel only plays Plex");
+        assert!(!admits_set(&state, user, voice, Some(&game(user))));
+        pin(&mut state, voice, PinnedActivity::Watch);
+        assert!(admits_set(&state, user, voice, Some(&watch(user, "https://cdn.example/a.mp4"))));
+        assert!(admits_media_set(&state, user, voice, Some(&plex(user, "1"))), "Watch together takes Plex too");
+        assert!(!admits_set(&state, user, voice, Some(&game(user))), "games stay in ordinary voice channels");
+        let mut other = plex(user, "1");
+        other.media.provider = "jellyfin".into();
+        assert!(admits_media_set(&state, user, voice, Some(&other)));
+        pin(&mut state, voice, PinnedActivity::Plex);
+        assert!(!admits_media_set(&state, user, voice, Some(&other)));
+    }
+
+    #[test]
+    fn only_voice_channels_become_activity_channels() {
+        let (mut state, text, _) = fixture();
+        let sid = state.server.id;
+        let activity = Some(crate::server::ChannelActivity::new(PinnedActivity::Plex));
+        assert_eq!(state.apply(ServerEvent::ChannelActivitySet { server: sid, channel: text, activity: activity.clone() }), Ok(false));
+        let mut made = crate::server::Channel::new("notes", crate::server::ChannelKind::Text, 9);
+        made.activity = activity.clone();
+        let id = made.id;
+        assert_eq!(state.apply(ServerEvent::ChannelCreate { server: sid, channel: made }), Ok(true));
+        assert!(state.server.channel(id).unwrap().activity.is_none(), "a text channel drops a pinned activity");
+        let mut room = crate::server::Channel::new("Movie Night", crate::server::ChannelKind::Voice, 10);
+        room.activity = activity;
+        let room_id = room.id;
+        assert_eq!(state.apply(ServerEvent::ChannelCreate { server: sid, channel: room }), Ok(true));
+        assert_eq!(pinned(&state, room_id), Some(PinnedActivity::Plex));
+        let bad = crate::server::ChannelActivity {
+            plex: Some(crate::server::PlexPlace { server: "a/b".into(), library: "1".into() }),
+            ..crate::server::ChannelActivity::new(PinnedActivity::Plex)
+        };
+        assert_eq!(state.apply(ServerEvent::ChannelActivitySet { server: sid, channel: room_id, activity: Some(bad) }), Ok(false));
+        let watch_with_place = crate::server::ChannelActivity {
+            plex: Some(crate::server::PlexPlace { server: "9a8b7c".into(), library: "1".into() }),
+            ..crate::server::ChannelActivity::new(PinnedActivity::Watch)
+        };
+        assert!(!watch_with_place.valid(), "only Plex channels remember a Plex library");
+        assert_eq!(state.apply(ServerEvent::ChannelActivitySet { server: sid, channel: room_id, activity: None }), Ok(true));
+        assert_eq!(pinned(&state, room_id), None);
+    }
+
+    #[test]
+    fn auto_play_is_remembered_by_the_channel_and_survives_a_new_pin() {
+        let (mut state, _, owner) = fixture();
+        let sid = state.server.id;
+        let voice = voice_channel(&state);
+        let user = join(&mut state, "user");
+        let flip = |on| ServerEvent::ChannelAutoplaySet { server: sid, channel: voice, on, by: user };
+        assert!(!crate::action::authorized(&state.server, user, &flip(false)), "plain voice channels have no auto-play");
+        assert_eq!(state.apply(flip(false)), Ok(false));
+        pin(&mut state, voice, PinnedActivity::Plex);
+        assert!(state.server.channel(voice).unwrap().activity().unwrap().autoplay(), "auto-play starts on");
+        assert!(crate::action::authorized(&state.server, user, &flip(false)), "any member who can talk may flip it");
+        assert!(!crate::action::authorized(&state.server, owner, &flip(false)), "a flip names its own sender");
+        assert_eq!(state.apply(flip(false)), Ok(true));
+        assert_eq!(state.apply(flip(false)), Ok(false));
+        let place = crate::server::ChannelActivity {
+            plex: Some(crate::server::PlexPlace { server: "9a8b7c".into(), library: "1".into() }),
+            ..crate::server::ChannelActivity::new(PinnedActivity::Plex)
+        };
+        assert_eq!(state.apply(ServerEvent::ChannelActivitySet { server: sid, channel: voice, activity: Some(place) }), Ok(true));
+        assert!(!state.server.channel(voice).unwrap().activity().unwrap().autoplay(), "picking a library keeps the switch");
+        let set = ServerEvent::ChannelActivitySet { server: sid, channel: voice, activity: None };
+        assert!(!crate::action::authorized(&state.server, user, &set), "pinning needs Manage Channels");
+        assert!(crate::action::authorized(&state.server, owner, &set));
+    }
+
+    #[test]
+    fn older_apps_read_an_activity_channel_as_a_voice_channel() {
+        let mut room = crate::server::Channel::new("Movie Night", crate::server::ChannelKind::Voice, 3);
+        let plain = crate::wire_layout::encode(&room).unwrap();
+        room.activity = Some(crate::server::ChannelActivity::new(PinnedActivity::Plex));
+        let bytes = crate::wire_layout::encode(&room).unwrap();
+        assert!(bytes.starts_with(&plain), "the activity rides after the bytes older apps read");
+        let older: crate::server::Channel = crate::wire_layout::read_as_first_layout(&bytes).unwrap();
+        assert_eq!((older.kind, older.activity), (crate::server::ChannelKind::Voice, None));
+        assert_eq!(crate::wire_layout::decode::<crate::server::Channel>(&bytes).unwrap(), room);
     }
 }

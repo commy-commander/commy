@@ -36,6 +36,14 @@ impl Session {
                 self.tell_neighbors(server, &payload).await;
                 Ok(Value::Null)
             }
+            "set_channel_autoplay" => {
+                let on = args.on.ok_or("missing auto-play choice")?;
+                let payload = self.client.borrow().act(server, |state, me, _, _| activities::autoplay_set(state, me.user, channel, on, Utc::now()))?;
+                self.publish(server, &payload);
+                self.tell_neighbors(server, &payload).await;
+                self.emit("server-event", json!(server.to_string()));
+                Ok(Value::Null)
+            }
             "send_activity_queue" => {
                 let seq = args.seq.ok_or("missing input number")?;
                 let change = args.change.ok_or("missing queue change")?;

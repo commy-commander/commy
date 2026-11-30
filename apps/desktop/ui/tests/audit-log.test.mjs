@@ -28,6 +28,13 @@ test("every kind the core records reads as a sentence and sits in a filter group
   }
 });
 
+test("pinning an activity to a voice channel names what it plays", () => {
+  assert.equal(auditText(entry("channel_activity", { label: "Movie Night", detail: "plex" })), "Mia made Movie Night a Plex channel");
+  assert.equal(auditText(entry("channel_activity", { label: "Movie Night", detail: "watch" })), "Mia made Movie Night a Watch together channel");
+  assert.equal(auditText(entry("channel_activity", { label: "Movie Night", detail: "voice" })), "Mia made Movie Night a plain voice channel");
+  assert.equal(auditGroup("channel_activity"), "channels");
+});
+
 test("timeouts read with their length and their lifting", () => {
   assert.equal(auditText(entry("member_timeout", { label: "Mia", detail: "10 minutes" })), "Mia timed out Mia for 10 minutes");
   assert.equal(auditText(entry("member_timeout", { label: "Mia" })), "Mia timed out Mia");

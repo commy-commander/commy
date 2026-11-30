@@ -74,6 +74,55 @@ pub struct Channel {
     pub posts: std::collections::BTreeMap<MessageId, ForumPost>,
     #[serde(default)]
     pub speakers: Vec<UserId>,
+    #[serde(default, with = "crate::wire_layout::later::channel_activity")]
+    pub activity: Option<ChannelActivity>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PinnedActivity {
+    Watch,
+    Plex,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlexPlace {
+    pub server: String,
+    pub library: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelActivity {
+    pub kind: PinnedActivity,
+    #[serde(default)]
+    pub plex: Option<PlexPlace>,
+    #[serde(default)]
+    pub autoplay_off: bool,
+}
+
+impl ChannelActivity {
+    pub fn new(kind: PinnedActivity) -> Self {
+        Self { kind, plex: None, autoplay_off: false }
+    }
+
+    pub fn valid(&self) -> bool {
+        self.plex.as_ref().is_none_or(|place| self.kind == PinnedActivity::Plex && place.valid())
+    }
+
+    pub fn autoplay(&self) -> bool {
+        !self.autoplay_off
+    }
+
+    pub fn keeping_autoplay_of(self, current: Option<&ChannelActivity>) -> Self {
+        Self { autoplay_off: current.is_some_and(|c| c.autoplay_off), ..self }
+    }
+}
+
+impl PlexPlace {
+    pub fn valid(&self) -> bool {
+        crate::activity::plain_media_key(&self.server, crate::activity::MAX_MEDIA_KEY_CHARS)
+            && crate::activity::plain_media_key(&self.library, crate::activity::MAX_MEDIA_KEY_CHARS)
+    }
 }
 
 pub const MAX_ACCESS_ROLES: usize = 16;
@@ -240,7 +289,12 @@ impl Channel {
             tags: Vec::new(),
             posts: std::collections::BTreeMap::new(),
             speakers: Vec::new(),
+            activity: None,
         }
+    }
+
+    pub fn activity(&self) -> Option<&ChannelActivity> {
+        self.activity.as_ref().filter(|_| self.kind == ChannelKind::Voice)
     }
 
     pub fn is_forum(&self) -> bool {

@@ -5853,6 +5853,37 @@ async fn set_channel_color(
 }
 
 #[tauri::command]
+async fn set_channel_activity(
+    app: tauri::State<'_, App>,
+    handle: tauri::AppHandle,
+    server_id: String,
+    channel_id: String,
+    kind: Option<String>,
+    plex_server: Option<String>,
+    plex_library: Option<String>,
+) -> CmdResult<()> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    let cid: ChannelId = channel_id.parse().map_err(err_to_string)?;
+    let me = current_profile(&app)?;
+    let plex = plex_server.zip(plex_library).map(|(server, library)| commy_core::PlexPlace { server, library });
+    let event = managed(&app, sid, me.id, |state, perms| view::manage::channel_activity_set(state, perms, cid, kind.as_deref(), plex.clone()))?;
+    apply_and_broadcast(&app, &handle, sid, event).await
+}
+
+#[tauri::command]
+async fn set_channel_autoplay(app: tauri::State<'_, App>, handle: tauri::AppHandle, server_id: String, on: bool) -> CmdResult<()> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    let me = current_profile(&app)?;
+    let channel = my_voice_channel(&app, sid)?;
+    let event = {
+        let servers = app.servers.lock_or_recover();
+        let state = servers.get(&sid).ok_or("unknown server")?;
+        view::activities::autoplay_set(state, me.id, channel, on, chrono::Utc::now())?
+    };
+    apply_and_broadcast(&app, &handle, sid, event).await
+}
+
+#[tauri::command]
 async fn set_channel_kind(
     app: tauri::State<'_, App>,
     handle: tauri::AppHandle,
@@ -9390,6 +9421,7 @@ pub fn run() {
             play_soundboard,
             set_activity,
             set_media_watch,
+            set_channel_autoplay,
             plex::plex_status,
             plex::plex_sign_in,
             plex::plex_sign_in_check,
@@ -9500,6 +9532,7 @@ pub fn run() {
             set_channel_banner,
             set_channel_color,
             set_channel_kind,
+            set_channel_activity,
             set_channel_sensitive,
             set_voice_status,
             set_channel_access,

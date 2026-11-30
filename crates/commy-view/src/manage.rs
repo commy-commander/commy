@@ -1,6 +1,6 @@
 use commy_core::template::{text_channel_name, MAX_RETENTION_DAYS};
 use commy_core::server::Role;
-use commy_core::{Channel, ChannelId, ChannelKind, Permissions, RoleId, ServerEvent, ServerState};
+use commy_core::{Channel, ChannelActivity, ChannelId, ChannelKind, Permissions, PinnedActivity, PlexPlace, RoleId, ServerEvent, ServerState};
 
 use crate::act::Act;
 
@@ -52,6 +52,23 @@ pub fn channel_kind(raw: &str) -> Act<ChannelKind> {
     }
 }
 
+pub const ACTIVITY_PREFIX: &str = "activity-";
+
+pub fn pinned_activity(raw: &str) -> Act<PinnedActivity> {
+    match raw {
+        "plex" => Ok(PinnedActivity::Plex),
+        "watch" => Ok(PinnedActivity::Watch),
+        _ => Err("activity channels play plex or watch".into()),
+    }
+}
+
+fn channel_shape(raw: &str) -> Act<(ChannelKind, Option<ChannelActivity>)> {
+    match raw.strip_prefix(ACTIVITY_PREFIX) {
+        Some(pinned) => Ok((ChannelKind::Voice, Some(ChannelActivity::new(pinned_activity(pinned)?)))),
+        None => Ok((channel_kind(raw)?, None)),
+    }
+}
+
 pub fn rename(state: &ServerState, perms: Permissions, name: &str) -> Act<ServerEvent> {
     let name = server_name(name)?;
     need(perms, Permissions::MANAGE_SERVER, "rename the server")?;
@@ -59,13 +76,14 @@ pub fn rename(state: &ServerState, perms: Permissions, name: &str) -> Act<Server
 }
 
 pub fn create_channel(state: &ServerState, perms: Permissions, name: &str, kind: &str, parent: Option<ChannelId>) -> Act<ServerEvent> {
-    let name = channel_name(text_channel_name(name))?;
-    let kind = channel_kind(kind)?;
+    let (kind, activity) = channel_shape(kind)?;
+    let name = channel_name(if activity.is_some() { name.trim().to_string() } else { text_channel_name(name) })?;
     need(perms, Permissions::MANAGE_CHANNELS, "create channels")?;
     if state.server.channels.iter().any(|c| c.name == name && c.kind == kind) {
         return Err("a channel with that name already exists".into());
     }
     let mut channel = Channel::new(name, kind, state.server.channels.len() as u32);
+    channel.activity = activity;
     channel.parent = parent.filter(|p| state.server.channel(*p).is_some_and(|c| c.kind == ChannelKind::Category));
     Ok(ServerEvent::ChannelCreate { server: state.server.id, channel })
 }
@@ -100,6 +118,22 @@ pub fn channel_kind_set(state: &ServerState, perms: Permissions, channel: Channe
         return Err("only text channels can become announcement channels".into());
     }
     Ok(ServerEvent::ChannelKindSet { server: state.server.id, channel, kind })
+}
+
+pub fn channel_activity_set(state: &ServerState, perms: Permissions, channel: ChannelId, pinned: Option<&str>, plex: Option<PlexPlace>) -> Act<ServerEvent> {
+    need(perms, Permissions::MANAGE_CHANNELS, "edit channels")?;
+    let current = state.server.channel(channel).ok_or("unknown channel")?;
+    if current.kind != ChannelKind::Voice {
+        return Err("only voice channels can become activity channels".into());
+    }
+    let activity = match pinned.filter(|p| !p.is_empty()) {
+        Some(raw) => Some(ChannelActivity { plex, ..ChannelActivity::new(pinned_activity(raw)?) }),
+        None => None,
+    };
+    if activity.as_ref().is_some_and(|a| !a.valid()) {
+        return Err("that Plex library cannot be remembered for this channel".into());
+    }
+    Ok(ServerEvent::ChannelActivitySet { server: state.server.id, channel, activity })
 }
 
 pub fn delete_channel(state: &ServerState, perms: Permissions, channel: ChannelId) -> Act<ServerEvent> {
@@ -264,5 +298,26 @@ mod tests {
         let text = state.server.channels[0].id;
         let moves = (0..300).map(|i| ChannelMove { channel: text, parent: None, position: i }).collect();
         assert_eq!(move_channels(&state, perms, moves).unwrap().len(), MAX_CHANNEL_MOVES);
+    }
+
+    #[test]
+    fn activity_channels_are_voice_channels_that_keep_their_typed_name() {
+        let (mut state, owner, member) = hangout();
+        let perms = state.server.permissions_for(owner);
+        let Ok(ServerEvent::ChannelCreate { channel, .. }) = create_channel(&state, perms, " Movie Night ", "activity-plex", None) else { panic!() };
+        assert_eq!((channel.name.as_str(), channel.kind), ("Movie Night", ChannelKind::Voice));
+        assert_eq!(channel.activity, Some(ChannelActivity::new(PinnedActivity::Plex)));
+        assert!(create_channel(&state, perms, "Arcade", "activity-games", None).is_err());
+        let room = channel.id;
+        state.apply(ServerEvent::ChannelCreate { server: state.server.id, channel }).unwrap();
+        let text = state.server.channels.iter().find(|c| c.kind == ChannelKind::Text).map(|c| c.id).unwrap();
+        assert!(channel_activity_set(&state, perms, text, Some("watch"), None).is_err());
+        let place = PlexPlace { server: "9a8b7c".into(), library: "1".into() };
+        let Ok(ServerEvent::ChannelActivitySet { activity: Some(pinned), .. }) = channel_activity_set(&state, perms, room, Some("plex"), Some(place.clone())) else { panic!() };
+        assert_eq!(pinned.plex, Some(place.clone()));
+        assert!(channel_activity_set(&state, perms, room, Some("watch"), Some(place)).is_err(), "only Plex channels remember a library");
+        assert!(matches!(channel_activity_set(&state, perms, room, None, None), Ok(ServerEvent::ChannelActivitySet { activity: None, .. })));
+        let theirs = state.server.permissions_for(member);
+        assert!(channel_activity_set(&state, theirs, room, Some("plex"), None).is_err());
     }
 }
