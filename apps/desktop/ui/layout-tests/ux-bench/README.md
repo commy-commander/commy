@@ -58,3 +58,24 @@ A finding that is in the approved set is shown as approved before and does not f
 ## Flows
 
 Defined in `flows.mjs`. Each step either uses a real tap (mouse click, touch tap, or press and hold) on a control found on screen, or drives the app to a starting point. Add a flow by adding an entry with `about` and `steps`; `go.tap(label, selectors, { press: "long", expect: "clipboard" })` taps the first visible match and records what happened.
+
+## Feature reach
+
+Opens every new feature in a release from the real menus, by tapping the names a person sees. Each check starts from a server made with Start fresh, so every setting is the default a real owner gets. Settings that start off and test data that is already running cannot hide a missing menu.
+
+```sh
+node ux-bench/reach-run.mjs --since v1.2.0              # every feature on every layout, in the browser build
+node ux-bench/reach-run.mjs --feature activity-channel --layout iphone,web
+```
+
+The features and their routes live in `features.mjs`. Each feature lists its PRs, where it starts (`new-server` or `dm-call`), and the steps for phones and for wider layouts: `tap`, `hold`, `type` and `see`, by visible name. A feature that only a person can check on a real device gets `manual` with the reason. With `--since <tag>`, every `feat` PR since that tag must appear in `features.mjs`, or the run fails and names the PR. A check fails when a name is not on screen or a tap changes nothing. The report (`reach-out/index.html`) shows where each check stopped, what was on screen, and a picture.
+
+Real builds use the same steps:
+
+```sh
+node ux-bench/reach-run.mjs --url https://<staging web client> --profile ~/reach-profile --friend <friend> --answer "<command that makes the friend answer>"
+node ux-bench/reach-device.mjs --android --serial <adb serial> --current "<server open now>" --friend <friend> --answer "<command>"
+node ux-bench/reach-device.mjs --ios --appium http://127.0.0.1:4725 --udid <sim udid> --current "<server open now>" --friend <friend> --answer "<command>"
+```
+
+`reach-device.mjs` needs no packages. Android works through `adb` (uiautomator dumps and taps). iOS works through an Appium server with XCUITest, and finds controls by their accessibility label. The app is restarted before each feature. The first feature that needs a server makes "Reach <time>", and later features reuse it. Without `--answer`, the call checks stop at "the friend answers" and say so.
