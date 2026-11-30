@@ -328,11 +328,12 @@ export async function acrossFold(page, hinge) {
 export async function keyboardCover(page) {
   return inPage(page, () => {
     const pad = document.getElementById("ux-keyboard");
+    const resized = window.__uxKeyboard && window.__uxKeyboard.resizes && window.__uxKeyboard.isUp();
     const field = document.activeElement;
-    if (!pad || !field || field === document.body) return [];
+    if ((!pad && !resized) || !field || field === document.body) return [];
     const nameOf = node => (node.getAttribute("aria-label") || node.placeholder || node.title || node.textContent || node.id || node.tagName).trim().replace(/\s+/g, " ").slice(0, 40);
     const found = [];
-    const top = pad.getBoundingClientRect().top;
+    const top = pad ? pad.getBoundingClientRect().top : innerHeight;
     const r = field.getBoundingClientRect();
     const name = nameOf(field);
     let open = { top: r.top, bottom: r.bottom };

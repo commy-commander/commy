@@ -9292,6 +9292,11 @@ body.mobile-app :is(.channel-scroll, .members, .eb-body, .gif-grid, .emoji-grid)
 body.mobile-app .eb-foot { display: none; }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop { bottom: auto; height: var(--app-height, 100dvh); }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop > .modal { max-height: calc(var(--app-height, 100dvh) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide { height: auto; max-height: calc(var(--app-height, 100dvh) - 24px); overflow: hidden auto; scroll-padding: 16px; }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; overflow: visible; }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide #activity-plex-items { flex: none; min-height: 280px; }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app .settings-content { scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
 
 @media (max-width: 700px) {
   body.mobile-app :is(.emoji-picker, .emoji-pop) { bottom: var(--keyboard-height, 0px) !important; padding-bottom: env(safe-area-inset-bottom); }

@@ -1,9 +1,9 @@
 export const LAYOUTS = {
   iphone: { query: "mobile&ios", viewport: { width: 390, height: 844 }, touch: true, phone: true, minTarget: 44, keyboard: 380 },
-  android: { query: "mobile", viewport: { width: 412, height: 915 }, touch: true, phone: true, minTarget: 48, keyboard: 330 },
+  android: { query: "mobile", viewport: { width: 412, height: 915 }, touch: true, phone: true, minTarget: 48, keyboard: 330, keyboardResizes: true },
   duo: { query: "mobile&ios", viewport: { width: 1108, height: 720 }, touch: true, hinge: { orientation: "vertical", offset: 540, maskLength: 28 }, minTarget: 44, keyboard: 300 },
   ipad: { query: "mobile&ios", viewport: { width: 834, height: 1194 }, touch: true, minTarget: 44, keyboard: 410 },
-  androidTablet: { query: "mobile", viewport: { width: 800, height: 1280 }, touch: true, minTarget: 48, keyboard: 380 },
+  androidTablet: { query: "mobile", viewport: { width: 800, height: 1280 }, touch: true, minTarget: 48, keyboard: 380, keyboardResizes: true },
   desktop: { query: "", viewport: { width: 1440, height: 900 } },
   desktopNarrow: { query: "", viewport: { width: 940, height: 700 } },
   web: { query: "", viewport: { width: 1280, height: 800 }, web: true },
@@ -50,11 +50,37 @@ export async function openOn(browser, url, layout, engine = "chromium") {
     }
     navigator.share = async () => { note("share"); };
   }, Boolean(layout.web));
-  if (layout.keyboard) await page.addInitScript(raiseKeyboardOnFocus, layout.keyboard);
+  if (layout.keyboard && layout.keyboardResizes) {
+    await page.exposeBinding("__uxKeyboardResize", async (source, up) => {
+      await source.page.setViewportSize({ width: layout.viewport.width, height: layout.viewport.height - (up ? layout.keyboard : 0) });
+      if (up) await source.page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (field && field.scrollIntoViewIfNeeded) field.scrollIntoViewIfNeeded(true);
+        done();
+      }))).catch(() => {});
+    });
+    await page.addInitScript(resizeForKeyboardOnFocus, layout.keyboard);
+  } else if (layout.keyboard) await page.addInitScript(raiseKeyboardOnFocus, layout.keyboard);
   await page.goto(`${url}/index.html${layout.query ? `?${layout.query}` : ""}`);
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
   await page.evaluate(() => hideModals());
   return page;
+}
+
+export function resizeForKeyboardOnFocus(height) {
+  const TYPING = "input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=color], [type=submit], [readonly]), textarea, [contenteditable]:not([contenteditable=false])";
+  const keys = { up: false };
+  window.__uxKeyboard = { height, isUp: () => keys.up, resizes: true };
+  const set = up => {
+    if (keys.up === up) return;
+    keys.up = up;
+    if (window.__uxKeyboardResize) window.__uxKeyboardResize(up);
+  };
+  const typing = () => Boolean(document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPING));
+  document.addEventListener("focusin", event => {
+    if (event.target.matches && event.target.matches(TYPING)) setTimeout(() => set(typing()), 120);
+  }, true);
+  document.addEventListener("focusout", () => setTimeout(() => set(typing()), 60), true);
 }
 
 export function raiseKeyboardOnFocus(height) {

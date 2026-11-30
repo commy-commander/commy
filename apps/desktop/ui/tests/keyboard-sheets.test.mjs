@@ -36,6 +36,22 @@ test("dialogs on tablets and the unfolded Duo fit above the keyboard", () => {
   assert.ok(base.includes('html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop > .modal { max-height: calc(var(--app-height, 100dvh) - 24px); overflow-y: auto; overscroll-behavior: contain; }'));
 });
 
+test("the Plex picker on tablets and the unfolded Duo scrolls as a whole above the keyboard", () => {
+  const UP = 'html:not([data-fit="slim"]).keyboard-up body.mobile-app';
+  assert.ok(base.includes(`${UP} #modal-activities.plex-wide { height: auto; max-height: calc(var(--app-height, 100dvh) - 24px); overflow: hidden auto; scroll-padding: 16px; }`));
+  assert.ok(base.includes(`${UP} #modal-activities.plex-wide #activity-plex-items { flex: none; min-height: 280px; }`));
+});
+
+test("settings on tablets and the unfolded Duo pad for the keyboard", () => {
+  const UP = 'html:not([data-fit="slim"]).keyboard-up body.mobile-app';
+  assert.ok(base.includes(`${UP} .settings-content { scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }`));
+  assert.ok(base.includes(`${UP} .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }`));
+});
+
+test("game search results come into view above the keyboard", () => {
+  assert.match(app, /if \(hits\.length && document\.documentElement\.classList\.contains\("keyboard-up"\)\) box\.scrollIntoView\(\{ block: "nearest" \}\);/);
+});
+
 test("the voice room keeps its Activities key in narrow windows and on tablets", () => {
   assert.ok(!studio.includes("#vr-activities:not(.is-live)"));
 });

@@ -1,4 +1,4 @@
-export const NAMED = "button, [role=button], [role=tab], [role=switch], [role=menuitem], [role=option], [role=radio], [role=checkbox], a[href], input:not([type=hidden]), textarea, select, label, .kind-option, .setting-row, .channel, .dm-item, .server-icon";
+export const NAMED = "button, [role=button], [role=tab], [role=switch], [role=menuitem], [role=option], [role=radio], [role=checkbox], a[href], input:not([type=hidden]), textarea, select, label, .kind-option, .setting-row, .channel, .dm-item, .server-icon, .toast-click";
 
 export async function shownNames(page) {
   return page.evaluate(NAMED => {

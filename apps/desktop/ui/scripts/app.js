@@ -14063,6 +14063,7 @@ function queueGameSearch(query) {
       box.appendChild(row);
     }
     box.classList.toggle("hidden", !hits.length);
+    if (hits.length && document.documentElement.classList.contains("keyboard-up")) box.scrollIntoView({ block: "nearest" });
   }, 300);
 }
 
