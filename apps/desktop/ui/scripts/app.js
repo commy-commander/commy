@@ -1192,6 +1192,12 @@ async function mockInvoke(cmd, args = {}) {
       return null;
     }
     case "set_activity": {
+      if (args.serverId === CALL_SERVER_ID) {
+        if (!inDmCall()) throw "start the call first";
+        mock.callActivity = args.activity || null;
+        setTimeout(() => onActivitySet({ server: CALL_SERVER_ID, channel: "call", activity: mock.callActivity, by: "me" }));
+        return null;
+      }
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
       if (!channel) throw "join a voice channel first";
@@ -1230,12 +1236,20 @@ async function mockInvoke(cmd, args = {}) {
     case "plex_stop": return null;
     case "plex_stop_all": return null;
     case "send_activity_queue": {
+      if (args.serverId === CALL_SERVER_ID) {
+        if (!mock.callActivity) throw "nothing is running in this call";
+        return null;
+      }
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
       if (!channel || !channel.activity) throw "nothing is running in this channel";
       return null;
     }
     case "send_activity_input": {
+      if (args.serverId === CALL_SERVER_ID) {
+        if (!mock.callActivity) throw "nothing is running in this call";
+        return null;
+      }
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
       if (!channel || !channel.activity) throw "nothing is running in this channel";
@@ -20664,8 +20678,19 @@ function activityMe() {
   return state.user ? state.user.id : null;
 }
 
+function activityServerId() {
+  return state.voiceServer && state.voiceServer.call ? CALL_SERVER_ID : state.voiceServer && state.voiceServer.id;
+}
+
+function activityPayloadHere(payload) {
+  if (!state.voiceServer) return false;
+  if (state.voiceServer.call) return inDmCall() && payload.server === CALL_SERVER_ID;
+  return payload.server === state.voiceServer.id && payload.channel === state.voiceChannelId;
+}
+
 function activityMemberName(id) {
   if (id === activityMe()) return state.user.display_name || state.user.username || t("settings.group.you");
+  if (state.call && id === state.call.user) return state.call.name;
   const members = (state.currentServer && state.currentServer.members) || [];
   const member = members.find(m => m.id === id);
   return member ? member.nickname || member.name : t("ui.someone");
@@ -20768,7 +20793,7 @@ function endActivityLocally(by) {
 }
 
 function onActivitySet(payload) {
-  if (!state.voiceServer || payload.server !== state.voiceServer.id || payload.channel !== state.voiceChannelId) return;
+  if (!activityPayloadHere(payload)) return;
   const run = activityUi.run;
   if (payload.activity) {
     if (run && run.id === payload.activity.id) return;
@@ -20784,7 +20809,7 @@ function onMediaWatchSet(payload) {
 
 function onActivityInput(payload) {
   const run = activityUi.run;
-  if (!run || !state.voiceServer || payload.server !== state.voiceServer.id || payload.channel !== state.voiceChannelId) return;
+  if (!run || !activityPayloadHere(payload)) return;
   if (inputKind(payload.input) === "queue") {
     if (!stale(run, payload.by, payload.seq)) onQueueChange(payload.input.queue, payload.by);
     return;
@@ -20814,7 +20839,7 @@ async function sendActivityInput(input, applyLocally = true) {
   }
   const seq = ++activityUi.seq;
   try {
-    await invoke("send_activity_input", { serverId: state.voiceServer.id, seq, input });
+    await invoke("send_activity_input", { serverId: activityServerId(), seq, input });
   } catch (e) {
     toast(String(e));
   }
@@ -20823,7 +20848,7 @@ async function sendActivityInput(input, applyLocally = true) {
 async function sendQueueWire(input) {
   const seq = ++activityUi.seq;
   try {
-    await invoke("send_activity_queue", { serverId: state.voiceServer.id, seq, change: input.queue });
+    await invoke("send_activity_queue", { serverId: activityServerId(), seq, change: input.queue });
   } catch (e) {
     toast(String(e));
   }
@@ -20877,7 +20902,7 @@ async function advanceActivityQueue() {
   if (!next) return;
   activityUi.advancedFrom = run.id;
   try {
-    await invoke("set_activity", { serverId: state.voiceServer.id, activity: next });
+    await invoke("set_activity", { serverId: activityServerId(), activity: next });
   } catch (e) {
     activityUi.advancedFrom = null;
     toast(String(e));
@@ -20961,7 +20986,7 @@ async function startActivity(activity) {
   try {
     const watch = mediaWatchOf(activity);
     if (watch) await invoke("set_media_watch", { serverId: state.voiceServer.id, watch });
-    else await invoke("set_activity", { serverId: state.voiceServer.id, activity });
+    else await invoke("set_activity", { serverId: activityServerId(), activity });
     hideModals();
     if (!activityUi.run || activityUi.run.id !== activity.id) adoptActivity(activity, activityMe());
     activityUi.open = true;
@@ -20976,7 +21001,7 @@ async function endActivity() {
   if (!activityUi.run || !state.voiceServer) return;
   try {
     if (mediaWatchOf(activityUi.run.activity)) await invoke("set_media_watch", { serverId: state.voiceServer.id, watch: null });
-    else await invoke("set_activity", { serverId: state.voiceServer.id, activity: null });
+    else await invoke("set_activity", { serverId: activityServerId(), activity: null });
     endActivityLocally(activityMe());
     if (state.currentServer && state.currentServer.id === state.voiceServer.id) await refreshCurrentServer();
   } catch (e) {
@@ -21079,6 +21104,7 @@ function renderActivityUi() {
 
 function voiceServerAllowsActivities() {
   const vs = state.voiceServer;
+  if (inDmCall()) return true;
   if (!vs || !vs.id) return false;
   const current = state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
   return Boolean(current ? current.activities_enabled : vs.activities_enabled);
@@ -21089,7 +21115,7 @@ function renderVoicePanelActivity() {
   if (!btn) return;
   const run = activityUi.run;
   const vs = state.voiceServer;
-  btn.classList.toggle("hidden", !vs || Boolean(vs.call) || (!run && !voiceServerAllowsActivities()));
+  btn.classList.toggle("hidden", !vs || (Boolean(vs.call) && !inDmCall()) || (!run && !voiceServerAllowsActivities()));
   btn.classList.toggle("running", Boolean(run));
   const info = run ? activityKindInfo(run.activity) : null;
   btn.replaceChildren(svgIcon(info ? info.icon : "gamepad", 16), el("span", null, runningActivityWord(run)));
@@ -21129,7 +21155,7 @@ function renderActivityPanel() {
   $("activity-leave").classList.toggle("hidden", !joined);
   $("activity-leave").classList.toggle("ghost", starter);
   $("activity-leave").disabled = starter;
-  const mayEnd = canEndActivity(run, me, state.currentServer);
+  const mayEnd = inDmCall() || canEndActivity(run, me, state.currentServer);
   $("activity-end").classList.toggle("ghost", !mayEnd);
   $("activity-end").disabled = !mayEnd;
   setIcon($("activity-close"), "chevronDown", 18);
@@ -22279,7 +22305,7 @@ function renderActivityPicker() {
     card.onclick = () => {
       activityUi.pick = kind.key;
       renderActivityPicker();
-      if (kind.key === "watch") openPlexPicker();
+      if (kind.key === "watch" && !inDmCall()) openPlexPicker();
     };
     cards.appendChild(card);
   }
@@ -22289,7 +22315,10 @@ function renderActivityPicker() {
   $("activity-setup").classList.toggle("watching", watch);
   const chips = $("activity-chips");
   chips.innerHTML = "";
-  for (const att of channelVideoAttachments(state.renderedMessages)) {
+  $("activity-plex").classList.toggle("hidden", inDmCall());
+  $("activity-chips").classList.toggle("hidden", inDmCall());
+  $("activities-intro").textContent = inDmCall() ? t("ui.you-and-name-both-take-part", { value: state.call.name }) : t("ui.everyone-in-your-voice-channel-can-take");
+  for (const att of inDmCall() ? [] : channelVideoAttachments(state.renderedMessages)) {
     const chip = el("button", "activity-chip");
     chip.type = "button";
     chip.setAttribute("aria-pressed", String(activityUi.chip && activityUi.chip.blob === att.blob));
@@ -22307,7 +22336,7 @@ function renderActivityPicker() {
     chips.appendChild(chip);
   }
   $("activity-start").textContent = watch ? t("ui.start-watching") : t("ui.start-game");
-  if (watch) renderPlexPicker();
+  if (watch && !inDmCall()) renderPlexPicker();
 }
 
 function pickedActivity() {
@@ -23759,6 +23788,7 @@ function onDmCall(view) {
     state.call = null;
     stopCallRing();
     stopCallPop();
+    if (activityUi.run) endActivityLocally(null);
     if (state.cameraOn) {
       stopCameraTracks();
       state.cameraOn = false;
@@ -23785,6 +23815,14 @@ function onDmCall(view) {
     if (!wasActive) playSound("join");
   }
   callPanel(view);
+  if (view.state === "active") followCallActivity(view.activity || null);
+}
+
+function followCallActivity(activity) {
+  const run = activityUi.run;
+  if (activity && (!run || run.id !== activity.id)) adoptActivity(activity, null);
+  else if (!activity && run) endActivityLocally(null);
+  else renderActivityUi();
 }
 
 function renderDmHeader(userId, name) {

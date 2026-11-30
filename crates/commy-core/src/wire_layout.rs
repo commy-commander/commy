@@ -208,6 +208,7 @@ later_fields! {
     keeper_group_in = 15,
     channel_activity = 16,
     call_camera = 17,
+    call_activity = 18,
 }
 
 pub fn last_key() -> u16 {

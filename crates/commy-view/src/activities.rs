@@ -11,6 +11,8 @@ pub const UNSUPPORTED_MEDIA: &str = "that title cannot be shared from this media
 
 pub const ACTIVITIES_OFF: &str = "Activities are turned off in this server's settings";
 
+pub const NOT_IN_A_CALL: &str = "that cannot be shared in a call yet";
+
 pub const QUEUE_NOT_ALLOWED: &str = "that cannot go in the queue right now";
 
 pub const PLEX_ONLY: &str = "this channel only plays Plex";

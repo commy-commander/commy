@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use chrono::Utc;
-use commy_core::{Action, ServerEvent, ServerId};
+use commy_core::{Action, CallActivity, ServerEvent, ServerId};
 use commy_view::activities;
 use serde_json::{json, Value};
 
@@ -10,6 +10,15 @@ use super::{parse, to_json, Args, Session};
 impl Session {
     pub(super) async fn activity_command(self: &Rc<Self>, cmd: &str, args: Args) -> Result<Value, String> {
         let server: ServerId = parse(args.server_id.as_ref(), "server")?;
+        if server == commy_core::ids::CALL_SERVER {
+            let step = match cmd {
+                "set_activity" => CallActivity::Set { activity: args.activity },
+                "send_activity_input" => CallActivity::Input { seq: args.seq.ok_or("missing input number")?, input: args.input.ok_or("missing input")? },
+                "send_activity_queue" => CallActivity::Queue { seq: args.seq.ok_or("missing input number")?, change: args.change.ok_or("missing queue change")? },
+                _ => return Err(activities::NOT_IN_A_CALL.into()),
+            };
+            return self.call_activity(step).await;
+        }
         let (channel, _) = self.voice_here(server).ok_or("join a voice channel in this server first")?;
         match cmd {
             "set_activity" => {

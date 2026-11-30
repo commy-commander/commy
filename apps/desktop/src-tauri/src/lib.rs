@@ -7045,6 +7045,9 @@ async fn set_activity(
     activity: Option<Activity>,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if sid == commy_core::ids::CALL_SERVER {
+        return calls::activity(&app, &handle, commy_core::CallActivity::Set { activity }).await;
+    }
     let me = current_profile(&app)?;
     let channel = my_voice_channel(&app, sid)?;
     let event = {
@@ -7065,6 +7068,9 @@ async fn set_media_watch(
     watch: Option<commy_core::MediaWatch>,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if sid == commy_core::ids::CALL_SERVER {
+        return Err(view::activities::NOT_IN_A_CALL.into());
+    }
     let me = current_profile(&app)?;
     let channel = my_voice_channel(&app, sid)?;
     let event = {
@@ -7080,11 +7086,15 @@ async fn set_media_watch(
 #[tauri::command]
 async fn send_activity_input(
     app: tauri::State<'_, App>,
+    handle: tauri::AppHandle,
     server_id: String,
     seq: u64,
     input: ActivityInput,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if sid == commy_core::ids::CALL_SERVER {
+        return calls::activity(&app, &handle, commy_core::CallActivity::Input { seq, input }).await;
+    }
     let me = current_profile(&app)?;
     let channel = my_voice_channel(&app, sid)?;
     let event = {
@@ -7099,11 +7109,15 @@ async fn send_activity_input(
 #[tauri::command]
 async fn send_activity_queue(
     app: tauri::State<'_, App>,
+    handle: tauri::AppHandle,
     server_id: String,
     seq: u64,
     change: commy_core::QueueChange,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if sid == commy_core::ids::CALL_SERVER {
+        return calls::activity(&app, &handle, commy_core::CallActivity::Queue { seq, change }).await;
+    }
     let me = current_profile(&app)?;
     let channel = my_voice_channel(&app, sid)?;
     let event = {

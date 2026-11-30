@@ -606,11 +606,26 @@ impl Session {
                 }
                 self.announce(&call, call.state(), None);
             }
+            CallStep::Activity { call, by, step } => {
+                let heard = commy_view::calls::heard_call_activity(call.channel, by, &step);
+                self.emit(heard.event(), heard.payload());
+            }
             CallStep::Ended { call, reason } => {
                 self.hang_up_media();
                 self.announce(&call, "ended", Some(reason));
             }
         }
+    }
+
+    pub(super) async fn call_activity(self: &Rc<Self>, step: commy_core::CallActivity) -> Result<serde_json::Value, String> {
+        let (me, _) = self.me_and_key().ok_or("Your servers are not unlocked yet")?;
+        let call = self.voice.borrow_mut().book.local_activity(me.id, &step)?;
+        if matches!(step, commy_core::CallActivity::Set { .. }) {
+            let heard = commy_view::calls::heard_call_activity(call.channel, me.id, &step);
+            self.emit(heard.event(), heard.payload());
+        }
+        self.send_call_signal(call.partner, call.channel, CallNote::Activity(step)).await?;
+        Ok(serde_json::Value::Null)
     }
 
     pub(super) fn active_call(&self) -> Option<DmCall> {

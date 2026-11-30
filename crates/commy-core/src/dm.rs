@@ -14,10 +14,11 @@ pub enum CallSignal {
     HangUp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallNote {
     Signal(CallSignal),
     Camera { on: bool },
+    Activity(crate::activity::CallActivity),
 }
 
 impl From<CallSignal> for CallNote {
@@ -46,6 +47,8 @@ pub enum DmAction {
         signal: CallSignal,
         #[serde(default, with = "crate::wire_layout::later::call_camera")]
         camera: Option<bool>,
+        #[serde(default, with = "crate::wire_layout::later::call_activity")]
+        activity: Option<crate::activity::CallActivity>,
     },
     GroupInvite {
         ticket: String,
@@ -67,15 +70,17 @@ impl DmAction {
 
     pub fn call(call: ChannelId, note: impl Into<CallNote>) -> Self {
         match note.into() {
-            CallNote::Signal(signal) => DmAction::Call { call, signal, camera: None },
-            CallNote::Camera { on } => DmAction::Call { call, signal: CallSignal::Accept, camera: Some(on) },
+            CallNote::Signal(signal) => DmAction::Call { call, signal, camera: None, activity: None },
+            CallNote::Camera { on } => DmAction::Call { call, signal: CallSignal::Accept, camera: Some(on), activity: None },
+            CallNote::Activity(step) => DmAction::Call { call, signal: CallSignal::Accept, camera: None, activity: Some(step) },
         }
     }
 
     pub fn call_note(&self) -> Option<(ChannelId, CallNote)> {
         match self {
+            DmAction::Call { call, activity: Some(step), .. } => Some((*call, CallNote::Activity(step.clone()))),
             DmAction::Call { call, camera: Some(on), .. } => Some((*call, CallNote::Camera { on: *on })),
-            DmAction::Call { call, signal, camera: None } => Some((*call, CallNote::Signal(*signal))),
+            DmAction::Call { call, signal, .. } => Some((*call, CallNote::Signal(*signal))),
             _ => None,
         }
     }
@@ -589,6 +594,25 @@ mod tests {
             stripped.action = DmAction::call(call, CallSignal::Accept);
             assert!(!stripped.verify(&identity.public()), "an older build cannot pass the camera note off as a plain Accept");
         }
+    }
+
+    #[test]
+    fn a_call_activity_reaches_new_builds_and_older_builds_ignore_it() {
+        let call = ChannelId::new();
+        let step = crate::activity::CallActivity::Input { seq: 7, input: crate::activity::ActivityInput::Join };
+        let action = DmAction::call(call, CallNote::Activity(step.clone()));
+        let bytes = crate::wire_layout::encode(&action).unwrap();
+        let decoded: DmAction = crate::wire_layout::decode(&bytes).unwrap();
+        assert_eq!(decoded.call_note(), Some((call, CallNote::Activity(step))));
+        let older: OlderAction = crate::wire_layout::decode(&bytes).unwrap();
+        assert!(matches!(older, OlderAction::Call { signal: CallSignal::Accept, .. }), "an older build sees an Accept, which an active call ignores");
+        let identity = Identity::generate();
+        let mut message = DmMessage::acting(UserId::new(), UserId::new(), action, "");
+        message.sign(NODE, &identity);
+        assert!(message.verify(&identity.public()));
+        let mut stripped = message.clone();
+        stripped.action = DmAction::call(call, CallSignal::Accept);
+        assert!(!stripped.verify(&identity.public()));
     }
 
     #[test]

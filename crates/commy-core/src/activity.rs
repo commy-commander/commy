@@ -329,6 +329,55 @@ pub fn admits_queue(state: &ServerState, by: UserId, channel: ChannelId, change:
     running.watch && present(state, by, channel) && change.valid() && (!change.starter_only() || running.starter == by)
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum CallActivity {
+    Set { activity: Option<Activity> },
+    Input { seq: u64, input: ActivityInput },
+    Queue { seq: u64, change: QueueChange },
+}
+
+impl Eq for CallActivity {}
+
+impl WatchSource {
+    pub fn fits_a_call(&self) -> bool {
+        self.valid() && !matches!(self, WatchSource::Attachment { .. })
+    }
+}
+
+impl Activity {
+    pub fn fits_a_call(&self) -> bool {
+        self.valid()
+            && match &self.kind {
+                ActivityKind::Watch { source } => source.fits_a_call(),
+                ActivityKind::TicTacToe => true,
+            }
+    }
+}
+
+impl QueueChange {
+    pub fn fits_a_call(&self) -> bool {
+        self.valid()
+            && match self {
+                QueueChange::Add { source, .. } => source.fits_a_call(),
+                QueueChange::Lineup { items } => items.iter().all(|item| item.source.fits_a_call()),
+                QueueChange::Remove { .. } | QueueChange::Skip { .. } | QueueChange::Finished { .. } => true,
+            }
+    }
+}
+
+pub fn admits_call_activity(running: Option<&Activity>, by: UserId, step: &CallActivity) -> bool {
+    match step {
+        CallActivity::Set { activity: Some(next) } => next.starter == by && next.fits_a_call(),
+        CallActivity::Set { activity: None } => running.is_some(),
+        CallActivity::Input { input, .. } => {
+            running.is_some_and(|run| input.valid_for(&run.kind) && (!input.starter_only() || run.starter == by))
+        }
+        CallActivity::Queue { change, .. } => running.is_some_and(|run| {
+            matches!(run.kind, ActivityKind::Watch { .. }) && change.fits_a_call() && (!change.starter_only() || run.starter == by)
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,5 +774,51 @@ mod tests {
         let older: crate::server::Channel = crate::wire_layout::read_as_first_layout(&bytes).unwrap();
         assert_eq!((older.kind, older.activity), (crate::server::ChannelKind::Voice, None));
         assert_eq!(crate::wire_layout::decode::<crate::server::Channel>(&bytes).unwrap(), room);
+    }
+
+    #[test]
+    fn a_call_takes_links_youtube_and_games_but_not_server_files() {
+        let (me, them) = (UserId::new(), UserId::new());
+        let link = watch(them, "https://example.com/clip.mp4");
+        let set = |activity: Activity| CallActivity::Set { activity: Some(activity) };
+        assert!(admits_call_activity(None, them, &set(link.clone())));
+        assert!(admits_call_activity(None, them, &set(game(them))));
+        let youtube = Activity { kind: ActivityKind::Watch { source: WatchSource::YouTube { video: "dQw4w9WgXcQ".into() } }, ..game(them) };
+        assert!(admits_call_activity(None, them, &set(youtube)));
+        assert!(!admits_call_activity(None, me, &set(link.clone())), "only the sender can be the starter");
+        let attachment = Attachment {
+            blob: "b".repeat(64),
+            filename: "clip.mp4".into(),
+            size_bytes: 10,
+            mime_type: "video/mp4".into(),
+            provider: None,
+        };
+        let file = Activity { kind: ActivityKind::Watch { source: WatchSource::Attachment { attachment } }, ..game(them) };
+        assert!(file.valid());
+        assert!(!admits_call_activity(None, them, &set(file)));
+        assert!(!admits_call_activity(None, them, &CallActivity::Set { activity: None }));
+        assert!(admits_call_activity(Some(&link), me, &CallActivity::Set { activity: None }));
+    }
+
+    #[test]
+    fn call_inputs_fit_what_is_running_and_sync_stays_with_the_starter() {
+        let (me, them) = (UserId::new(), UserId::new());
+        let link = watch(them, "https://example.com/clip.mp4");
+        let play = CallActivity::Input { seq: 1, input: ActivityInput::Playback { playing: true, position: 3.0, at: 9 } };
+        assert!(admits_call_activity(Some(&link), me, &play));
+        assert!(!admits_call_activity(None, me, &play));
+        assert!(!admits_call_activity(Some(&game(them)), me, &play));
+        let mv = CallActivity::Input { seq: 2, input: ActivityInput::Move { cell: 4 } };
+        assert!(admits_call_activity(Some(&game(them)), me, &mv));
+        let sync = CallActivity::Input {
+            seq: 3,
+            input: ActivityInput::Sync { participants: vec![], players: vec![], board: vec![0; BOARD_CELLS], position: 0.0, playing: false, at: 0 },
+        };
+        assert!(admits_call_activity(Some(&link), them, &sync));
+        assert!(!admits_call_activity(Some(&link), me, &sync));
+        let add = |url: &str| CallActivity::Queue { seq: 4, change: QueueChange::Add { source: WatchSource::Link { url: url.into() }, title: "next".into() } };
+        assert!(admits_call_activity(Some(&link), me, &add("https://example.com/next.webm")));
+        assert!(!admits_call_activity(Some(&game(them)), me, &add("https://example.com/next.webm")));
+        assert!(!admits_call_activity(Some(&link), me, &add("not a link")));
     }
 }

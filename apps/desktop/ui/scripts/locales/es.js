@@ -370,6 +370,7 @@ const LOCALE_ES = {
   "ui.save": "Guardar",
   "ui.activities": "Actividades",
   "ui.everyone-in-your-voice-channel-can-take": "Todos en tu canal de voz pueden participar. Solo hay una actividad a la vez.",
+  "ui.you-and-name-both-take-part": "Tú y {value} participan. Solo hay una actividad a la vez.",
   "ui.you-play-x": "Tú juegas con X",
   "ui.the-first-person-to-press-join-plays-o": "La primera persona que pulse Unirse juega con O. Los demás del canal miran, y la Revancha cambia quién empieza.",
   "ui.video-link": "Enlace de vídeo",

@@ -370,6 +370,7 @@ const LOCALE_EN = {
   "ui.save": "Save",
   "ui.activities": "Activities",
   "ui.everyone-in-your-voice-channel-can-take": "Everyone in your voice channel can take part. One activity runs at a time.",
+  "ui.you-and-name-both-take-part": "You and {value} both take part. One activity runs at a time.",
   "ui.you-play-x": "You play X",
   "ui.the-first-person-to-press-join-plays-o": "The first person to press Join plays O. Everyone else in the channel watches, and a Rematch swaps who starts.",
   "ui.video-link": "Video link",

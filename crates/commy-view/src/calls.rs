@@ -1,8 +1,16 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use commy_core::{CallNote, CallSignal, ChannelId, ServerState, UserId};
+use commy_core::activity::admits_call_activity;
+use commy_core::ids::CALL_SERVER;
+use commy_core::{Activity, CallActivity, CallNote, CallSignal, ChannelId, ServerState, UserId};
 use serde::Serialize;
+
+use crate::activities::{HeardInput, InputView, UNSUPPORTED_SOURCE};
+
+pub const NOTHING_RUNNING_IN_THE_CALL: &str = "nothing is running in this call";
+
+pub const START_THE_CALL_FIRST: &str = "start the call first";
 
 pub const RING_FOR_MS: i64 = 45_000;
 
@@ -17,6 +25,7 @@ pub struct DmCall {
     pub active: bool,
     pub since_ms: i64,
     pub partner_camera: bool,
+    pub activity: Option<Activity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -28,6 +37,7 @@ pub struct DmCallView {
     pub seconds: u64,
     pub reason: Option<String>,
     pub partner_camera: bool,
+    pub activity: Option<Activity>,
 }
 
 impl DmCall {
@@ -40,6 +50,7 @@ impl DmCall {
             seconds: (now_ms - self.since_ms).max(0) as u64 / 1000,
             reason: reason.map(str::to_string),
             partner_camera: self.partner_camera,
+            activity: self.activity.clone(),
         }
     }
 
@@ -63,7 +74,69 @@ pub enum CallStep {
     Ringing(DmCall),
     Connect(DmCall),
     Changed(DmCall),
+    Activity { call: DmCall, by: UserId, step: CallActivity },
     Ended { call: DmCall, reason: &'static str },
+}
+
+pub fn step_call_activity(running: &mut Option<Activity>, by: UserId, step: &CallActivity) -> bool {
+    if !admits_call_activity(running.as_ref(), by, step) {
+        return false;
+    }
+    if let CallActivity::Set { activity } = step {
+        *running = activity.clone();
+    }
+    true
+}
+
+pub fn call_activity_refusal(step: &CallActivity) -> &'static str {
+    match step {
+        CallActivity::Set { activity: Some(_) } => UNSUPPORTED_SOURCE,
+        _ => NOTHING_RUNNING_IN_THE_CALL,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CallActivitySetView {
+    pub server: String,
+    pub channel: String,
+    pub activity: Option<Activity>,
+    pub by: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CallActivityHeard {
+    Set(CallActivitySetView),
+    Input(InputView),
+}
+
+impl CallActivityHeard {
+    pub fn event(&self) -> &'static str {
+        match self {
+            CallActivityHeard::Set(_) => "activity-set",
+            CallActivityHeard::Input(_) => "activity-input",
+        }
+    }
+
+    pub fn payload(&self) -> serde_json::Value {
+        match self {
+            CallActivityHeard::Set(view) => serde_json::to_value(view),
+            CallActivityHeard::Input(view) => serde_json::to_value(view),
+        }
+        .unwrap_or_default()
+    }
+}
+
+pub fn heard_call_activity(channel: ChannelId, by: UserId, step: &CallActivity) -> CallActivityHeard {
+    let (server, channel, by_text) = (CALL_SERVER.to_string(), channel.to_string(), by.to_string());
+    match step {
+        CallActivity::Set { activity } => CallActivityHeard::Set(CallActivitySetView { server, channel, activity: activity.clone(), by: by_text }),
+        CallActivity::Input { seq, input } => {
+            CallActivityHeard::Input(InputView { server, channel, seq: *seq, input: HeardInput::Input(input.clone()), by: by_text })
+        }
+        CallActivity::Queue { seq, change } => {
+            CallActivityHeard::Input(InputView { server, channel, seq: *seq, input: HeardInput::Queue { queue: change.clone() }, by: by_text })
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -84,7 +157,16 @@ impl CallBook {
         if self.call.is_some() {
             return Err("leave your current call or voice channel first".into());
         }
-        let call = DmCall { partner, channel: ChannelId::new(), node: None, outgoing: true, active: false, since_ms: now_ms, partner_camera: false };
+        let call = DmCall {
+            partner,
+            channel: ChannelId::new(),
+            node: None,
+            outgoing: true,
+            active: false,
+            since_ms: now_ms,
+            partner_camera: false,
+            activity: None,
+        };
         self.call = Some(call.clone());
         Ok(call)
     }
@@ -102,6 +184,13 @@ impl CallBook {
                     None => CallStep::Nothing,
                 }
             }
+            CallNote::Activity(step) => {
+                let Some(call) = self.call.as_mut().filter(|c| c.active && c.is(from, channel)) else { return CallStep::Nothing };
+                if !step_call_activity(&mut call.activity, from, &step) {
+                    return CallStep::Nothing;
+                }
+                return CallStep::Activity { call: call.clone(), by: from, step };
+            }
         };
         match signal {
             CallSignal::Ring if matching => CallStep::Nothing,
@@ -115,6 +204,7 @@ impl CallBook {
                     active: false,
                     since_ms: now_ms,
                     partner_camera: false,
+                    activity: None,
                 };
                 self.call = Some(call.clone());
                 CallStep::Ringing(call)
@@ -133,6 +223,14 @@ impl CallBook {
             }
             CallSignal::Decline | CallSignal::HangUp => CallStep::Nothing,
         }
+    }
+
+    pub fn local_activity(&mut self, me: UserId, step: &CallActivity) -> Result<DmCall, String> {
+        let call = self.call.as_mut().filter(|c| c.active).ok_or(START_THE_CALL_FIRST)?;
+        if !step_call_activity(&mut call.activity, me, step) {
+            return Err(call_activity_refusal(step).into());
+        }
+        Ok(call.clone())
     }
 
     pub fn settled_elsewhere(&mut self, partner: UserId, channel: ChannelId, signal: CallSignal) -> Option<DmCall> {
@@ -159,6 +257,7 @@ impl CallBook {
         let call = self.call.as_mut().filter(|c| c.channel == channel)?;
         call.active = true;
         call.partner_camera = false;
+        call.activity = None;
         call.since_ms = now_ms;
         Some(call.clone())
     }
@@ -393,7 +492,7 @@ mod tests {
 
     #[test]
     fn the_view_counts_seconds_since_the_call_started() {
-        let call = DmCall { partner: UserId::new(), channel: ChannelId::new(), node: None, outgoing: true, active: true, since_ms: 1_000, partner_camera: false };
+        let call = DmCall { partner: UserId::new(), channel: ChannelId::new(), node: None, outgoing: true, active: true, since_ms: 1_000, partner_camera: false, activity: None };
         let view = call.view("Bob".into(), call.state(), None, 4_500);
         assert_eq!((view.state.as_str(), view.seconds, view.name.as_str()), ("active", 3, "Bob"));
     }
@@ -422,5 +521,53 @@ mod tests {
         assert!(gates.silenced(them, now.timestamp_millis()));
         assert!(!gates.silenced(them, until.timestamp_millis() + 1));
         assert!(gates.keeps_me_quiet(them, now.timestamp_millis()));
+    }
+
+    fn active_call(book: &mut CallBook, from: UserId) -> ChannelId {
+        let channel = ringing(book, from);
+        book.answer(true).unwrap();
+        book.connected(channel, 0).unwrap();
+        channel
+    }
+
+    fn link_watch(starter: UserId) -> Activity {
+        let source = commy_core::WatchSource::Link { url: "https://example.com/clip.mp4".into() };
+        Activity { id: "run-1".into(), kind: commy_core::ActivityKind::Watch { source }, starter, started_at: 1 }
+    }
+
+    #[test]
+    fn watch_together_in_a_call_starts_plays_and_ends_on_both_sides() {
+        let mut book = CallBook::default();
+        let (me, nova) = (UserId::new(), UserId::new());
+        let channel = active_call(&mut book, nova);
+        let start = CallActivity::Set { activity: Some(link_watch(nova)) };
+        let step = book.on_signal(nova, THEIRS, channel, CallNote::Activity(start.clone()), 1);
+        assert!(matches!(&step, CallStep::Activity { by, .. } if *by == nova));
+        assert_eq!(book.current().unwrap().activity, Some(link_watch(nova)));
+        let heard = heard_call_activity(channel, nova, &start);
+        assert_eq!(heard.event(), "activity-set");
+        assert_eq!(heard.payload()["server"], CALL_SERVER.to_string());
+        let play = CallActivity::Input { seq: 1, input: commy_core::ActivityInput::Playback { playing: true, position: 2.0, at: 5 } };
+        assert!(book.local_activity(me, &play).is_ok());
+        assert_eq!(heard_call_activity(channel, me, &play).event(), "activity-input");
+        assert!(book.local_activity(me, &CallActivity::Set { activity: None }).is_ok());
+        assert_eq!(book.current().unwrap().activity, None);
+        assert_eq!(book.local_activity(me, &play).unwrap_err(), NOTHING_RUNNING_IN_THE_CALL);
+    }
+
+    #[test]
+    fn call_activities_need_an_active_call_with_that_partner() {
+        let mut book = CallBook::default();
+        let (me, nova, stranger) = (UserId::new(), UserId::new(), UserId::new());
+        let channel = ringing(&mut book, nova);
+        let start = CallActivity::Set { activity: Some(link_watch(nova)) };
+        assert_eq!(book.on_signal(nova, THEIRS, channel, CallNote::Activity(start.clone()), 1), CallStep::Nothing);
+        assert_eq!(book.local_activity(me, &CallActivity::Set { activity: Some(link_watch(me)) }).unwrap_err(), START_THE_CALL_FIRST);
+        book.answer(true).unwrap();
+        book.connected(channel, 0).unwrap();
+        let theirs = CallActivity::Set { activity: Some(link_watch(stranger)) };
+        assert_eq!(book.on_signal(stranger, THEIRS, channel, CallNote::Activity(theirs), 1), CallStep::Nothing);
+        assert_eq!(book.on_signal(nova, THEIRS, ChannelId::new(), CallNote::Activity(start), 1), CallStep::Nothing);
+        assert_eq!(book.current().unwrap().activity, None);
     }
 }
