@@ -7,7 +7,8 @@ use serde_json::Value;
 use wasm_bindgen::JsValue;
 
 use super::{to_json, Args, Session};
-use crate::plex_browser::{browser_connections, headers_json, usable_device_id, DEVICE_KEY, TOKEN_KEY};
+use crate::plex_browser::{browser_connections, headers_json, link_to_adopt, link_to_share, stored_at, usable_device_id, DEVICE_KEY, LINK_AT_KEY, LINK_SHARED_KEY, TOKEN_KEY};
+use crate::sync_book::plex_link_record;
 
 const PRODUCT: &str = "Commy";
 const PLATFORM: &str = "Web";
@@ -47,6 +48,7 @@ impl Session {
             "plex_sign_out" => {
                 self.plex.borrow_mut().reached.clear();
                 self.host.remove(TOKEN_KEY);
+                self.note_plex_link(None);
                 Ok(Value::Null)
             }
             "plex_servers" => {
@@ -144,7 +146,43 @@ impl Session {
         let Some(token) = plex::parse_pin(&body).map_err(|e| e.to_string())?.claimed_token().map(str::to_string) else { return Ok(false) };
         self.plex.borrow_mut().reached.clear();
         self.host.save(TOKEN_KEY, &token);
+        self.note_plex_link(Some(token));
         Ok(true)
+    }
+
+    fn note_plex_link(&self, token: Option<String>) {
+        let at = chrono::Utc::now().timestamp_millis();
+        self.host.save(LINK_AT_KEY, &at.to_string());
+        self.send_plex_link(token, at);
+    }
+
+    fn send_plex_link(&self, token: Option<String>, at: i64) {
+        self.append_account(plex_link_record(token.as_deref(), at));
+    }
+
+    pub(super) fn share_plex_link_if_newer(&self) {
+        let token = self.plex_token();
+        let at = stored_at(self.host.load(LINK_AT_KEY));
+        let shared = stored_at(self.host.load(LINK_SHARED_KEY));
+        let Some((token, at)) = link_to_share(token.as_deref(), at, shared, chrono::Utc::now().timestamp_millis()) else { return };
+        self.host.save(LINK_AT_KEY, &at.to_string());
+        self.send_plex_link(token, at);
+    }
+
+    pub(super) fn adopt_plex_link(&self, token: Option<String>, at: i64) {
+        if at > stored_at(self.host.load(LINK_SHARED_KEY)) {
+            self.host.save(LINK_SHARED_KEY, &at.to_string());
+        }
+        if !link_to_adopt(stored_at(self.host.load(LINK_AT_KEY)), at) {
+            return;
+        }
+        self.plex.borrow_mut().reached.clear();
+        match &token {
+            Some(token) => self.host.save(TOKEN_KEY, token),
+            None => self.host.remove(TOKEN_KEY),
+        }
+        self.host.save(LINK_AT_KEY, &at.to_string());
+        self.emit("plex-link-changed", Value::Bool(token.is_some()));
     }
 
     async fn plex_servers(&self, device: &plex::Device, token: &str) -> Result<Vec<plex::Server>, String> {

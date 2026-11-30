@@ -22012,6 +22012,17 @@ async function signOutOfPlex() {
   return true;
 }
 
+function onPlexLinkChanged(signedIn) {
+  if (!signedIn) releasePlexStream();
+  activityUi.plexBrowse = { ...freshPlexBrowse(), signedIn };
+  activityUi.plex = freshPlexView();
+  renderPlexConnection();
+  const picking = !$("modal-activities").classList.contains("hidden") && activityUi.pick === "watch";
+  if (picking && signedIn) openPlexPicker();
+  else renderPlexPicker();
+  if (activityUi.run) renderActivityUi();
+}
+
 async function renderPlexConnection() {
   const sub = $("plex-connection-sub");
   const button = $("plex-disconnect");
@@ -28359,6 +28370,7 @@ function wireEvents() {
     window.__TAURI__.event.listen("messages-caught-up", event => onMessagesCaughtUp(event.payload));
     window.__TAURI__.event.listen("read-state-changed", event => applyReadView(event.payload));
     window.__TAURI__.event.listen("sync-prefs-changed", event => applySyncedPrefs(event.payload));
+    window.__TAURI__.event.listen("plex-link-changed", event => onPlexLinkChanged(Boolean(event.payload)));
     window.__TAURI__.event.listen("saved-changed", event => applySavedStore(event.payload));
     loadSyncedPrefs();
     window.__TAURI__.event.listen("dm-received", event => onDmReceived(event.payload));

@@ -69,6 +69,11 @@ pub enum Record {
         host: Option<String>,
         at: i64,
     },
+    PlexLink {
+        #[serde(default)]
+        token: Option<String>,
+        at: i64,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -110,6 +115,8 @@ pub struct SyncState {
     #[serde(default)]
     pub relations_seeded: bool,
     #[serde(default)]
+    pub plex_at: i64,
+    #[serde(default)]
     pub outbox: Vec<Queued>,
     #[serde(default)]
     pub next_id: u64,
@@ -125,6 +132,7 @@ pub enum Change {
     Partner(Box<UserProfile>, bool),
     CommunityKey(ServerId),
     Relations(BTreeMap<UserId, RelationPiece>),
+    PlexLink(Option<String>, i64),
 }
 
 impl SyncState {
@@ -250,6 +258,10 @@ impl SyncState {
                     taken.insert(user, piece);
                 }
                 if taken.is_empty() { Change::Nothing } else { Change::Relations(taken) }
+            }
+            Record::PlexLink { token, at } if at > self.plex_at => {
+                self.plex_at = at;
+                Change::PlexLink(token.filter(|t| !t.is_empty()), at)
             }
             _ => Change::Nothing,
         }
@@ -505,6 +517,7 @@ async fn run(handle: AppHandle, mut events: tokio::sync::mpsc::UnboundedReceiver
                     seed(&handle);
                 }
                 seed_relations(&app);
+                crate::plex::share_link_if_newer(&handle);
                 if first || was == Some(false) {
                     schedule_servers(&handle);
                     flush_soon();
@@ -544,6 +557,7 @@ fn apply(handle: &AppHandle, change: Change) {
             crate::community_sync::refresh_soon(handle);
         }
         Change::Relations(set) => adopt_relations(handle, set),
+        Change::PlexLink(token, at) => crate::plex::adopt_link(handle, token, at),
     }
 }
 
@@ -819,6 +833,14 @@ pub fn pref_values(app: &App) -> BTreeMap<String, serde_json::Value> {
     with_state(app, |state| state.prefs.iter().map(|(key, piece)| (key.clone(), piece.value.clone())).collect()).unwrap_or_default()
 }
 
+pub fn plex_link_at(app: &App) -> Option<i64> {
+    with_state(app, |state| state.plex_at)
+}
+
+pub fn share_plex_link(app: &App, token: Option<String>, at: i64) {
+    queue(app, Record::PlexLink { token, at });
+}
+
 pub fn partners(app: &App) -> BTreeMap<UserId, i64> {
     with_state(app, |state| state.partners.clone()).unwrap_or_default()
 }
@@ -929,6 +951,23 @@ mod tests {
         assert!(!state.caught_up_at(4));
         assert!(state.caught_up_at(0), "an emptied log is filled again");
         assert!(state.partners.is_empty());
+    }
+
+    #[test]
+    fn the_newest_plex_link_wins_and_a_restarted_log_forgets_it() {
+        let mut state = SyncState::default();
+        let link = |token: Option<&str>, at| Record::PlexLink { token: token.map(str::to_string), at };
+        assert_eq!(state.fold(link(Some("tok"), 5)), Change::PlexLink(Some("tok".into()), 5));
+        assert_eq!(state.fold(link(Some("tok"), 5)), Change::Nothing, "its echo stays quiet");
+        assert_eq!(state.fold(link(Some("old"), 3)), Change::Nothing);
+        assert_eq!(state.fold(link(None, 9)), Change::PlexLink(None, 9), "a sign-out reaches every device");
+        assert_eq!(state.fold(link(Some(""), 10)), Change::PlexLink(None, 10));
+        assert_eq!(state.plex_at, 10);
+        let record = serde_json::to_string(&link(Some("tok"), 11)).unwrap();
+        assert_eq!(record, r#"{"k":"plex_link","token":"tok","at":11}"#);
+        assert_eq!(serde_json::from_str::<Record>(r#"{"k":"plex_link","at":12}"#).unwrap(), link(None, 12));
+        state.log_restarted();
+        assert_eq!(state.plex_at, 0, "an emptied log is filled again from this device");
     }
 
     #[test]

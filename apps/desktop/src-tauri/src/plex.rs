@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+use tauri::{Emitter, Manager};
 
 const TOKEN_FILE: &str = "plex.json";
 const DEVICE_FILE: &str = "plex-device.txt";
@@ -21,9 +22,11 @@ const MAX_SERVER_ID_CHARS: usize = 64;
 const SERVED_PATHS: [&str; 3] = ["/video/:/transcode/universal/", "/library/parts/", "/photo/:/transcode"];
 const PASSED_HEADERS: [&str; 4] = ["content-type", "content-range", "accept-ranges", "cache-control"];
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
 struct Saved {
     token: Option<String>,
+    #[serde(default)]
+    at: i64,
 }
 
 #[derive(Clone)]
@@ -80,14 +83,59 @@ fn device(handle: &tauri::AppHandle, dir: &Path) -> plex::Device {
     }
 }
 
-fn saved_token(dir: &Path) -> Option<String> {
+fn saved(dir: &Path) -> Option<Saved> {
     let text = commy_core::at_rest::read_to_string(&dir.join(TOKEN_FILE)).ok()?;
-    serde_json::from_str::<Saved>(&text).ok()?.token.filter(|t| !t.is_empty())
+    serde_json::from_str::<Saved>(&text).ok()
 }
 
-fn save_token(dir: &Path, token: Option<String>) -> Result<(), String> {
-    let json = serde_json::to_vec(&Saved { token }).map_err(|e| e.to_string())?;
+fn saved_token(dir: &Path) -> Option<String> {
+    saved(dir)?.token.filter(|t| !t.is_empty())
+}
+
+fn save_token(dir: &Path, token: Option<String>, at: i64) -> Result<(), String> {
+    let json = serde_json::to_vec(&Saved { token, at }).map_err(|e| e.to_string())?;
     commy_core::at_rest::write(&dir.join(TOKEN_FILE), &json).map_err(|e| e.to_string())
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+fn link_to_share(local: Option<Saved>, seen: i64, now: i64) -> Option<Saved> {
+    let local = local?;
+    let token = local.token.filter(|t| !t.is_empty());
+    match (token, local.at) {
+        (Some(token), 0) if seen == 0 => Some(Saved { token: Some(token), at: now }),
+        (token, at) if at > seen && at > 0 => Some(Saved { token, at }),
+        _ => None,
+    }
+}
+
+fn link_to_adopt(local: Option<&Saved>, at: i64) -> bool {
+    local.is_none_or(|saved| at > saved.at)
+}
+
+pub fn adopt_link(handle: &tauri::AppHandle, token: Option<String>, at: i64) {
+    let app = handle.state::<App>();
+    let Ok(dir) = data_dir(&app) else { return };
+    if !link_to_adopt(saved(&dir).as_ref(), at) {
+        return;
+    }
+    reached().lock_or_recover().clear();
+    let signed_in = token.is_some();
+    if save_token(&dir, token, at).is_ok() {
+        let _ = handle.emit("plex-link-changed", signed_in);
+    }
+}
+
+pub fn share_link_if_newer(handle: &tauri::AppHandle) {
+    let app = handle.state::<App>();
+    let Ok(dir) = data_dir(&app) else { return };
+    let Some(seen) = crate::account_log::plex_link_at(&app) else { return };
+    let Some(link) = link_to_share(saved(&dir), seen, now_ms()) else { return };
+    if save_token(&dir, link.token.clone(), link.at).is_ok() {
+        crate::account_log::share_plex_link(&app, link.token, link.at);
+    }
 }
 
 fn account_token(dir: &Path) -> Result<String, String> {
@@ -210,7 +258,6 @@ fn media_reply(status: u16, headers: Vec<(String, String)>, body: Vec<u8>) -> ta
 }
 
 pub async fn serve(handle: tauri::AppHandle, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
-    use tauri::Manager;
     let Some(wanted) = asked(&request.uri().to_string()) else { return media_reply(400, Vec::new(), Vec::new()) };
     let Some(at) = reached().lock_or_recover().get(&wanted.server).cloned() else { return media_reply(404, Vec::new(), Vec::new()) };
     let app = handle.state::<App>();
@@ -327,14 +374,19 @@ pub async fn plex_sign_in_check(app: tauri::State<'_, App>, handle: tauri::AppHa
     let body = send(&app.http, plex::check_pin(&device, pin), REQUEST_TIMEOUT).await?;
     let Some(token) = plex::parse_pin(&body).map_err(|e| e.to_string())?.claimed_token().map(str::to_string) else { return Ok(false) };
     reached().lock_or_recover().clear();
-    save_token(&dir, Some(token))?;
+    let at = now_ms();
+    save_token(&dir, Some(token.clone()), at)?;
+    crate::account_log::share_plex_link(&app, Some(token), at);
     Ok(true)
 }
 
 #[tauri::command]
 pub fn plex_sign_out(app: tauri::State<'_, App>) -> Result<(), String> {
     reached().lock_or_recover().clear();
-    save_token(&data_dir(&app)?, None)
+    let at = now_ms();
+    save_token(&data_dir(&app)?, None, at)?;
+    crate::account_log::share_plex_link(&app, None, at);
+    Ok(())
 }
 
 #[tauri::command]
@@ -410,7 +462,6 @@ pub async fn plex_stop_all(app: tauri::State<'_, App>, handle: tauri::AppHandle)
 }
 
 pub fn stop_on_exit(handle: &tauri::AppHandle) {
-    use tauri::Manager;
     if live().lock_or_recover().is_empty() {
         return;
     }
@@ -441,11 +492,28 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("commy-plex-{}", data_encoding::HEXLOWER.encode(&rand::random::<[u8; 6]>())));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(saved_token(&dir), None);
-        save_token(&dir, Some("tok".into())).unwrap();
+        save_token(&dir, Some("tok".into()), 4).unwrap();
         assert_eq!(saved_token(&dir).as_deref(), Some("tok"));
-        save_token(&dir, None).unwrap();
+        assert_eq!(saved(&dir).map(|s| s.at), Some(4));
+        save_token(&dir, None, 5).unwrap();
         assert_eq!(account_token(&dir), Err(SIGNED_OUT.to_string()));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_plex_sign_in_is_shared_once_and_the_newest_one_wins() {
+        let link = |token: Option<&str>, at| Saved { token: token.map(str::to_string), at };
+        assert_eq!(link_to_share(None, 0, 99), None, "never signed in on this device");
+        assert_eq!(link_to_share(Some(link(Some("tok"), 0)), 0, 99), Some(link(Some("tok"), 99)), "a sign-in from before sync goes out once");
+        assert_eq!(link_to_share(Some(link(Some("tok"), 0)), 7, 99), None, "another device already shared one");
+        assert_eq!(link_to_share(Some(link(Some("tok"), 8)), 7, 99), Some(link(Some("tok"), 8)), "a sign-in made offline goes out later");
+        assert_eq!(link_to_share(Some(link(None, 8)), 7, 99), Some(link(None, 8)), "so does a sign-out");
+        assert_eq!(link_to_share(Some(link(Some("tok"), 7)), 7, 99), None, "already in the log");
+        assert_eq!(link_to_share(Some(link(None, 0)), 0, 99), None);
+        assert!(link_to_adopt(None, 1));
+        assert!(link_to_adopt(Some(&link(Some("a"), 4)), 5));
+        assert!(!link_to_adopt(Some(&link(Some("a"), 5)), 5), "this device's own sign-in is not undone by its echo");
+        assert!(!link_to_adopt(Some(&link(None, 9)), 5), "a newer sign-out here wins");
     }
 
     fn home() -> Reached {

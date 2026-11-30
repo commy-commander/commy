@@ -54,7 +54,8 @@
   only loads for each person after they choose to load it. Works with Plex:
   pick a movie or episode from a Plex library and everyone who joins streams
   it from that server with their own Plex sign-in, on desktop, phone or the
-  web app. Commy only shares which title is playing, never the Plex sign-in,
+  web app. Commy only shares which title is playing, never the Plex sign-in;
+  your own devices pick up your Plex sign-in through end-to-end encrypted sync,
   and on desktop the movie's sound is fed to echo cancellation so it stays out
   of your microphone. Or play
   tic-tac-toe while the rest of the channel watches.

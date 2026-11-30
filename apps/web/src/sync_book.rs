@@ -45,6 +45,11 @@ pub enum Record {
         host: Option<String>,
         at: i64,
     },
+    PlexLink {
+        #[serde(default)]
+        token: Option<String>,
+        at: i64,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -90,6 +95,10 @@ pub fn sync_host_record(server: ServerId, host: Option<&str>, at: i64) -> Vec<u8
     serde_json::to_vec(&serde_json::json!({ "k": "sync_host", "server": server, "host": host, "at": at })).expect("sync host encode")
 }
 
+pub fn plex_link_record(token: Option<&str>, at: i64) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({ "k": "plex_link", "token": token, "at": at })).expect("plex link encode")
+}
+
 pub fn tail_may_hide_copy(last_seq: u64, tail: u32) -> bool {
     last_seq > u64::from(tail)
 }
@@ -118,6 +127,7 @@ pub enum Change {
     Saved,
     Partner(Box<UserProfile>, i64, bool),
     Relations(BTreeMap<UserId, RelationPiece>),
+    PlexLink(Option<String>, i64),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -210,6 +220,7 @@ impl Book {
                 self.recorded_hosts.insert(server, (host, at));
                 if moved { Change::Keys } else { Change::Nothing }
             }
+            Record::PlexLink { token, at } => Change::PlexLink(token.filter(|t| !t.is_empty()), at),
             Record::Unknown => Change::Nothing,
         }
     }
@@ -698,6 +709,9 @@ mod tests {
         assert_eq!(Record::parse(br#"{"k":"read","marks":{}}"#), Record::Read { marks: BTreeMap::new() });
         assert_eq!(Record::parse(br#"{"k":"prefs","set":{}}"#), Record::Prefs { set: BTreeMap::new() });
         assert_eq!(Record::parse(br#"{"k":"saved","ops":[]}"#), Record::Saved { ops: Vec::new() });
+        assert_eq!(Record::parse(br#"{"k":"plex_link","token":"tok","at":11}"#), Record::PlexLink { token: Some("tok".into()), at: 11 });
+        assert_eq!(Record::parse(&plex_link_record(None, 12)), Record::PlexLink { token: None, at: 12 });
+        assert_eq!(Book::default().fold(Record::parse(&plex_link_record(Some(""), 13))), Change::PlexLink(None, 13));
         assert_eq!(Record::parse(br#"{"k":"dm_partner","at":1}"#), Record::Unknown);
         let friend = commy_core::UserProfile::new("friend");
         let older_build = serde_json::json!({ "k": "dm_partner", "profile": friend, "at": 3 }).to_string();

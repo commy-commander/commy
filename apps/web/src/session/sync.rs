@@ -809,6 +809,7 @@ impl Session {
                 drop(guard);
                 if !settled {
                     self.on_account_change(Change::Servers);
+                    self.share_plex_link_if_newer();
                 }
                 return;
             }
@@ -883,6 +884,7 @@ impl Session {
             Change::Saved => self.emit("saved-changed", json!(self.saved())),
             Change::Partner(profile, at, accepted) => self.adopt_partner(*profile, at, accepted),
             Change::Relations(set) => self.adopt_relations(set),
+            Change::PlexLink(token, at) => self.adopt_plex_link(token, at),
         }
     }
 
