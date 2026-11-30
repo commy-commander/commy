@@ -8054,6 +8054,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-next-keys { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 
 .create-activity-picks { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px 18px; }
+html:not([data-fit="slim"]) #modal-create-channel #create-channel-kinds { max-height: max(200px, calc(100vh - 300px)); overflow-y: auto; margin-inline: -4px; padding: 4px; scrollbar-width: thin; }
 .create-activity-picks .kind-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .create-activity-picks .kind-option { padding-left: 14px; margin: 0; }
 #modal-activities.pinned .activity-cards { display: none; }
