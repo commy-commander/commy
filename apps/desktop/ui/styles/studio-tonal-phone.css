@@ -108,6 +108,7 @@ html[data-look="studio"][data-fit="slim"].keyboard-up:root :is(#modal-activities
 html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-activities :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; overflow: visible; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-activities #activity-plex-items { flex: none; min-height: 280px; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
+html[data-look="studio"][data-fit="slim"].keyboard-up:root .pt-profile .escroll { padding-bottom: calc(var(--keyboard-height, 0px) + 24px); scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root .pt-search-body .search-empty { padding: 14px 8px; gap: 4px; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root .pt-search-body .search-empty > .pins-empty-mark { display: none; }
 

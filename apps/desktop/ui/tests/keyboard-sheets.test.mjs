@@ -31,6 +31,10 @@ test("settings pages pad for the keyboard and bring the field being typed in abo
   assert.match(app, /const SHEET_FIELDS = "#modal-event, \.modal, \.pt-sheet, \.pt-profile, \.pt-picker, \.settings-page[,"]/);
 });
 
+test("the phone profile editor pads for the keyboard so About me can be typed in", () => {
+  assert.ok(phone.includes(`${SLIM_UP} .pt-profile .escroll { padding-bottom: calc(var(--keyboard-height, 0px) + 24px); scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }`));
+});
+
 test("dialogs on tablets and the unfolded Duo fit above the keyboard", () => {
   assert.ok(base.includes('html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop { bottom: auto; height: var(--app-height, 100dvh); }'));
   assert.ok(base.includes('html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop > .modal { max-height: calc(var(--app-height, 100dvh) - 24px); overflow-y: auto; overscroll-behavior: contain; }'));
