@@ -232,11 +232,11 @@ export const FEATURES = [
   { id: "plex-play", prs: [604, 600, 634], about: "Play a Plex episode, change quality, audio and subtitles, and join a watch someone else started", manual: "needs the real app and a Plex account: Activities > Watch together > From Plex, search arrested, open the show, check poster, seasons and episodes, start an episode and see it play" },
   { id: "plex-sign-in-sync", prs: [637], about: "A Plex sign-in on one device carries to your other devices, and Disconnect signs them all out", manual: "needs two signed-in devices and a Plex account: sign in on the phone, desktop From Plex is signed in without asking; Disconnect on one, the other is signed out" },
   { id: "share-sheet", prs: [588, 617], about: "The native share menu opens from the Share key and stays on screen", manual: "needs the real iOS app: Create and Share in Invite People on iPhone and iPad" },
-  { id: "windows-flags", prs: [585], about: "Flag emoji on Windows", manual: "needs Windows, which the bench does not have" },
+  { id: "windows-flags", prs: [585], about: "Flag emoji on Windows", manual: "checked by the Windows Edge job in the UI checks (flag-emoji.test.mjs on the Windows runner)" },
   { id: "linux-camera", prs: [629], about: "Camera preview in an unpacked Linux package", manual: "needs the Linux app unpacked from the .deb with a camera" },
   { id: "focus-ring", prs: [581], about: "Focus ring on a dialog opened from the keyboard", manual: "needs the Mac app and a keyboard" },
   { id: "stream-deck-titles", prs: [569], about: "Stream Deck keys with one short title line", manual: "needs a Stream Deck" },
-  { id: "web-icon", prs: [568], about: "Browser tab icon in the new look", manual: "look at the tab icon on staging web" },
+  { id: "web-icon", prs: [568], about: "Browser tab and Home Screen icons in the new look load and draw", only: ["web"], wide: [{ icons: true }] },
 ];
 
 export function stepsFor(feature, layout) {

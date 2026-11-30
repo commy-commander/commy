@@ -2,6 +2,7 @@ import { markByName, shownNames, textOnScreen } from "./reach-find.mjs";
 import { STARTS, fill, stepsFor } from "./features.mjs";
 import { centerOf, realTap } from "./touch.mjs";
 import { screenshotOf } from "./layouts.mjs";
+import { tabIconProblems } from "./icons.mjs";
 import { controlsOverlap, keyboardCover, offScreen, textUnderControls } from "./screen-checks.mjs";
 
 export function describe(step, names) {
@@ -11,6 +12,7 @@ export function describe(step, names) {
   }
   if (step.reload) return "reload the page";
   if (step.back) return "go back";
+  if (step.icons) return "the tab and Home Screen icons load and draw";
   if (step.gone) return `"${fill(step.gone, names)}" goes away`;
   if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick a picture`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
@@ -94,6 +96,11 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       if (step.reload) await page.reload();
       else await page.goBack();
       await page.waitForTimeout(1500);
+      continue;
+    }
+    if (step.icons) {
+      const broken = await tabIconProblems(page);
+      if (broken.length) return { ok: false, index, step: what, kind: "icon-broken", onScreen: broken, shot: await screenshotOf(page) };
       continue;
     }
     if (step.gone) {
