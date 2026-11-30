@@ -8953,6 +8953,10 @@ const AVATAR_CROP_WHEEL_STEP = 0.0015;
 const AVATAR_CROP_RANGE_SCALE = 100;
 const avatarCrop = { crop: null, image: null, output: null, settle: null, pointers: new Map(), pinch: null };
 const AVATAR_CROP_LOOK = { get title() { return t("ui.adjust-your-avatar"); }, round: true, width: AVATAR_CROP_OUTPUT, height: AVATAR_CROP_OUTPUT };
+const SERVER_ICON_SIZE = 256;
+const SERVER_ICON_CROP_LOOK = { get title() { return t("ui.adjust-your-server-avatar"); }, tile: true, width: SERVER_ICON_SIZE, height: SERVER_ICON_SIZE };
+const ROLE_BANNER_SIZE = { width: 600, height: 240 };
+const INVITE_BACKGROUND_SIZE = { width: 1280, height: 720 };
 const PROFILE_BANNER_SIZE = { width: 600, height: 240 };
 const PLACE_BANNER_SIZE = { width: 960, height: 320 };
 
@@ -9073,13 +9077,14 @@ function pictureCropHint() {
   return touch ? t("ui.drag-to-move-it-pinch") : t("ui.drag-to-move-it-scroll-or-use-the-slider");
 }
 
-async function adjustPicture(src, { title, round = false, width, height }) {
+async function adjustPicture(src, { title, round = false, tile = false, width, height }) {
   const image = await loadPicture(src);
   settleAvatarCrop(null);
   $("avatar-crop-title").textContent = title;
   $("avatar-crop-hint").textContent = pictureCropHint();
   const stage = $("avatar-crop-stage");
-  stage.classList.toggle("wide", !round);
+  stage.classList.toggle("wide", !round && !tile);
+  stage.classList.toggle("tile", tile);
   stage.style.setProperty("--crop-ratio", String(width / height));
   $("avatar-crop-img").src = src;
   showModal("modal-avatar-crop");
@@ -9093,6 +9098,10 @@ async function adjustPicture(src, { title, round = false, width, height }) {
 
 function cropAvatarPicture(src) {
   return adjustPicture(src, AVATAR_CROP_LOOK);
+}
+
+function serverIconFromPicture(src) {
+  return adjustPicture(src, SERVER_ICON_CROP_LOOK);
 }
 
 function bannerFromPicture(src, picked, size) {
@@ -16505,8 +16514,9 @@ function renderRolePicker(server, list) {
 }
 
 function uploadRoleBanner(server, role, anchor) {
-  openBannerMenu(anchor, t("ui.choose-a-role-banner"), async src => {
-    const data = await cropImageFile(src, 600, 240);
+  openBannerMenu(anchor, t("ui.choose-a-role-banner"), async (src, picked) => {
+    const data = await bannerFromPicture(src, picked, ROLE_BANNER_SIZE);
+    if (!data) return;
     await invoke("set_role_banner", { serverId: server.id, roleId: role.id, data });
     await refreshCurrentServer();
     openServerSettings();
@@ -16576,8 +16586,10 @@ function roleForm(server, role, onClose) {
     if (tagValue) previewName.appendChild(roleTagChip(tagValue, color));
     previewName.appendChild(el("span", null, name.value.trim() || t("ui.role-name")));
   };
-  bannerBtn.onclick = e => openBannerMenu(e.currentTarget, t("ui.choose-a-role-banner"), async src => {
-    bannerChange = await cropImageFile(src, 600, 240);
+  bannerBtn.onclick = e => openBannerMenu(e.currentTarget, t("ui.choose-a-role-banner"), async (src, picked) => {
+    const data = await bannerFromPicture(src, picked, ROLE_BANNER_SIZE);
+    if (!data) return;
+    bannerChange = data;
     paintPreview();
   });
   bannerClear.onclick = () => {
@@ -27532,7 +27544,8 @@ function wireEvents() {
   $("overview-icon").onclick = async () => {
     try {
       const src = await chooseImage(t("ui.choose-a-server-avatar"), $("server-image-file"));
-      if (src) await setServerImage("icon", await cropImageFile(src, 256, 256));
+      const data = src ? await serverIconFromPicture(src) : null;
+      if (data) await setServerImage("icon", data);
     } catch (err) {
       toast(String(err));
     }
@@ -29550,10 +29563,18 @@ function paintInviteBackground(server) {
   }
 }
 
-async function saveInviteBackground(src) {
+async function inviteBackgroundSource(src, picked) {
+  if (!picked) return src;
+  const framed = await adjustPicture(src, { title: t("ui.adjust-the-invite-background"), ...INVITE_BACKGROUND_SIZE });
+  return framed ? `data:image/jpeg;base64,${framed}` : null;
+}
+
+async function saveInviteBackground(src, picked) {
+  const source = await inviteBackgroundSource(src, picked);
+  if (!source) return;
   let data = null;
   for (const quality of [0.86, 0.76, 0.66, 0.56, 0.46]) {
-    data = await cropImageFile(src, 1280, 720, quality);
+    data = await cropImageFile(source, INVITE_BACKGROUND_SIZE.width, INVITE_BACKGROUND_SIZE.height, quality);
     if (data.length * 3 / 4 <= INVITE_BACKGROUND_MAX) break;
     data = null;
   }

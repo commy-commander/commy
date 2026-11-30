@@ -3330,6 +3330,8 @@ const LOCALE_EN = {
   "ui.pick-something-from-plex": "Pick something from Plex",
   "ui.season-episode-title": "S{season} E{number} · {title}",
   "ui.activities-are-off-on-this-server-tap": "Activities are off in this server's voice channels. Tap to turn them on.",
+  "ui.adjust-your-server-avatar": "Adjust your server avatar",
+  "ui.adjust-the-invite-background": "Adjust the invite background",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);
