@@ -38,6 +38,13 @@ jobs:
         run: |
           npm run pack
           mv dist/chat.commy.soundboard.streamDeckPlugin dist/commy-soundboard.streamDeckPlugin
+      - name: Key sheet
+        run: npm run key-sheet
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: commy-streamdeck-key-sheet
+          path: apps/streamdeck/dist/key-sheet.html
+          if-no-files-found: error
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
         with:
           name: commy-streamdeck-plugin
