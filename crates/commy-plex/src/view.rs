@@ -67,6 +67,7 @@ pub struct ItemView {
 pub struct BrowseView {
     pub sections: Vec<SectionView>,
     pub items: Vec<ItemView>,
+    pub more: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -152,7 +153,16 @@ pub fn pick(value: Option<u64>) -> Pick {
 #[serde(tag = "at", rename_all = "snake_case")]
 pub enum Place {
     Libraries,
-    Library { key: String, start: Option<u32> },
+    Library {
+        key: String,
+        start: Option<u32>,
+        #[serde(default)]
+        sort: library::Sort,
+        #[serde(default)]
+        unwatched: bool,
+        #[serde(default)]
+        shows: bool,
+    },
     Continue,
     Children { key: String },
     Search { text: String },
@@ -183,7 +193,9 @@ pub fn server_views(servers: Vec<Server>) -> Vec<ServerView> {
 pub fn place_request(device: &Device, base: &str, token: &str, place: &Place) -> Request {
     match place {
         Place::Libraries => library::sections(device, base, token),
-        Place::Library { key, start } => library::items_in(device, base, token, key, start.unwrap_or(0)),
+        Place::Library { key, start, sort, unwatched, shows } => {
+            library::items_in(device, base, token, key, library::Listing { start: start.unwrap_or(0), sort: *sort, unwatched: *unwatched, shows: *shows })
+        }
         Place::Continue => library::continue_watching(device, base, token),
         Place::Children { key } => library::children(device, base, token, key),
         Place::Search { text } => library::search(device, base, token, text),
@@ -222,7 +234,7 @@ pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str) -> Option<Strin
     if matches!(place, Place::Libraries) {
         let sections = library::parse_sections(body).map_err(|e| e.to_string())?;
         let sections = sections.into_iter().map(|s| SectionView { key: s.key, title: s.title, kind: s.kind }).collect();
-        return Ok(BrowseView { sections, items: Vec::new() });
+        return Ok(BrowseView { sections, items: Vec::new(), more: false });
     }
     let mut items = library::parse_items(body).map_err(|e| e.to_string())?;
     if matches!(place, Place::Search { .. }) {
@@ -232,7 +244,11 @@ pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str) -> Option<Strin
         let still = if item.kind() == ItemKind::Episode { item.thumb.as_deref().and_then(&art) } else { None };
         item_view(item, item.artwork().and_then(&art), still)
     };
-    Ok(BrowseView { sections: Vec::new(), items: items.iter().map(view).collect() })
+    let more = match place {
+        Place::Library { start, .. } => library::parse_total(body).is_some_and(|total| start.unwrap_or(0) + library::PAGE_SIZE < total),
+        _ => false,
+    };
+    Ok(BrowseView { sections: Vec::new(), items: items.iter().map(view).collect(), more })
 }
 
 pub fn first_item(body: &str) -> Result<Item, String> {
@@ -290,7 +306,10 @@ mod tests {
     #[test]
     fn places_read_from_the_ui_json() {
         let place: Place = serde_json::from_str(r#"{"at":"library","key":"1","start":60}"#).unwrap();
-        assert_eq!(place, Place::Library { key: "1".into(), start: Some(60) });
+        assert_eq!(place, Place::Library { key: "1".into(), start: Some(60), sort: library::Sort::Title, unwatched: false, shows: false });
+        let sorted: Place = serde_json::from_str(r#"{"at":"library","key":"2","start":0,"sort":"added","unwatched":true,"shows":true}"#).unwrap();
+        assert_eq!(sorted, Place::Library { key: "2".into(), start: Some(0), sort: library::Sort::Added, unwatched: true, shows: true });
+        assert!(serde_json::from_str::<Place>(r#"{"at":"library","key":"2","sort":"bogus"}"#).is_err(), "only known sorts reach Plex");
         assert_eq!(serde_json::from_str::<Place>(r#"{"at":"search","text":"night"}"#).unwrap(), Place::Search { text: "night".into() });
         assert_eq!(serde_json::from_str::<Place>(r#"{"at":"continue"}"#).unwrap(), Place::Continue);
         let request = place_request(&sample(), "https://a.plex.direct:32400", "t", &place);
@@ -332,6 +351,17 @@ mod tests {
         assert_eq!(view.items[2].show_title.as_deref(), Some("Harbor Lights"));
         let listed = browse_view(body, &Place::Continue, |_| None).unwrap();
         assert_eq!(listed.items[0].kind, "episode", "only search is reordered");
+    }
+
+    #[test]
+    fn a_library_page_says_when_more_titles_follow() {
+        let page = |start| Place::Library { key: "1".into(), start: Some(start), sort: library::Sort::Added, unwatched: false, shows: false };
+        let body = r#"{"MediaContainer":{"size":60,"totalSize":130,"offset":0,"Metadata":[{"ratingKey":"7","title":"Night Train","type":"movie"}]}}"#;
+        assert!(browse_view(body, &page(0), |_| None).unwrap().more);
+        assert!(browse_view(body, &page(60), |_| None).unwrap().more);
+        assert!(!browse_view(body, &page(120), |_| None).unwrap().more);
+        assert!(!browse_view(ITEMS, &page(0), |_| None).unwrap().more, "no total means one page");
+        assert!(!browse_view(body, &Place::Continue, |_| None).unwrap().more);
     }
 
     #[test]

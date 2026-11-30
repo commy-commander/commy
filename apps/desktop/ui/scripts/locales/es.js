@@ -3334,6 +3334,15 @@ const LOCALE_ES = {
   "ui.activities-are-off-on-this-server-tap": "Las actividades están desactivadas en los canales de voz de este servidor. Toca para activarlas.",
   "ui.adjust-your-server-avatar": "Ajusta el avatar del servidor",
   "ui.adjust-the-invite-background": "Ajusta el fondo de la invitación",
+  "ui.sort-by": "Ordenar por",
+  "ui.plex-sort-title": "Título",
+  "ui.plex-sort-added": "Añadido recientemente",
+  "ui.plex-sort-released": "Fecha de estreno",
+  "ui.plex-sort-watched": "Visto recientemente",
+  "ui.plex-unwatched": "Sin ver",
+  "ui.show-only": "Mostrar solo",
+  "ui.plex-all": "Todo",
+  "ui.plex-show-more": "Mostrar más",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

@@ -3334,6 +3334,15 @@ const LOCALE_EN = {
   "ui.activities-are-off-on-this-server-tap": "Activities are off in this server's voice channels. Tap to turn them on.",
   "ui.adjust-your-server-avatar": "Adjust your server avatar",
   "ui.adjust-the-invite-background": "Adjust the invite background",
+  "ui.sort-by": "Sort by",
+  "ui.plex-sort-title": "Title",
+  "ui.plex-sort-added": "Recently added",
+  "ui.plex-sort-released": "Release date",
+  "ui.plex-sort-watched": "Recently watched",
+  "ui.plex-unwatched": "Unwatched",
+  "ui.show-only": "Show only",
+  "ui.plex-all": "All",
+  "ui.plex-show-more": "Show more",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

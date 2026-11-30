@@ -815,7 +815,18 @@
             </div>
             <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
             <input class="hidden" id="activity-plex-search" type="search" placeholder="Search this server" data-i18n-placeholder="ui.search-this-server" spellcheck="false" autocomplete="off" />
+            <div class="activity-plex-tools hidden" id="activity-plex-tools">
+              <select id="activity-plex-sort" aria-label="Sort by" data-i18n-aria-label="ui.sort-by">
+                <option value="title" data-i18n="ui.plex-sort-title">Title</option>
+                <option value="added" data-i18n="ui.plex-sort-added">Recently added</option>
+                <option value="released" data-i18n="ui.plex-sort-released">Release date</option>
+                <option value="watched" data-i18n="ui.plex-sort-watched">Recently watched</option>
+              </select>
+              <button class="activity-plex-tab" id="activity-plex-unwatched" type="button" aria-pressed="false" data-i18n="ui.plex-unwatched">Unwatched</button>
+            </div>
+            <div class="activity-plex-kinds hidden" id="activity-plex-kinds" role="tablist" aria-label="Show only" data-i18n-aria-label="ui.show-only"></div>
             <ul class="activity-plex-items hidden" id="activity-plex-items"></ul>
+            <button class="btn-secondary btn-small activity-plex-more hidden" id="activity-plex-more" type="button" data-i18n="ui.plex-show-more">Show more</button>
             <div class="activity-plex-show hidden" id="activity-plex-show">
               <div class="activity-plex-show-head">
                 <button class="activity-plex-back" id="activity-plex-back" type="button" title="Back" aria-label="Back" data-i18n-title="ui.back" data-i18n-aria-label="ui.back"></button>

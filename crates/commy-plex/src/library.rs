@@ -221,6 +221,8 @@ struct Envelope {
 
 #[derive(Deserialize, Default)]
 struct Container {
+    #[serde(default, rename = "totalSize")]
+    total_size: Option<u32>,
     #[serde(default, rename = "Directory")]
     directories: Vec<serde_json::Value>,
     #[serde(default, rename = "Metadata")]
@@ -249,6 +251,10 @@ pub fn parse_sections(body: &str) -> PlexResult<Vec<Section>> {
     Ok(readable(container(body)?.directories).filter(Section::holds_video).collect())
 }
 
+pub fn parse_total(body: &str) -> Option<u32> {
+    container(body).ok()?.total_size
+}
+
 pub fn parse_items(body: &str) -> PlexResult<Vec<Item>> {
     let found = container(body)?;
     let entries = found.metadata.into_iter().chain(found.directories).chain(found.hubs.into_iter().flat_map(|hub| hub.metadata.into_iter().chain(hub.directories)));
@@ -263,11 +269,43 @@ pub fn sections(device: &Device, base: &str, token: &str) -> Request {
     device.get(at(base, "/library/sections"), Some(token))
 }
 
-pub fn items_in(device: &Device, base: &str, token: &str, section: &str, start: u32) -> Request {
-    let start = start.to_string();
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    #[default]
+    Title,
+    Added,
+    Released,
+    Watched,
+}
+
+impl Sort {
+    fn param(self) -> &'static str {
+        match self {
+            Sort::Title => "titleSort",
+            Sort::Added => "addedAt:desc",
+            Sort::Released => "originallyAvailableAt:desc",
+            Sort::Watched => "lastViewedAt:desc",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Listing {
+    pub start: u32,
+    pub sort: Sort,
+    pub unwatched: bool,
+    pub shows: bool,
+}
+
+pub fn items_in(device: &Device, base: &str, token: &str, section: &str, listing: Listing) -> Request {
+    let start = listing.start.to_string();
     let size = PAGE_SIZE.to_string();
-    let paging = query(&[("X-Plex-Container-Start", &start), ("X-Plex-Container-Size", &size), ("sort", "titleSort")]);
-    device.get(at(base, &format!("/library/sections/{}/all?{paging}", component(section))), Some(token))
+    let mut terms = vec![("X-Plex-Container-Start", start.as_str()), ("X-Plex-Container-Size", size.as_str()), ("sort", listing.sort.param())];
+    if listing.unwatched {
+        terms.push((if listing.shows { "unwatchedLeaves" } else { "unwatched" }, "1"));
+    }
+    device.get(at(base, &format!("/library/sections/{}/all?{}", component(section), query(&terms))), Some(token))
 }
 
 pub fn continue_watching(device: &Device, base: &str, token: &str) -> Request {
@@ -375,8 +413,14 @@ mod tests {
         let device = sample();
         let base = "https://192-168-1-9.5f2c.plex.direct:32400/";
         assert_eq!(sections(&device, base, "t").url, "https://192-168-1-9.5f2c.plex.direct:32400/library/sections");
-        let page = items_in(&device, base, "t", "1", 60).url;
+        let page = items_in(&device, base, "t", "1", Listing { start: 60, ..Default::default() }).url;
         assert!(page.ends_with("/library/sections/1/all?X-Plex-Container-Start=60&X-Plex-Container-Size=60&sort=titleSort"));
+        let newest = items_in(&device, base, "t", "1", Listing { sort: Sort::Added, unwatched: true, ..Default::default() }).url;
+        assert!(newest.ends_with("/all?X-Plex-Container-Start=0&X-Plex-Container-Size=60&sort=addedAt%3Adesc&unwatched=1"), "{newest}");
+        let shows = items_in(&device, base, "t", "2", Listing { sort: Sort::Released, unwatched: true, shows: true, start: 0 }).url;
+        assert!(shows.ends_with("&sort=originallyAvailableAt%3Adesc&unwatchedLeaves=1"), "{shows}");
+        let watched = items_in(&device, base, "t", "2", Listing { sort: Sort::Watched, ..Default::default() }).url;
+        assert!(watched.ends_with("&sort=lastViewedAt%3Adesc"), "{watched}");
         assert!(children(&device, base, "t", "901").url.ends_with("/library/metadata/901/children"));
         assert!(item(&device, base, "t", "../x").url.ends_with("/library/metadata/..%2Fx"));
         assert!(search(&device, base, "t", "night train").url.ends_with("/hubs/search?query=night%20train&limit=20"));
