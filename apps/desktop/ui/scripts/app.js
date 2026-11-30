@@ -6667,6 +6667,7 @@ function renderCamGrid() {
   sizeCallGrid(grid, tiles.length, layout);
   paintCallDots(grid, scroller, pages.length);
   paintCallPopKey();
+  paintCallActivitiesKey();
   syncCallPopKeys();
   paintPhoneGridButton();
   syncVoiceRoom(tiles);
@@ -21226,6 +21227,23 @@ function renderVoicePanelActivity() {
   btn.replaceChildren(svgIcon(info ? info.icon : "gamepad", 16), el("span", null, runningActivityWord(run)));
   btn.title = run ? t("ui.is-running-in-your-voice-channel", { value: activityName(run.activity) }) : t("ui.start-something-together-with-everyone");
   btn.onclick = () => (run && isParticipant(run, activityMe()) ? toggleActivityPanel() : openRunningActivity());
+  paintCallActivitiesKey();
+}
+
+function paintCallActivitiesKey() {
+  const key = $("cam-grid-acts");
+  if (!key) return;
+  const shown = inDmCall();
+  key.classList.toggle("hidden", !shown);
+  if (!shown) return;
+  const run = activityUi.run;
+  const info = run ? activityKindInfo(run.activity) : null;
+  const label = runningActivityWord(run);
+  key.title = label;
+  key.setAttribute("aria-label", label);
+  key.classList.toggle("running", Boolean(run));
+  key.replaceChildren(svgIcon(info ? info.icon : "gamepad", 18));
+  key.onclick = () => $("vp-activities").click();
 }
 
 function activityVideoLoaded(video) {
