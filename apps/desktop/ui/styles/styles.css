@@ -4450,10 +4450,11 @@ button svg, .channel-icon svg, .vs-icon svg { display: block; flex-shrink: 0; }
   background: var(--bg-dark);
   border: 1px solid var(--bg-active);
 }
-.dm-request-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dm-request-bar { flex-wrap: wrap; row-gap: 12px; }
+.dm-request-text { flex: 1 1 240px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dm-request-text strong { font-size: 15px; color: var(--text-normal); }
 .dm-request-text span { font-size: 13px; color: var(--text-muted); line-height: 1.35; }
-.dm-request-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.dm-request-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
 .btn-link.danger { color: var(--red); }
 .dm-profile-action {
   width: 100%;

@@ -49,13 +49,21 @@ function profileViewKey(place) {
   return PROFILE_VIEW_PLACES.includes(place) ? PROFILE_VIEW_KEY : null;
 }
 
-function memberCardLeft(anchor, cardWidth, viewWidth) {
+function memberCardLeft(anchor, cardWidth, viewWidth, pane = null) {
+  const start = pane ? pane.left : 0;
+  const end = pane ? pane.right : viewWidth;
   const before = anchor.left - cardWidth - CARD_GAP;
-  if (before >= CARD_EDGE) return before;
+  if (before >= start + CARD_EDGE) return before;
   const after = (anchor.right ?? anchor.left) + CARD_GAP;
-  return Math.max(CARD_EDGE, Math.min(after, viewWidth - cardWidth - CARD_EDGE));
+  return Math.max(start + CARD_EDGE, Math.min(after, end - cardWidth - CARD_EDGE));
+}
+
+function foldPane(x, segments, fold) {
+  if (fold !== "book" || !segments || segments.length !== 2) return null;
+  const pane = [...segments].sort((a, b) => a.x - b.x).find(segment => x < segment.x + segment.width) || segments[segments.length - 1];
+  return { left: pane.x, right: pane.x + pane.width };
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PROFILE_WASH, PROFILE_FRIEND_KEYS, profileHasBanner, profileSubParts, profileStatusParts, profileFriendKey, profileMenuRows, profileViewKey, memberCardLeft, roleInk };
+  module.exports = { PROFILE_WASH, PROFILE_FRIEND_KEYS, profileHasBanner, profileSubParts, profileStatusParts, profileFriendKey, profileMenuRows, profileViewKey, memberCardLeft, foldPane, roleInk };
 }

@@ -50,6 +50,7 @@ html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.pt-in
   transition: scale var(--t-hover) var(--ease-spring), box-shadow var(--t-hover);
 }
 html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.pt-in-voice[data-pane="list"] > .pt-you-bubble:active { scale: .92; }
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.pt-in-voice.pt-voice-open[data-pane="list"] > .pt-you-bubble { display: none; }
 html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.pt-in-voice[data-pane="list"][data-tab="you"] > .pt-you-bubble { box-shadow: 0 0 0 2px var(--accent-lit); }
 html[data-look="studio"][data-fit="slim"]:root .pt-you-bubble > .avatar { position: relative; width: 38px; height: 38px; font-size: 15px; }
 html[data-look="studio"][data-fit="slim"]:root .pt-you-bubble > .avatar > .presence-dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border: 0; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--bg-darkest); }

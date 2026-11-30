@@ -4164,6 +4164,7 @@ function openServerMenu(server, x, y, folderId) {
     $("sm-roles").classList.toggle("hidden", !selfAssignableRoles(full).length);
     $("sm-onboarding").classList.toggle("hidden", !full.onboarding);
     $("sm-settings").textContent = canOpenServerSettings(full) ? t("ui.server-settings") : t("ui.server-info");
+    if (menuServer === server && !$("server-menu").classList.contains("hidden")) placeMenuAt($("server-menu"), x, y);
   }).catch(() => {});
   placeMenuAt($("server-menu"), x, y);
 }
@@ -16085,7 +16086,8 @@ function openMemberCard(member, anchor) {
   card.classList.remove("hidden");
   const a = anchor.getBoundingClientRect();
   const r = card.getBoundingClientRect();
-  card.style.left = `${memberCardLeft(a, r.width, window.innerWidth)}px`;
+  const pane = foldPane((a.left + (a.right ?? a.left)) / 2, window.viewport && window.viewport.segments, document.documentElement.dataset.fold);
+  card.style.left = `${memberCardLeft(a, r.width, window.innerWidth, pane)}px`;
   card.style.top = `${Math.max(8, Math.min(a.top, window.innerHeight - r.height - 8))}px`;
 }
 

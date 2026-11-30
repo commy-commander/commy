@@ -149,6 +149,9 @@ html[data-look="studio"][data-touch="tablet"][data-fold="book"] #app.vr-open:not
   grid-template-columns: 0 calc(env(viewport-segment-right 0 0, 50vw) - var(--st-ml) - 12px) minmax(0, 1fr);
 }
 html[data-look="studio"][data-touch="tablet"][data-fold="book"] #app.vr-open:not(.vr-nochat) .main { margin-left: calc(env(viewport-segment-left 1 0, 50vw) - env(viewport-segment-right 0 0, 50vw) + 24px); }
+html[data-look="studio"][data-touch="tablet"][data-fold="book"] .modal-backdrop { box-sizing: border-box; padding-left: env(viewport-segment-left 1 0, 50vw); }
+html[data-look="studio"][data-touch="tablet"][data-fold="book"] .modal-backdrop > .modal { max-width: calc(env(viewport-segment-width 1 0, 50vw) - 24px); }
+html[data-look="studio"][data-touch="tablet"][data-fold="book"] .toast { left: calc(env(viewport-segment-left 1 0, 50vw) + env(viewport-segment-width 1 0, 50vw) / 2); max-width: calc(env(viewport-segment-width 1 0, 50vw) - 24px); }
 
 html[data-look="studio"][data-touch="tablet"][data-fold="tabletop"] #app.vr-open {
   --vr-right: var(--st-mr);

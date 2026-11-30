@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { PROFILE_WASH, PROFILE_FRIEND_KEYS, profileHasBanner, profileSubParts, profileStatusParts, profileFriendKey, profileMenuRows, profileViewKey, memberCardLeft } = require("../scripts/studio-profile.js");
+const { PROFILE_WASH, PROFILE_FRIEND_KEYS, profileHasBanner, profileSubParts, profileStatusParts, profileFriendKey, profileMenuRows, profileViewKey, memberCardLeft, foldPane } = require("../scripts/studio-profile.js");
 const { STUDIO_SPARKLES, STUDIO_DUST, STUDIO_SNOW, STUDIO_BUBBLES, STUDIO_CURTAINS, STUDIO_FIREFLIES, STUDIO_RAIN, STUDIO_NIGHT, STUDIO_METEORS, STUDIO_PETALS, STUDIO_MOTES, STUDIO_CLOUDS, STUDIO_CONFETTI, studioOrnaments, studioFrame, studioSnow, studioCurtain, studioEffect } = require("../scripts/profile-look.js");
 const read = path => englishSource(readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n"));
 const html = read("../index.html");
@@ -294,7 +294,18 @@ test("the card opens beside the left of what was clicked, or to its right when t
   assert.equal(memberCardLeft({ left: 300, right: 700 }, 352, 940), 580);
   assert.equal(memberCardLeft({ left: 100, right: 900 }, 352, 940), 580);
   assert.equal(memberCardLeft({ left: 4, right: 8 }, 940, 940), 8);
-  assert.match(app, /card\.style\.left = `\$\{memberCardLeft\(a, r\.width, window\.innerWidth\)\}px`;/);
+  assert.match(app, /card\.style\.left = `\$\{memberCardLeft\(a, r\.width, window\.innerWidth, pane\)\}px`;/);
+});
+
+test("on an unfolded book fold the member card stays on the side of the fold its anchor is on", () => {
+  const segments = [{ x: 0, width: 540 }, { x: 568, width: 540 }];
+  assert.equal(foldPane(300, segments, "book").right, 540);
+  assert.equal(foldPane(800, segments, "book").left, 568);
+  assert.equal(foldPane(300, segments, "tabletop"), null);
+  assert.equal(foldPane(300, null, "book"), null);
+  assert.equal(memberCardLeft({ left: 200, right: 240 }, 352, 1108, foldPane(220, segments, "book")), 180);
+  assert.equal(memberCardLeft({ left: 600, right: 700 }, 352, 1108, foldPane(650, segments, "book")), 712);
+  assert.equal(memberCardLeft({ left: 200, right: 240 }, 352, 1108), 252);
 });
 
 test("clicking a message's name or picture opens the card on every fit, with a pointer and an underline on desktop", () => {
