@@ -5,6 +5,7 @@ import { BROWSER_CHANNEL, launchBrowser, launchProfile } from "../browser.mjs";
 import { serveUi } from "../serve.mjs";
 import { FEATURES, STARTS, featurePrsSince, runsOn, uncovered } from "./features.mjs";
 import { LAYOUTS, openOn, pickLayouts } from "./layouts.mjs";
+import { plexAccount } from "./plex.mjs";
 import { mockNames, reachFeature, walk } from "./reach.mjs";
 
 function options(argv) {
@@ -57,7 +58,7 @@ async function openPartners(opts) {
 }
 
 function haves(opts) {
-  return [opts.url && "web", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared"].filter(Boolean);
+  return [opts.url && "web", opts.url && plexAccount() && "plex", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared"].filter(Boolean);
 }
 
 const escape = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -67,7 +68,7 @@ function report(rows, missing, manual, staging = []) {
   const troubled = rows.filter(row => row.ok && row.problems.length);
   const head = failed.length || troubled.length || missing.length ? `${failed.length} of ${rows.length} feature checks could not be used to the end, ${troubled.length} worked with something covered or overlapping` : `All ${rows.length} feature checks were used to the end with nothing covered`;
   const problemList = row => row.problems.length ? `<ul>${row.problems.map(item => `<li>${escape(item.what)} (after ${escape(item.at)})</li>`).join("")}</ul>` : "";
-  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : row.kind === "icon-broken" ? "an icon did not load or draw" : "not on screen"}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
+  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : row.kind === "icon-broken" ? "an icon did not load or draw" : row.kind === "plex-sign-in" ? "Plex sign-in did not go through" : row.kind === "not-playing" ? "no video playing" : "not on screen"}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
     + troubled.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}: works, but something is covered</h2><p>${escape(row.about)}</p>${problemList(row)}<img src="${escape(row.picture)}" alt=""></section>`).join("\n");
   const table = rows.map(row => `<tr><td>${escape(row.feature)}</td><td>${escape(row.layout)}</td><td class="${row.ok && !row.problems.length ? "ok" : "bad"}">${!row.ok ? `stopped at ${escape(row.step)}` : row.problems.length ? `${row.problems.length} covered or overlapping` : "used to the end"}</td><td><a href="${escape(row.picture)}">last screen</a></td></tr>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feature reach</title><style>

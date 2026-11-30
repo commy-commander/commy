@@ -37,6 +37,14 @@ const RENAME = [{ on: "friend", tap: "Settings" }, { on: "friend", tap: "Profile
 const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend}" }, { on: "friend", press: "Tab" }, { on: "friend", wait: 1500 }, { on: "friend", press: "Escape" }];
 const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search this server" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 
+const PLEX_ROOM = [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }];
+const PLEX_SIGN_IN = [{ tap: "Sign in with Plex" }, { plexSignIn: true }, { see: "Search this server", within: 60000 }];
+const PLEX_PILOT = [{ tap: "Search this server" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
+const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
+const PLEX_ON_TWIN = [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Movie Night", within: SYNC }, { on: "twin", tap: "Browse Plex" }];
+const PLEX_DISCONNECT = [{ tap: "Settings" }, { tap: "Privacy & Safety" }, { tap: "Disconnect" }, { see: "Plex is disconnected from this device" }, { press: "Escape" }];
+const FRIEND_JOINS = [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "Movie Night", within: SYNC }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", tap: "Sign in with Plex", within: 15000 }, { on: "friend", plexSignIn: true }, { on: "friend", plays: true, within: 90000 }];
+
 export const FEATURES = [
   {
     id: "activity-channel",
@@ -229,8 +237,32 @@ export const FEATURES = [
     wide: [{ reload: true }, { see: "Direct Messages", within: 20000 }, { tap: "Settings" }, { tap: "Commy Account" }, { back: true }, { see: "Direct Messages", within: 20000 }],
   },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
-  { id: "plex-play", prs: [604, 600, 634], about: "Play a Plex episode, change quality, audio and subtitles, and join a watch someone else started", manual: "needs the real app and a Plex account: Activities > Watch together > From Plex, search arrested, open the show, check poster, seasons and episodes, start an episode and see it play" },
-  { id: "plex-sign-in-sync", prs: [637], about: "A Plex sign-in on one device carries to your other devices, and Disconnect signs them all out", manual: "needs two signed-in devices and a Plex account: sign in on the phone, desktop From Plex is signed in without asking; Disconnect on one, the other is signed out" },
+  {
+    id: "plex-play",
+    prs: [604, 634],
+    about: "Sign in to Plex, find Arrested Development, play its first episode and change the quality",
+    start: "new-server",
+    needs: ["plex"],
+    phone: [...PHONE_MENU, ...PLEX_ROOM, { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
+    wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
+  },
+  {
+    id: "plex-join-midway",
+    prs: [600],
+    about: "Start a Plex episode in a server you share with a friend, and the friend joins mid-way and it plays for them",
+    needs: ["plex", "friend", "shared"],
+    only: ["wide"],
+    wide: [{ tap: "{shared}" }, ...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, { wait: 15000 }, ...FRIEND_JOINS],
+  },
+  {
+    id: "plex-sign-in-sync",
+    prs: [637],
+    about: "Sign in to Plex here and your other device is signed in without asking; Disconnect here and it is signed out",
+    start: "new-server",
+    needs: ["plex", "twin"],
+    only: ["wide"],
+    wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_ON_TWIN, { on: "twin", see: "Search this server", within: SYNC }, ...PLEX_DISCONNECT, { on: "twin", tap: "Movie Night" }, { on: "twin", tap: "Browse Plex" }, { on: "twin", see: "Sign in with Plex", within: SYNC }],
+  },
   { id: "share-sheet", prs: [588, 617], about: "The native share menu opens from the Share key and stays on screen", manual: "needs the real iOS app: Create and Share in Invite People on iPhone and iPad" },
   { id: "windows-flags", prs: [585], about: "Flag emoji on Windows", manual: "checked by the Windows Edge job in the UI checks (flag-emoji.test.mjs on the Windows runner)" },
   { id: "linux-camera", prs: [629], about: "Camera preview in an unpacked Linux package", manual: "needs the Linux app unpacked from the .deb with a camera" },
