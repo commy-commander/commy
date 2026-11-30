@@ -94,7 +94,7 @@ jobs:
             libdbus-1-dev libpipewire-0.3-dev libwayland-dev libegl-dev libgbm-dev \
             libxdo-dev libssl-dev clang cmake \
             file gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-gl \
-            libgstreamer1.0-dev gstreamer1.0-tools rpm
+            libgstreamer1.0-dev gstreamer1.0-tools rpm xvfb
 
       - name: Choose the GStreamer plugins the AppImage carries
         if: runner.os == 'Linux'
@@ -246,6 +246,7 @@ jobs:
                 || { echo "the .deb does not carry the camera fix plugin"; dpkg-deb -c "$out/Commy_${VERSION}_amd64.deb"; exit 1; }
               [ -x "$deb_root/usr/bin/$LINUX_BINARY" ] \
                 || { echo "the .deb does not install /usr/bin/$LINUX_BINARY"; dpkg-deb -c "$out/Commy_${VERSION}_amd64.deb"; exit 1; }
+              bash "$GITHUB_WORKSPACE/.github/scripts/check-deb-camera-fix.sh" "$deb_root" "$LINUX_BINARY" "$CAMERA_FIX"
               cp "$bundle"/appimage/*.AppImage "$out/Commy_${VERSION}_amd64.AppImage"
               bash "$GITHUB_WORKSPACE/.github/scripts/check-appimage-media.sh" "$out/Commy_${VERSION}_amd64.AppImage"
               cp "$bundle"/rpm/*.rpm "$out/Commy_${VERSION}_x86_64.rpm"
