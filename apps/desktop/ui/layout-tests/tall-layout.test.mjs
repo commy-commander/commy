@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { launchBrowser } from "./browser.mjs";
 import { serveUi } from "./serve.mjs";
 
 async function openPage(browser, url, { width, height, query = "", touch = false, tall = null }) {
@@ -34,7 +34,7 @@ async function choose(page, choice) {
 
 async function withUi(run) {
   const ui = await serveUi();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser();
   try {
     await run(browser, ui.url);
   } finally {

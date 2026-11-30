@@ -96,6 +96,36 @@ jobs:
       - name: node --test
         run: node --test
 
+  windows:
+    name: Windows Edge
+    needs: changes
+    if: needs.changes.outputs.layout == 'true'
+    runs-on: windows-latest
+    env:
+      UI_BROWSER_CHANNEL: msedge
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop/ui/layout-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ">=24.22.1 <25"
+      - name: Install Playwright
+        run: npm ci
+      - name: Flag emoji and Tall Screen Layout in Edge
+        run: node --test flag-emoji.test.mjs tall-layout.test.mjs
+      - name: Feature journeys in Edge
+        if: github.event_name != 'pull_request'
+        run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --out "$RUNNER_TEMP/reach-edge"
+      - name: Keep the journey report
+        if: always() && github.event_name != 'pull_request'
+        uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: reach-edge-windows
+          path: ${{ runner.temp }}/reach-edge
+
   installer:
     name: Installer data folder page
     needs: changes

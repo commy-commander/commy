@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { launchBrowser } from "./browser.mjs";
 import { serveUi } from "./serve.mjs";
 
 const ITALY = "\u{1F1EE}\u{1F1F9}";
 
-async function openWithoutFlagEmoji(browser, url) {
+async function openApp(browser, url, { noFlagEmoji = true } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.goto(`${url}/index.html`);
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && document.getElementById("startup").classList.contains("hidden"));
-  await page.evaluate(() => document.documentElement.classList.add("emoji-flag-font"));
+  if (noFlagEmoji) await page.evaluate(() => document.documentElement.classList.add("emoji-flag-font"));
   return page;
 }
 
@@ -51,11 +51,11 @@ async function flagFace(page) {
   });
 }
 
-async function withApp(check) {
+async function withApp(check, open = {}) {
   const ui = await serveUi();
-  const browser = await chromium.launch();
+  const browser = await launchBrowser();
   try {
-    const page = await openWithoutFlagEmoji(browser, ui.url);
+    const page = await openApp(browser, ui.url, open);
     assert.equal(await flagFace(page), "loaded");
     await check(page);
   } finally {
@@ -100,4 +100,16 @@ test("on a device without flag emoji, the Italy flag in the emoji picker draws f
     }, "#flag-pick");
     assert.ok(drawnFromBundledFlags(fonts), JSON.stringify(fonts));
   });
+});
+
+test("on Windows, which has no flag emoji, the app notices by itself and draws a flag in a channel name from the bundled flag font", { skip: process.platform !== "win32" && "only Windows lacks flag emoji" }, async () => {
+  await withApp(async page => {
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("emoji-flag-font")), true);
+    const fonts = await fontsOnceSettled(page, flag => {
+      const label = document.querySelector("#channel-list .channel-label");
+      label.id = "flag-channel";
+      label.textContent = flag;
+    }, "#flag-channel");
+    assert.ok(drawnFromBundledFlags(fonts), JSON.stringify(fonts));
+  }, { noFlagEmoji: false });
 });

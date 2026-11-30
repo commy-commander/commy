@@ -86,6 +86,8 @@ Some features need a second signed-in device or a friend, so they only run again
 node ux-bench/reach-run.mjs --url https://<staging web client> --profile ~/reach-ana --twin-profile ~/reach-ana-2 --friend-profile ~/reach-ben --friend Ben --shared "<server Ana and Ben share>" --layout desktop,iphone,web
 ```
 
+Set `UI_BROWSER_CHANNEL=msedge` to run the journeys, and the layout tests that use `browser.mjs`, in Microsoft Edge instead of Playwright's Chromium. The Windows desktop app draws with WebView2, which is Edge, so the `Windows Edge` job in the UI checks runs the flag emoji and Tall Screen Layout tests this way on the Windows runner for every UI change, and the journeys on the desktop, narrow desktop and web layouts after each merge to `main`, keeping their report as `reach-edge-windows`.
+
 `reach-device.mjs` needs no packages. Android works through `adb` (uiautomator dumps and taps). iOS works through an Appium server with XCUITest, and finds controls by their accessibility label. The app is restarted before each feature. The first feature that needs a server makes "Reach <time>", and later features reuse it. Without `--answer`, the call checks stop at "the friend answers" and say so. On a device, every typing step saves a screenshot (`<device>__<feature>__typing-N.png`) with the real keyboard up, for a look; steps that only the browser build can do (`choose`, `turn`, `file`) stop with `browser-only`.
 
 The UX flows in `run.mjs` also get a keyboard screen after each step on the touch layouts: the first field in the open sheet is tapped and the same keyboard checks run.

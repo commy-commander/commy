@@ -1,7 +1,7 @@
-import { chromium } from "playwright";
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { BROWSER_CHANNEL, launchBrowser, launchProfile } from "../browser.mjs";
 import { serveUi } from "../serve.mjs";
 import { FEATURES, STARTS, featurePrsSince, runsOn, uncovered } from "./features.mjs";
 import { LAYOUTS, openOn, pickLayouts } from "./layouts.mjs";
@@ -39,7 +39,7 @@ async function openApp(page, url, layout) {
 
 async function openReal(opts, layout, profile = opts.profile) {
   const touch = layout.touch ? { hasTouch: true, isMobile: true } : {};
-  const context = await chromium.launchPersistentContext(resolve(profile), { viewport: layout.viewport, ...touch, locale: "en-US", args: MEDIA });
+  const context = await launchProfile(resolve(profile), { viewport: layout.viewport, ...touch, locale: "en-US", args: MEDIA });
   const page = context.pages()[0] || await context.newPage();
   page.uxEngine = "chromium";
   page.uxCdp = null;
@@ -77,6 +77,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.5 sy
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}img{max-width:100%;border:1px solid var(--line);border-radius:8px}
 .names{color:var(--muted);font-size:13px}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid var(--line);padding:6px 8px}.ok{color:var(--ok)}.bad{color:var(--bad)}
 </style></head><body><main><h1>${escape(head)}</h1>
+<p class="names">Browser: ${escape(BROWSER_CHANNEL || "Chromium")}</p>
 ${missing.length ? `<section><h2>Features with no reach check</h2><p>These feature PRs in this release have no entry in ux-bench/features.mjs: ${missing.map(pr => `#${pr}`).join(", ")}</p></section>` : ""}
 ${cards}
 ${staging.length ? `<section><h2>Run only against staging with a partner</h2><p>These need the real web client and a second signed-in device or a friend (--url, --twin-profile, --friend-profile, --shared), so this run skipped them:</p><ul>${staging.map(feature => `<li>${escape(feature.about)} (${feature.prs.map(pr => `#${pr}`).join(", ")})</li>`).join("")}</ul></section>` : ""}
@@ -97,7 +98,7 @@ async function run() {
   const missing = opts.since ? uncovered(featurePrsSince(opts.since)) : [];
   if (opts.url && (!opts.profile || !opts.friend)) throw new Error("a real web client needs --profile (a signed-in browser profile folder) and --friend");
   const ui = opts.url ? null : await serveUi();
-  const browser = opts.url ? null : await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  const browser = opts.url ? null : await launchBrowser({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
   const real = { server: `Reach ${stamp}`, made: false };
   const rows = [];
@@ -135,7 +136,7 @@ async function run() {
   const manual = features.filter(feature => feature.manual);
   const staging = features.filter(feature => !feature.manual && (feature.needs || []).some(need => !have.includes(need)));
   writeFileSync(join(out, "index.html"), report(rows, missing, manual, staging));
-  writeFileSync(join(out, "results.json"), JSON.stringify({ rows, missing }, null, 2));
+  writeFileSync(join(out, "results.json"), JSON.stringify({ browser: BROWSER_CHANNEL || "chromium", rows, missing }, null, 2));
   for (const pr of missing) console.log(`MISSING feature PR #${pr} has no reach check`);
   console.log(`report: ${join(out, "index.html")}`);
   return rows.some(row => !row.ok || row.problems.length) || missing.length ? 1 : 0;
