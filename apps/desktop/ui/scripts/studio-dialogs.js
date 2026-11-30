@@ -62,7 +62,7 @@ const PEOPLE_LISTS = ["invite-people", "forward-list", "voice-invite-list", "new
 
 const PEOPLE_SEARCHES = ["invite-friend-search", "forward-search", "voice-invite-search", "new-dm-search", "group-search"];
 
-const INVITE_KEYS = { "invite-link-copy": "key primary", "invite-copy": "key" };
+const INVITE_KEYS = { "invite-link-copy": "key primary", "invite-link-plain": "key", "invite-copy": "key", "invite-code-copy": "key" };
 
 const MAKING_DIALOGS = [
   "modal-create-channel",
@@ -372,6 +372,8 @@ function studioInviteParts() {
     const key = document.getElementById(id);
     if (key) studioKeyDress(key, classes);
   }
+  const expiryPick = document.getElementById("invite-expiry-pick");
+  if (expiryPick) studioFieldIcon(expiryPick, "chevron-down", "dsel");
 }
 
 function studioLeavingTitle(modal) {

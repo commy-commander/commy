@@ -103,6 +103,18 @@ function inviteExpiryText(expiresAt) {
     : t(soon ? "ui.this-link-expires-at" : "ui.this-link-expires-on", { when });
 }
 
+function renderInviteExpiryPick(isPublic) {
+  const pick = $("invite-expiry-pick");
+  pick.innerHTML = "";
+  for (const btn of $("invite-expiry").querySelectorAll("button")) {
+    if (btn.dataset.expires === "never" && !isPublic) continue;
+    const option = el("option", "", btn.textContent.trim());
+    option.value = btn.dataset.expires;
+    pick.appendChild(option);
+  }
+  pick.value = inviteExpiry;
+}
+
 function renderInviteExpiry() {
   const isPublic = Boolean(state.currentServer?.public);
   if (inviteExpiry === "never" && !isPublic) inviteExpiry = "7d";
@@ -112,8 +124,11 @@ function renderInviteExpiry() {
     btn.classList.toggle("active", on);
     btn.setAttribute("aria-checked", String(on));
   }
+  renderInviteExpiryPick(isPublic);
   const key = inviteKeyLabels().dialog;
   $("invite-link-copy").textContent = key;
+  $("invite-link-plain").classList.toggle("hidden", !inviteShareHere());
+  $("modal-invite").classList.toggle("link-made", inviteLinkShown);
   if (!inviteLinkShown) {
     $("invite-expiry-note").textContent = inviteExpiry === "never"
       ? t("ui.invite-key-never-expires", { key })
@@ -121,8 +136,14 @@ function renderInviteExpiry() {
   }
 }
 
+function showInviteCode(open) {
+  $("modal-invite").classList.toggle("code-open", open);
+  $("invite-code-toggle").setAttribute("aria-expanded", String(open));
+}
+
 function resetInviteDialog() {
   inviteLinkShown = false;
+  showInviteCode(false);
   renderInviteExpiry();
 }
 
@@ -131,16 +152,16 @@ async function makeInviteLink() {
   $("invite-text").value = invite.url;
   $("invite-expiry-note").textContent = inviteExpiryText(invite.expires_at);
   inviteLinkShown = true;
+  $("modal-invite").classList.add("link-made");
   return invite.url;
 }
 
-async function copyInviteLink() {
+async function giveInviteLink(button, share) {
   if (!state.currentServer) return;
-  const button = $("invite-link-copy");
   button.disabled = true;
   try {
     const url = await makeInviteLink();
-    if (inviteShareHere()) await shareFullInviteLink(url, state.currentServer?.name, button);
+    if (share) await shareFullInviteLink(url, state.currentServer?.name, button);
     else {
       await navigator.clipboard.writeText(url);
       toast(t("ui.invite-link-copied"));
@@ -152,20 +173,30 @@ async function copyInviteLink() {
   }
 }
 
-for (const btn of $("invite-expiry").querySelectorAll("button")) {
-  btn.onclick = async () => {
-    if (btn.dataset.expires === inviteExpiry) return;
-    inviteExpiry = btn.dataset.expires;
-    renderInviteExpiry();
-    if (inviteLinkShown && state.currentServer) {
-      try {
-        await makeInviteLink();
-      } catch (e) {
-        toast(String(e));
-      }
-    }
-  };
+function copyInviteLink() {
+  return giveInviteLink($("invite-link-copy"), Boolean(inviteShareHere()));
 }
+
+async function pickInviteExpiry(expires) {
+  if (expires === inviteExpiry) return;
+  inviteExpiry = expires;
+  renderInviteExpiry();
+  if (inviteLinkShown && state.currentServer) {
+    try {
+      await makeInviteLink();
+    } catch (e) {
+      toast(String(e));
+    }
+  }
+}
+
+for (const btn of $("invite-expiry").querySelectorAll("button")) {
+  btn.onclick = () => pickInviteExpiry(btn.dataset.expires);
+}
+$("invite-expiry-pick").onchange = e => pickInviteExpiry(e.target.value);
+$("invite-link-plain").onclick = () => giveInviteLink($("invite-link-plain"), false);
+$("invite-code-toggle").onclick = () => showInviteCode(!$("modal-invite").classList.contains("code-open"));
+$("invite-code-copy").onclick = () => $("invite-copy").click();
 
 const ONBOARDING_MODALS = ["modal-signin", "modal-claim", "modal-username"];
 

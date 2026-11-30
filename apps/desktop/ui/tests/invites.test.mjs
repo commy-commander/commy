@@ -103,7 +103,8 @@ test("every invite key on the phone hands the whole link, key and all, to the sh
   const link = readFileSync(join(repo, "apps", "desktop", "ui", "scripts", "invite-link.js"), "utf8");
   assert.match(app, /await shareFullInviteLink\(invite\.url, server\.name, button\);/);
   assert.match(app, /await shareFullInviteLink\(await invoke\("invite_full_link", \{ serverId: server\.id, origin: invite\.origin, code: invite\.code \}\), server\.name, button\);/);
-  assert.match(link, /if \(inviteShareHere\(\)\) await shareFullInviteLink\(url, state\.currentServer\?\.name, button\);/);
+  assert.match(link, /if \(share\) await shareFullInviteLink\(url, state\.currentServer\?\.name, button\);/);
+  assert.match(link, /return giveInviteLink\(\$\("invite-link-copy"\), Boolean\(inviteShareHere\(\)\)\);/);
   assert.match(app, /if \(way !== "app"\) return navigator\.share\(\{ title, url \}\);\n\s+const spot = shareSpot\(from\?\.getBoundingClientRect\(\)\);\n\s+document\.activeElement\?\.blur\?\.\(\);\n\s+await invoke\("share_link", \{ url, title, from: spot \}\);/);
   const rust = readFileSync(join(repo, "apps", "desktop", "src-tauri", "src", "lib.rs"), "utf8");
   assert.ok(rust.includes("share_sheet::share_link,"));

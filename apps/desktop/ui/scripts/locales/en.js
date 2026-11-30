@@ -395,6 +395,7 @@ const LOCALE_EN = {
   "ui.search-friends-to-invite": "Search friends to invite",
   "ui.invite": "Invite",
   "ui.copy-invite-link": "Copy Invite Link",
+  "ui.invite-code": "Invite code",
   "ui.copy-invite-code": "Copy Invite Code",
   "ui.add-a-bot": "Add a Bot",
   "ui.a-bot-runs-as-its-own-member-on-a": "A bot runs as its own member on a computer or server that stays on, such as your PC, a home server or a small VPS. Commy does not host bots.",

@@ -442,6 +442,13 @@ html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sideba
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .section-head.pt-community + .channel.sidebar-link { margin-left: 10px; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link .channel-icon { width: 18px; height: 18px; color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link .channel-icon svg { width: 18px !important; height: 18px !important; }
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link.sidebar-invite {
+  color: var(--on-ink);
+  background: var(--on-fill);
+  box-shadow: var(--on-lift);
+}
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link.sidebar-invite .channel-icon { color: inherit; }
+html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link.sidebar-invite:active { background: var(--on-fill); filter: brightness(.94); }
 
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.voice-channel.pt-busy { height: 58px; min-height: 58px; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.voice-channel.pt-busy {

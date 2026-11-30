@@ -5631,6 +5631,7 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .invite-expiry .segmented button { padding: 8px 6px; }
 .invite-expiry-note { margin: -4px 0 12px; min-height: 18px; }
 .invite-actions button { flex: 1; min-width: 0; }
+:root:not([data-look="studio"][data-fit="slim"]) :is(.sidebar-invite, .invite-expiry-pick, .invite-expiry .dsel, #invite-link-plain, .invite-code-toggle, #invite-code-copy) { display: none !important; }
 #modal-invite-link .sw-head { margin-bottom: 14px; }
 
 .modal.modal-signin { width: min(440px, calc(100vw - 32px)); text-align: center; }

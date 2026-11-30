@@ -13855,6 +13855,7 @@ function renderServerExtras(list, server) {
   if (linksCollapsed && server.needs_rules) linksHead.appendChild(el("span", "sidebar-link-badge", t("ui.accept")));
   list.appendChild(linksHead);
   if (!linksCollapsed) {
+    if (server.can_invite) list.appendChild(sidebarInviteLink());
     const events = el("div", "channel sidebar-link");
     events.appendChild(el("span", "channel-icon")).appendChild(svgIcon("calendar", 18));
     events.appendChild(el("span", "channel-label", upcoming ? t("ui.event", { upcoming, value: upcoming === 1 ? "" : "s" }) : t("ui.events")));
@@ -13886,6 +13887,15 @@ function renderServerExtras(list, server) {
     list.appendChild(tip);
   }
   list.appendChild(el("div", "sidebar-sep"));
+}
+
+function sidebarInviteLink() {
+  const invite = el("div", "channel sidebar-link sidebar-invite");
+  invite.setAttribute("role", "button");
+  invite.appendChild(el("span", "channel-icon")).appendChild(svgIcon("friendAdd", 18));
+  invite.appendChild(el("span", "sidebar-invite-word", t("ui.invite")));
+  invite.onclick = () => $("invite-btn").click();
+  return invite;
 }
 
 const rulesPrompted = new Set();

@@ -209,7 +209,7 @@ test("picking people: rows on the slab, search with its icon, glass invite keys"
   assert.equal(inviteRowKey("Invite", false), "key sm");
   assert.equal(inviteRowKey("Sent", true), "sent");
   assert.equal(inviteRowKey("Sent", false), "key sm");
-  assert.deepEqual(INVITE_KEYS, { "invite-link-copy": "key primary", "invite-copy": "key" });
+  assert.deepEqual(INVITE_KEYS, { "invite-link-copy": "key primary", "invite-link-plain": "key", "invite-copy": "key", "invite-code-copy": "key" });
   assert.ok(css.includes(`${DR}#modal-invite { width: min(560px, calc(100vw - 48px)); }`));
   assert.match(rule(`${D} > .people-list > .person-row`), /min-height: 54px;/);
   assert.match(rule(`${D} > .people-list > .person-row`), /border-radius: var\(--radius-pill\);/);

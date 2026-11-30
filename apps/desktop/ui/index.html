@@ -857,15 +857,19 @@
           <button data-expires="30d" role="radio"><strong data-i18n="ui.30-days">30 days</strong></button>
           <button data-expires="never" role="radio" id="invite-expiry-never"><strong data-i18n="ui.never">Never</strong></button>
         </div>
+        <select id="invite-expiry-pick" class="invite-expiry-pick" aria-labelledby="invite-expiry-label"></select>
       </div>
       <input id="invite-friend-search" type="text" autocomplete="off" placeholder="Search friends to invite" data-i18n-placeholder="ui.search-friends-to-invite" aria-label="Search friends to invite" data-i18n-aria-label="ui.search-friends-to-invite" />
       <div class="people-list invite-people" id="invite-people"></div>
+      <button type="button" class="invite-code-toggle" id="invite-code-toggle" aria-expanded="false" aria-controls="invite-text" data-i18n="ui.invite-code">Invite code</button>
       <textarea id="invite-text" class="invite-field" readonly rows="3" aria-label="Invite" data-i18n-aria-label="ui.invite"></textarea>
       <div class="setting-sub invite-expiry-note" id="invite-expiry-note"></div>
       <div class="invite-actions">
         <button class="btn-primary" id="invite-link-copy" data-i18n="ui.copy-invite-link">Copy Invite Link</button>
+        <button class="btn-secondary" id="invite-link-plain" data-i18n="ui.copy-link">Copy Link</button>
         <button class="btn-secondary" id="invite-copy" data-i18n="ui.copy-invite-code">Copy Invite Code</button>
       </div>
+      <button class="btn-secondary" id="invite-code-copy" data-i18n="ui.copy-invite-code">Copy Invite Code</button>
     </div>
 
     <div class="modal modal-wide hidden" id="modal-add-bot" role="dialog" aria-labelledby="add-bot-title">
