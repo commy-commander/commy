@@ -78,6 +78,10 @@ pub struct PlayView {
     pub duration_ms: Option<u64>,
     pub audio: Vec<TrackView>,
     pub subtitles: Vec<TrackView>,
+    pub show_key: Option<String>,
+    pub season_key: Option<String>,
+    pub season: Option<u32>,
+    pub index: Option<u32>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -97,7 +101,20 @@ pub fn play_view(path: String, session: Option<String>, item: &Item) -> PlayView
             first.picked = true;
         }
     }
-    PlayView { path, hls: session.is_some(), session, title: item.display_title(), duration_ms: item.duration, audio, subtitles: tracks(TrackKind::Subtitle) }
+    let episode = item.kind() == ItemKind::Episode;
+    PlayView {
+        path,
+        hls: session.is_some(),
+        session,
+        title: item.display_title(),
+        duration_ms: item.duration,
+        audio,
+        subtitles: tracks(TrackKind::Subtitle),
+        show_key: item.show_key().map(str::to_string),
+        season_key: item.parent_rating_key.clone().filter(|_| episode),
+        season: item.parent_index.filter(|_| episode),
+        index: item.index.filter(|_| episode),
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
@@ -247,6 +264,17 @@ mod tests {
         assert_eq!(choice.fit(false), Fit { hevc: false, max_kbps: Some(4000), max_height: Some(720) });
         assert_eq!((choice.audio_pick(), choice.subtitle_pick()), (Pick::Keep, Pick::Off));
         assert_eq!(serde_json::from_str::<PlayChoice>("{}").unwrap(), PlayChoice::default());
+        assert_eq!((view.show_key, view.season_key, view.season, view.index), (None, None, None, None));
+    }
+
+    #[test]
+    fn an_episode_tells_where_it_sits_so_the_next_one_can_be_found() {
+        let body = r#"{"MediaContainer":{"Metadata":[{"ratingKey":"3011","title":"Tin Harbor","type":"episode","index":2,"parentIndex":1,
+          "parentRatingKey":"3001","grandparentRatingKey":"300","grandparentTitle":"Paper Moons"}]}}"#;
+        let view = play_view("/x".into(), None, &first_item(body).unwrap());
+        assert_eq!(view.show_key.as_deref(), Some("300"));
+        assert_eq!(view.season_key.as_deref(), Some("3001"));
+        assert_eq!((view.season, view.index), (Some(1), Some(2)));
     }
 
     #[test]

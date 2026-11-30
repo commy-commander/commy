@@ -265,6 +265,7 @@ function mockSeed() {
       ch("Lounge", "voice"),
       ch("after-dark", "text", "Grown-up talk, after hours"),
       ch("Town Hall", "stage"),
+      ...(/[?&]moviechannel\b/.test(location.search) ? [{ ...ch("Movie Night", "voice"), activity_channel: { kind: "plex", plex: null, autoplay_off: false } }] : []),
     ],
     members: [
       { id: "m1", name: "ferris", presence: "online", custom_status: "heads down", about: "Crab by day, raid lead by night.", profile_policy: "friends",
@@ -1047,6 +1048,22 @@ async function mockInvoke(cmd, args = {}) {
       c.send_roles = [...args.sendRoles];
       return null;
     }
+    case "set_channel_activity": {
+      const c = mock.servers[args.serverId].channels.find(ch => ch.id === args.channelId);
+      if (!c || c.kind !== "voice") throw "only voice channels can become activity channels";
+      if (mock.plainMember) throw "you need the Manage Channels permission to edit channels";
+      const plex = args.kind === "plex" && args.plexServer && args.plexLibrary ? { server: args.plexServer, library: args.plexLibrary } : null;
+      c.activity_channel = args.kind ? { kind: args.kind, plex, autoplay_off: Boolean(c.activity_channel && c.activity_channel.autoplay_off) } : null;
+      return null;
+    }
+    case "set_channel_autoplay": {
+      const s = mock.servers[args.serverId];
+      const c = s && s.channels.find(ch => ch.kind === "voice" && (ch.voice_user_ids || []).includes("me"));
+      if (!c) throw "join a voice channel first";
+      if (!c.activity_channel) throw "auto-play is only in activity channels";
+      c.activity_channel.autoplay_off = !args.on;
+      return null;
+    }
     case "set_channel_kind": {
       const c = mock.servers[args.serverId].channels.find(ch => ch.id === args.channelId);
       c.kind = args.kind;
@@ -1201,6 +1218,7 @@ async function mockInvoke(cmd, args = {}) {
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
       if (!channel) throw "join a voice channel first";
+      if (args.activity && channel.activity_channel && channel.activity_channel.kind === "plex") throw "this channel only plays Plex";
       if (args.activity && channel.activity && channel.activity.id !== args.activity.id && channel.activity.starter !== "me" && mock.plainMember) {
         throw "another activity is already running in this channel";
       }
@@ -1404,11 +1422,15 @@ async function mockInvoke(cmd, args = {}) {
       if (listing) mock.directory = (mock.directory || []).map(l => l.code === listing.code ? { ...l, name: args.name } : l);
       return null;
     }
-    case "create_channel":
+    case "create_channel": {
+      const pick = isActivityCreateKind(args.kind) ? args.kind.slice(ACTIVITY_KIND_PREFIX.length) : null;
+      if (pick && !ACTIVITY_CHANNEL_PICKS.includes(pick)) throw "activity channels play plex or watch";
       mock.servers[args.serverId].channels.push({
-        id: crypto.randomUUID(), name: args.name, kind: args.kind, topic: null, voice_users: [],
+        id: crypto.randomUUID(), name: args.name, kind: pick ? "voice" : args.kind, topic: null, voice_users: [],
+        ...(pick ? { activity_channel: { kind: pick, plex: null, autoplay_off: false } } : {}),
       });
       return null;
+    }
     case "edit_message": {
       const m = (mock.messages[args.channelId] || []).find(x => x.id === args.messageId);
       m.content = args.content;
@@ -2378,7 +2400,7 @@ function svgIcon(name, size = 20) {
 }
 
 function voiceKindIcon(kind, size = 18) {
-  return svgIcon(kind === "stage" ? "stage" : "speaker", size);
+  return svgIcon(kind === "stage" ? "stage" : kind === ACTIVITY_CREATE_KIND ? "movie" : "speaker", size);
 }
 
 function setIcon(button, name, size = 20) {
@@ -4599,6 +4621,7 @@ function channelHeaderMark(channel) {
 
 function channelKindMark(kind, size = 16) {
   if (kind === "voice") return svgIcon("speaker", size);
+  if (kind === ACTIVITY_CREATE_KIND) return svgIcon("movie", size);
   if (kind === "stage") return svgIcon("stage", size);
   if (kind === "category") return svgIcon("chevronDown", size);
   if (kind === "announcement") return svgIcon("megaphone", size);
@@ -4669,8 +4692,10 @@ function textChannelRow(channel, canCreate, pinned = false) {
 function voiceChannelRow(channel, canCreate, pinned = false) {
   const row = el("div", "channel voice-channel");
   row.dataset.room = channel.id;
+  const pinnedHere = isActivityChannel(channel);
+  if (pinnedHere) row.classList.add("activity-channel");
   const icon = el("span", "channel-icon");
-  icon.appendChild(voiceKindIcon(channel.kind, 18));
+  icon.appendChild(voiceKindIcon(pinnedHere ? ACTIVITY_CREATE_KIND : channel.kind, 18));
   row.appendChild(icon);
   row.appendChild(channelNameNode(channel, "channel-label"));
   channelLockMark(row, channel);
@@ -4688,7 +4713,7 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
     const pill = el("span", "voice-activity-pill");
     pill.appendChild(svgIcon(activityKindInfo(running).icon, 12));
     pill.appendChild(el("span", null, activityPillLabel(running)));
-    pill.title = t("ui.is-running-here", { value: activityName(running) });
+    pill.title = pinnedHere ? watchTitle(running) : t("ui.is-running-here", { value: activityName(running) });
     if (studioDesk() && channel.id === state.voiceChannelId && activityUi.run) {
       pill.classList.add("mine");
       pill.onclick = e => {
@@ -9157,7 +9182,9 @@ function openChannelSettings(channelId, tab = "overview") {
   const voice = isVoiceKind(channel.kind);
   const announcement = channel.kind === "announcement";
   $("channel-settings-title").replaceChildren(...(voice || isForumChannel(channel) ? [] : [document.createTextNode("# ")]), channelNameNode(channel));
-  $("channel-edit-prefix").replaceChildren(channelKindMark(channel.kind, 16));
+  $("channel-edit-prefix").replaceChildren(channelKindMark(isActivityChannel(channel) ? ACTIVITY_CREATE_KIND : channel.kind, 16));
+  $("channel-activity-row").classList.toggle("hidden", channel.kind !== "voice");
+  $("channel-edit-activity").value = pinnedActivity(channel) || "";
   $("channel-announce-row").classList.toggle("hidden", voice || isForumChannel(channel));
   $("channel-edit-announce").checked = announcement;
   $("channel-sensitive-row").classList.toggle("hidden", !holdsMessages(channel));
@@ -9459,6 +9486,8 @@ async function confirmDeleteChannel() {
 
 let createChannelKind = "text";
 
+let createActivityPick = ACTIVITY_CHANNEL_PICKS[0];
+
 let createChannelParent = null;
 
 function openCreateChannel(kind, parent = null) {
@@ -9477,12 +9506,32 @@ function setCreateChannelKind(kind) {
   for (const opt of $("create-channel-kinds").querySelectorAll(".kind-option")) {
     opt.classList.toggle("active", opt.dataset.kind === kind);
   }
+  $("create-activity-picks").classList.toggle("hidden", kind !== ACTIVITY_CREATE_KIND);
+  paintCreateActivityPicks();
   $("create-channel-prefix").replaceChildren(channelKindMark(kind, 16));
   $("create-channel-name").placeholder = channelNamePlaceholder(kind);
   syncCreateChannelName();
 }
 
+function setCreateActivityPick(pick) {
+  createActivityPick = pick;
+  paintCreateActivityPicks();
+}
+
+function paintCreateActivityPicks() {
+  for (const opt of $("create-activity-picks").querySelectorAll(".kind-option")) {
+    const on = opt.dataset.pick === createActivityPick;
+    opt.classList.toggle("active", on);
+    opt.setAttribute("aria-checked", String(on));
+  }
+}
+
+function createKindToSend() {
+  return createChannelKind === ACTIVITY_CREATE_KIND ? activityCreateKind(createActivityPick) : createChannelKind;
+}
+
 function channelNamePlaceholder(kind) {
+  if (kind === ACTIVITY_CREATE_KIND) return t("ui.movie-night");
   const stageHint = stageCreateHint(kind);
   return stageHint ? stageHint.placeholder : kind === "voice" ? t("ui.hangout") : kind === "category" ? t("ui.games") : kind === "announcement" ? "news" : kind === "forum" ? "ideas" : kind === "drive" ? "shared-files" : "new-channel";
 }
@@ -9509,7 +9558,7 @@ async function saveCreateChannel() {
   const name = composeChannelName(channelNameDrafts.create, $("create-channel-name").value, kindHoldsMessages(createChannelKind));
   if (!name || !state.currentServer) return;
   try {
-    await createServerChannel(state.currentServer.id, name, createChannelKind, createChannelParent);
+    await createServerChannel(state.currentServer.id, name, createKindToSend(), createChannelParent);
     hideModals();
     toast(t("ui.created", { value: createChannelKind === "text" ? "#" : "", name }));
     await refreshCurrentServer();
@@ -20640,12 +20689,14 @@ const activityUi = {
   soundTriedAt: 0,
   plexBrowse: freshPlexBrowse(),
   plexPick: null,
+  pinnedRoom: null,
+  next: null,
 };
 
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [] };
+  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], episode: null };
 }
 
 function freshPlexBrowse() {
@@ -20702,8 +20753,23 @@ function activityChannelView() {
   return server.channels.find(c => c.id === state.voiceChannelId) || null;
 }
 
+function activityRoomOf(channel) {
+  return { pinned: pinnedActivity(channel), autoplay: channelAutoplay(channel), people: (channel && channel.voice_user_ids) || [], plex: rememberedPlexPlace(channel) };
+}
+
+function voiceRoomFacts() {
+  const channel = activityChannelView();
+  if (channel && state.voiceServer) state.voiceServer.room = activityRoomOf(channel);
+  return (state.voiceServer && state.voiceServer.room) || activityRoomOf(null);
+}
+
+function voicePinned() {
+  return voiceRoomFacts().pinned;
+}
+
 function reconcileActivity() {
   if (!state.voiceChannelId || !state.voiceServer) {
+    activityUi.pinnedRoom = null;
     if (activityUi.run) endActivityLocally(null);
     renderActivityUi();
     return;
@@ -20712,6 +20778,12 @@ function reconcileActivity() {
   if (!channel) {
     renderActivityUi();
     return;
+  }
+  const pinned = voiceRoomFacts().pinned;
+  if (!pinned) activityUi.pinnedRoom = null;
+  else if (activityUi.pinnedRoom !== channel.id) {
+    activityUi.pinnedRoom = channel.id;
+    activityUi.open = true;
   }
   const current = channel.activity || mediaActivity(channel.media_watch) || null;
   if (current && (!activityUi.run || activityUi.run.id !== current.id)) adoptActivity(current, null);
@@ -20725,16 +20797,21 @@ function adoptActivity(activity, by) {
   const nextVideo = carried ? watchYouTubeId(activity) : null;
   if (nextVideo && activityUi.yt.ready && activityUi.yt.frame) switchYouTubeVideo(nextVideo);
   else releaseActivityVideo();
+  cancelNextEpisode();
   activityUi.run = newActivityRun(activity);
   const me = activityMe();
+  const pinned = Boolean(voicePinned());
   if (carried) {
     activityUi.run.participants = carriedParticipants(previous, activity);
     activityUi.queue = queueAfterHead(activityUi.queue);
     if (activityUi.youtubeAllowedRun === previous.id) activityUi.youtubeAllowedRun = activity.id;
   } else {
     activityUi.queue = freshQueue();
-    activityUi.open = activity.starter === me;
-    if (activity.starter !== me && !isParticipant(activityUi.run, me)) inviteToActivity(activity);
+    activityUi.open = activity.starter === me || pinned;
+    if (activity.starter !== me && !isParticipant(activityUi.run, me)) {
+      if (pinned) sendActivityInput("join");
+      else inviteToActivity(activity);
+    }
   }
   renderActivityUi();
 }
@@ -20783,9 +20860,10 @@ function inviteToActivity(activity) {
 
 function endActivityLocally(by) {
   const was = activityUi.run;
+  cancelNextEpisode();
   activityUi.run = null;
   activityUi.queue = freshQueue();
-  activityUi.open = false;
+  activityUi.open = Boolean(state.voiceChannelId && voicePinned());
   releaseActivityVideo();
   shareWatchTitle("");
   if (was && by && by !== activityMe()) toast(t("ui.ended-activity", { name: activityMemberName(by), activity: activityName(was.activity) }));
@@ -20922,6 +21000,7 @@ function onActivityWatchEnded() {
   if (!run || run.kind !== "watch" || !isParticipant(run, activityMe())) return;
   if (!firstEndOf(activityUi.endedRun, run)) return;
   activityUi.endedRun = run.id;
+  if (watchSourceKind(run.activity) === "plex" && voicePinned()) queueNextEpisode(run);
   if (keepsQueue(run)) {
     if (activityUi.queue.items.length) advanceActivityQueue();
     else sendActivityInput({ playback: { playing: false, position: activityPlayerTime(run), at: Date.now() } });
@@ -21106,6 +21185,7 @@ function voiceServerAllowsActivities() {
   const vs = state.voiceServer;
   if (inDmCall()) return true;
   if (!vs || !vs.id) return false;
+  if (voicePinned()) return true;
   const current = state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
   return Boolean(current ? current.activities_enabled : vs.activities_enabled);
 }
@@ -21132,29 +21212,54 @@ function activityPlaysHere(run, me) {
   return Boolean(activityUi.yt.frame) || activityVideoLoaded($("activity-video"));
 }
 
+function activityIdleHere() {
+  return !activityUi.run && Boolean(state.voiceChannelId) && Boolean(state.voiceServer) && !state.voiceServer.call && Boolean(voicePinned());
+}
+
+function renderActivityIdle() {
+  const pinned = voicePinned();
+  $("activity-icon").replaceChildren(svgIcon("movie", 20));
+  $("activity-title").textContent = (state.voiceServer && state.voiceServer.channelName) || t("ui.activity");
+  $("activity-sub").textContent = pinned === "plex" ? t("ui.plex") : t("ui.watch-together");
+  $("activity-people").replaceChildren();
+  for (const id of ["activity-join", "activity-leave", "activity-end"]) $(id).classList.add("hidden");
+  setIcon($("activity-close"), "chevronDown", 18);
+  $("activity-game").classList.add("hidden");
+  $("activity-watch").classList.add("hidden");
+  $("activity-idle-icon").replaceChildren(svgIcon("movie", 40));
+  $("activity-idle-pick").textContent = pinned === "plex" ? t("ui.browse-plex") : t("ui.pick-a-video");
+}
+
 function renderActivityPanel() {
   const panel = $("activity-panel");
   const run = activityUi.run;
-  const shown = Boolean(run && activityUi.open);
+  const idle = activityUi.open && activityIdleHere();
+  const shown = Boolean(run && activityUi.open) || idle;
   const mini = !shown && activityPlaysHere(run, activityMe());
   panel.classList.toggle("hidden", !shown && !mini);
   panel.classList.toggle("mini", mini);
+  panel.classList.toggle("idle", idle);
   $("activity-expand").classList.toggle("hidden", !mini);
   $("activity-full").classList.toggle("hidden", mini || !activityFullFits());
   if (!shown && activityFullOn()) leaveActivityFull();
   if (!shown && !mini) return;
+  $("activity-idle").classList.toggle("hidden", !idle);
+  if (idle) return renderActivityIdle();
   const me = activityMe();
   const info = activityKindInfo(run.activity);
   $("activity-icon").replaceChildren(svgIcon(info ? info.icon : "gamepad", 20));
-  $("activity-title").textContent = activityName(run.activity);
+  const roomName = voicePinned() && state.voiceServer ? state.voiceServer.channelName : null;
+  $("activity-title").textContent = roomName || activityName(run.activity);
   $("activity-sub").textContent = t("ui.started-by", { value: activityMemberName(run.starter) });
   renderActivityPeople(run);
   const joined = isParticipant(run, me);
   const starter = run.starter === me;
+  const pinned = Boolean(voicePinned());
   $("activity-join").classList.toggle("hidden", joined);
-  $("activity-leave").classList.toggle("hidden", !joined);
+  $("activity-leave").classList.toggle("hidden", !joined || pinned);
   $("activity-leave").classList.toggle("ghost", starter);
   $("activity-leave").disabled = starter;
+  $("activity-end").classList.remove("hidden");
   const mayEnd = inDmCall() || canEndActivity(run, me, state.currentServer);
   $("activity-end").classList.toggle("ghost", !mayEnd);
   $("activity-end").disabled = !mayEnd;
@@ -21241,6 +21346,7 @@ function renderActivityWatch(run, me) {
   $("activity-youtube").classList.toggle("hidden", !youtube);
   $("activity-watch-open").classList.toggle("hidden", !youtube);
   $("activity-queue").classList.toggle("hidden", kind === "plex");
+  renderActivityAutoplay(run, me, kind);
   renderActivityQueue(run, me);
   if (youtube) renderActivityYouTube(run, me);
   else if (kind === "plex") {
@@ -21253,6 +21359,117 @@ function renderActivityWatch(run, me) {
     showActivityScreenNote(blocked ? WEB_DIRECT_LINK_NOTE : "", false);
   }
   renderActivitySyncLabel(run);
+}
+
+function renderActivityAutoplay(run, me, kind) {
+  const facts = voiceRoomFacts();
+  const key = $("activity-autoplay");
+  key.classList.toggle("hidden", !facts.pinned || kind !== "plex" || !isParticipant(run, me));
+  key.classList.toggle("on", facts.autoplay);
+  key.setAttribute("aria-pressed", String(facts.autoplay));
+  if (activityUi.next && !facts.autoplay) cancelNextEpisode();
+  renderNextEpisode();
+}
+
+async function setVoiceAutoplay(on) {
+  if (!state.voiceServer) return;
+  try {
+    await invoke("set_channel_autoplay", { serverId: state.voiceServer.id, on });
+    if (state.voiceServer.room) state.voiceServer.room.autoplay = on;
+    if (!on) cancelNextEpisode();
+    toast(on ? t("ui.auto-play-is-on-for-everyone-here") : t("ui.auto-play-is-off-for-everyone-here"));
+    if (state.currentServer && state.currentServer.id === state.voiceServer.id) await refreshCurrentServer();
+  } catch (e) {
+    toast(String(e));
+  }
+  renderActivityUi();
+}
+
+function plexChildrenOf(library, key) {
+  return invoke("plex_browse", { server: library, place: { at: "children", key } }).then(view => (view && view.items) || []);
+}
+
+async function findNextEpisode(library, place) {
+  if (place.seasonKey) {
+    const next = nextEpisodeIn(await plexChildrenOf(library, place.seasonKey), place.index);
+    if (next) return next;
+  }
+  const season = seasonAfter(await plexChildrenOf(library, place.show), place.season);
+  return season ? nextEpisodeIn(await plexChildrenOf(library, season.key), 0) : null;
+}
+
+const AUTOPLAY_FALLBACK_MS = 6000;
+
+async function queueNextEpisode(run) {
+  const plex = watchPlex(run.activity);
+  const place = activityUi.plex.episode;
+  if (!plex || !place || !voiceRoomFacts().autoplay || activityUi.queue.items.length) return;
+  let item = null;
+  try {
+    item = await findNextEpisode(plex.library, place);
+  } catch {
+    return;
+  }
+  if (!item || !activityUi.run || activityUi.run.id !== run.id || !voiceRoomFacts().autoplay) return;
+  cancelNextEpisode();
+  const wait = AUTOPLAY_COUNTDOWN_SECS * 1000;
+  activityUi.next = { run: run.id, library: plex.library, item, endsAt: Date.now() + wait, timer: setTimeout(() => playNextEpisode(false), wait), ticker: setInterval(renderNextEpisode, 1000) };
+  renderNextEpisode();
+}
+
+function cancelNextEpisode() {
+  const next = activityUi.next;
+  if (!next) return;
+  clearTimeout(next.timer);
+  clearInterval(next.ticker);
+  activityUi.next = null;
+  renderNextEpisode();
+}
+
+async function playNextEpisode(now, fallback = false) {
+  const next = activityUi.next;
+  const run = activityUi.run;
+  if (!next || !run || run.id !== next.run || !state.voiceServer) return cancelNextEpisode();
+  const facts = voiceRoomFacts();
+  if (!now && !facts.autoplay) return cancelNextEpisode();
+  if (!now && !fallback && autoplayDriver(run.starter, activityParticipants(run), facts.people) !== activityMe()) {
+    clearTimeout(next.timer);
+    next.timer = setTimeout(() => playNextEpisode(false, true), AUTOPLAY_FALLBACK_MS);
+    return renderNextEpisode();
+  }
+  cancelNextEpisode();
+  const activity = makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchPlexSource(next.library, next.item.key, next.item.title));
+  try {
+    await invoke("set_media_watch", { serverId: state.voiceServer.id, watch: mediaWatchOf(activity) });
+  } catch (e) {
+    toast(String(e));
+    return;
+  }
+  if (!activityUi.run || activityUi.run.id !== activity.id) adoptActivity(activity, activityMe());
+  activityUi.open = true;
+  renderActivityUi();
+}
+
+function nextEpisodeLabel(item) {
+  const name = item.name || item.title;
+  if (item.index == null) return name;
+  return item.season != null ? t("ui.season-episode-title", { season: item.season, number: item.index, title: name }) : t("ui.episode-number", { number: item.index, title: name });
+}
+
+function renderNextEpisode() {
+  const next = activityUi.next;
+  const run = activityUi.run;
+  const live = Boolean(next && run && run.id === next.run);
+  $("activity-next").classList.toggle("hidden", !live);
+  if (!live) return;
+  const left = countdownLeft(next.endsAt, Date.now());
+  $("activity-next-when").textContent = left ? t("ui.next-episode-in", { count: left }) : t("ui.starting-the-next-episode");
+  $("activity-next-title").textContent = nextEpisodeLabel(next.item);
+  const art = $("activity-next-art");
+  if (art.dataset.key !== next.item.key) {
+    art.dataset.key = next.item.key;
+    art.replaceChildren(plexArt("activity-plex-still", next.item.still || next.item.art));
+  }
 }
 
 function renderActivityYouTube(run, me) {
@@ -21583,6 +21800,7 @@ async function loadPlexVideo(run, plex, picks = {}) {
     activityUi.plex.session = stream.session || null;
     activityUi.plex.audio = stream.audio || [];
     activityUi.plex.subtitles = stream.subtitles || [];
+    activityUi.plex.episode = episodePlace(stream);
     await attachPlexStream($("activity-video"), stream, load);
     if (current()) activityUi.plex.error = null;
   } catch (e) {
@@ -21740,11 +21958,14 @@ async function openPlexPicker() {
       browse.error = String(e);
     }
   }
+  const kept = voiceRoomFacts().plex;
+  const keptHere = Boolean(kept && browse.servers.some(server => server.id === kept.server));
+  if (keptHere) browse.server = kept.server;
   renderPlexPicker();
-  if (browse.server) await choosePlexServer(browse.server);
+  if (browse.server) await choosePlexServer(browse.server, keptHere ? { at: "library", key: kept.library, start: 0 } : undefined);
 }
 
-async function choosePlexServer(server) {
+async function choosePlexServer(server, place = { at: "continue" }) {
   const browse = activityUi.plexBrowse;
   browse.server = server;
   browse.sections = [];
@@ -21753,7 +21974,33 @@ async function choosePlexServer(server) {
   } catch (e) {
     browse.error = String(e);
   }
-  await browsePlex({ at: "continue" });
+  await browsePlex(place);
+}
+
+function paintPlexRemember(browsing, show) {
+  const browse = activityUi.plexBrowse;
+  const key = $("activity-plex-remember");
+  const room = activityChannelView();
+  const facts = voiceRoomFacts();
+  const may = facts.pinned === "plex" && Boolean(room) && Boolean(state.currentServer && state.currentServer.can_manage_channels);
+  key.classList.toggle("hidden", !may || !browsing || Boolean(show) || browse.place.at !== "library");
+  const here = Boolean(facts.plex && facts.plex.server === browse.server && facts.plex.library === browse.place.key);
+  key.disabled = here;
+  key.textContent = here ? t("ui.this-channel-opens-here") : t("ui.open-here-next-time");
+}
+
+async function rememberPlexPlace() {
+  const browse = activityUi.plexBrowse;
+  const room = activityChannelView();
+  if (!room || !state.voiceServer || browse.place.at !== "library") return;
+  try {
+    await invoke("set_channel_activity", { serverId: state.voiceServer.id, channelId: room.id, kind: "plex", plexServer: browse.server, plexLibrary: browse.place.key });
+    toast(t("ui.channel-opens-on-this-library", { name: channelShownName(room) }));
+    if (state.currentServer && state.currentServer.id === state.voiceServer.id) await refreshCurrentServer();
+  } catch (e) {
+    toast(String(e));
+  }
+  renderPlexPicker();
 }
 
 async function browsePlex(place) {
@@ -22008,6 +22255,7 @@ function renderPlexPicker() {
   const browsing = signedIn && Boolean(browse.server);
   const show = browsing ? browse.show : null;
   $("activity-plex-wide").classList.toggle("hidden", !browsing);
+  paintPlexRemember(browsing, show);
   $("activity-plex-places").classList.toggle("hidden", !browsing || Boolean(show));
   $("activity-plex-search").classList.toggle("hidden", !browsing);
   $("activity-plex-items").classList.toggle("hidden", !browsing || Boolean(show));
@@ -22282,16 +22530,34 @@ function openActivityPicker() {
     toast(t("ui.join-a-voice-channel-first"));
     return;
   }
-  activityUi.pick = "tictactoe";
+  const pinned = voicePinned();
+  activityUi.pick = pinned ? "watch" : "tictactoe";
   activityUi.chip = null;
   activityUi.plexPick = null;
   $("activity-link-input").value = "";
-  setPlexWide(false);
+  setPlexWide(pinned === "plex");
   renderActivityPicker();
   showModal("modal-activities");
+  if (pinned) openPlexPicker();
+}
+
+function paintActivityPickerFor(pinned) {
+  const modal = $("modal-activities");
+  modal.classList.toggle("pinned", Boolean(pinned));
+  modal.classList.toggle("pinned-plex", pinned === "plex");
+  const name = state.voiceServer && state.voiceServer.channelName;
+  $("activities-title").textContent = pinned && name ? name : t("ui.activities");
+  $("activities-sub").textContent = activityPickerIntro(pinned, name);
+}
+
+function activityPickerIntro(pinned, name) {
+  if (inDmCall()) return t("ui.you-and-name-both-take-part", { value: state.call.name });
+  if (pinned && name) return t("ui.everyone-in-channel-watches-at-the-same-spot", { name });
+  return t("ui.everyone-in-your-voice-channel-can-take");
 }
 
 function renderActivityPicker() {
+  paintActivityPickerFor(voicePinned());
   const cards = $("activity-cards");
   cards.innerHTML = "";
   for (const kind of ACTIVITY_KINDS) {
@@ -22317,7 +22583,6 @@ function renderActivityPicker() {
   chips.innerHTML = "";
   $("activity-plex").classList.toggle("hidden", inDmCall());
   $("activity-chips").classList.toggle("hidden", inDmCall());
-  $("activities-intro").textContent = inDmCall() ? t("ui.you-and-name-both-take-part", { value: state.call.name }) : t("ui.everyone-in-your-voice-channel-can-take");
   for (const att of inDmCall() ? [] : channelVideoAttachments(state.renderedMessages)) {
     const chip = el("button", "activity-chip");
     chip.type = "button";
@@ -22345,6 +22610,7 @@ function pickedActivity() {
   if (activityUi.pick !== "watch") return makeActivity("tictactoe", activityMe(), now, id);
   const plex = pickedPlexActivity(now, id);
   if (plex) return plex;
+  if (voicePinned() === "plex") throw new Error(t("ui.pick-something-from-plex"));
   const url = $("activity-link-input").value.trim();
   if (url) {
     const youtube = youtubeVideoId(url);
@@ -22375,6 +22641,11 @@ function initActivityUi() {
   $("activity-plex-sign-in").onclick = signInToWatchPlex;
   $("activity-retry").onclick = retryPlexVideo;
   $("activity-plex-wide").onclick = () => setPlexWide(!activityUi.plexWide);
+  $("activity-plex-remember").onclick = rememberPlexPlace;
+  $("activity-idle-pick").onclick = openActivityPicker;
+  $("activity-autoplay").onclick = () => setVoiceAutoplay(!voiceRoomFacts().autoplay);
+  $("activity-next-cancel").onclick = () => setVoiceAutoplay(false);
+  $("activity-next-play").onclick = () => playNextEpisode(true);
   $("activity-plex-search").addEventListener("input", searchPlexSoon);
   $("activity-plex-search").addEventListener("keydown", event => {
     const text = $("activity-plex-search").value.trim();
@@ -25180,7 +25451,7 @@ async function toggleVoice(channel, back = false) {
     }
     state.voiceServer = leaving
       ? null
-      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled) };
+      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), room: activityRoomOf(channel) };
     if (leaving) {
       state.sharing = false;
       state.shareSource = null;
@@ -27402,6 +27673,20 @@ function wireEvents() {
       toast(String(err));
     }
   };
+  $("channel-edit-activity").onchange = async e => {
+    const channel = editingChannel();
+    if (!channel || !state.currentServer) return;
+    const kind = e.target.value || null;
+    try {
+      await invoke("set_channel_activity", { serverId: state.currentServer.id, channelId: channel.id, kind, plexServer: null, plexLibrary: null });
+      toast(kind ? t("ui.now-an-activity-channel") : t("ui.now-a-plain-voice-channel"));
+      await refreshCurrentServer();
+      openChannelSettings(channel.id);
+    } catch (err) {
+      e.target.value = pinnedActivity(channel) || "";
+      toast(String(err));
+    }
+  };
   $("channel-edit-sensitive").onchange = async e => {
     const channel = editingChannel();
     if (!channel || !state.currentServer) return;
@@ -27446,6 +27731,10 @@ function wireEvents() {
     opt.onclick = () => setCreateChannelKind(opt.dataset.kind);
   }
   $("create-voice-icon").appendChild(svgIcon("speaker", 22));
+  $("create-activity-icon").appendChild(svgIcon("movie", 22));
+  for (const opt of $("create-activity-picks").querySelectorAll(".kind-option")) {
+    opt.onclick = () => setCreateActivityPick(opt.dataset.pick);
+  }
   $("create-stage-icon").appendChild(svgIcon("stage", 22));
   $("create-announcement-icon").appendChild(svgIcon("megaphone", 22));
   $("create-forum-icon").appendChild(svgIcon("forum", 22));

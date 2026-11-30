@@ -370,6 +370,12 @@
               <span class="activity-hint" id="ttt-hint"></span>
             </div>
           </div>
+          <div class="activity-idle hidden" id="activity-idle">
+            <span class="activity-idle-icon" id="activity-idle-icon"></span>
+            <div class="activity-idle-title" id="activity-idle-title" data-i18n="ui.nothing-is-playing">Nothing is playing</div>
+            <div class="activity-idle-sub" id="activity-idle-sub" data-i18n="ui.pick-something-and-everyone-here">Pick something and everyone here watches it at the same spot.</div>
+            <button class="btn-primary" id="activity-idle-pick" type="button" data-i18n="ui.browse-plex">Browse Plex</button>
+          </div>
           <div class="activity-watch hidden" id="activity-watch">
             <div class="activity-screen">
               <video id="activity-video" controls playsinline preload="metadata"></video>
@@ -381,11 +387,23 @@
                 <button class="btn-primary btn-small hidden" id="activity-retry" data-i18n="ui.retry">Retry</button>
               </div>
               <div class="activity-screen-wait hidden" id="activity-video-wait"><div class="spinner"></div><span data-i18n="ui.loading-video">Loading video</span></div>
+              <div class="activity-next hidden" id="activity-next" role="status">
+                <span class="activity-next-art" id="activity-next-art"></span>
+                <span class="activity-next-text">
+                  <span class="activity-next-when" id="activity-next-when"></span>
+                  <span class="activity-next-title" id="activity-next-title"></span>
+                </span>
+                <span class="activity-next-keys">
+                  <button class="btn-secondary btn-small" id="activity-next-cancel" type="button" title="Turns auto-play off for everyone in this channel" data-i18n-title="ui.turns-auto-play-off-for-everyone" data-i18n="signin.cancel">Cancel</button>
+                  <button class="btn-primary btn-small" id="activity-next-play" type="button" data-i18n="ui.play-now">Play now</button>
+                </span>
+              </div>
             </div>
             <div class="activity-watch-line">
               <span class="activity-watch-title" id="activity-watch-title"></span>
               <button class="btn-link activity-watch-open hidden" id="activity-watch-open" data-i18n="ui.open-on-youtube">Open on YouTube</button>
               <span class="activity-sync" id="activity-sync"></span>
+              <button class="vp-pill activity-autoplay hidden" id="activity-autoplay" type="button" aria-pressed="true" title="When an episode ends, the next one starts for everyone here" data-i18n-title="ui.when-an-episode-ends-the-next-one-starts" data-i18n="ui.auto-play">Auto-play</button>
               <button class="icon-btn activity-stream hidden" id="activity-stream" type="button" title="Stream settings" data-i18n-title="ui.stream-settings" aria-label="Stream settings" data-i18n-aria-label="ui.stream-settings" aria-haspopup="menu"></button>
               <button class="icon-btn activity-duck" id="activity-duck" type="button" aria-pressed="true" title="Turn the video down while people talk" data-i18n-title="ui.turn-the-video-down-while-people-talk" aria-label="Turn the video down while people talk" data-i18n-aria-label="ui.turn-the-video-down-while-people-talk"></button>
               <button class="icon-btn activity-full" id="activity-full" type="button" title="Full screen" data-i18n-title="ui.full-screen" aria-label="Full screen" data-i18n-aria-label="ui.full-screen"></button>
@@ -773,7 +791,7 @@
 
     <div class="modal modal-activities hidden" id="modal-activities" role="dialog" aria-labelledby="activities-title">
       <h2 id="activities-title" data-i18n="ui.activities">Activities</h2>
-      <p id="activities-intro" data-i18n="ui.everyone-in-your-voice-channel-can-take">Everyone in your voice channel can take part. One activity runs at a time.</p>
+      <p id="activities-sub" data-i18n="ui.everyone-in-your-voice-channel-can-take">Everyone in your voice channel can take part. One activity runs at a time.</p>
       <div class="activity-cards" id="activity-cards" role="radiogroup" aria-label="Activity" data-i18n-aria-label="ui.activity"></div>
       <div class="activity-setup" id="activity-setup">
         <div class="activity-setup-game" id="activity-setup-game">
@@ -791,6 +809,7 @@
               <span class="activity-setup-title" data-i18n="ui.from-plex">From Plex</span>
               <select class="hidden" id="activity-plex-server" aria-label="Plex server" data-i18n-aria-label="ui.plex-server"></select>
               <button class="btn-secondary btn-small" id="activity-plex-connect" type="button" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
+              <button class="btn-link activity-plex-remember hidden" id="activity-plex-remember" type="button" data-i18n="ui.open-here-next-time">Open here next time</button>
               <button class="activity-plex-wide hidden" id="activity-plex-wide" type="button" title="Bigger view" aria-label="Bigger view" aria-pressed="false" data-i18n-title="ui.bigger-view" data-i18n-aria-label="ui.bigger-view"></button>
             </div>
             <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
@@ -1716,6 +1735,11 @@
           <span class="kind-text"><strong data-i18n="ui.stage">Stage</strong><span data-i18n="ui.speakers-talk-the-audience-listens-and">Speakers talk, the audience listens and can raise a hand</span></span>
           <span class="kind-radio"></span>
         </button>
+        <button class="kind-option" data-kind="activity">
+          <span class="kind-icon" id="create-activity-icon"></span>
+          <span class="kind-text"><strong data-i18n="ui.activity">Activity</strong><span data-i18n="ui.a-voice-channel-with-a-movie-screen">A voice channel with a movie screen built in</span></span>
+          <span class="kind-radio"></span>
+        </button>
         <button class="kind-option" data-kind="announcement">
           <span class="kind-icon" id="create-announcement-icon"></span>
           <span class="kind-text"><strong data-i18n="ui.announcement">Announcement</strong><span data-i18n="ui.only-members-allowed-to-post">Only members allowed to post announcements write here; everyone reads</span></span>
@@ -1736,6 +1760,19 @@
           <span class="kind-text"><strong data-i18n="ui.category">Category</strong><span data-i18n="ui.a-collapsible-section-that-groups">A collapsible section that groups channels</span></span>
           <span class="kind-radio"></span>
         </button>
+      </div>
+      <div class="create-activity-picks hidden" id="create-activity-picks">
+        <div class="field-label" data-i18n="ui.what-happens-here">What happens here</div>
+        <div class="kind-picker" role="radiogroup" aria-label="What happens here" data-i18n-aria-label="ui.what-happens-here">
+          <button class="kind-option" type="button" role="radio" data-pick="plex">
+            <span class="kind-text"><strong data-i18n="ui.plex">Plex</strong><span data-i18n="ui.opens-on-your-plex-libraries">Opens on your Plex libraries</span></span>
+            <span class="kind-radio"></span>
+          </button>
+          <button class="kind-option" type="button" role="radio" data-pick="watch">
+            <span class="kind-text"><strong data-i18n="ui.watch-together">Watch together</strong><span data-i18n="ui.youtube-video-links-and-shared-videos">YouTube, video links and shared videos</span></span>
+            <span class="kind-radio"></span>
+          </button>
+        </div>
       </div>
       <label class="field-label"><span data-i18n="ui.channel-name">Channel Name</span>
         <span class="prefixed-input">
@@ -2983,6 +3020,17 @@
               <button type="button" class="btn-secondary btn-small" id="channel-forum-add" disabled data-i18n="ui.add">Add</button>
             </div>
           </div>
+          <div class="settings-card setting-row hidden" id="channel-activity-row">
+            <div>
+              <div class="setting-title" data-i18n="ui.activity-channel">Activity channel</div>
+              <div class="setting-sub" data-i18n="ui.puts-a-player-in-this-voice-channel">Puts a player in this voice channel. It works even when activities in voice channels are off.</div>
+            </div>
+            <select id="channel-edit-activity" class="compact-select" aria-label="Activity channel" data-i18n-aria-label="ui.activity-channel">
+              <option value="" data-i18n="ui.off">Off</option>
+              <option value="plex" data-i18n="ui.plex">Plex</option>
+              <option value="watch" data-i18n="ui.watch-together">Watch together</option>
+            </select>
+          </div>
           <div class="settings-card setting-row hidden" id="channel-limit-row">
             <div>
               <div class="setting-title"><span data-i18n="ui.user-limit">User Limit</span> <span id="channel-limit-label" data-i18n="ui.no-limit">No limit</span></div>
@@ -4090,6 +4138,7 @@
   <script src="scripts/voice-invite.js"></script>
   <script src="scripts/activities.js"></script>
   <script src="scripts/activity-queue.js"></script>
+  <script src="scripts/activity-channels.js"></script>
   <script src="scripts/read-state.js"></script>
   <script src="scripts/channel-access.js"></script>
   <script src="scripts/sensitive.js"></script>
