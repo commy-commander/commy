@@ -3270,6 +3270,9 @@ body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
 .cam-grid[data-layout="duo"] .cam-tile.me .cam-name { font-size: 12px; left: 6px; bottom: 6px; }
 .cam-grid[data-layout="duo"][data-corner="tr"] .cam-grid-focus { top: auto; bottom: 12px; }
 .cam-grid[data-layout="duo"] .cam-dots { display: none; }
+.cam-grid-pop { position: absolute; top: 12px; right: 56px; z-index: 2; }
+.cam-grid[data-layout="duo"][data-corner="tr"] .cam-grid-pop { top: auto; bottom: 12px; }
+.call-pop-feed { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
 .cam-tile {
   position: relative;
   container: cam-tile / inline-size;

@@ -2284,6 +2284,7 @@ const ICONS = {
   fullscreen: "M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z",
   expand: "M4 4h7v2H6v5H4zm16 16h-7v-2h5v-5h2z",
   collapse: "M11 11H4V9h5V4h2zm2 2h7v2h-5v5h-2z",
+  popOut: "M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z",
   calendar: "M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14zm0-12H5V6h14z",
   coffee: "M18.5 3H6c-1.1 0-2 .9-2 2v5.71c0 3.83 2.95 7.18 6.78 7.29 3.96.12 7.22-3.06 7.22-7v-1h.5c1.93 0 3.5-1.57 3.5-3.5S20.43 3 18.5 3zM16 5v3H6V5h10zm2.5 3H18V5h.5c.83 0 1.5.67 1.5 1.5S19.33 8 18.5 8zM4 19h16v2H4v-2z",
   book: "M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM9 4h2v5l-1-.75L9 9zm9 16H6V4h1v9l3-2.25L13 13V4h5z",
@@ -6620,6 +6621,8 @@ function renderCamGrid() {
   });
   sizeCallGrid(grid, tiles.length, layout);
   paintCallDots(grid, scroller, pages.length);
+  paintCallPopKey();
+  syncCallPopKeys();
   paintPhoneGridButton();
   syncVoiceRoom(tiles);
 }
@@ -6739,6 +6742,149 @@ function callTileNode(grid, callTile) {
   }
   tile.onclick = () => openCallTile(callTile);
   return tile;
+}
+
+const callPop = { video: null, canvas: null, timer: 0 };
+
+function callPopShowing() {
+  return Boolean(callPop.video) && document.pictureInPictureElement === callPop.video;
+}
+
+function paintCallPopKey() {
+  const key = $("cam-grid-pop");
+  const offered = callPopOffered({ pipEnabled: document.pictureInPictureEnabled, inCall: inDmCall() });
+  key.classList.toggle("hidden", !offered);
+  if (!offered) return;
+  const label = callPopShowing() ? t("ui.back-into-commy") : t("ui.pop-out-the-call");
+  key.title = label;
+  key.setAttribute("aria-label", label);
+  setIcon(key, callPopShowing() ? "collapse" : "popOut", 18);
+}
+
+async function toggleCallPop() {
+  if (callPopShowing()) {
+    await document.exitPictureInPicture().catch(() => {});
+    return;
+  }
+  if (!callPopOffered({ pipEnabled: document.pictureInPictureEnabled, inCall: inDmCall() })) return;
+  const canvas = el("canvas");
+  canvas.width = CALL_POP_WIDTH;
+  canvas.height = CALL_POP_HEIGHT;
+  const video = el("video", "call-pop-feed");
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute("aria-hidden", "true");
+  document.body.appendChild(video);
+  callPop.canvas = canvas;
+  callPop.video = video;
+  paintCallPop();
+  callPop.timer = setInterval(paintCallPop, Math.round(1000 / CALL_POP_FPS));
+  video.srcObject = canvas.captureStream(CALL_POP_FPS);
+  video.addEventListener("leavepictureinpicture", stopCallPop, { once: true });
+  try {
+    await video.play();
+    await video.requestPictureInPicture();
+    wireCallPopKeys();
+  } catch {
+    stopCallPop();
+    toast(t("ui.could-not-pop-out-the-call"));
+  }
+  paintCallPopKey();
+}
+
+function stopCallPop() {
+  clearInterval(callPop.timer);
+  const video = callPop.video;
+  callPop.video = null;
+  callPop.canvas = null;
+  callPop.timer = 0;
+  if (video) {
+    if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(() => {});
+    for (const track of video.srcObject ? video.srcObject.getTracks() : []) track.stop();
+    video.remove();
+  }
+  clearCallPopKeys();
+  paintCallPopKey();
+}
+
+function themeColor(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+function paintCallPop() {
+  const canvas = callPop.canvas;
+  if (!canvas || !state.call) return;
+  const ctx = canvas.getContext("2d");
+  const { width, height } = canvas;
+  ctx.fillStyle = themeColor("--bg-darkest", "#10142c");
+  ctx.fillRect(0, 0, width, height);
+  const partner = $("cam-grid").querySelector(`.cam-tile.camera[data-user="${CSS.escape(state.call.user)}"] .tile-frame`);
+  const shown = partner && !partner.classList.contains("blank") ? containRect(partner.width, partner.height, width, height) : null;
+  if (shown) ctx.drawImage(partner, shown.x, shown.y, shown.w, shown.h);
+  else paintCallPopName(ctx, state.call.name || "", width, height);
+  const own = cam.pipe && cam.pipe.canvas;
+  if (!state.cameraOn || !own || !own.width) return;
+  const spot = popSelfRect(width, height, readCallCorner());
+  const crop = coverCrop(own.width, own.height, spot.w, spot.h);
+  if (!crop) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(spot.x, spot.y, spot.w, spot.h, 12);
+  ctx.clip();
+  ctx.drawImage(own, crop.sx, crop.sy, crop.sw, crop.sh, spot.x, spot.y, spot.w, spot.h);
+  ctx.restore();
+}
+
+function paintCallPopName(ctx, name, width, height) {
+  ctx.fillStyle = themeColor("--bg-raised", "#252c55");
+  ctx.beginPath();
+  ctx.arc(width / 2, height / 2 - 18, 56, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = themeColor("--header-primary", "#f1f2ff");
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "700 40px Geist, sans-serif";
+  ctx.fillText([...name][0] ? [...name][0].toUpperCase() : "", width / 2, height / 2 - 16);
+  ctx.font = "600 22px Geist, sans-serif";
+  ctx.fillText(name, width / 2, height / 2 + 66);
+}
+
+function callPopActions() {
+  return {
+    togglemicrophone: () => $("mute-btn").click(),
+    togglecamera: () => (state.cameraOn ? stopCamera() : startCamera()),
+    hangup: () => endDmCall(),
+  };
+}
+
+function wireCallPopKeys() {
+  const session = navigator.mediaSession;
+  if (!session) return;
+  for (const [action, run] of Object.entries(callPopActions())) {
+    try {
+      session.setActionHandler(action, run);
+    } catch {}
+  }
+  syncCallPopKeys();
+}
+
+function syncCallPopKeys() {
+  const session = navigator.mediaSession;
+  if (!session || !callPopShowing()) return;
+  try {
+    if (session.setMicrophoneActive) session.setMicrophoneActive(!state.voice.muted);
+    if (session.setCameraActive) session.setCameraActive(Boolean(state.cameraOn));
+  } catch {}
+}
+
+function clearCallPopKeys() {
+  const session = navigator.mediaSession;
+  if (!session) return;
+  for (const action of CALL_POP_KEYS) {
+    try {
+      session.setActionHandler(action, null);
+    } catch {}
+  }
 }
 
 function wireSelfCornerDrag(tile) {
@@ -23606,6 +23752,7 @@ function onDmCall(view) {
   if (view.state === "ended") {
     state.call = null;
     stopCallRing();
+    stopCallPop();
     if (state.cameraOn) {
       stopCameraTracks();
       state.cameraOn = false;
@@ -26464,6 +26611,7 @@ function wireEvents() {
   setIcon($("stage-grid"), "grid", 20);
   $("stage-grid").onclick = backToCallGrid;
   $("cam-grid-focus").onclick = toggleStageFocus;
+  $("cam-grid-pop").onclick = toggleCallPop;
   wireStageInk();
   $("stage-fullscreen").onclick = toggleStageFullscreen;
   $("stage-view").ondblclick = () => {
