@@ -4392,6 +4392,23 @@ pub(crate) async fn leave_from_another_device(app: &App, handle: &tauri::AppHand
     drop_worn_tag_of(app, handle, sid, Sharing::ThisDevice).await;
 }
 
+fn own_leave_elsewhere(event: &ServerEvent, action: Option<&commy_core::Action>, me: Option<UserId>) -> Option<i64> {
+    let me = me?;
+    let action = action.filter(|a| a.by == me)?;
+    matches!(event, ServerEvent::MemberLeave { user, .. } if *user == me).then_some(action.at)
+}
+
+async fn follow_own_leave(app: &App, handle: &tauri::AppHandle, sid: ServerId, at: i64) {
+    if !entry_list::joined_here_before(app, sid, at) {
+        return;
+    }
+    leave_from_another_device(app, handle, sid).await;
+    entry_list::record_removal(app, sid, Some(at));
+    entry_list::schedule(handle);
+    community_sync::refresh_soon(handle);
+    let _ = handle.emit("servers-changed", ());
+}
+
 async fn leave_server_topic(app: &App, sid: ServerId) {
     let mut net = app.net.lock().await;
     if let Some(node) = net.as_mut() {
@@ -4891,6 +4908,18 @@ mod removal_tests {
         assert_eq!(removal_of_me(&leave(friend), Some(&by(owner)), Some(me)), None);
         assert_eq!(removal_of_me(&ban(friend), Some(&by(owner)), Some(me)), None);
         assert_eq!(removal_of_me(&leave(me), Some(&by(owner)), None), None);
+    }
+
+    #[test]
+    fn a_leave_signed_by_me_on_another_device_is_followed_here() {
+        let (sid, me, owner, friend) = (ServerId::new(), UserId::new(), UserId::new(), UserId::new());
+        let by = |who: UserId| commy_core::Action { by: who, at: 1_700_000_000_000, sig: Identity::generate().sign(b"x") };
+        let leave = |user| ServerEvent::MemberLeave { server: sid, user };
+        assert_eq!(own_leave_elsewhere(&leave(me), Some(&by(me)), Some(me)), Some(1_700_000_000_000));
+        assert_eq!(own_leave_elsewhere(&leave(me), Some(&by(owner)), Some(me)), None, "a kick has its own notice");
+        assert_eq!(own_leave_elsewhere(&leave(me), None, Some(me)), None, "unsigned leaves prove nothing");
+        assert_eq!(own_leave_elsewhere(&leave(friend), Some(&by(friend)), Some(me)), None);
+        assert_eq!(own_leave_elsewhere(&leave(me), Some(&by(me)), None), None);
     }
 }
 
@@ -8201,6 +8230,7 @@ async fn run_net_loop(
                 );
                 let my_id = app.profile.lock_or_recover().as_ref().map(|p| p.id);
                 let removal = removal_of_me(&event, action.as_ref(), my_id);
+                let own_leave = own_leave_elsewhere(&event, action.as_ref(), my_id);
                 let blocks_homes = matches!(event, ServerEvent::HomesBlocked { .. });
                 let home_put_me_out: bool;
                 let new_owner = match &event {
@@ -8304,6 +8334,10 @@ async fn run_net_loop(
                     Ok(true) => {
                         if let Some(notice) = removal.or(home_put_me_out.then_some(HOME_BLOCKED)) {
                             on_removed(&app, &handle, server, notice, removal.and(action.as_ref()).map(|a| a.at)).await;
+                            continue;
+                        }
+                        if let Some(at) = own_leave {
+                            follow_own_leave(&app, &handle, server, at).await;
                             continue;
                         }
                         if let Some(notice) = deletion {

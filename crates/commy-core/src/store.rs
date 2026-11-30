@@ -847,6 +847,15 @@ impl ServerState {
         !self.server.is_member(user) && self.home_refused(user)
     }
 
+    pub fn own_leave_at(&self, user: UserId) -> Option<i64> {
+        if self.server.is_member(user) {
+            return None;
+        }
+        let signed = self.signed_actions.get(&format!("member:{user}"))?;
+        let left_themselves = signed.action.by == user && matches!(signed.event, ServerEvent::MemberLeave { user: left, .. } if left == user);
+        left_themselves.then_some(signed.action.at)
+    }
+
     fn author_home_refused(&self, by: UserId, event: &ServerEvent) -> bool {
         match event {
             ServerEvent::MemberLeave { .. } => false,
@@ -4498,6 +4507,27 @@ mod tests {
         let leaves = SignedEvent::sign(sid, friend, now + 10, ServerEvent::MemberLeave { server: sid, user: friend }, &identity_for(friend));
         assert_eq!(state.apply_signed(&leaves), Ok(true));
         assert!(state.server.kicked.is_empty(), "leaving on your own is not a kick");
+    }
+
+    #[test]
+    fn a_leave_signed_by_the_person_is_told_apart_from_a_kick_and_a_rejoin() {
+        let (mut state, _, owner) = fixture();
+        let sid = state.server.id;
+        let friend = join(&mut state, "friend");
+        let profile = state.profiles[&friend].clone();
+        let now = Utc::now().timestamp_millis();
+        assert_eq!(state.own_leave_at(friend), None, "still a member");
+        let kick = SignedEvent::sign(sid, owner, now, ServerEvent::MemberLeave { server: sid, user: friend }, &identity_for(owner));
+        assert_eq!(state.apply_signed(&kick), Ok(true));
+        assert_eq!(state.own_leave_at(friend), None, "put out by someone else");
+        assert_eq!(state.apply(ServerEvent::MemberJoin { server: sid, profile: profile.clone() }), Ok(true));
+        let leaves = SignedEvent::sign(sid, friend, now + 10, ServerEvent::MemberLeave { server: sid, user: friend }, &identity_for(friend));
+        assert_eq!(state.apply_signed(&leaves), Ok(true));
+        assert_eq!(state.own_leave_at(friend), Some(now + 10));
+        let json = serde_json::to_string(&state.snapshot()).unwrap();
+        assert_eq!(ServerState::from_snapshot(serde_json::from_str(&json).unwrap()).own_leave_at(friend), Some(now + 10), "kept across restarts");
+        assert_eq!(state.join_as_of(profile, now + 20), Ok(true));
+        assert_eq!(state.own_leave_at(friend), None, "came back after leaving");
     }
 
     #[test]

@@ -153,6 +153,43 @@ fn record_leave_at(app: &App, id: ServerId, at: DateTime<Utc>) {
     });
 }
 
+fn local_record(app: &App) -> LocalRecord {
+    app.data_dir().and_then(|dir| read(&dir.join(LOCAL_FILE))).unwrap_or_default()
+}
+
+fn joined_before(record: &LocalRecord, id: &ServerId, left_at_ms: i64) -> bool {
+    record.joined.get(id).is_none_or(|since| since.timestamp_millis() < left_at_ms)
+}
+
+pub(crate) fn joined_here_before(app: &App, id: ServerId, left_at_ms: i64) -> bool {
+    joined_before(&local_record(app), &id, left_at_ms)
+}
+
+fn left_on_other_devices(app: &App) -> Vec<(ServerId, i64)> {
+    let Some(me) = app.profile.lock_or_recover().as_ref().map(|p| p.id) else { return Vec::new() };
+    let record = local_record(app);
+    let servers = app.servers.lock_or_recover();
+    servers
+        .iter()
+        .filter_map(|(id, state)| state.own_leave_at(me).map(|at| (*id, at)))
+        .filter(|(id, at)| joined_before(&record, id, *at))
+        .collect()
+}
+
+async fn follow_leaves_from_other_devices(handle: &AppHandle, app: &App) {
+    let left = left_on_other_devices(app);
+    if left.is_empty() {
+        return;
+    }
+    tracing::info!("leaving {} servers here that you left on another device", left.len());
+    for (id, at) in left {
+        crate::leave_from_another_device(app, handle, id).await;
+        record_removal(app, id, Some(at));
+    }
+    crate::community_sync::refresh_soon(handle);
+    let _ = handle.emit("servers-changed", ());
+}
+
 fn read_identity(dir: &Path) -> Option<String> {
     use base64::Engine;
     let bytes = commy_core::at_rest::read(&dir.join(IDENTITY_FILE)).ok()?;
@@ -521,6 +558,7 @@ async fn sync(handle: &AppHandle) -> Result<(), String> {
             }
         }
 
+        follow_leaves_from_other_devices(handle, &app).await;
         let local = local_list(&app, &dir);
         let log = crate::account_log::servers(&app);
         let merged = match &log {
@@ -1622,6 +1660,30 @@ mod tests {
         assert_eq!(identity_part(&app, &dir, &local, &shared, &wait).await, (AfterStep::Wait, false));
         wait.done();
         assert_eq!(identity_part(&app, &dir, &local, &shared, &wait).await, (AfterStep::Wait, true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_server_this_account_left_on_another_device_is_left_here_unless_joined_here_since() {
+        let me = UserProfile::new("me");
+        let (app, dir, _) = new_device("left-elsewhere", &me);
+        let owner = UserProfile::new("owner");
+        let server = commy_core::Server::new("old test server", owner.id);
+        let sid = server.id;
+        let mut state = commy_core::ServerState::new(server);
+        state.apply(commy_core::ServerEvent::MemberJoin { server: sid, profile: me.clone() }).unwrap();
+        let left_at = Utc::now() - Duration::minutes(5);
+        let leave = commy_core::SignedEvent::sign(sid, me.id, left_at.timestamp_millis(), commy_core::ServerEvent::MemberLeave { server: sid, user: me.id }, &Identity::generate());
+        assert_eq!(state.apply_own(&leave), Ok(true));
+        app.servers.lock().unwrap().insert(sid, state);
+        update_record(&app, |record| {
+            record.joined.insert(sid, left_at - Duration::days(30));
+        });
+        assert_eq!(left_on_other_devices(&app), vec![(sid, left_at.timestamp_millis())]);
+        assert!(joined_here_before(&app, sid, left_at.timestamp_millis()));
+        record_join(&app, sid);
+        assert!(left_on_other_devices(&app).is_empty(), "joined again here after that leave");
+        assert!(!joined_here_before(&app, sid, left_at.timestamp_millis()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
