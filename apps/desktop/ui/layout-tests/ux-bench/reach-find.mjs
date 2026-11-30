@@ -59,3 +59,24 @@ export async function markByName(page, name, { scroll = true } = {}) {
     return { found: true };
   }, { NAMED, name, scroll });
 }
+
+export async function textOnScreen(page, text) {
+  return page.evaluate(want => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent.trim().replace(/\s+/g, " ") !== want) continue;
+      const holder = node.parentElement;
+      if (!holder || holder.closest(".hidden, [aria-hidden=true], [inert]")) continue;
+      const style = getComputedStyle(holder);
+      if (style.visibility === "hidden" || parseFloat(style.opacity) === 0) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const r = range.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      holder.scrollIntoView({ block: "nearest" });
+      const box = range.getBoundingClientRect();
+      if (box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth) return true;
+    }
+    return false;
+  }, text);
+}

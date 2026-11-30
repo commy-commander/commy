@@ -42,9 +42,12 @@ const escape = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<"
 
 function report(rows, missing, manual) {
   const failed = rows.filter(row => !row.ok);
-  const head = failed.length || missing.length ? `${failed.length} of ${rows.length} feature checks could not reach the feature` : `All ${rows.length} feature checks reached their feature`;
-  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : "not on screen"}), while ${escape(row.during)}.</p><p class="names">On screen: ${escape(row.onScreen.join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n");
-  const table = rows.map(row => `<tr><td>${escape(row.feature)}</td><td>${escape(row.layout)}</td><td class="${row.ok ? "ok" : "bad"}">${row.ok ? "reached" : `stopped at ${escape(row.step)}`}</td></tr>`).join("\n");
+  const troubled = rows.filter(row => row.ok && row.problems.length);
+  const head = failed.length || troubled.length || missing.length ? `${failed.length} of ${rows.length} feature checks could not be used to the end, ${troubled.length} worked with something covered or overlapping` : `All ${rows.length} feature checks were used to the end with nothing covered`;
+  const problemList = row => row.problems.length ? `<ul>${row.problems.map(item => `<li>${escape(item.what)} (after ${escape(item.at)})</li>`).join("")}</ul>` : "";
+  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no one to answer the call" : "not on screen"}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
+    + troubled.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}: works, but something is covered</h2><p>${escape(row.about)}</p>${problemList(row)}<img src="${escape(row.picture)}" alt=""></section>`).join("\n");
+  const table = rows.map(row => `<tr><td>${escape(row.feature)}</td><td>${escape(row.layout)}</td><td class="${row.ok && !row.problems.length ? "ok" : "bad"}">${!row.ok ? `stopped at ${escape(row.step)}` : row.problems.length ? `${row.problems.length} covered or overlapping` : "used to the end"}</td><td><a href="${escape(row.picture)}">last screen</a></td></tr>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feature reach</title><style>
 :root{--bg:#f6f7fb;--fg:#16182a;--muted:#5b6078;--card:#fff;--line:#dfe2ee;--bad:#b3261e;--ok:#1d7a46}
 @media (prefers-color-scheme: dark){:root{--bg:#12142a;--fg:#e8eaf6;--muted:#a3a8c3;--card:#1b1e3a;--line:#2c3058;--bad:#ff8a80;--ok:#7dd3a0}}
@@ -71,7 +74,7 @@ async function run() {
   const missing = opts.since ? uncovered(featurePrsSince(opts.since)) : [];
   if (opts.url && (!opts.profile || !opts.friend)) throw new Error("a real web client needs --profile (a signed-in browser profile folder) and --friend");
   const ui = opts.url ? null : await serveUi();
-  const browser = opts.url ? null : await chromium.launch();
+  const browser = opts.url ? null : await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
   const real = { server: `Reach ${stamp}`, made: false };
   const rows = [];
@@ -88,14 +91,13 @@ async function run() {
         }
         const result = await reachFeature(page, layout, shown, names, { answer });
         if (opts.url && feature.start === "new-server" && result.ok) real.made = true;
-        const row = { feature: feature.id, about: feature.about, layout: layoutName, ...result };
-        if (!result.ok) {
-          row.picture = `${layoutName}__${feature.id}.png`;
-          writeFileSync(join(out, row.picture), result.shot);
-          delete row.shot;
-        }
+        const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [] };
+        row.picture = `${layoutName}__${feature.id}.png`;
+        writeFileSync(join(out, row.picture), result.shot);
+        delete row.shot;
         rows.push(row);
-        console.log(`${row.ok ? "ok  " : "FAIL"} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
+        console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
+        for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);
         await page.context().close();
       }
     }
@@ -108,7 +110,7 @@ async function run() {
   writeFileSync(join(out, "results.json"), JSON.stringify({ rows, missing }, null, 2));
   for (const pr of missing) console.log(`MISSING feature PR #${pr} has no reach check`);
   console.log(`report: ${join(out, "index.html")}`);
-  return rows.some(row => !row.ok) || missing.length ? 1 : 0;
+  return rows.some(row => !row.ok || row.problems.length) || missing.length ? 1 : 0;
 }
 
 run().then(code => process.exit(code), error => { console.error(error); process.exit(2); });

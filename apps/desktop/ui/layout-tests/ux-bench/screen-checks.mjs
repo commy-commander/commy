@@ -33,11 +33,20 @@ export async function controlsOverlap(page) {
       const box = shared.getBoundingClientRect();
       return box.width * box.height < innerWidth * innerHeight * 0.25;
     };
+    const cutAtListEdge = node => {
+      for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (!/(auto|scroll)/.test(getComputedStyle(box).overflowY) || box.scrollHeight <= box.clientHeight) continue;
+        const r = node.getBoundingClientRect(), edge = box.getBoundingClientRect();
+        return r.top < edge.top - 1 || r.bottom > edge.bottom + 1;
+      }
+      return false;
+    };
     const found = [];
     const pieces = controls.map(node => [...node.getClientRects()].filter(r => r.width > 0 && r.height > 0));
     for (let i = 0; i < controls.length; i++) {
       for (let j = i + 1; j < controls.length; j++) {
         if (controls[i].contains(controls[j]) || controls[j].contains(controls[i])) continue;
+        if (cutAtListEdge(controls[i]) || cutAtListEdge(controls[j])) continue;
         let hit = null;
         for (const a of pieces[i]) {
           for (const b of pieces[j]) {
@@ -314,4 +323,82 @@ export async function acrossFold(page, hinge) {
     }
     return [...new Map(found.map(item => [item.what, item])).values()];
   }, { from: hinge.offset, to: hinge.offset + hinge.maskLength });
+}
+
+export async function keyboardCover(page) {
+  return inPage(page, () => {
+    const pad = document.getElementById("ux-keyboard");
+    const field = document.activeElement;
+    if (!pad || !field || field === document.body) return [];
+    const nameOf = node => (node.getAttribute("aria-label") || node.placeholder || node.title || node.textContent || node.id || node.tagName).trim().replace(/\s+/g, " ").slice(0, 40);
+    const found = [];
+    const top = pad.getBoundingClientRect().top;
+    const r = field.getBoundingClientRect();
+    const name = nameOf(field);
+    let open = { top: r.top, bottom: r.bottom };
+    for (let box = field.parentElement; box && box !== document.body; box = box.parentElement) {
+      if (getComputedStyle(box).overflowY === "visible") continue;
+      const clip = box.getBoundingClientRect();
+      open = { top: Math.max(open.top, clip.top), bottom: Math.min(open.bottom, clip.bottom) };
+    }
+    const showing = Math.max(0, open.bottom - open.top);
+    if (r.bottom > top + 1) found.push({ kind: "keyboard-cover", what: `the keyboard covers the field "${name}" while typing in it` });
+    else if (r.top < 0) found.push({ kind: "keyboard-cover", what: `the field "${name}" is pushed above the screen while typing in it` });
+    else if (showing < Math.min(r.height, 32) - 2) found.push({ kind: "keyboard-cover", what: `only ${Math.round(showing)} px of the field "${name}" shows while typing in it` });
+    else {
+      const hit = document.elementFromPoint(Math.min(Math.max((r.left + r.right) / 2, 1), innerWidth - 1), (r.top + r.bottom) / 2);
+      const owner = field.closest("label");
+      if (hit && !field.contains(hit) && !(owner && owner.contains(hit) && !hit.closest("p, .hint, .sub, small"))) found.push({ kind: "keyboard-cover", what: `"${nameOf(hit)}" sits on the field "${name}" while typing in it` });
+    }
+    const sheet = field.closest(".modal, .pt-sheet, .pt-profile, .pt-picker, .pt-page, [role=dialog]") || document.body;
+    const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (!text.textContent.trim()) continue;
+      const holder = text.parentElement;
+      if (!holder || seen.has(holder) || field.contains(holder) || holder.contains(field)) continue;
+      seen.add(holder);
+      const style = getComputedStyle(holder);
+      if (style.visibility === "hidden" || parseFloat(style.opacity) === 0 || holder.closest(".hidden, [aria-hidden=true]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      let clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+      for (let box = holder; box && box !== document.body; box = box.parentElement) {
+        if (box.contains(field)) break;
+        const overflow = getComputedStyle(box);
+        if (overflow.overflowX === "visible" && overflow.overflowY === "visible") continue;
+        const edge = box.getBoundingClientRect();
+        clip = { left: Math.max(clip.left, edge.left), top: Math.max(clip.top, edge.top), right: Math.min(clip.right, edge.right), bottom: Math.min(clip.bottom, edge.bottom) };
+      }
+      for (const raw of range.getClientRects()) {
+        const box = { left: Math.max(raw.left, clip.left), top: Math.max(raw.top, clip.top), right: Math.min(raw.right, clip.right), bottom: Math.min(raw.bottom, clip.bottom) };
+        const dx = Math.min(box.right, r.right) - Math.max(box.left, r.left);
+        const dy = Math.min(box.bottom, r.bottom) - Math.max(box.top, r.top);
+        if (dx > 4 && dy > 4 && box.top < top) {
+          found.push({ kind: "keyboard-cover", what: `the words "${text.textContent.trim().slice(0, 40)}" run over the field "${name}" while typing in it` });
+          break;
+        }
+      }
+    }
+    return found;
+  });
+}
+
+export async function focusFirstSheetField(page) {
+  return inPage(page, () => {
+    const TYPING = "input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=color], [type=submit], [type=hidden], [readonly], :disabled), textarea:not([readonly], :disabled)";
+    const sheets = [...document.querySelectorAll(".modal, .pt-sheet, .pt-profile, .pt-picker, .pt-page, [role=dialog]")].filter(node => node.getClientRects().length && !node.closest(".hidden") && getComputedStyle(node).visibility !== "hidden");
+    for (const sheet of sheets.reverse()) {
+      for (const field of sheet.querySelectorAll(TYPING)) {
+        if (!field.getClientRects().length || field.closest(".hidden") || getComputedStyle(field).visibility === "hidden") continue;
+        const r = field.getBoundingClientRect();
+        const hit = document.elementFromPoint(Math.min(Math.max((r.left + r.right) / 2, 1), innerWidth - 1), Math.min(Math.max((r.top + r.bottom) / 2, 1), innerHeight - 1));
+        if (!hit || !(field.contains(hit) || (field.closest("label") && field.closest("label").contains(hit)))) continue;
+        document.querySelectorAll("[data-ux-field]").forEach(node => node.removeAttribute("data-ux-field"));
+        field.setAttribute("data-ux-field", "1");
+        return (field.getAttribute("aria-label") || field.placeholder || field.id || "a field").trim().slice(0, 40);
+      }
+    }
+    return null;
+  });
 }

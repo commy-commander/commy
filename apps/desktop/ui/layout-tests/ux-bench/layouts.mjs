@@ -1,9 +1,9 @@
 export const LAYOUTS = {
-  iphone: { query: "mobile&ios", viewport: { width: 390, height: 844 }, touch: true, phone: true, minTarget: 44 },
-  android: { query: "mobile", viewport: { width: 412, height: 915 }, touch: true, phone: true, minTarget: 48 },
-  duo: { query: "mobile&ios", viewport: { width: 1108, height: 720 }, touch: true, hinge: { orientation: "vertical", offset: 540, maskLength: 28 }, minTarget: 44 },
-  ipad: { query: "mobile&ios", viewport: { width: 834, height: 1194 }, touch: true, minTarget: 44 },
-  androidTablet: { query: "mobile", viewport: { width: 800, height: 1280 }, touch: true, minTarget: 48 },
+  iphone: { query: "mobile&ios", viewport: { width: 390, height: 844 }, touch: true, phone: true, minTarget: 44, keyboard: 380 },
+  android: { query: "mobile", viewport: { width: 412, height: 915 }, touch: true, phone: true, minTarget: 48, keyboard: 330 },
+  duo: { query: "mobile&ios", viewport: { width: 1108, height: 720 }, touch: true, hinge: { orientation: "vertical", offset: 540, maskLength: 28 }, minTarget: 44, keyboard: 300 },
+  ipad: { query: "mobile&ios", viewport: { width: 834, height: 1194 }, touch: true, minTarget: 44, keyboard: 410 },
+  androidTablet: { query: "mobile", viewport: { width: 800, height: 1280 }, touch: true, minTarget: 48, keyboard: 380 },
   desktop: { query: "", viewport: { width: 1440, height: 900 } },
   desktopNarrow: { query: "", viewport: { width: 940, height: 700 } },
   web: { query: "", viewport: { width: 1280, height: 800 }, web: true },
@@ -50,10 +50,60 @@ export async function openOn(browser, url, layout, engine = "chromium") {
     }
     navigator.share = async () => { note("share"); };
   }, Boolean(layout.web));
+  if (layout.keyboard) await page.addInitScript(raiseKeyboardOnFocus, layout.keyboard);
   await page.goto(`${url}/index.html${layout.query ? `?${layout.query}` : ""}`);
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
   await page.evaluate(() => hideModals());
   return page;
+}
+
+export function raiseKeyboardOnFocus(height) {
+  const TYPING = "input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=color], [type=submit], [readonly]), textarea, [contenteditable]:not([contenteditable=false])";
+  const real = window.visualViewport;
+  const view = new EventTarget();
+  const keys = { up: false };
+  const visible = () => window.innerHeight - (keys.up ? height : 0);
+  Object.defineProperties(view, {
+    width: { get: () => real ? real.width : window.innerWidth },
+    height: { get: () => visible() },
+    offsetTop: { get: () => 0 },
+    offsetLeft: { get: () => 0 },
+    pageTop: { get: () => window.scrollY },
+    pageLeft: { get: () => window.scrollX },
+    scale: { get: () => 1 },
+  });
+  if (real && "segments" in real) Object.defineProperty(view, "segments", { get: () => real.segments });
+  if (real) real.addEventListener("resize", () => view.dispatchEvent(new Event("resize")));
+  Object.defineProperty(window, "visualViewport", { configurable: true, get: () => view });
+  window.__uxKeyboard = { height, isUp: () => keys.up };
+  const paint = () => {
+    let pad = document.getElementById("ux-keyboard");
+    if (!keys.up) {
+      if (pad) pad.remove();
+      return;
+    }
+    if (!pad) {
+      pad = document.createElement("div");
+      pad.id = "ux-keyboard";
+      pad.setAttribute("aria-hidden", "true");
+      pad.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${height}px;z-index:2147483647;background:#3a3b42;border-top:1px solid #55565e;pointer-events:auto`;
+      pad.addEventListener("pointerdown", event => event.preventDefault());
+      pad.addEventListener("mousedown", event => event.preventDefault());
+      document.documentElement.appendChild(pad);
+    }
+  };
+  const set = up => {
+    if (keys.up === up) return;
+    keys.up = up;
+    paint();
+    view.dispatchEvent(new Event("resize"));
+  };
+  document.addEventListener("focusin", event => {
+    if (event.target.matches && event.target.matches(TYPING)) setTimeout(() => set(Boolean(document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPING))), 120);
+  }, true);
+  document.addEventListener("focusout", () => {
+    setTimeout(() => set(Boolean(document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPING))), 60);
+  }, true);
 }
 
 export async function screenshotOf(page) {

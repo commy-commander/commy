@@ -60,6 +60,7 @@ function androidDriver(serial, pkg) {
       else adb("shell", "input", "tap", x, y);
     },
     async type(text) { adb("shell", "input", "text", text.replace(/ /g, "%s").replace(/(['"&;|<>()$`\\])/g, "\\$1")); },
+    async press(key) { adb("shell", "input", "keyevent", key === "Enter" ? "66" : key); },
     async shot() { return execFileSync("adb", [...(serial ? ["-s", serial] : []), "exec-out", "screencap", "-p"], { maxBuffer: 64 * 1024 * 1024 }); },
     async relaunch() {
       adb("shell", "am", "force-stop", pkg);
@@ -120,6 +121,10 @@ async function iosDriver(appium, udid, bundleId) {
       if (!focused.length) throw new Error("no field has the keyboard");
       await call("POST", `/session/${id}/element/${elementId(focused[0])}/value`, { text });
     },
+    async press(key) {
+      const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
+      if (focused.length) await call("POST", `/session/${id}/element/${elementId(focused[0])}/value`, { text: key === "Enter" ? "\n" : key });
+    },
     async shot() { return Buffer.from(await call("GET", `/session/${id}/screenshot`), "base64"); },
     async relaunch() {
       await call("POST", `/session/${id}/execute/sync`, { script: "mobile: terminateApp", args: [{ bundleId }] }).catch(() => {});
@@ -130,9 +135,19 @@ async function iosDriver(appium, udid, bundleId) {
   };
 }
 
-export async function walkDevice(driver, steps, names, answerCommand) {
+export async function walkDevice(driver, steps, names, answerCommand, typing = []) {
   for (const [index, step] of steps.entries()) {
     const what = describe(step, names);
+    if (step.choose || step.turn || step.file) return { ok: false, index, step: what, kind: "browser-only", onScreen: [] };
+    if (step.wait) {
+      await new Promise(done => setTimeout(done, step.wait));
+      continue;
+    }
+    if (step.press) {
+      await driver.press(step.press);
+      await new Promise(done => setTimeout(done, 800));
+      continue;
+    }
     if (step.answer) {
       if (!answerCommand) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [] };
       execSync(answerCommand, { stdio: "inherit" });
@@ -141,7 +156,8 @@ export async function walkDevice(driver, steps, names, answerCommand) {
     }
     if (step.type) {
       await driver.type(fill(step.type, names));
-      await new Promise(done => setTimeout(done, 400));
+      await new Promise(done => setTimeout(done, 900));
+      if (driver.shot) typing.push({ what, png: await driver.shot() });
       continue;
     }
     const label = fill(step.tap || step.hold || step.see, names);
@@ -197,20 +213,24 @@ async function run() {
       const start = feature.start ? STARTS[feature.start] : null;
       await driver.relaunch();
       let result = { ok: true };
+      const typing = [];
       if (start && !(feature.start === "new-server" && made)) {
-        result = await walkDevice(driver, start[form], names, opts.answer);
+        result = await walkDevice(driver, start[form], names, opts.answer, typing);
         if (feature.start === "new-server" && result.ok) { made = true; names.current = names.server; }
         if (!result.ok) result.during = `getting to ${start.about}`;
       }
       if (result.ok) {
-        result = await walkDevice(driver, feature[form], names, opts.answer);
+        result = await walkDevice(driver, feature[form], names, opts.answer, typing);
         if (!result.ok) result.during = feature.about;
       }
-      const row = { feature: feature.id, about: feature.about, device: driver.name, ...result };
-      if (!result.ok) {
-        row.picture = `${driver.name}__${feature.id}.png`;
-        writeFileSync(join(out, row.picture), await driver.shot());
-      }
+      const row = { feature: feature.id, prs: feature.prs, about: feature.about, device: driver.name, ...result };
+      row.picture = `${driver.name}__${feature.id}.png`;
+      writeFileSync(join(out, row.picture), await driver.shot());
+      row.typing = typing.map((item, n) => {
+        const picture = `${driver.name}__${feature.id}__typing-${n + 1}.png`;
+        writeFileSync(join(out, picture), item.png);
+        return { after: item.what, picture };
+      });
       rows.push(row);
       console.log(`${row.ok ? "ok  " : "FAIL"} ${driver.name}/${feature.id}${row.ok ? "" : `: stopped at ${row.step} (${row.kind})`}`);
       if (start && start.after) await walkDevice(driver, start.after[form], names, null).catch(() => {});

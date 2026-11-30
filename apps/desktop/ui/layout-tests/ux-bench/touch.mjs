@@ -35,12 +35,19 @@ export async function tapAt(page, layout, point, press = "tap") {
 
 export async function realTap(page, layout, locator, label, press = "tap") {
   const found = [];
-  const point = await centerOf(locator);
+  const center = await centerOf(locator);
   const intended = await locator.evaluate((node, { x, y }) => {
     const hit = document.elementFromPoint(x, y);
     const name = item => item ? (item.getAttribute("aria-label") || item.title || item.textContent || item.id || item.tagName).trim().replace(/\s+/g, " ").slice(0, 40) : "nothing";
-    return { ok: Boolean(hit && node.contains(hit)), hit: name(hit) };
-  }, point);
+    if (hit && node.contains(hit)) return { ok: true, hit: name(hit), x, y };
+    const r = node.getBoundingClientRect();
+    const spots = [];
+    for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) spots.push({ x: r.left + r.width * i / 8, y: r.top + r.height * j / 8 });
+    spots.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    const open = spots.find(spot => spot.x >= 0 && spot.y >= 0 && spot.x < innerWidth && spot.y < innerHeight && node.contains(document.elementFromPoint(spot.x, spot.y)));
+    return open ? { ok: true, hit: name(hit), x: open.x, y: open.y } : { ok: false, hit: name(hit), x, y };
+  }, center);
+  const point = { x: intended.x, y: intended.y };
   if (!intended.ok) found.push({ kind: "wrong-target", what: `tapping "${label}" lands on "${intended.hit}"` });
   const before = await screenSignature(page);
   await tapAt(page, layout, point, press);

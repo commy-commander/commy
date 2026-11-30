@@ -61,14 +61,16 @@ Defined in `flows.mjs`. Each step either uses a real tap (mouse click, touch tap
 
 ## Feature reach
 
-Opens every new feature in a release from the real menus, by tapping the names a person sees. Each check starts from a server made with Start fresh, so every setting is the default a real owner gets. Settings that start off and test data that is already running cannot hide a missing menu.
+This is the primary check for each release candidate: every feature since the last release is used end to end, the way a person would. The static flows above are the regression check that runs after it.
+
+Opens every new feature in a release from the real menus, by tapping the names a person sees, and then uses it to the end (types the link, starts the video, saves the setting). Each check starts from a server made with Start fresh, so every setting is the default a real owner gets. Settings that start off and test data that is already running cannot hide a missing menu.
 
 ```sh
 node ux-bench/reach-run.mjs --since v1.2.0              # every feature on every layout, in the browser build
 node ux-bench/reach-run.mjs --feature activity-channel --layout iphone,web
 ```
 
-The features and their routes live in `features.mjs`. Each feature lists its PRs, where it starts (`new-server` or `dm-call`), and the steps for phones and for wider layouts: `tap`, `hold`, `type` and `see`, by visible name. A feature that only a person can check on a real device gets `manual` with the reason. With `--since <tag>`, every `feat` PR since that tag must appear in `features.mjs`, or the run fails and names the PR. A check fails when a name is not on screen or a tap changes nothing. The report (`reach-out/index.html`) shows where each check stopped, what was on screen, and a picture.
+The features and their routes live in `features.mjs`. Each feature lists its PRs, where it starts (`new-server` or `dm-call`), and the steps for phones and for wider layouts: `tap`, `hold`, `type` and `see`, by visible name, plus `wait` (ms), `press` (a key), `choose` (an option in a visible select), `turn` (`sideways` or `upright`) and `tap` with `file: true` (picks a generated picture in the file picker). A feature that only a person can check on a real device gets `manual` with the reason. With `--since <tag>`, every `feat` PR since that tag must appear in `features.mjs`, or the run fails and names the PR. A check fails when a name is not on screen or a tap changes nothing. Every screen on the way is also checked for controls on top of each other, text under a key and things off the screen. On the touch layouts a keyboard rises whenever a typing field has the focus, sized like the device's own and shrinking the visible height the way iOS does, and every typing step checks that the field is fully visible above it, not cut down by its sheet, and has nothing on top of it. A tap on a control that is partly covered lands on its visible part, as a finger would. The report (`reach-out/index.html`) shows where each check stopped, what was covered, and the last screen of every check.
 
 Real builds use the same steps:
 
@@ -78,4 +80,6 @@ node ux-bench/reach-device.mjs --android --serial <adb serial> --current "<serve
 node ux-bench/reach-device.mjs --ios --appium http://127.0.0.1:4725 --udid <sim udid> --current "<server open now>" --friend <friend> --answer "<command>"
 ```
 
-`reach-device.mjs` needs no packages. Android works through `adb` (uiautomator dumps and taps). iOS works through an Appium server with XCUITest, and finds controls by their accessibility label. The app is restarted before each feature. The first feature that needs a server makes "Reach <time>", and later features reuse it. Without `--answer`, the call checks stop at "the friend answers" and say so.
+`reach-device.mjs` needs no packages. Android works through `adb` (uiautomator dumps and taps). iOS works through an Appium server with XCUITest, and finds controls by their accessibility label. The app is restarted before each feature. The first feature that needs a server makes "Reach <time>", and later features reuse it. Without `--answer`, the call checks stop at "the friend answers" and say so. On a device, every typing step saves a screenshot (`<device>__<feature>__typing-N.png`) with the real keyboard up, for a look; steps that only the browser build can do (`choose`, `turn`, `file`) stop with `browser-only`.
+
+The UX flows in `run.mjs` also get a keyboard screen after each step on the touch layouts: the first field in the open sheet is tapped and the same keyboard checks run.

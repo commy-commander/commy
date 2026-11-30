@@ -7,9 +7,9 @@ import { serveUi } from "../serve.mjs";
 import { settle } from "../sweep.mjs";
 import { pickLayouts, openOn, screenshotOf } from "./layouts.mjs";
 import { pickFlows } from "./flows.mjs";
-import { controlsOverlap, textOnEdges, textUnderControls, tapTargets, layers, layerTexts, offScreen, acrossFold } from "./screen-checks.mjs";
+import { controlsOverlap, textOnEdges, textUnderControls, tapTargets, layers, layerTexts, offScreen, acrossFold, keyboardCover, focusFirstSheetField } from "./screen-checks.mjs";
 import { pixelPage, compareShots, blendingLayers, faintTexts, CHANGED_SHARE } from "./pixels.mjs";
-import { realTap, swipeConflicts } from "./touch.mjs";
+import { centerOf, realTap, swipeConflicts, tapAt } from "./touch.mjs";
 import { writeReport } from "./report.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -31,7 +31,7 @@ function options(argv) {
   return out;
 }
 
-const SERIOUS = new Set(["overlap", "off-screen", "across-fold", "text-on-edge", "text-under", "wrong-target", "tiny-target", "dead-tap", "unreachable", "swipe-tap", "swipe-stuck", "layer-blend", "faint-text", "page-error", "step-failed"]);
+const SERIOUS = new Set(["keyboard-cover", "overlap", "off-screen", "across-fold", "text-on-edge", "text-under", "wrong-target", "tiny-target", "dead-tap", "unreachable", "swipe-tap", "swipe-stuck", "layer-blend", "faint-text", "page-error", "step-failed"]);
 
 function slug(text) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -80,6 +80,7 @@ async function checkScreen(page, pixels, layout, step, shot) {
   found.push(...await blendingLayers(pixels, shot, shownLayers));
   found.push(...await faintTexts(pixels, shot, await layerTexts(page, shownLayers)));
   if (step.swipe) found.push(...await swipeConflicts(page, layout));
+  found.push(...await keyboardCover(page));
   return [...new Map(found.map(item => [`${item.kind}|${item.what}`, item])).values()];
 }
 
@@ -104,13 +105,24 @@ async function run() {
   const runLayout = async (layoutName, layout) => {
       for (const [flowName, flow] of flows) {
         const page = await openOn(browser, ui.url, layout, opts.browser);
+        const screens = [];
         for (const step of flow.steps) {
           if (step.only === "phone" && !layout.phone) continue;
+          screens.push(step);
+          if (layout.keyboard) screens.push({ name: `${step.name} keyboard`, keyboardOf: step });
+        }
+        for (const step of screens) {
           const key = `${shown(layoutName)}/${flowName}/${slug(step.name)}`;
           const findings = [];
           const go = makeGo(page, layout, findings);
+          if (step.keyboardOf) {
+            const field = page.uxEngine === "chromium" ? await focusFirstSheetField(page) : null;
+            if (!field) continue;
+            await tapAt(page, layout, await centerOf(page.locator("[data-ux-field]")));
+            await settle(page, 700);
+          }
           try {
-            await step.run(go);
+            if (!step.keyboardOf) await step.run(go);
             await settle(page, 300);
           } catch (error) {
             findings.push({ kind: "step-failed", what: error.message.split("\n")[0] });
@@ -139,6 +151,10 @@ async function run() {
           results.push({ key, layout: shown(layoutName), flow: flowName, about: flow.about, step: step.name, findings, compare });
           const fresh = findings.filter(item => !item.known && SERIOUS.has(item.kind)).length;
           console.log([`${fresh ? "FAIL" : "ok  "} ${key} ${compare.status}${fresh ? ` (${fresh} new)` : ""}`, ...findings.filter(item => !item.known).map(item => `       ${item.kind}: ${item.what}`)].join("\n"));
+          if (step.keyboardOf) {
+            await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+            await settle(page, 400);
+          }
         }
         await page.context().close();
       }
