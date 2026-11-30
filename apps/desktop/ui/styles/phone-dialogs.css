@@ -329,3 +329,4 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .inv
   transition: rotate 160ms var(--ease-out);
 }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite.code-open > .invite-code-toggle::after { rotate: 225deg; translate: 0 2px; }
+html[data-look="studio"][data-fit="slim"] .create-activity-picks .kind-picker { grid-template-columns: minmax(0, 1fr); }

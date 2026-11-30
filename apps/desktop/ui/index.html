@@ -1737,9 +1737,22 @@
         </button>
         <button class="kind-option" data-kind="activity">
           <span class="kind-icon" id="create-activity-icon"></span>
-          <span class="kind-text"><strong data-i18n="ui.activity">Activity</strong><span data-i18n="ui.a-voice-channel-with-a-movie-screen">A voice channel with a movie screen built in</span></span>
+          <span class="kind-text"><strong data-i18n="ui.activity">Activity</strong><span data-i18n="ui.a-voice-channel-with-a-movie-screen">Watch together or Plex, built into a voice channel</span></span>
           <span class="kind-radio"></span>
         </button>
+        <div class="create-activity-picks hidden" id="create-activity-picks">
+          <div class="field-label" data-i18n="ui.what-happens-here">What happens here</div>
+          <div class="kind-picker" role="radiogroup" aria-label="What happens here" data-i18n-aria-label="ui.what-happens-here">
+            <button class="kind-option" type="button" role="radio" data-pick="plex">
+              <span class="kind-text"><strong data-i18n="ui.plex">Plex</strong><span data-i18n="ui.opens-on-your-plex-libraries">Opens on your Plex libraries</span></span>
+              <span class="kind-radio"></span>
+            </button>
+            <button class="kind-option" type="button" role="radio" data-pick="watch">
+              <span class="kind-text"><strong data-i18n="ui.watch-together">Watch together</strong><span data-i18n="ui.youtube-video-links-and-shared-videos">YouTube, video links and shared videos</span></span>
+              <span class="kind-radio"></span>
+            </button>
+          </div>
+        </div>
         <button class="kind-option" data-kind="announcement">
           <span class="kind-icon" id="create-announcement-icon"></span>
           <span class="kind-text"><strong data-i18n="ui.announcement">Announcement</strong><span data-i18n="ui.only-members-allowed-to-post">Only members allowed to post announcements write here; everyone reads</span></span>
@@ -1760,19 +1773,6 @@
           <span class="kind-text"><strong data-i18n="ui.category">Category</strong><span data-i18n="ui.a-collapsible-section-that-groups">A collapsible section that groups channels</span></span>
           <span class="kind-radio"></span>
         </button>
-      </div>
-      <div class="create-activity-picks hidden" id="create-activity-picks">
-        <div class="field-label" data-i18n="ui.what-happens-here">What happens here</div>
-        <div class="kind-picker" role="radiogroup" aria-label="What happens here" data-i18n-aria-label="ui.what-happens-here">
-          <button class="kind-option" type="button" role="radio" data-pick="plex">
-            <span class="kind-text"><strong data-i18n="ui.plex">Plex</strong><span data-i18n="ui.opens-on-your-plex-libraries">Opens on your Plex libraries</span></span>
-            <span class="kind-radio"></span>
-          </button>
-          <button class="kind-option" type="button" role="radio" data-pick="watch">
-            <span class="kind-text"><strong data-i18n="ui.watch-together">Watch together</strong><span data-i18n="ui.youtube-video-links-and-shared-videos">YouTube, video links and shared videos</span></span>
-            <span class="kind-radio"></span>
-          </button>
-        </div>
       </div>
       <label class="field-label"><span data-i18n="ui.channel-name">Channel Name</span>
         <span class="prefixed-input">

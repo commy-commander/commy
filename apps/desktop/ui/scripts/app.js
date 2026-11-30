@@ -7437,7 +7437,7 @@ function paintVoiceRoomHead(channel, left) {
   fold.title = voiceRoom.folded ? t("ui.show-channels") : t("ui.hide-channels");
   fold.setAttribute("aria-label", fold.title);
   $("vr-invite").classList.toggle("hidden", !server.can_invite || Boolean(left));
-  $("vr-activities").classList.toggle("hidden", Boolean(left) || (!activityUi.run && !voiceServerAllowsActivities()));
+  $("vr-activities").classList.toggle("hidden", Boolean(left) || (!activityUi.run && !voiceActivitiesOffered()));
   paintRoomActivityKey();
   const whole = Boolean(document.fullscreenElement);
   const full = $("vr-full");
@@ -9503,11 +9503,12 @@ function openCreateChannel(kind, parent = null) {
 
 function setCreateChannelKind(kind) {
   createChannelKind = kind;
-  for (const opt of $("create-channel-kinds").querySelectorAll(".kind-option")) {
+  for (const opt of $("create-channel-kinds").querySelectorAll(":scope > .kind-option")) {
     opt.classList.toggle("active", opt.dataset.kind === kind);
   }
   $("create-activity-picks").classList.toggle("hidden", kind !== ACTIVITY_CREATE_KIND);
   paintCreateActivityPicks();
+  if (kind === ACTIVITY_CREATE_KIND && !$("modal-create-channel").classList.contains("hidden")) $("create-activity-picks").scrollIntoView({ block: "nearest" });
   $("create-channel-prefix").replaceChildren(channelKindMark(kind, 16));
   $("create-channel-name").placeholder = channelNamePlaceholder(kind);
   syncCreateChannelName();
@@ -21190,12 +21191,36 @@ function voiceServerAllowsActivities() {
   return Boolean(current ? current.activities_enabled : vs.activities_enabled);
 }
 
+function voiceServerManaged() {
+  const vs = state.voiceServer;
+  const current = vs && state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
+  return Boolean(current && current.can_manage_server);
+}
+
+function voiceActivitiesOffered() {
+  return voiceServerAllowsActivities() || voiceServerManaged();
+}
+
+async function turnOnVoiceActivities() {
+  const server = state.currentServer;
+  if (!server || !state.voiceServer || server.id !== state.voiceServer.id) return;
+  try {
+    await invoke("set_activities_enabled", { serverId: server.id, enabled: true });
+    server.activities_enabled = true;
+    state.voiceServer.activities_enabled = true;
+    renderActivityUi();
+    openActivityPicker();
+  } catch (err) {
+    toast(String(err));
+  }
+}
+
 function renderVoicePanelActivity() {
   const btn = $("vp-activities");
   if (!btn) return;
   const run = activityUi.run;
   const vs = state.voiceServer;
-  btn.classList.toggle("hidden", !vs || (Boolean(vs.call) && !inDmCall()) || (!run && !voiceServerAllowsActivities()));
+  btn.classList.toggle("hidden", !vs || (Boolean(vs.call) && !inDmCall()) || (!run && !voiceActivitiesOffered()));
   btn.classList.toggle("running", Boolean(run));
   const info = run ? activityKindInfo(run.activity) : null;
   btn.replaceChildren(svgIcon(info ? info.icon : "gamepad", 16), el("span", null, runningActivityWord(run)));
@@ -22528,6 +22553,10 @@ function onActivityVideoChange() {
 function openActivityPicker() {
   if (!state.voiceServer || !state.voiceChannelId) {
     toast(t("ui.join-a-voice-channel-first"));
+    return;
+  }
+  if (!voiceServerAllowsActivities()) {
+    toast(t("ui.activities-are-off-on-this-server-tap"), { onClick: turnOnVoiceActivities });
     return;
   }
   const pinned = voicePinned();
@@ -27727,7 +27756,7 @@ function wireEvents() {
   $("delete-channel-go").onclick = confirmDeleteChannel;
   $("delete-channel-cancel").onclick = hideModals;
 
-  for (const opt of $("create-channel-kinds").querySelectorAll(".kind-option")) {
+  for (const opt of $("create-channel-kinds").querySelectorAll(":scope > .kind-option")) {
     opt.onclick = () => setCreateChannelKind(opt.dataset.kind);
   }
   $("create-voice-icon").appendChild(svgIcon("speaker", 22));
@@ -31647,7 +31676,7 @@ function showVoiceCallMenuItems(channel) {
   $("chm-voice-join").classList.toggle("hidden", !voice);
   $("chm-voice-invite").classList.toggle("hidden", !voice);
   const run = activityUi.run;
-  const here = voice && studioDesk() && state.voiceChannelId === channel.id && (Boolean(run) || voiceServerAllowsActivities());
+  const here = voice && studioDesk() && state.voiceChannelId === channel.id && (Boolean(run) || voiceActivitiesOffered());
   $("chm-activities").classList.toggle("hidden", !here);
   $("chm-activities").textContent = runningActivityWord(run);
 }

@@ -8050,7 +8050,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-next-title { font-size: 13px; color: var(--header-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .activity-next-keys { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 
-.create-activity-picks { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.create-activity-picks { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px 18px; }
 .create-activity-picks .kind-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .create-activity-picks .kind-option { padding-left: 14px; margin: 0; }
 #modal-activities.pinned .activity-cards { display: none; }

@@ -3302,7 +3302,7 @@ const LOCALE_EN = {
   "ui.minutes-short": "{count} min",
   "ui.episode-number": "{number}. {title}",
   "ui.loading-episodes": "Loading episodes from Plex",
-  "ui.a-voice-channel-with-a-movie-screen": "A voice channel with a movie screen built in",
+  "ui.a-voice-channel-with-a-movie-screen": "Watch together or Plex, built into a voice channel",
   "ui.what-happens-here": "What happens here",
   "ui.opens-on-your-plex-libraries": "Opens on your Plex libraries",
   "ui.youtube-video-links-and-shared-videos": "YouTube, video links and shared videos",
@@ -3329,6 +3329,7 @@ const LOCALE_EN = {
   "ui.everyone-in-channel-watches-at-the-same-spot": "Everyone in {name} watches at the same spot.",
   "ui.pick-something-from-plex": "Pick something from Plex",
   "ui.season-episode-title": "S{season} E{number} · {title}",
+  "ui.activities-are-off-on-this-server-tap": "Activities are off in this server's voice channels. Tap to turn them on.",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);
