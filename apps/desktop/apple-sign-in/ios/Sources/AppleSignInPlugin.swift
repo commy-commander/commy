@@ -78,9 +78,11 @@ class AppleSignInPlugin: Plugin, ASAuthorizationControllerDelegate, ASAuthorizat
   private var controller: ASAuthorizationController?
   private var sheet: ASWebAuthenticationSession?
   private var sheetInvoke: Invoke?
+  weak var page: WKWebView?
 
   @objc public override func load(webview: WKWebView) {
     ScreenRegions.watch(webview)
+    page = webview
   }
 
   @objc public func signIn(_ invoke: Invoke) throws {

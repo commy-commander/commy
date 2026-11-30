@@ -116,10 +116,15 @@ test("the extension shows a preview only when the named sender signed it", async
   assert.ok(extension.includes("Curve25519.Signing.PublicKey(rawRepresentation: signer)"));
 });
 
-test("the share menu rises from the bottom on every iPhone, the unfolded iPhone Duo too, and only points at the screen when it is a popover", async () => {
+test("on iPhones the share menu rises from a stand-in line along the bottom, and on iPad it points at the key", async () => {
   const { readFileSync } = await import("node:fs");
   const swift = readFileSync(new URL("../apple-sign-in/ios/Sources/ShareSheet.swift", import.meta.url), "utf8");
-  assert.match(swift, /if UIDevice\.current\.userInterfaceIdiom != \.pad \{\n\s+AppleSignInPlugin\.riseFromBottom\(menu\)\n\s+\}\n\s+if let popover = menu\.popoverPresentationController \{\n\s+popover\.sourceView = host\.view/);
-  assert.match(swift, /menu\.modalPresentationStyle = \.pageSheet/);
-  assert.match(swift, /sheet\.detents = \[\.medium\(\), \.large\(\)\]/);
+  const plugin = readFileSync(new URL("../apple-sign-in/ios/Sources/AppleSignInPlugin.swift", import.meta.url), "utf8");
+  assert.match(plugin, /weak var page: WKWebView\?\n[\s\S]*ScreenRegions\.watch\(webview\)\n\s+page = webview/);
+  assert.match(swift, /let from: ShareSpot\?/);
+  assert.match(swift, /if UIDevice\.current\.userInterfaceIdiom != \.pad \{\n\s+let floor = area\.maxY - max\(base\.safeAreaInsets\.bottom, 12\)\n\s+return CGRect\(x: area\.minX \+ 8, y: floor - 1, width: area\.width - 16, height: 1\)/);
+  assert.match(swift, /let key = spot\.map \{ \$0\.rect\.intersection\(area\) \} \?\? \.null/);
+  assert.match(swift, /popover\.sourceView = mark\n\s+popover\.sourceRect = mark\.bounds\n\s+popover\.permittedArrowDirections = \.any/);
+  assert.match(swift, /answered = true\n\s+mark\.removeFromSuperview\(\)/);
+  assert.match(swift, /guard let host = AppleSignInPlugin\.frontScreen\(\), !\(host is UIActivityViewController\) else \{/);
 });

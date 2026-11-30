@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels } = require("../scripts/invites.js");
+const { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels, shareSpot } = require("../scripts/invites.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
 const long = "q".repeat(43);
@@ -101,10 +101,10 @@ test("the share menu title names the server when there is one", () => {
 test("every invite key on the phone hands the whole link, key and all, to the share menu", () => {
   const app = readFileSync(join(repo, "apps", "desktop", "ui", "scripts", "app.js"), "utf8");
   const link = readFileSync(join(repo, "apps", "desktop", "ui", "scripts", "invite-link.js"), "utf8");
-  assert.match(app, /await shareFullInviteLink\(invite\.url, server\.name\);/);
-  assert.match(app, /await shareFullInviteLink\(await invoke\("invite_full_link", \{ serverId: server\.id, origin: invite\.origin, code: invite\.code \}\), server\.name\);/);
-  assert.match(link, /if \(inviteShareHere\(\)\) await shareFullInviteLink\(url, state\.currentServer\?\.name\);/);
-  assert.match(app, /if \(way === "app"\) await invoke\("share_link", \{ url, title \}\);/);
+  assert.match(app, /await shareFullInviteLink\(invite\.url, server\.name, button\);/);
+  assert.match(app, /await shareFullInviteLink\(await invoke\("invite_full_link", \{ serverId: server\.id, origin: invite\.origin, code: invite\.code \}\), server\.name, button\);/);
+  assert.match(link, /if \(inviteShareHere\(\)\) await shareFullInviteLink\(url, state\.currentServer\?\.name, button\);/);
+  assert.match(app, /if \(way !== "app"\) return navigator\.share\(\{ title, url \}\);\n\s+const spot = shareSpot\(from\?\.getBoundingClientRect\(\)\);\n\s+document\.activeElement\?\.blur\?\.\(\);\n\s+await invoke\("share_link", \{ url, title, from: spot \}\);/);
   const rust = readFileSync(join(repo, "apps", "desktop", "src-tauri", "src", "lib.rs"), "utf8");
   assert.ok(rust.includes("share_sheet::share_link,"));
   assert.ok(rust.includes(".plugin(share_sheet::init())"));
@@ -160,4 +160,16 @@ test("a join that fails after a trip to the background but once the app is back 
   assert.equal(joinAgainWhenBack(doc, watch, () => {}, (fn, ms) => timers.push(ms)), true);
   assert.deepEqual(timers, [JOIN_AGAIN_AFTER_MS]);
   watch.stop();
+});
+
+test("the phone share menu is told where the key that opened it sits", () => {
+  assert.deepEqual(shareSpot({ left: 23.6, top: 610.2, width: 120.4, height: 44 }), { x: 24, y: 610, width: 120, height: 44 });
+  assert.equal(shareSpot({ left: 0, top: 0, width: 0, height: 0 }), null);
+  assert.equal(shareSpot(undefined), null);
+});
+
+test("the typing field lets go before the phone share menu opens, so the keyboard coming back can't close the menu", () => {
+  const app = readFileSync(join(repo, "apps", "desktop", "ui", "scripts", "app.js"), "utf8");
+  const open = app.slice(app.indexOf("async function openShareMenu("), app.indexOf("async function shareFullInviteLink("));
+  assert.ok(open.indexOf("document.activeElement?.blur?.();") < open.indexOf('await invoke("share_link"'));
 });

@@ -56,6 +56,11 @@ function inviteShareWay({ mobileApp, browserApp, webShare, touch }) {
   return null;
 }
 
+function shareSpot(rect) {
+  if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+  return { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+}
+
 function inviteShareTitle(serverName) {
   const name = String(serverName || "").trim();
   return name ? t("ui.join-name-on-commy", { name }) : t("ui.join-me-on-commy");
@@ -96,5 +101,5 @@ function joinAgainWhenBack(doc, watch, again, later = setTimeout) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, INVITE_LINK_RE, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels };
+  module.exports = { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, INVITE_LINK_RE, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels, shareSpot };
 }

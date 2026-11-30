@@ -40,15 +40,33 @@ fn open_share_menu(_handle: &AppHandle, _args: Value) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn share_link(handle: AppHandle, url: String, title: String) -> Result<bool, String> {
+pub async fn share_link(handle: AppHandle, url: String, title: String, from: Option<ShareSpot>) -> Result<bool, String> {
     if !shareable(&url) {
         return Err("That isn't a link Commy can share".into());
     }
-    let args = json!({ "url": url, "title": title });
+    let args = json!({ "url": url, "title": title, "from": from.filter(ShareSpot::visible) });
     let answer = tauri::async_runtime::spawn_blocking(move || open_share_menu(&handle, args))
         .await
-        .map_err(|_| "The share menu stopped unexpectedly".to_string())??;
-    Ok(shared(&answer))
+        .map_err(|_| "The share menu stopped unexpectedly".to_string())?;
+    match &answer {
+        Ok(answer) => tracing::info!("share menu closed, shared: {}", shared(answer)),
+        Err(problem) => tracing::warn!("share menu could not open: {problem}"),
+    }
+    Ok(shared(&answer?))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct ShareSpot {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl ShareSpot {
+    fn visible(&self) -> bool {
+        [self.x, self.y, self.width, self.height].iter().all(|v| v.is_finite()) && self.width > 0.0 && self.height > 0.0
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +81,17 @@ mod tests {
         assert!(!shareable("javascript:alert(1)"));
         assert!(!shareable("https://commy.chat/i/pixel pioneers"));
         assert!(!shareable(""));
+    }
+
+    #[test]
+    fn the_menu_points_only_at_a_key_that_has_a_size() {
+        let key = ShareSpot { x: 24.0, y: 610.0, width: 120.0, height: 44.0 };
+        assert!(key.visible());
+        assert!(!ShareSpot { width: 0.0, ..key }.visible());
+        assert!(!ShareSpot { height: -1.0, ..key }.visible());
+        assert!(!ShareSpot { x: f64::NAN, ..key }.visible());
+        assert_eq!(json!({ "from": Some(key).filter(ShareSpot::visible) })["from"]["width"], json!(120.0));
+        assert_eq!(json!({ "from": Some(ShareSpot { width: 0.0, ..key }).filter(ShareSpot::visible) })["from"], Value::Null);
     }
 
     #[test]

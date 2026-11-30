@@ -28948,7 +28948,7 @@ async function createCustomInvite() {
   button.disabled = true;
   try {
     const invite = await invoke("create_invite_link", { serverId: server.id, expires: $("invite-custom-expiry").value, name });
-    await shareFullInviteLink(invite.url, server.name);
+    await shareFullInviteLink(invite.url, server.name, button);
     $("invite-custom-name").value = "";
     await renderInvitesPage(server);
   } catch (e) {
@@ -29022,16 +29022,18 @@ function inviteKeyLabels() {
   return inviteLinkKeyLabels(Boolean(inviteShareHere()));
 }
 
-async function openShareMenu(way, url, title) {
-  if (way === "app") await invoke("share_link", { url, title });
-  else await navigator.share({ title, url });
+async function openShareMenu(way, url, title, from) {
+  if (way !== "app") return navigator.share({ title, url });
+  const spot = shareSpot(from?.getBoundingClientRect());
+  document.activeElement?.blur?.();
+  await invoke("share_link", { url, title, from: spot });
 }
 
-async function shareFullInviteLink(url, serverName) {
+async function shareFullInviteLink(url, serverName, from) {
   const way = inviteShareHere();
   if (!way) return copyFullInviteLink(url);
   try {
-    await openShareMenu(way, url, inviteShareTitle(serverShownName(serverName)));
+    await openShareMenu(way, url, inviteShareTitle(serverShownName(serverName)), from);
   } catch (e) {
     if (e?.name !== "AbortError") await copyFullInviteLink(url);
   }
@@ -29051,7 +29053,7 @@ async function copyTrackedInvite(invite, button) {
   if (!server) return;
   button.disabled = true;
   try {
-    await shareFullInviteLink(await invoke("invite_full_link", { serverId: server.id, origin: invite.origin, code: invite.code }), server.name);
+    await shareFullInviteLink(await invoke("invite_full_link", { serverId: server.id, origin: invite.origin, code: invite.code }), server.name, button);
   } catch (e) {
     toast(String(e));
   } finally {

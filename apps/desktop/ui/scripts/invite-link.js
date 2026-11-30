@@ -140,7 +140,7 @@ async function copyInviteLink() {
   button.disabled = true;
   try {
     const url = await makeInviteLink();
-    if (inviteShareHere()) await shareFullInviteLink(url, state.currentServer?.name);
+    if (inviteShareHere()) await shareFullInviteLink(url, state.currentServer?.name, button);
     else {
       await navigator.clipboard.writeText(url);
       toast(t("ui.invite-link-copied"));
