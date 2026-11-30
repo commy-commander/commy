@@ -80,6 +80,12 @@ node ux-bench/reach-device.mjs --android --serial <adb serial> --current "<serve
 node ux-bench/reach-device.mjs --ios --appium http://127.0.0.1:4725 --udid <sim udid> --current "<server open now>" --friend <friend> --answer "<command>"
 ```
 
+Some features need a second signed-in device or a friend, so they only run against the real web client. `--twin-profile` is a copy of a browser profile signed in to the same account (your other device), and `--friend-profile` is one signed in as the friend. `--shared` names a server both accounts are in, with `--shared-voice` its voice channel (General by default). Steps with `on: "twin"` or `on: "friend"` run on that browser, which stays on the desktop layout; with a friend, the call checks answer the call there too. `see` and `tap` take `within` (ms) to wait for something to arrive from the other device, `see` takes `inside` (a selector) to look in one part of the screen, `gone` waits for a name to leave the screen, and `reload` and `back` act on the page. Features that need what a run does not have are listed in the report as skipped. The browser build has no sync, so there they always skip:
+
+```sh
+node ux-bench/reach-run.mjs --url https://<staging web client> --profile ~/reach-ana --twin-profile ~/reach-ana-2 --friend-profile ~/reach-ben --friend Ben --shared "<server Ana and Ben share>" --layout desktop,iphone,web
+```
+
 `reach-device.mjs` needs no packages. Android works through `adb` (uiautomator dumps and taps). iOS works through an Appium server with XCUITest, and finds controls by their accessibility label. The app is restarted before each feature. The first feature that needs a server makes "Reach <time>", and later features reuse it. Without `--answer`, the call checks stop at "the friend answers" and say so. On a device, every typing step saves a screenshot (`<device>__<feature>__typing-N.png`) with the real keyboard up, for a look; steps that only the browser build can do (`choose`, `turn`, `file`) stop with `browser-only`.
 
 The UX flows in `run.mjs` also get a keyboard screen after each step on the touch layouts: the first field in the open sheet is tapped and the same keyboard checks run.

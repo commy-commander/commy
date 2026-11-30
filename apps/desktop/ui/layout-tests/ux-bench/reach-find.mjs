@@ -77,6 +77,12 @@ export async function textOnScreen(page, text) {
       const box = range.getBoundingClientRect();
       if (box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth) return true;
     }
+    for (const field of document.querySelectorAll("input, textarea")) {
+      if (field.value.trim().replace(/\s+/g, " ") !== want || !field.getClientRects().length || field.closest(".hidden, [aria-hidden=true], [inert]")) continue;
+      field.scrollIntoView({ block: "nearest" });
+      const box = field.getBoundingClientRect();
+      if (box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth) return true;
+    }
     return false;
   }, text);
 }

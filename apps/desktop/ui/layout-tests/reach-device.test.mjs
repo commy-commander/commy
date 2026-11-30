@@ -59,7 +59,7 @@ test("every feature has steps for the layouts it runs on, or says why a person c
     if (feature.manual) continue;
     assert.ok(feature.phone || feature.wide, feature.id);
     if (feature.start) assert.ok(STARTS[feature.start], `${feature.id} starts from ${feature.start}`);
-    const layouts = Object.entries(LAYOUTS).filter(([name, layout]) => runsOn(feature, name, layout));
+    const layouts = Object.entries(LAYOUTS).filter(([name, layout]) => runsOn(feature, name, layout, feature.needs || []));
     assert.ok(layouts.length, `${feature.id} runs on no layout`);
   }
 });

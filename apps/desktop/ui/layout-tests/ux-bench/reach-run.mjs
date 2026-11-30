@@ -4,11 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { serveUi } from "../serve.mjs";
 import { FEATURES, STARTS, featurePrsSince, runsOn, uncovered } from "./features.mjs";
-import { openOn, pickLayouts } from "./layouts.mjs";
+import { LAYOUTS, openOn, pickLayouts } from "./layouts.mjs";
 import { mockNames, reachFeature, walk } from "./reach.mjs";
 
 function options(argv) {
-  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, help: false };
+  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") opts.help = true;
@@ -20,32 +20,54 @@ function options(argv) {
     else if (arg === "--profile") opts.profile = argv[++i];
     else if (arg === "--friend") opts.friend = argv[++i];
     else if (arg === "--answer") opts.answer = argv[++i];
+    else if (arg === "--twin-profile") opts.twinProfile = argv[++i];
+    else if (arg === "--friend-profile") opts.friendProfile = argv[++i];
+    else if (arg === "--shared") opts.shared = argv[++i];
+    else if (arg === "--shared-voice") opts.sharedVoice = argv[++i];
     else throw new Error(`unknown option ${arg}`);
   }
   return opts;
 }
 
-async function openReal(opts, layout) {
+const MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--auto-select-desktop-capture-source=Entire screen", "--auto-accept-this-tab-capture"];
+
+async function openApp(page, url, layout) {
+  await page.goto(`${url}${layout.query ? `${url.includes("?") ? "&" : "?"}${layout.query}` : ""}`);
+  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && document.getElementById("startup") && document.getElementById("startup").classList.contains("hidden"), null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+}
+
+async function openReal(opts, layout, profile = opts.profile) {
   const touch = layout.touch ? { hasTouch: true, isMobile: true } : {};
-  const context = await chromium.launchPersistentContext(resolve(opts.profile), { viewport: layout.viewport, ...touch, locale: "en-US" });
+  const context = await chromium.launchPersistentContext(resolve(profile), { viewport: layout.viewport, ...touch, locale: "en-US", args: MEDIA });
   const page = context.pages()[0] || await context.newPage();
   page.uxEngine = "chromium";
   page.uxCdp = null;
   await page.addInitScript(() => { window.__uxActivity = []; });
-  await page.goto(`${opts.url}${layout.query ? `${opts.url.includes("?") ? "&" : "?"}${layout.query}` : ""}`);
-  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && document.getElementById("startup") && document.getElementById("startup").classList.contains("hidden"), null, { timeout: 60000 });
-  await page.waitForTimeout(1500);
+  await openApp(page, opts.url, layout);
   return page;
+}
+
+async function openPartners(opts) {
+  const partners = {};
+  if (!opts.url) return partners;
+  if (opts.twinProfile) partners.twin = { page: await openReal(opts, LAYOUTS.desktop, opts.twinProfile), layout: LAYOUTS.desktop };
+  if (opts.friendProfile) partners.friend = { page: await openReal(opts, LAYOUTS.desktop, opts.friendProfile), layout: LAYOUTS.desktop };
+  return partners;
+}
+
+function haves(opts) {
+  return [opts.url && "web", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared"].filter(Boolean);
 }
 
 const escape = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-function report(rows, missing, manual) {
+function report(rows, missing, manual, staging = []) {
   const failed = rows.filter(row => !row.ok);
   const troubled = rows.filter(row => row.ok && row.problems.length);
   const head = failed.length || troubled.length || missing.length ? `${failed.length} of ${rows.length} feature checks could not be used to the end, ${troubled.length} worked with something covered or overlapping` : `All ${rows.length} feature checks were used to the end with nothing covered`;
   const problemList = row => row.problems.length ? `<ul>${row.problems.map(item => `<li>${escape(item.what)} (after ${escape(item.at)})</li>`).join("")}</ul>` : "";
-  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no one to answer the call" : "not on screen"}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
+  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : "not on screen"}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
     + troubled.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}: works, but something is covered</h2><p>${escape(row.about)}</p>${problemList(row)}<img src="${escape(row.picture)}" alt=""></section>`).join("\n");
   const table = rows.map(row => `<tr><td>${escape(row.feature)}</td><td>${escape(row.layout)}</td><td class="${row.ok && !row.problems.length ? "ok" : "bad"}">${!row.ok ? `stopped at ${escape(row.step)}` : row.problems.length ? `${row.problems.length} covered or overlapping` : "used to the end"}</td><td><a href="${escape(row.picture)}">last screen</a></td></tr>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feature reach</title><style>
@@ -57,6 +79,7 @@ section{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 </style></head><body><main><h1>${escape(head)}</h1>
 ${missing.length ? `<section><h2>Features with no reach check</h2><p>These feature PRs in this release have no entry in ux-bench/features.mjs: ${missing.map(pr => `#${pr}`).join(", ")}</p></section>` : ""}
 ${cards}
+${staging.length ? `<section><h2>Run only against staging with a partner</h2><p>These need the real web client and a second signed-in device or a friend (--url, --twin-profile, --friend-profile, --shared), so this run skipped them:</p><ul>${staging.map(feature => `<li>${escape(feature.about)} (${feature.prs.map(pr => `#${pr}`).join(", ")})</li>`).join("")}</ul></section>` : ""}
 <section><h2>Checked by a person on a real device</h2><ul>${manual.map(feature => `<li>${escape(feature.about)} (${feature.prs.map(pr => `#${pr}`).join(", ")}): ${escape(feature.manual)}</li>`).join("")}</ul></section>
 <section><h2>Every check</h2><table>${table}</table></section></main></body></html>`;
 }
@@ -64,7 +87,7 @@ ${cards}
 async function run() {
   const opts = options(process.argv.slice(2));
   if (opts.help) {
-    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--url https://web-client --profile DIR --friend NAME --answer CMD]");
+    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL]");
     return 0;
   }
   const out = resolve(opts.out);
@@ -78,18 +101,21 @@ async function run() {
   const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
   const real = { server: `Reach ${stamp}`, made: false };
   const rows = [];
+  const have = haves(opts);
+  const partners = await openPartners(opts);
   try {
     for (const [layoutName, layout] of pickLayouts(opts.layout)) {
-      for (const feature of features.filter(feature => runsOn(feature, layoutName, layout))) {
+      for (const feature of features.filter(feature => runsOn(feature, layoutName, layout, have))) {
         const page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
-        const names = opts.url ? { ...(await mockNames(page, real.server)), friend: opts.friend } : await mockNames(page, "Reach Test");
-        const answer = opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
+        const names = opts.url ? { ...(await mockNames(page, real.server)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
+        for (const partner of Object.values(partners)) await openApp(partner.page, opts.url, partner.layout);
+        const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
         let shown = feature;
         if (opts.url && feature.start === "new-server" && real.made) {
-          const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer });
+          const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer, partners });
           shown = back.ok ? { ...feature, start: null } : feature;
         }
-        const result = await reachFeature(page, layout, shown, names, { answer });
+        const result = await reachFeature(page, layout, shown, names, { answer, partners });
         if (opts.url && feature.start === "new-server" && result.ok) real.made = true;
         const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [] };
         row.picture = `${layoutName}__${feature.id}.png`;
@@ -102,11 +128,13 @@ async function run() {
       }
     }
   } finally {
+    for (const partner of Object.values(partners)) await partner.page.context().close().catch(() => {});
     if (browser) await browser.close();
     if (ui) await ui.close();
   }
   const manual = features.filter(feature => feature.manual);
-  writeFileSync(join(out, "index.html"), report(rows, missing, manual));
+  const staging = features.filter(feature => !feature.manual && (feature.needs || []).some(need => !have.includes(need)));
+  writeFileSync(join(out, "index.html"), report(rows, missing, manual, staging));
   writeFileSync(join(out, "results.json"), JSON.stringify({ rows, missing }, null, 2));
   for (const pr of missing) console.log(`MISSING feature PR #${pr} has no reach check`);
   console.log(`report: ${join(out, "index.html")}`);

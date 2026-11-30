@@ -24,6 +24,17 @@ const PHONE_MENU = [{ tap: "{server}" }, { tap: "{server} options" }];
 const PHONE_SETTINGS = [...PHONE_MENU, { tap: "Server Settings" }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const TURN_ON = [{ tap: "Activities are off" }, { see: "Tic-tac-toe" }];
+const PHONE_PROFILE = [{ tap: "You" }, { tap: "All settings" }, { tap: "Profile" }];
+const WIDE_PROFILE = [{ tap: "Settings" }, { tap: "Profile" }];
+const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profile" }];
+const TWIN_CLOSE = [{ on: "twin", press: "Escape" }];
+const SYNC = 60000;
+const ABOUT_ME = [{ tap: "About Me" }, { type: "Reach {stamp}" }, { press: "Tab" }, { see: "About Me saved" }];
+const PHONE_ABOUT_ME = [{ tap: "About me" }, { type: "Reach {stamp}" }, { tap: "Save" }, { see: "About Me saved" }];
+const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wait: 800 }];
+const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
+const RENAME = [{ on: "friend", tap: "Settings" }, { on: "friend", tap: "Profile" }, { on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend} {stamp}" }, { on: "friend", press: "Tab" }, { on: "friend", wait: 1500 }];
+const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend}" }, { on: "friend", press: "Tab" }, { on: "friend", wait: 1500 }, { on: "friend", press: "Escape" }];
 const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search this server" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 
 export const FEATURES = [
@@ -159,13 +170,68 @@ export const FEATURES = [
     phone: [{ tap: "{current}" }, { tap: "Bot Store" }, { see: "Airlock" }, { tap: "Orbit FM" }, { see: "Add to server" }],
     wide: [{ tap: "Bot Store" }, { see: "Airlock" }, { tap: "Orbit FM" }, { see: "Add to server" }],
   },
+  {
+    id: "twin-about-me",
+    prs: [591],
+    about: "Change About Me, and your other device shows the new About Me",
+    needs: ["twin"],
+    phone: [...PHONE_PROFILE, ...PHONE_ABOUT_ME, ...TWIN_PROFILE, { on: "twin", see: "Reach {stamp}", within: SYNC }, ...TWIN_CLOSE],
+    wide: [...WIDE_PROFILE, ...ABOUT_ME, { press: "Escape" }, ...TWIN_PROFILE, { on: "twin", see: "Reach {stamp}", within: SYNC }, ...TWIN_CLOSE],
+  },
+  {
+    id: "twin-server-tag",
+    prs: [614],
+    about: "Give the new server a tag, wear it, and your other device shows it beside your name",
+    start: "new-server",
+    needs: ["twin"],
+    phone: [...PHONE_SETTINGS, { tap: "Overview" }, ...WEAR_TAG, { press: "Escape" }, ...PHONE_PROFILE, { tap: "None" }, { tap: "{server}" }, { see: "You are wearing that tag" }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", see: "RCH", within: SYNC }],
+    wide: [{ tap: "Server Settings" }, ...WEAR_TAG, { press: "Escape" }, ...WIDE_PROFILE, { choose: "{server} (RCH)" }, { see: "You are wearing that tag" }, { press: "Escape" }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", see: "RCH", within: SYNC }],
+  },
+  {
+    id: "twin-voice",
+    prs: [599],
+    about: "Join a voice channel, and your other device shows you in it",
+    start: "new-server",
+    needs: ["twin"],
+    phone: [{ tap: "General" }, { wait: 3500 }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", see: "{me}", inside: ".voice-user", within: SYNC }],
+    wide: [{ tap: "General" }, { wait: 2500 }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", see: "{me}", inside: ".voice-user", within: SYNC }],
+  },
+  {
+    id: "friend-rename",
+    prs: [621],
+    about: "A friend changes their name, and the new name shows in your messages",
+    needs: ["friend"],
+    phone: [...RENAME, { tap: "Messages" }, { see: "{friend} {stamp}", within: SYNC }, ...RENAME_BACK],
+    wide: [...RENAME, { tap: "Direct Messages" }, { see: "{friend} {stamp}", within: SYNC }, ...RENAME_BACK],
+  },
+  {
+    id: "stream-full-screen",
+    prs: [603, 593],
+    about: "A friend shares their screen in voice, and you watch it full screen",
+    needs: ["friend", "shared"],
+    phone: [...SHARE_START, { tap: "{current}" }, { tap: "{shared}" }, { tap: "{sharedVoice}" }, { wait: 3500 }, { tap: "Full screen", within: 10000 }, { see: "Leave full screen" }],
+    wide: [...SHARE_START, { tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Full screen", within: 10000 }, { see: "Leave full screen" }],
+  },
+  {
+    id: "stream-sideways",
+    prs: [609],
+    about: "Watch a friend's screen full screen with the phone turned sideways",
+    needs: ["friend", "shared"],
+    only: ["phone"],
+    phone: [...SHARE_START, { tap: "{current}" }, { tap: "{shared}" }, { tap: "{sharedVoice}" }, { wait: 3500 }, { tap: "Full screen", within: 10000 }, { turn: "sideways" }, { see: "Leave full screen" }, { turn: "upright" }],
+  },
+  {
+    id: "web-one-tab",
+    prs: [584],
+    about: "Reload the web app and go back from Account, and it opens each time",
+    needs: ["web"],
+    only: ["web"],
+    wide: [{ reload: true }, { see: "Direct Messages", within: 20000 }, { tap: "Settings" }, { tap: "Commy Account" }, { back: true }, { see: "Direct Messages", within: 20000 }],
+  },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
   { id: "plex-play", prs: [604, 600, 634], about: "Play a Plex episode, change quality, audio and subtitles, and join a watch someone else started", manual: "needs the real app and a Plex account: Activities > Watch together > From Plex, search arrested, open the show, check poster, seasons and episodes, start an episode and see it play" },
   { id: "plex-sign-in-sync", prs: [637], about: "A Plex sign-in on one device carries to your other devices, and Disconnect signs them all out", manual: "needs two signed-in devices and a Plex account: sign in on the phone, desktop From Plex is signed in without asking; Disconnect on one, the other is signed out" },
   { id: "share-sheet", prs: [588, 617], about: "The native share menu opens from the Share key and stays on screen", manual: "needs the real iOS app: Create and Share in Invite People on iPhone and iPad" },
-  { id: "two-devices", prs: [591, 614, 599, 621], about: "Banner, About Me, border, effect and server tag reach your other devices, you show in voice on them, and a friend's new name shows", manual: "needs two signed-in devices on staging" },
-  { id: "stream-full-screen", prs: [603, 609, 593], about: "Full screen for a stream or a watch with voice controls on hover, and sideways on a phone", manual: "needs a second person sharing a screen" },
-  { id: "web-one-tab", prs: [584], about: "A web tab never waits on itself at Opening your account", manual: "needs the real web client: reload and go back from Account" },
   { id: "windows-flags", prs: [585], about: "Flag emoji on Windows", manual: "needs Windows, which the bench does not have" },
   { id: "linux-camera", prs: [629], about: "Camera preview in an unpacked Linux package", manual: "needs the Linux app unpacked from the .deb with a camera" },
   { id: "focus-ring", prs: [581], about: "Focus ring on a dialog opened from the keyboard", manual: "needs the Mac app and a keyboard" },
@@ -177,9 +243,10 @@ export function stepsFor(feature, layout) {
   return layout.phone ? feature.phone : feature.wide;
 }
 
-export function runsOn(feature, layoutName, layout) {
+export function runsOn(feature, layoutName, layout, have = []) {
   if (feature.manual) return false;
   if (!stepsFor(feature, layout)) return false;
+  if ((feature.needs || []).some(need => !have.includes(need))) return false;
   if (!feature.only) return true;
   return feature.only.some(where => where === layoutName || (where === "phone" && layout.phone) || (where === "wide" && !layout.phone) || (where === "desktop" && !layout.phone && !layout.web && !layout.touch));
 }

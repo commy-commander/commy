@@ -5,6 +5,13 @@ import { screenshotOf } from "./layouts.mjs";
 import { controlsOverlap, keyboardCover, offScreen, textUnderControls } from "./screen-checks.mjs";
 
 export function describe(step, names) {
+  if (step.on) {
+    const { on, ...rest } = step;
+    return `on ${on === "twin" ? "your other device" : "the friend's device"}, ${describe(rest, names)}`;
+  }
+  if (step.reload) return "reload the page";
+  if (step.back) return "go back";
+  if (step.gone) return `"${fill(step.gone, names)}" goes away`;
   if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick a picture`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
   if (step.hold) return `press and hold "${fill(step.hold, names)}"`;
@@ -25,11 +32,38 @@ async function answerInMock(page) {
 }
 
 export async function mockNames(page, server) {
-  return page.evaluate(server => ({
+  const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
+  return page.evaluate(({ server, stamp }) => ({
     current: state.currentServer ? shownServerName(state.currentServer) : "",
     server,
     friend: "sleepy",
-  }), server);
+    me: state.user ? state.user.display_name || state.user.username : "",
+    stamp,
+  }), { server, stamp });
+}
+
+async function findWithin(page, label, step) {
+  const until = Date.now() + (step.within || 1200);
+  for (;;) {
+    let mark = step.inside ? { found: await shownInside(page, label, step.inside) } : await markByName(page, label);
+    if (!mark.found && step.see && !step.inside && await textOnScreen(page, label)) mark = { found: true };
+    if (mark.found || Date.now() > until) return mark;
+    await page.waitForTimeout(step.within ? 2000 : 1200);
+  }
+}
+
+async function shownInside(page, text, selector) {
+  return page.evaluate(({ text, selector }) => [...document.querySelectorAll(selector)].some(node => node.getClientRects().length && !node.closest(".hidden, [aria-hidden=true], [inert]") && node.textContent.replace(/\s+/g, " ").includes(text)), { text, selector });
+}
+
+async function goneWithin(page, label, within) {
+  const until = Date.now() + (within || 1200);
+  for (;;) {
+    const shown = (await markByName(page, label)).found || await textOnScreen(page, label);
+    if (!shown) return true;
+    if (Date.now() > until) return false;
+    await page.waitForTimeout(2000);
+  }
 }
 
 export async function problemsOn(page, layout, what, typing = true) {
@@ -45,9 +79,27 @@ async function note(page, layout, what, problems, typing = true) {
   }
 }
 
-export async function walk(page, layout, steps, names, { answer = answerInMock, shots = [], problems = [] } = {}) {
+export async function walk(page, layout, steps, names, { answer = answerInMock, shots = [], problems = [], partners = {} } = {}) {
   for (const [index, step] of steps.entries()) {
     const what = describe(step, names);
+    if (step.on) {
+      const partner = partners[step.on];
+      if (!partner) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [], shot: await screenshotOf(page) };
+      const { on, ...rest } = step;
+      const done = await walk(partner.page, partner.layout, [rest], names, { answer, shots });
+      if (!done.ok) return { ...done, index, step: what, partner: on, onScreen: done.onScreen || [] };
+      continue;
+    }
+    if (step.reload || step.back) {
+      if (step.reload) await page.reload();
+      else await page.goBack();
+      await page.waitForTimeout(1500);
+      continue;
+    }
+    if (step.gone) {
+      if (!await goneWithin(page, fill(step.gone, names), step.within)) return { ok: false, index, step: what, kind: "still-shown", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      continue;
+    }
     if (step.answer) {
       await answer(page);
       await page.waitForTimeout(700);
@@ -93,12 +145,7 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       continue;
     }
     const label = fill(step.tap || step.hold || step.see, names);
-    let mark = await markByName(page, label);
-    if (!mark.found) {
-      await page.waitForTimeout(1200);
-      mark = await markByName(page, label);
-    }
-    if (!mark.found && step.see && await textOnScreen(page, label)) mark = { found: true };
+    const mark = await findWithin(page, label, step);
     if (!mark.found) {
       return { ok: false, index, step: what, kind: step.see ? "not-shown" : "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
     }

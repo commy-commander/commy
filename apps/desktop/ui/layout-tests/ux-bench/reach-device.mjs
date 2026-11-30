@@ -204,7 +204,7 @@ async function run() {
   const names = { current: opts.current, friend: opts.friend, server: opts.server || `Reach ${stamp}` };
   const form = opts.phone ? "phone" : "wide";
   const wanted = opts.feature ? opts.feature.split(",") : null;
-  const features = FEATURES.filter(feature => !feature.manual && feature[form] && (!wanted || wanted.includes(feature.id)) && (!feature.only || feature.only.includes(form) || (opts.android && feature.only.includes("android")) || (opts.ios && feature.only.includes("ios"))));
+  const features = FEATURES.filter(feature => !feature.manual && !feature.needs && feature[form] && (!wanted || wanted.includes(feature.id)) && (!feature.only || feature.only.includes(form) || (opts.android && feature.only.includes("android")) || (opts.ios && feature.only.includes("ios"))));
   const driver = opts.android ? androidDriver(opts.serial, opts.pkg) : await iosDriver(opts.appium, opts.udid, opts.bundleId);
   const rows = [];
   let made = false;
