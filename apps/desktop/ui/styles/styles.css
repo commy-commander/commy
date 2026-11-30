@@ -3245,6 +3245,31 @@ body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
 .main.stage-focus .cam-grid[data-layout="strip"] { flex: 0 0 auto; }
 .cam-grid[data-layout="grid"] { padding-right: 60px; }
 .cam-grid-focus { position: absolute; top: 12px; right: 12px; z-index: 2; }
+.cam-grid[data-layout="duo"] { flex: 0 0 58%; max-height: none; }
+.main.stage-focus .cam-grid[data-layout="duo"] { flex: 1; }
+.cam-grid[data-layout="duo"] .cam-pages { flex: 1; min-height: 0; overflow: hidden; }
+.cam-grid[data-layout="duo"] .cam-page { display: block; position: relative; height: 100%; }
+.cam-grid[data-layout="duo"] .cam-tile:not(.me) { width: 100%; height: 100%; aspect-ratio: auto; background: var(--bg-darkest); cursor: default; }
+.cam-grid[data-layout="duo"] .cam-tile:not(.me) .tile-frame { object-fit: contain; }
+.cam-grid[data-layout="duo"] .cam-tile.me {
+  position: absolute;
+  z-index: 3;
+  width: clamp(140px, 22%, 260px);
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  box-shadow: 0 16px 40px -12px rgba(4, 6, 20, .75);
+  cursor: grab;
+  touch-action: none;
+  transition: inset .18s ease;
+}
+.cam-grid[data-layout="duo"] .cam-tile.me:active { cursor: grabbing; transition: none; }
+.cam-grid[data-layout="duo"][data-corner="br"] .cam-tile.me { right: 12px; bottom: 12px; }
+.cam-grid[data-layout="duo"][data-corner="bl"] .cam-tile.me { left: 12px; bottom: 12px; }
+.cam-grid[data-layout="duo"][data-corner="tr"] .cam-tile.me { right: 12px; top: 12px; }
+.cam-grid[data-layout="duo"][data-corner="tl"] .cam-tile.me { left: 12px; top: 12px; }
+.cam-grid[data-layout="duo"] .cam-tile.me .cam-name { font-size: 12px; left: 6px; bottom: 6px; }
+.cam-grid[data-layout="duo"][data-corner="tr"] .cam-grid-focus { top: auto; bottom: 12px; }
+.cam-grid[data-layout="duo"] .cam-dots { display: none; }
 .cam-tile {
   position: relative;
   container: cam-tile / inline-size;

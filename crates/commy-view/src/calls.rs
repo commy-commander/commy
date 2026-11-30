@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use commy_core::{CallSignal, ChannelId, ServerState, UserId};
+use commy_core::{CallNote, CallSignal, ChannelId, ServerState, UserId};
 use serde::Serialize;
 
 pub const RING_FOR_MS: i64 = 45_000;
@@ -16,6 +16,7 @@ pub struct DmCall {
     pub outgoing: bool,
     pub active: bool,
     pub since_ms: i64,
+    pub partner_camera: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -26,6 +27,7 @@ pub struct DmCallView {
     pub outgoing: bool,
     pub seconds: u64,
     pub reason: Option<String>,
+    pub partner_camera: bool,
 }
 
 impl DmCall {
@@ -37,6 +39,7 @@ impl DmCall {
             outgoing: self.outgoing,
             seconds: (now_ms - self.since_ms).max(0) as u64 / 1000,
             reason: reason.map(str::to_string),
+            partner_camera: self.partner_camera,
         }
     }
 
@@ -59,6 +62,7 @@ pub enum CallStep {
     Reply(CallSignal),
     Ringing(DmCall),
     Connect(DmCall),
+    Changed(DmCall),
     Ended { call: DmCall, reason: &'static str },
 }
 
@@ -80,13 +84,25 @@ impl CallBook {
         if self.call.is_some() {
             return Err("leave your current call or voice channel first".into());
         }
-        let call = DmCall { partner, channel: ChannelId::new(), node: None, outgoing: true, active: false, since_ms: now_ms };
+        let call = DmCall { partner, channel: ChannelId::new(), node: None, outgoing: true, active: false, since_ms: now_ms, partner_camera: false };
         self.call = Some(call.clone());
         Ok(call)
     }
 
-    pub fn on_signal(&mut self, from: UserId, node: &str, channel: ChannelId, signal: CallSignal, now_ms: i64) -> CallStep {
+    pub fn on_signal(&mut self, from: UserId, node: &str, channel: ChannelId, note: impl Into<CallNote>, now_ms: i64) -> CallStep {
         let matching = self.call.as_ref().is_some_and(|c| c.is(from, channel));
+        let signal = match note.into() {
+            CallNote::Signal(signal) => signal,
+            CallNote::Camera { on } => {
+                return match self.call.as_mut().filter(|c| c.is(from, channel)) {
+                    Some(call) => {
+                        call.partner_camera = on;
+                        CallStep::Changed(call.clone())
+                    }
+                    None => CallStep::Nothing,
+                }
+            }
+        };
         match signal {
             CallSignal::Ring if matching => CallStep::Nothing,
             CallSignal::Ring if self.call.is_some() => CallStep::Reply(CallSignal::Decline),
@@ -98,6 +114,7 @@ impl CallBook {
                     outgoing: false,
                     active: false,
                     since_ms: now_ms,
+                    partner_camera: false,
                 };
                 self.call = Some(call.clone());
                 CallStep::Ringing(call)
@@ -141,6 +158,7 @@ impl CallBook {
     pub fn connected(&mut self, channel: ChannelId, now_ms: i64) -> Option<DmCall> {
         let call = self.call.as_mut().filter(|c| c.channel == channel)?;
         call.active = true;
+        call.partner_camera = false;
         call.since_ms = now_ms;
         Some(call.clone())
     }
@@ -322,6 +340,22 @@ mod tests {
     }
 
     #[test]
+    fn the_partner_turning_their_camera_on_and_off_changes_only_the_matching_call() {
+        let mut book = CallBook::default();
+        let bob = UserId::new();
+        let call = book.start(bob, 0).unwrap();
+        book.on_signal(bob, THEIRS, call.channel, CallSignal::Accept, 1);
+        book.connected(call.channel, 1);
+        assert_eq!(book.on_signal(bob, THEIRS, ChannelId::new(), CallNote::Camera { on: true }, 2), CallStep::Nothing);
+        assert_eq!(book.on_signal(UserId::new(), THEIRS, call.channel, CallNote::Camera { on: true }, 2), CallStep::Nothing);
+        let CallStep::Changed(on) = book.on_signal(bob, THEIRS, call.channel, CallNote::Camera { on: true }, 2) else { panic!() };
+        assert!(on.partner_camera);
+        assert!(on.view("bob".into(), "active", None, 3).partner_camera);
+        let CallStep::Changed(off) = book.on_signal(bob, THEIRS, call.channel, CallNote::Camera { on: false }, 3) else { panic!() };
+        assert!(!off.partner_camera);
+    }
+
+    #[test]
     fn ringing_runs_out_as_unanswered_or_missed() {
         let mut book = CallBook::default();
         let call = book.start(UserId::new(), 0).unwrap();
@@ -359,7 +393,7 @@ mod tests {
 
     #[test]
     fn the_view_counts_seconds_since_the_call_started() {
-        let call = DmCall { partner: UserId::new(), channel: ChannelId::new(), node: None, outgoing: true, active: true, since_ms: 1_000 };
+        let call = DmCall { partner: UserId::new(), channel: ChannelId::new(), node: None, outgoing: true, active: true, since_ms: 1_000, partner_camera: false };
         let view = call.view("Bob".into(), call.state(), None, 4_500);
         assert_eq!((view.state.as_str(), view.seconds, view.name.as_str()), ("active", 3, "Bob"));
     }

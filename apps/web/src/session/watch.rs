@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use commy_audio::codec::VoiceDecoder;
+use commy_core::ids::CALL_SERVER;
 use commy_core::{ServerId, UserId};
 use commy_net::media::{mark_view, InkMarkInput};
 use commy_net::MediaPacket;
@@ -49,7 +50,9 @@ impl Session {
 
     async fn watch(self: &Rc<Self>, feed: Feed, server: ServerId, user: UserId) -> Result<(), String> {
         let (me, _) = self.me_and_key().ok_or("sign in first")?;
-        let (channel, theirs) = {
+        let (channel, theirs) = if server == CALL_SERVER {
+            self.call_camera_peer(user).filter(|_| feed == Feed::Camera).ok_or(feed.off())?
+        } else {
             let client = self.client.borrow();
             let servers = client.servers.lock().unwrap();
             let state = servers.get(&server).ok_or("unknown server")?;

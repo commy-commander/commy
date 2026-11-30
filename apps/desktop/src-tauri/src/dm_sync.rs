@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use commy_core::dm::{DmAction, DmMessage};
+use commy_core::dm::DmMessage;
 use commy_core::{IdentityKey, MessageId, ServerId, UserId, UserProfile};
 use commy_net::inbox;
 use commy_net::node::IncomingDm;
@@ -635,7 +635,7 @@ fn on_event(handle: &AppHandle, event: SyncEvent) {
                 Route::Receive => receive(handle, entry.into_envelope(), live_now),
                 Route::Ring => ring(handle, entry.into_envelope()),
                 Route::Settled => {
-                    if let DmAction::Call { call, signal } = entry.into_envelope().message.action {
+                    if let Some((call, commy_core::CallNote::Signal(signal))) = entry.into_envelope().message.action.call_note() {
                         crate::calls::settled_elsewhere(&app, handle, partner, call, signal);
                     }
                 }
@@ -847,7 +847,7 @@ pub fn seed(handle: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use commy_core::dm::CallSignal;
+    use commy_core::dm::{CallSignal, DmAction};
 
     #[test]
     fn a_dm_the_service_holds_counts_as_sent_once_the_partner_follows_the_conversation() {
@@ -894,7 +894,7 @@ mod tests {
         assert_eq!(route(&posted, Some(&here), now, now), Route::Mine, "a fresh message of ours still reaches this device");
         let reacted = mine(DmAction::React { target: commy_core::MessageId::new(), emoji: "👍".into(), active: true }, &other);
         assert_eq!(route(&reacted, Some(&here), now, now), Route::Mine);
-        let accept = DmAction::Call { call: channel, signal: CallSignal::Accept };
+        let accept = DmAction::call(channel, CallSignal::Accept);
         assert_eq!(route(&mine(accept.clone(), &other), Some(&here), now, now), Route::Settled);
         assert_eq!(route(&mine(accept.clone(), &here), Some(&here), now, now), Route::Skip, "our own answer never ends our call");
         assert_eq!(route(&mine(accept, &other), Some(&here), now - commy_view::dms::CALL_FRESH_MS - 1, now), Route::Skip);
@@ -908,7 +908,7 @@ mod tests {
         assert_eq!(away_route(&theirs, now, now), Route::Receive);
         let ours = DmEntry::FromMe(DmEnvelope::new(DmMessage::new(me, partner, "planted there"), UserProfile::new("me")));
         assert_eq!(away_route(&ours, now, now), Route::Skip, "our side lives on our own home, never theirs");
-        let mut ring = DmMessage::acting(partner, me, DmAction::Call { call: commy_core::ChannelId::new(), signal: CallSignal::Ring }, "");
+        let mut ring = DmMessage::acting(partner, me, DmAction::call(commy_core::ChannelId::new(), CallSignal::Ring), "");
         ring.from_node = "cc".repeat(32);
         let ringing = DmEntry::FromPartner(DmEnvelope::new(ring, UserProfile::new("partner")));
         assert_eq!(away_route(&ringing, now, now), Route::Ring);

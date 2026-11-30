@@ -1323,7 +1323,10 @@ async function mockInvoke(cmd, args = {}) {
     case "start_dm_call": {
       const dm = mock.dms[args.userId];
       if (!dm) throw "no such conversation";
-      return { state: "ringing", user: args.userId, name: dm.name, outgoing: true, seconds: 0, reason: null };
+      if (new URLSearchParams(location.search).has("videocall")) {
+        setTimeout(() => onDmCall({ state: "active", user: args.userId, name: dm.name, outgoing: true, seconds: 0, reason: null, partner_camera: true }), 600);
+      }
+      return { state: "ringing", user: args.userId, name: dm.name, outgoing: true, seconds: 0, reason: null, partner_camera: false };
     }
     case "answer_dm_call":
     case "end_dm_call":
@@ -6375,8 +6378,38 @@ async function openCameraById(deviceId) {
   }
 }
 
+const CALL_SERVER_ID = "00000000-0000-0000-0000-000000000000";
+const CALL_CORNER_KEY = "commy.callSelfCorner";
+
+function inDmCall() {
+  return Boolean(state.voiceServer && state.voiceServer.call && state.call && state.call.state === "active");
+}
+
+function cameraServerId(server) {
+  return server.call ? CALL_SERVER_ID : server.id;
+}
+
+function callPartnerShown() {
+  return state.view === "dm" && Boolean(state.currentDm) && Boolean(state.call) && state.currentDm.user === state.call.user;
+}
+
+function readCallCorner() {
+  try {
+    return savedCorner(localStorage.getItem(CALL_CORNER_KEY));
+  } catch {
+    return savedCorner(null);
+  }
+}
+
+function saveCallCorner(corner) {
+  try {
+    localStorage.setItem(CALL_CORNER_KEY, corner);
+  } catch {}
+}
+
 async function startCamera() {
   if (!state.voiceServer || cam.pipe) return;
+  if (state.voiceServer.call && !inDmCall()) return;
   let stream;
   try {
     stream = await openCameraStream();
@@ -6385,7 +6418,7 @@ async function startCamera() {
     return;
   }
   try {
-    await invoke("start_camera", { serverId: state.voiceServer.id });
+    await invoke("start_camera", { serverId: cameraServerId(state.voiceServer) });
   } catch (e) {
     for (const track of stream.getTracks()) track.stop();
     toast(String(e));
@@ -6512,7 +6545,7 @@ async function stopCamera() {
   stopCameraTracks();
   state.cameraOn = false;
   if (server) {
-    try { await invoke("stop_camera", { serverId: server.id }); } catch {}
+    try { await invoke("stop_camera", { serverId: cameraServerId(server) }); } catch {}
   }
   renderVoicePanel();
   if (state.currentServer) await refreshCurrentServer();
@@ -6524,7 +6557,20 @@ function callChannelHere() {
   return server.channels.find(c => c.id === state.voiceChannelId) || null;
 }
 
+function dmCallTilesNow() {
+  const me = state.user;
+  return dmCallTiles({
+    meId: me && me.id,
+    myName: me && me.name,
+    partnerId: state.call.user,
+    partnerName: state.call.name,
+    myCamera: Boolean(state.cameraOn),
+    partnerCamera: Boolean(state.call.partner_camera),
+  });
+}
+
 function callTilesHere() {
+  if (inDmCall()) return dmCallTilesNow();
   const channel = callChannelHere();
   if (!channel) return [];
   const server = state.currentServer;
@@ -6544,11 +6590,13 @@ function renderCamGrid() {
   syncCameraWatches(tiles.filter(t => t.kind === "camera").map(t => t.user));
   syncStreamWatches(tiles.filter(t => t.kind === "screen" && !t.me).map(t => t.user));
   const focused = state.stageMode === "watch" ? state.watchingUser : state.stageMode === "self" && state.user ? state.user.id : null;
-  const layout = callGridLayout({ tiles, focusedStream: focused });
+  const call = inDmCall();
+  const layout = call ? dmCallLayout(tiles) : callGridLayout({ tiles, focusedStream: focused });
   if (layout === "none") cam.tucked = false;
   const tucked = cam.tucked && layout === "grid" && isPhoneWidth(window.innerWidth);
-  grid.classList.toggle("hidden", layout === "none" || tucked);
+  grid.classList.toggle("hidden", layout === "none" || tucked || (call && !callPartnerShown()));
   grid.dataset.layout = layout;
+  grid.dataset.corner = call ? readCallCorner() : "";
   $("stage-grid").classList.toggle("hidden", layout !== "strip");
   grid.dataset.count = String(Math.min(tiles.length, 4));
   if (!cam.bigTile || !tiles.some(t => t.key === cam.bigTile)) cam.bigTile = null;
@@ -6598,7 +6646,7 @@ function syncCameraWatches(users) {
   for (const id of users) {
     if ((state.user && id === state.user.id) || cam.watching.has(id)) continue;
     cam.watching.add(id);
-    invoke("watch_camera", { serverId: state.currentServer.id, userId: id }).catch(e => {
+    invoke("watch_camera", { serverId: inDmCall() ? CALL_SERVER_ID : state.currentServer.id, userId: id }).catch(e => {
       cam.watching.delete(id);
       toast(String(e));
     });
@@ -6663,6 +6711,7 @@ function callTileNode(grid, callTile) {
   tile.dataset.key = callTile.key;
   tile.dataset.user = callTile.user;
   tile.appendChild(el("canvas", "tile-frame blank"));
+  if (callTile.kind === "camera" && callTile.me) wireSelfCornerDrag(tile);
   const cover = el("div", "cam-cover");
   cover.appendChild(makeAvatar(callTile.user, callTile.name, "avatar cam-avatar"));
   cover.appendChild(el("span", "cam-cover-text"));
@@ -6692,8 +6741,39 @@ function callTileNode(grid, callTile) {
   return tile;
 }
 
+function wireSelfCornerDrag(tile) {
+  tile.addEventListener("pointerdown", e => {
+    const grid = $("cam-grid");
+    if (grid.dataset.layout !== "duo" || e.button !== 0) return;
+    const box = grid.getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    tile.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      if (Math.hypot(dx, dy) > 6) moved = true;
+      if (moved) tile.style.translate = `${dx}px ${dy}px`;
+    };
+    const done = ev => {
+      tile.removeEventListener("pointermove", move);
+      tile.removeEventListener("pointerup", done);
+      tile.removeEventListener("pointercancel", done);
+      tile.style.translate = "";
+      if (!moved) return;
+      const corner = selfCorner(ev.clientX - box.left, ev.clientY - box.top, box.width, box.height);
+      saveCallCorner(corner);
+      grid.dataset.corner = corner;
+    };
+    tile.addEventListener("pointermove", move);
+    tile.addEventListener("pointerup", done);
+    tile.addEventListener("pointercancel", done);
+  });
+}
+
 function paintCallTile(tile, callTile, focused) {
   const isMe = callTile.me;
+  tile.classList.toggle("me", Boolean(isMe));
   tile.classList.toggle("speaking", state.speaking.has(callTile.user));
   tile.classList.toggle("big", cam.bigTile === callTile.key);
   tile.classList.toggle("on-stage", callTile.kind === "screen" && focused === callTile.user);
@@ -6763,6 +6843,7 @@ async function openCallTile(t) {
     return;
   }
   if (t.kind === "camera") {
+    if ($("cam-grid").dataset.layout === "duo") return;
     cam.bigTile = cam.bigTile === t.key ? null : t.key;
     renderCamGrid();
     return;
@@ -20273,7 +20354,7 @@ function renderVoicePanel() {
   $("vp-status-text").textContent = call && call.state !== "active" ? t("ui.calling") : t("ui.voice-connected");
   $("vp-where").textContent = call ? t("ui.call-with", { name: vs.name }) : `${channelTextName(vs.channelName)} / ${vs.name}`;
   renderVoiceTopic(call ? null : vs);
-  $("vp-camera-split").classList.toggle("hidden", Boolean(call));
+  $("vp-camera-split").classList.toggle("hidden", Boolean(call) && call.state !== "active");
   $("vp-grid").classList.toggle("hidden", Boolean(call));
   const playing = !state.sharing && state.user ? gameFromActivity(state.user.activity) : null;
   const gameBtn = $("vp-game-share");
@@ -23413,6 +23494,7 @@ async function selectDm(userId, name) {
   rememberSwitcherRecent(`dm:${userId}`);
   clearDmUnread(userId);
   if (state.view !== "dm") setViewMode("dm");
+  if (inDmCall()) renderCamGrid();
   $("chat-hash").textContent = "@";
   $("channel-name").textContent = name;
   renderDmHeader(userId, name);
@@ -23524,6 +23606,10 @@ function onDmCall(view) {
   if (view.state === "ended") {
     state.call = null;
     stopCallRing();
+    if (state.cameraOn) {
+      stopCameraTracks();
+      state.cameraOn = false;
+    }
     if (!$("modal-call").classList.contains("hidden")) hideModals();
     clearSpeaking();
     callPanel(null);

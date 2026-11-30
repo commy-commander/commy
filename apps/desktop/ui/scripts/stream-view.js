@@ -50,6 +50,28 @@ function callGridLayout({ tiles, focusedStream }) {
   return tiles.some(t => !(t.kind === "screen" && t.user === focusedStream)) ? "strip" : "none";
 }
 
+const CALL_CORNERS = ["tl", "tr", "bl", "br"];
+
+function dmCallTiles({ meId, myName, partnerId, partnerName, myCamera, partnerCamera }) {
+  const cameras = [...(myCamera ? [meId] : []), ...(partnerCamera ? [partnerId] : [])];
+  return callTiles({ userIds: [meId, partnerId], names: [myName, partnerName], cameras, shares: [], meId });
+}
+
+function dmCallLayout(tiles) {
+  if (!tiles || !tiles.length) return "none";
+  return tiles.some(t => t.kind === "camera" && !t.me) ? "duo" : "grid";
+}
+
+function selfCorner(x, y, width, height) {
+  const side = x < width / 2 ? "l" : "r";
+  const edge = y < height / 2 ? "t" : "b";
+  return `${edge}${side}`;
+}
+
+function savedCorner(saved, fallback = "br") {
+  return CALL_CORNERS.includes(saved) ? saved : fallback;
+}
+
 function streamsToStop(watched, { tileUsers, focused }) {
   const keep = new Set(tileUsers || []);
   if (focused) keep.add(focused);
@@ -57,5 +79,5 @@ function streamsToStop(watched, { tileUsers, focused }) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { CALL_TILE_RATIO, PHONE_TILES_PER_PAGE, streamOpenAction, callTileKey, callTiles, callGridSize, callTilePages, callGridLayout, streamsToStop };
+  module.exports = { CALL_TILE_RATIO, PHONE_TILES_PER_PAGE, streamOpenAction, callTileKey, callTiles, callGridSize, callTilePages, callGridLayout, streamsToStop, CALL_CORNERS, dmCallTiles, dmCallLayout, selfCorner, savedCorner };
 }

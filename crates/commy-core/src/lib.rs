@@ -54,7 +54,7 @@ pub use audit::{AuditEntry, AuditKind};
 pub use automod::{AutoMod, Hold};
 pub use catchup::{BucketDigest, BucketKey};
 pub use command::{BotCommand, CommandOption, CommandUse, OptionKind};
-pub use dm::{CallSignal, DmAction, DmMessage, DmStore};
+pub use dm::{CallNote, CallSignal, DmAction, DmMessage, DmStore};
 pub use event::ServerEvent;
 pub use identity::{Identity, IdentityKey, Signature};
 pub use invites::TrackedInvite;

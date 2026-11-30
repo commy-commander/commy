@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { streamOpenAction, callTiles, callGridSize, callTilePages, callGridLayout, streamsToStop } = require("../scripts/stream-view.js");
+const { streamOpenAction, callTiles, callGridSize, callTilePages, callGridLayout, streamsToStop, dmCallTiles, dmCallLayout, selfCorner, savedCorner } = require("../scripts/stream-view.js");
 
 test("your own stream opens your preview instead of dialing your own device", () => {
   assert.equal(streamOpenAction({ userId: "me", meId: "me", sharing: true, watchingUser: null }), "preview");
@@ -81,4 +81,30 @@ test("streams leave only once they have neither a tile nor the big screen", () =
   assert.deepEqual(streamsToStop(new Set(["a", "b", "c"]), { tileUsers: ["a"], focused: "c" }), ["b"]);
   assert.deepEqual(streamsToStop(new Set(["a"]), { tileUsers: [], focused: null }), ["a"]);
   assert.deepEqual(streamsToStop(new Set(), { tileUsers: ["a"], focused: "a" }), []);
+});
+
+test("a DM call shows a tile only for each camera that is on", () => {
+  const people = { meId: "me", myName: "Me", partnerId: "nova", partnerName: "nova" };
+  assert.deepEqual(dmCallTiles({ ...people, myCamera: false, partnerCamera: false }), []);
+  const both = dmCallTiles({ ...people, myCamera: true, partnerCamera: true });
+  assert.deepEqual(both.map(t => [t.user, t.me]), [["me", true], ["nova", false]]);
+  assert.deepEqual(dmCallTiles({ ...people, myCamera: false, partnerCamera: true }).map(t => t.user), ["nova"]);
+});
+
+test("a DM call fills the stage with the partner once their camera is on", () => {
+  const people = { meId: "me", myName: "Me", partnerId: "nova", partnerName: "nova" };
+  assert.equal(dmCallLayout([]), "none");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, myCamera: true, partnerCamera: false })), "grid");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, myCamera: false, partnerCamera: true })), "duo");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, myCamera: true, partnerCamera: true })), "duo");
+});
+
+test("your camera snaps to the corner nearest where you let go", () => {
+  assert.equal(selfCorner(10, 10, 800, 400), "tl");
+  assert.equal(selfCorner(790, 10, 800, 400), "tr");
+  assert.equal(selfCorner(10, 390, 800, 400), "bl");
+  assert.equal(selfCorner(790, 390, 800, 400), "br");
+  assert.equal(savedCorner("tr"), "tr");
+  assert.equal(savedCorner("middle"), "br");
+  assert.equal(savedCorner(null, "tr"), "tr");
 });

@@ -14,6 +14,18 @@ pub enum CallSignal {
     HangUp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallNote {
+    Signal(CallSignal),
+    Camera { on: bool },
+}
+
+impl From<CallSignal> for CallNote {
+    fn from(signal: CallSignal) -> Self {
+        CallNote::Signal(signal)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum DmAction {
     #[default]
@@ -32,6 +44,8 @@ pub enum DmAction {
     Call {
         call: ChannelId,
         signal: CallSignal,
+        #[serde(default, with = "crate::wire_layout::later::call_camera")]
+        camera: Option<bool>,
     },
     GroupInvite {
         ticket: String,
@@ -48,6 +62,21 @@ impl DmAction {
         match self {
             DmAction::Post | DmAction::Call { .. } | DmAction::GroupInvite { .. } | DmAction::Nudge { .. } => None,
             DmAction::Edit { target } | DmAction::Delete { target } | DmAction::React { target, .. } => Some(*target),
+        }
+    }
+
+    pub fn call(call: ChannelId, note: impl Into<CallNote>) -> Self {
+        match note.into() {
+            CallNote::Signal(signal) => DmAction::Call { call, signal, camera: None },
+            CallNote::Camera { on } => DmAction::Call { call, signal: CallSignal::Accept, camera: Some(on) },
+        }
+    }
+
+    pub fn call_note(&self) -> Option<(ChannelId, CallNote)> {
+        match self {
+            DmAction::Call { call, camera: Some(on), .. } => Some((*call, CallNote::Camera { on: *on })),
+            DmAction::Call { call, signal, camera: None } => Some((*call, CallNote::Signal(*signal))),
+            _ => None,
         }
     }
 
@@ -145,7 +174,7 @@ impl DmMessage {
             self.reply_to,
             &self.action,
         );
-        postcard::to_stdvec(&fields).expect("postcard encodes plain tuples")
+        crate::wire_layout::encode(&fields).expect("postcard encodes plain tuples")
     }
 
     pub fn sign(&mut self, node: &str, identity: &Identity) {
@@ -518,11 +547,55 @@ mod tests {
         assert_eq!(store.conversation(them).len(), 1);
     }
 
+    #[derive(Serialize, Deserialize)]
+    enum OlderAction {
+        Post,
+        Edit { target: MessageId },
+        Delete { target: MessageId },
+        React { target: MessageId, emoji: String, active: bool },
+        Call { call: ChannelId, signal: CallSignal },
+    }
+
+    #[test]
+    fn call_signals_without_a_camera_keep_the_older_bytes_and_signatures() {
+        let call = ChannelId::new();
+        for signal in [CallSignal::Ring, CallSignal::Accept, CallSignal::Decline, CallSignal::HangUp] {
+            let action = DmAction::call(call, signal);
+            let older = postcard::to_stdvec(&OlderAction::Call { call, signal }).unwrap();
+            assert_eq!(crate::wire_layout::encode(&action).unwrap(), older);
+            let mut message = DmMessage::acting(UserId::new(), UserId::new(), action.clone(), "");
+            message.from_node = NODE.into();
+            let fields = (DM_RICH_DOMAIN, message.id, message.from, message.to, "", message.created_at.timestamp_millis(), NODE, Vec::<(&str, &str, u64, &str, Option<&str>)>::new(), message.reply_to, OlderAction::Call { call, signal });
+            assert_eq!(message.signing_bytes(), postcard::to_stdvec(&fields).unwrap());
+            assert_eq!(action.call_note(), Some((call, CallNote::Signal(signal))));
+        }
+    }
+
+    #[test]
+    fn a_camera_note_reaches_new_builds_and_older_builds_ignore_it() {
+        let call = ChannelId::new();
+        for on in [true, false] {
+            let action = DmAction::call(call, CallNote::Camera { on });
+            let bytes = crate::wire_layout::encode(&action).unwrap();
+            let decoded: DmAction = crate::wire_layout::decode(&bytes).unwrap();
+            assert_eq!(decoded.call_note(), Some((call, CallNote::Camera { on })));
+            let older: OlderAction = crate::wire_layout::decode(&bytes).unwrap();
+            assert!(matches!(older, OlderAction::Call { signal: CallSignal::Accept, .. }), "an older build sees an Accept, which an active call ignores");
+            let identity = Identity::generate();
+            let mut message = DmMessage::acting(UserId::new(), UserId::new(), action, "");
+            message.sign(NODE, &identity);
+            assert!(message.verify(&identity.public()));
+            let mut stripped = message.clone();
+            stripped.action = DmAction::call(call, CallSignal::Accept);
+            assert!(!stripped.verify(&identity.public()), "an older build cannot pass the camera note off as a plain Accept");
+        }
+    }
+
     #[test]
     fn call_signals_are_never_stored() {
         let mut store = DmStore::new();
         let (me, them) = (UserId::new(), UserId::new());
-        let ring = DmAction::Call { call: ChannelId::new(), signal: CallSignal::Ring };
+        let ring = DmAction::call(ChannelId::new(), CallSignal::Ring);
         assert!(!store.apply(them, DmMessage::acting(them, me, ring, "")));
         assert!(store.conversation(them).is_empty());
         assert!(store.partners().is_empty());

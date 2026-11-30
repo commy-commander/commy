@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
+use commy_core::ids::CALL_SERVER;
 use commy_core::{ChannelId, ServerEvent, ServerId};
 use commy_net::node::MediaChannel;
 use commy_net::MediaPacket;
@@ -93,9 +94,7 @@ impl Session {
         Ok(share.push(width, height, jpeg))
     }
 
-    async fn start_share(self: &Rc<Self>, feed: Feed, server: ServerId) -> Result<Value, String> {
-        let (channel, _) = self.voice_here(server).ok_or("join a voice channel first")?;
-        let payload = self.client.borrow().act(server, |_, me, _, _| Ok(announce(feed, me.user, channel, true)))?;
+    fn open_share(&self, feed: Feed, server: ServerId, channel: ChannelId) -> u64 {
         let generation = {
             let mut shares = self.shares.borrow_mut();
             shares.generation += 1;
@@ -106,6 +105,26 @@ impl Session {
             generation
         };
         self.share_gate.lock().unwrap().insert((feed, channel));
+        generation
+    }
+
+    async fn start_call_camera(self: &Rc<Self>, feed: Feed) -> Result<Value, String> {
+        if feed != Feed::Camera {
+            return Err("sharing your screen in a call is not available yet".into());
+        }
+        let call = self.active_call().ok_or("start the call first")?;
+        self.open_share(feed, CALL_SERVER, call.channel);
+        self.tell_call_camera(&call, true).await;
+        Ok(Value::Null)
+    }
+
+    async fn start_share(self: &Rc<Self>, feed: Feed, server: ServerId) -> Result<Value, String> {
+        if server == CALL_SERVER {
+            return self.start_call_camera(feed).await;
+        }
+        let (channel, _) = self.voice_here(server).ok_or("join a voice channel first")?;
+        let payload = self.client.borrow().act(server, |_, me, _, _| Ok(announce(feed, me.user, channel, true)))?;
+        let generation = self.open_share(feed, server, channel);
         self.send_voice(server, &payload).await;
         self.emit("server-event", json!(server.to_string()));
         if feed == Feed::Screen {
@@ -128,6 +147,12 @@ impl Session {
 
     async fn stop_share(self: &Rc<Self>, feed: Feed) -> Result<Value, String> {
         let Some((server, payload)) = self.take_share(feed) else { return Ok(Value::Null) };
+        if server == CALL_SERVER {
+            if let Some(call) = self.active_call() {
+                self.tell_call_camera(&call, false).await;
+            }
+            return Ok(Value::Null);
+        }
         if let Some(payload) = payload {
             self.send_voice(server, &payload).await;
         }
@@ -162,7 +187,9 @@ impl Session {
             connection.close(0u32.into(), b"not sharing");
             return;
         };
-        let allowed = {
+        let allowed = if server == CALL_SERVER {
+            self.call_admits(user, channel, &node)
+        } else {
             let client = self.client.borrow();
             let servers = client.servers.lock().unwrap();
             servers.get(&server).is_some_and(|state| state.media_peer_ok(user, &node, channel, false))

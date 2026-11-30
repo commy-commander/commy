@@ -2520,6 +2520,7 @@ const LOCALE_ES = {
   "ui.view-profile": "Ver perfil",
   "ui.viewing-older-messages": "Viendo mensajes antiguos",
   "ui.voice-call": "Llamada de voz",
+  "ui.video-call": "Videollamada",
   "ui.voice-call-invite": "Invitación a llamada de voz",
   "ui.voice-channels": "Canales de voz",
   "ui.voice-controls": "Controles de voz",

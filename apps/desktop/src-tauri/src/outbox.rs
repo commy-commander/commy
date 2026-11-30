@@ -5,7 +5,7 @@ use crate::state::App;
 use commy_core::catchup::{day_number, first_day};
 use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_core::{
-    CallSignal, ChannelId, DmAction, DmMessage, Identity, Message, MessageId, Presence, ServerEvent, ServerId, ServerState, TombstoneProof,
+    CallNote, ChannelId, DmAction, DmMessage, Identity, Message, MessageId, Presence, ServerEvent, ServerId, ServerState, TombstoneProof,
     UserId, UserProfile,
 };
 use commy_net::node::IncomingDm;
@@ -325,7 +325,7 @@ pub enum Received {
     Taken,
     Report { from: UserId, content: String },
     Reply { to: UserId, signal: FriendSignal },
-    Call { from: UserId, call: ChannelId, signal: CallSignal },
+    Call { from: UserId, call: ChannelId, note: CallNote },
     GroupInvite { from: UserId, ticket: String, key: Option<(KeyId, ChannelSecret)> },
     Nudge { heard: commy_view::nudge::Heard, name: String },
 }
@@ -426,7 +426,10 @@ pub fn receive_dm<A: AppAccess>(access: &A, dm: IncomingDm) -> Received {
         }
         app.dms.lock_or_recover().remember_contact(sender);
         return match message.action.clone() {
-            DmAction::Call { call, signal } => Received::Call { from: partner, call, signal },
+            action @ DmAction::Call { .. } => match action.call_note() {
+                Some((call, note)) => Received::Call { from: partner, call, note },
+                None => Received::Dropped,
+            },
             DmAction::GroupInvite { ticket } => {
                 let key = commy_view::dms::invite_key_of(&message);
                 if !app.dms.lock_or_recover().apply(partner, message) {
@@ -854,7 +857,7 @@ where
 mod tests {
     use super::*;
     use crate::catchup::TestHandle;
-    use commy_core::{DmMessage, DmStore, Identity, IdentityKey, Message, Server, TombstoneProof};
+    use commy_core::{CallSignal, DmMessage, DmStore, Identity, IdentityKey, Message, Server, TombstoneProof};
     use std::sync::{Arc, Mutex};
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
@@ -1389,11 +1392,11 @@ mod tests {
         assert_eq!(receive_dm(&handle, delete), Received::Taken);
         assert!(app.dms.lock().unwrap().post(sender.id, target).is_none());
         let call = commy_core::ChannelId::new();
-        let ring = control(DmAction::Call { call, signal: CallSignal::Ring }, "");
-        assert_eq!(receive_dm(&handle, ring), Received::Call { from: sender.id, call, signal: CallSignal::Ring });
+        let ring = control(DmAction::call(call, CallSignal::Ring), "");
+        assert_eq!(receive_dm(&handle, ring), Received::Call { from: sender.id, call, note: CallNote::Signal(CallSignal::Ring) });
         assert!(app.dms.lock().unwrap().conversation(sender.id).iter().all(|m| m.action.target().is_some() || m.is_post()));
         let (stranger, stranger_key) = sender_on(OTHER_NODE);
-        let mut cold = DmMessage::acting(stranger.id, me.id, DmAction::Call { call, signal: CallSignal::Ring }, "");
+        let mut cold = DmMessage::acting(stranger.id, me.id, DmAction::call(call, CallSignal::Ring), "");
         cold.sign(&hex(OTHER_NODE), &stranger_key);
         let cold = IncomingDm { envelope: DmEnvelope::new(cold, stranger.clone()), node: OTHER_NODE };
         assert_eq!(receive_dm(&handle, cold), Received::Dropped, "strangers cannot ring us");

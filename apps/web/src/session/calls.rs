@@ -6,7 +6,7 @@ use std::time::Duration;
 use chrono::Utc;
 use commy_audio::codec::{ArrivalOrderDecoder, VoiceEncoder};
 use commy_audio::speaking::{frame_has_signal, SpeakingDetector};
-use commy_core::dm::{CallSignal, DmAction, DmMessage};
+use commy_core::dm::{CallNote, CallSignal, DmAction, DmMessage};
 use commy_core::{ChannelId, ServerEvent, ServerId, UserId};
 use commy_net::node::{MediaChannel, MediaGate};
 use commy_net::{DmEnvelope, MediaHello, MediaPacket, WirePayload};
@@ -565,10 +565,10 @@ impl Session {
         }
     }
 
-    async fn send_call_signal(self: &Rc<Self>, to: UserId, call: ChannelId, signal: CallSignal) -> Result<(), String> {
+    async fn send_call_signal(self: &Rc<Self>, to: UserId, call: ChannelId, note: impl Into<CallNote>) -> Result<(), String> {
         let (me, identity) = self.me_and_key().ok_or("Your servers are not unlocked yet")?;
         let node = self.node_hex().ok_or("Your servers are not unlocked yet")?;
-        let mut message = DmMessage::acting(me.id, to, DmAction::Call { call, signal }, "");
+        let mut message = DmMessage::acting(me.id, to, DmAction::call(call, note), "");
         message.sign(&node, &identity);
         let envelope = DmEnvelope::new(message, self.profile_for(&me, to));
         if self.deliver_call(&identity, to, envelope).await {
@@ -578,8 +578,8 @@ impl Session {
         }
     }
 
-    pub(super) fn on_call_signal(self: &Rc<Self>, from: UserId, node: String, channel: ChannelId, signal: CallSignal) {
-        let step = self.voice.borrow_mut().book.on_signal(from, &node, channel, signal, now_ms());
+    pub(super) fn on_call_signal(self: &Rc<Self>, from: UserId, node: String, channel: ChannelId, note: CallNote) {
+        let step = self.voice.borrow_mut().book.on_signal(from, &node, channel, note, now_ms());
         match step {
             CallStep::Nothing => {}
             CallStep::Reply(reply) => {
@@ -600,11 +600,35 @@ impl Session {
                     }
                 });
             }
+            CallStep::Changed(call) => {
+                if !call.partner_camera {
+                    self.watching.borrow_mut().end(crate::watching::Feed::Camera, call.partner, None);
+                }
+                self.announce(&call, call.state(), None);
+            }
             CallStep::Ended { call, reason } => {
                 self.hang_up_media();
                 self.announce(&call, "ended", Some(reason));
             }
         }
+    }
+
+    pub(super) fn active_call(&self) -> Option<DmCall> {
+        self.voice.borrow().book.active().cloned()
+    }
+
+    pub(super) fn call_admits(&self, user: UserId, channel: ChannelId, node: &str) -> bool {
+        self.voice.borrow().book.admits(user, channel, node)
+    }
+
+    pub(super) fn call_camera_peer(&self, user: UserId) -> Option<(ChannelId, String)> {
+        let voice = self.voice.borrow();
+        let call = voice.book.active().filter(|c| c.partner == user && c.partner_camera)?;
+        Some((call.channel, call.node.clone()?))
+    }
+
+    pub(super) async fn tell_call_camera(self: &Rc<Self>, call: &DmCall, on: bool) {
+        let _ = self.send_call_signal(call.partner, call.channel, CallNote::Camera { on }).await;
     }
 
     pub(super) fn settled_elsewhere(&self, partner: UserId, channel: ChannelId, signal: CallSignal) {

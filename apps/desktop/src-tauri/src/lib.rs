@@ -2488,6 +2488,7 @@ fn media_gate(handle: &tauri::AppHandle) -> commy_net::node::MediaGate {
     std::sync::Arc::new(move |peer, hello| {
         let app = handle.state::<App>();
         let node_hex = data_encoding::HEXLOWER.encode(&peer);
+        let camera = matches!(*hello, MediaHello::CameraSubscribe { .. });
         let (user, channel, voice, server) = match *hello {
             MediaHello::Voice { user, channel } => {
                 let session = app.voice_session.lock_or_recover();
@@ -2504,7 +2505,7 @@ fn media_gate(handle: &tauri::AppHandle) -> commy_net::node::MediaGate {
         };
         let Some(server) = server else { return false };
         if server == commy_core::ids::CALL_SERVER {
-            return voice && calls::peer_ok(&app, user, &node_hex, channel);
+            return (voice || camera) && calls::peer_ok(&app, user, &node_hex, channel);
         }
         let servers = app.servers.lock_or_recover();
         servers.get(&server).is_some_and(|state| state.media_peer_ok(user, &node_hex, channel, voice))
@@ -2808,6 +2809,9 @@ async fn start_camera(
     server_id: String,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if sid == commy_core::ids::CALL_SERVER {
+        return calls::start_camera(&app).await;
+    }
     let profile = current_profile(&app)?;
     let channel = active_voice_channel(&app).ok_or("join a voice channel first")?;
     *app.camera.lock_or_recover() = Some(CameraSession::new(sid, channel));
@@ -2826,6 +2830,9 @@ async fn stop_camera(
     server_id: String,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if sid == commy_core::ids::CALL_SERVER {
+        return calls::stop_camera(&app).await;
+    }
     let profile = current_profile(&app)?;
     let Some(session) = app.camera.lock_or_recover().take() else {
         return Ok(());
@@ -2864,7 +2871,9 @@ async fn watch_camera(
     if app.camera_watches.lock_or_recover().contains_key(&user) {
         return Ok(());
     }
-    let (their_hex, channel) = {
+    let (their_hex, channel) = if sid == commy_core::ids::CALL_SERVER {
+        calls::camera_peer(&app, user).ok_or("that camera is off")?
+    } else {
         let servers = app.servers.lock_or_recover();
         let state = servers.get(&sid).ok_or("unknown server")?;
         let channel = *state.cameras.get(&user).ok_or("that camera is off")?;
@@ -8760,7 +8769,7 @@ pub(crate) async fn take_dm(handle: &tauri::AppHandle, dm: commy_net::node::Inco
         outbox::Received::Reply { to, signal } => {
             let _ = send_friend_signal(&app, to, signal, None).await;
         }
-        outbox::Received::Call { from, call, signal } => calls::on_signal(&app, handle, from, call, signal).await,
+        outbox::Received::Call { from, call, note } => calls::on_signal(&app, handle, from, call, note).await,
         outbox::Received::GroupInvite { from, ticket, key } => join_group(&app, handle, from, &ticket, key).await,
         outbox::Received::Nudge { heard, name } => notify_anyway::heard(&app, handle, heard, name),
         outbox::Received::Taken => {

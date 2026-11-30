@@ -352,8 +352,8 @@ function duoTiles(name, me = {}) {
   ];
 }
 
-function roomHeading({ serverName, count, call }) {
-  if (call) return t("ui.voice-call");
+function roomHeading({ serverName, count, call, video }) {
+  if (call) return video ? t("ui.video-call") : t("ui.voice-call");
   const here = count === 1 ? t("ui.room.here.one") : t("ui.room.here.many", { count });
   return serverName ? `${serverName} \u00B7 ${here}` : here;
 }

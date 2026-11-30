@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use chrono::{DateTime, Utc};
 use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_core::dm::{DmAction, DmMessage};
-use commy_core::{CallSignal, ChannelId, DmStore, Identity, IdentityKey, MessageId, ServerId, ServerState, UserId, UserProfile};
+use commy_core::{CallNote, ChannelId, DmStore, Identity, IdentityKey, MessageId, ServerId, ServerState, UserId, UserProfile};
 use commy_net::sync_streams;
 use commy_net::DmEnvelope;
 use commy_sync::{StreamId, StreamKeys};
@@ -29,7 +29,7 @@ pub enum Received {
     Posted { partner: UserId, notice: Value },
     Friends { notice: Value, reply: Option<(UserId, FriendSignal)> },
     Invited { from: UserId, ticket: String, key: Option<(KeyId, ChannelSecret)> },
-    Call { from: UserId, node: String, call: ChannelId, signal: CallSignal },
+    Call { from: UserId, node: String, call: ChannelId, note: CallNote },
     Report(Value),
 }
 
@@ -248,13 +248,13 @@ impl DmBook {
             self.store.remember_contact(sender);
             return if self.store.apply(partner, message) { Received::Invited { from: partner, ticket, key } } else { Received::Dropped };
         }
-        if let DmAction::Call { call, signal } = message.action {
+        if let Some((call, note)) = message.action.call_note() {
             if !dms::invite_welcome(&self.store, &self.safety, servers, me, partner) {
                 return Received::Dropped;
             }
             let node = sender.node.clone().unwrap_or_default();
             self.store.remember_contact(sender);
-            return Received::Call { from: partner, node, call, signal };
+            return Received::Call { from: partner, node, call, note };
         }
         if !message.is_post() {
             let applied = self.store.has_sent_to(me, partner) && self.store.apply(partner, message);
@@ -361,7 +361,7 @@ impl DmBook {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use commy_core::{Server, ServerEvent};
+    use commy_core::{CallSignal, Server, ServerEvent};
 
     fn person(name: &str) -> (UserProfile, Identity) {
         let identity = Identity::generate();
@@ -544,13 +544,13 @@ mod tests {
         let at = Utc::now().timestamp();
         let call = ChannelId::new();
         let ring = |sender: &(UserProfile, Identity)| {
-            let mut message = DmMessage::acting(sender.0.id, me.0.id, DmAction::Call { call, signal: CallSignal::Ring }, "");
+            let mut message = DmMessage::acting(sender.0.id, me.0.id, DmAction::call(call, CallSignal::Ring), "");
             message.sign(&data_encoding::HEXLOWER.encode(&NODE), &sender.1);
             DmEnvelope::new(message, sender.0.clone())
         };
         assert_eq!(
             book.receive(me.0.id, &servers, ring(&friend), NODE, at),
-            Received::Call { from: friend.0.id, node: data_encoding::HEXLOWER.encode(&NODE), call, signal: CallSignal::Ring }
+            Received::Call { from: friend.0.id, node: data_encoding::HEXLOWER.encode(&NODE), call, note: CallNote::Signal(CallSignal::Ring) }
         );
         assert_eq!(book.receive(me.0.id, &servers, ring(&stranger), NODE, at), Received::Dropped);
         assert!(book.store.conversation(friend.0.id).is_empty());

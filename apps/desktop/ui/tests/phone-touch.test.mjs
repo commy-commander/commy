@@ -542,6 +542,8 @@ test("the room shows everyone in it, you by the word You, and who is muted", () 
 test("the room heading counts who is here and a call says it is a call", () => {
   assert.equal(roomHeading({ serverName: "Pixel Pioneers", count: 5 }), "Pixel Pioneers \u00B7 5 here");
   assert.equal(roomHeading({ serverName: "Pixel Pioneers", count: 1 }), "Pixel Pioneers \u00B7 1 here");
+  assert.equal(roomHeading({ serverName: "nova", count: 2, call: true }), "Voice call");
+  assert.equal(roomHeading({ serverName: "nova", count: 2, call: true, video: true }), "Video call");
   assert.equal(roomHeading({ count: 2 }), "2 here");
   assert.equal(roomHeading({ serverName: "ferris", count: 2, call: true }), "Voice call");
   assert.equal(watchPlace({ channelName: "Lounge", name: "Pixel Pioneers" }), "Lounge \u00B7 Pixel Pioneers");
@@ -1079,7 +1081,7 @@ test("on a stage the speakers are the tiles and the audience sits under them, ra
   assert.deepEqual(roomStage(null, tiles), { tiles, audience: [] });
   assert.equal(audienceLabel(14), "Audience 14");
   assert.match(glue, /\$\("pt-room-aud"\)\.classList\.toggle\("hidden", !audience\.length\);/);
-  assert.match(glue, /roomHeading\(\{ serverName: vs\.name, count: everyone\.length, call \}\)/);
+  assert.match(glue, /roomHeading\(\{ serverName: vs\.name, count: everyone\.length, call, video: cameras\.length > 0 \}\)/);
   assert.match(css, rule(' \\.pt-aud-chip', '[^}]*height: 32px;'));
   assert.match(css, rule(' \\.pt-aud-chip \\.avatar', 'flex: none; width: 24px; height: 24px;'));
   assert.match(css, rule(' \\.pt-aud-chip \\.dot', '[^}]*background: var\\(--accent-2\\);'));

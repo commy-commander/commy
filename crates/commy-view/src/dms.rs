@@ -327,8 +327,8 @@ mod tests {
     fn a_call_rings_only_while_fresh() {
         let (a, b) = (UserId::new(), UserId::new());
         let channel = commy_core::ChannelId::new();
-        let ring = DmMessage::acting(a, b, DmAction::Call { call: channel, signal: CallSignal::Ring }, "");
-        let hang_up = DmMessage::acting(a, b, DmAction::Call { call: channel, signal: CallSignal::HangUp }, "");
+        let ring = DmMessage::acting(a, b, DmAction::call(channel, CallSignal::Ring), "");
+        let hang_up = DmMessage::acting(a, b, DmAction::call(channel, CallSignal::HangUp), "");
         assert!(is_call(&ring) && is_call(&hang_up));
         assert!(!is_call(&DmMessage::new(a, b, "hello")));
         assert!(!syncable(&ring), "calls never become conversation history");
@@ -337,7 +337,7 @@ mod tests {
         assert!(call_ended(&hang_up) && !call_ended(&ring));
         assert_eq!(wake_text(&ring), "Calling you");
         assert_eq!(wake_text(&hang_up), "Missed call");
-        let accept = DmMessage::acting(a, b, DmAction::Call { call: channel, signal: CallSignal::Accept }, "");
+        let accept = DmMessage::acting(a, b, DmAction::call(channel, CallSignal::Accept), "");
         assert!(!rings(&accept));
         let now = 1_000_000_000_000;
         assert!(call_fresh(now - 5_000, now));

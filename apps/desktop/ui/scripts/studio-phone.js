@@ -2412,7 +2412,7 @@ function roomOpen() {
 
 function syncRoomKeys() {
   const voice = roomVoice();
-  const call = Boolean(state.voiceServer && state.voiceServer.call);
+  const call = Boolean(state.voiceServer && state.voiceServer.call) && !inDmCall();
   const where = { mobileApp: document.body.classList.contains("mobile-app"), finePointer: window.matchMedia("(any-pointer: fine)").matches, canShare: document.body.classList.contains("can-share-screen"), iPhone: /iPhone|iPod/.test(navigator.userAgent), canPickSound: soundCanMove(state.soundRoute), activities: !$("vp-activities").classList.contains("hidden") };
   for (const key of document.querySelectorAll("[data-room-key]")) {
     const id = key.dataset.roomKey;
@@ -2719,12 +2719,14 @@ function paintRoom() {
   const call = Boolean(vs.call);
   const server = call ? null : roomServer();
   const channel = server ? server.channels.find(found => found.id === state.voiceChannelId) : null;
-  const everyone = call ? duoTiles(vs.name, me) : roomTiles(channel, me);
+  const everyone = call ? duoTiles(vs.name, { ...me, otherId: state.call && state.call.user }) : roomTiles(channel, me);
   const { tiles, audience } = roomStage(channel, everyone);
   const mine = everyone.find(tile => tile.you);
   const viewers = shareViewers($("vp-viewers").textContent, $("vp-viewers").classList.contains("hidden"));
   const streams = roomTileStreams(call ? [] : roomStreams(server, state.voiceChannelId, me), { userId: me.userId, name: mine ? mine.name : me.name, sharing: Boolean(state.sharing), viewers });
-  const cameras = call ? [] : roomCameraTiles(server && server.cameras, everyone, { ...me, facing: cam.facing, canFlip: cam.canFlip });
+  const cameraIds = call ? (state.call && state.call.partner_camera ? [state.call.user] : []) : server && server.cameras;
+  const cameras = roomCameraTiles(cameraIds, everyone, { ...me, facing: cam.facing, canFlip: cam.canFlip });
+  $("pt-room").classList.toggle("duo", call && cameras.some(camera => !camera.own));
   const name = call ? vs.name : vs.channelName;
   const quality = $("vp-signal").dataset.quality || "";
   const seen = roomSignature(everyone, [...streams, ...cameras], [name, vs.name, quality, viewers, audience.map(person => `${person.id}${person.hand ? "!" : ""}`).join(",")].join("/"));
@@ -2732,7 +2734,7 @@ function paintRoom() {
   studioPhone.roomSeen = seen;
   $("pt-room-name").textContent = name;
   $("pt-room-live").classList.toggle("hidden", !streams.length);
-  $("pt-room-sub").textContent = roomHeading({ serverName: vs.name, count: everyone.length, call });
+  $("pt-room-sub").textContent = roomHeading({ serverName: vs.name, count: everyone.length, call, video: cameras.length > 0 });
   $("pt-room-sig").dataset.quality = quality;
   $("pt-room-sig").setAttribute("aria-label", t("ui.voice-options", { value: studioDockQuality(quality).line }));
   $("pt-room-sig-word").textContent = signalWord(quality);

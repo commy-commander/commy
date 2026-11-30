@@ -204,7 +204,7 @@ impl Session {
                     Some(DmEntry::FromMe(envelope)) if dms::is_call(&envelope.message) => {
                         let here = self.node_hex();
                         let elsewhere = !dms::written_on(&envelope.message, here.as_deref());
-                        if let DmAction::Call { call, signal } = envelope.message.action {
+                        if let Some((call, commy_core::CallNote::Signal(signal))) = envelope.message.action.call_note() {
                             if elsewhere && dms::call_fresh(at, Utc::now().timestamp_millis()) {
                                 self.settled_elsewhere(partner, call, signal);
                             }
@@ -267,7 +267,7 @@ impl Session {
                 }
             }
             Received::Invited { ticket, key, .. } => self.join_group(&ticket, key, false),
-            Received::Call { from, node, call, signal } => self.on_call_signal(from, node, call, signal),
+            Received::Call { from, node, call, note } => self.on_call_signal(from, node, call, note),
             Received::Report(notice) => self.emit("report-received", notice),
             Received::Dropped => {}
         }
