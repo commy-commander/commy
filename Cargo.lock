@@ -1153,6 +1153,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "commy-call-pip"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "commy-core"
 version = "0.1.0"
 dependencies = [
@@ -1249,6 +1258,7 @@ dependencies = [
  "commy-app-lock",
  "commy-apple-sign-in",
  "commy-audio",
+ "commy-call-pip",
  "commy-core 0.1.0",
  "commy-ios-push",
  "commy-media",

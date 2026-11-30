@@ -6430,6 +6430,7 @@ async function startCamera() {
   cam.pipe = pipe;
   cam.facing = streamFacing(stream, savedFacing());
   cam.canFlip = onPhoneApp() && (await listCameras()).length > 1;
+  tellCallPipFacing();
   cam.timer = setInterval(async () => {
     if (cam.busy || !pipe.drawn || cam.pipe !== pipe) return;
     cam.busy = true;
@@ -6445,6 +6446,10 @@ async function startCamera() {
   state.cameraOn = true;
   renderVoicePanel();
   if (state.currentServer) await refreshCurrentServer();
+}
+
+function tellCallPipFacing() {
+  if (onPhoneApp() && cam.facing) invoke("call_pip_facing", { facing: cam.facing }).catch(() => {});
 }
 
 function streamFacing(stream, fallback) {
@@ -6469,6 +6474,7 @@ async function flipCamera() {
       swapCameraSource(pipe, stream);
       watchCameraTrack(pipe);
       cam.facing = streamFacing(stream, facing);
+      tellCallPipFacing();
     } else {
       for (const track of stream.getTracks()) track.stop();
     }

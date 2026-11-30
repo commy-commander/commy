@@ -47,6 +47,7 @@ fn view(app: &App, call: &DmCall, state: &str, reason: Option<&str>) -> DmCallVi
 fn announce(app: &App, handle: &tauri::AppHandle, call: &DmCall, state: &str, reason: Option<&str>) -> DmCallView {
     let view = view(app, call, state, reason);
     let _ = handle.emit("dm-call", &view);
+    crate::call_pip::sync(app);
     view
 }
 
@@ -71,12 +72,14 @@ pub fn camera_peer(app: &App, user: UserId) -> Option<(String, ChannelId)> {
 pub async fn start_camera(app: &App) -> CmdResult<()> {
     let call = active(app).ok_or("start the call first")?;
     *app.camera.lock_or_recover() = Some(CameraSession::new(CALL_SERVER, call.channel));
+    crate::call_pip::sync(app);
     tell_camera(app, &call, true).await;
     Ok(())
 }
 
 pub async fn stop_camera(app: &App) -> CmdResult<()> {
     let Some(session) = app.camera.lock_or_recover().take() else { return Ok(()) };
+    crate::call_pip::sync(app);
     if let Some(call) = active(app).filter(|c| c.channel == session.channel) {
         tell_camera(app, &call, false).await;
     }

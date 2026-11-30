@@ -58,6 +58,7 @@ commy-app-lock = { path = "../app-lock" }
 [target.'cfg(target_os = "ios")'.dependencies]
 commy-ios-push = { path = "../../../crates/commy-ios-push" }
 commy-apple-sign-in = { path = "../apple-sign-in" }
+commy-call-pip = { path = "../call-pip" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"

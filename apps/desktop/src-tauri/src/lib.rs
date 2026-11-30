@@ -14,6 +14,7 @@ mod cloud_files;
 mod activity;
 mod afk;
 mod call_service;
+mod call_pip;
 mod calls;
 #[cfg(target_os = "linux")]
 mod camera_fix;
@@ -2884,6 +2885,7 @@ async fn watch_camera(
     let emitter = handle.clone();
     let frames = app.frames.clone();
     let watch = ScreenWatch::start(user, media, None, move |user, _seq, width, height, jpeg| {
+        call_pip::partner_frame(user, &jpeg);
         let key = frames::camera_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("camera-frame", frames::ready_payload(user, &key, None, width, height));
@@ -9153,7 +9155,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(commy_app_lock::init());
     #[cfg(target_os = "ios")]
-    let builder = builder.plugin(commy_apple_sign_in::init());
+    let builder = builder.plugin(commy_apple_sign_in::init()).plugin(commy_call_pip::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(call_service::init()).plugin(relaunch::init()).plugin(push_wake::init()).plugin(screen_service::init()).plugin(app_sign_in::init()).plugin(share_sheet::init());
     #[cfg(target_os = "ios")]
@@ -9269,6 +9271,7 @@ pub fn run() {
                 }
                 let _ = app.base_dir.set(dir.clone());
                 app_lock::start(&handle, &dir);
+                call_pip::start(&handle);
                 account_folder::remove_doomed_folders(&dir);
                 link_safety::start(&handle, &dir);
                 server_guard::start(&handle, &dir);
@@ -9647,6 +9650,7 @@ pub fn run() {
             calls::answer_dm_call,
             calls::end_dm_call,
             calls::get_dm_call,
+            call_pip::call_pip_facing,
             rename_server,
             create_channel,
             delete_channel,
