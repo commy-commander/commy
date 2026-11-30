@@ -256,6 +256,7 @@ function mockSeed() {
     id: crypto.randomUUID(),
     name: "Rust Hangout",
     owner: "owner",
+    activities_enabled: true,
     channels: [
       ch("welcome", "text", "Start here"),
       ch("general", "text", "Anything goes"),
@@ -307,7 +308,7 @@ function mockSeed() {
   server.emoticons = [{ name: "borrow_check", text: "(ง •̀_•́)ง borrow!" }, { name: "ship_it", text: "ᕦ(ò_óˇ)ᕤ ship it" }];
   mock.expressions = { ...(mock.expressions || {}), "ferris@mock": mockCrabImage(), "party@mock": mockEmojiFace(48, "M40 84 Q64 108 88 84", 8), "pixel@mock": mockEmojiFace(280, "M44 88 L84 88", 10) };
   const club = {
-    id: crypto.randomUUID(), name: "Pixel Club", owner: "m2", channels: [ch("lobby", "text", null)], members: [{ id: "m2", name: "nova", presence: "idle", custom_status: null }],
+    id: crypto.randomUUID(), name: "Pixel Club", owner: "m2", activities_enabled: true, channels: [ch("lobby", "text", null)], members: [{ id: "m2", name: "nova", presence: "idle", custom_status: null }],
     emojis: [{ name: "pixel_heart", image: "pixel@mock" }], stickers: [{ name: "pixel_wave", image: "pixel@mock" }], emoticons: [{ name: "pixel_shrug", text: "¯\\_(ツ)_/¯ pixels" }],
     emojis_shareable: true, stickers_shareable: true, emoticons_shareable: true,
   };
@@ -2781,6 +2782,8 @@ function toast(message, { avatar = null, onClick = null } = {}) {
   const node = $("toast");
   node.replaceChildren(...(avatar ? [avatar] : []), el("span", "toast-text", message));
   node.classList.toggle("toast-click", Boolean(onClick));
+  if (onClick) node.setAttribute("role", "button");
+  else node.removeAttribute("role");
   node.onclick = onClick ? () => {
     node.classList.add("hidden");
     onClick();
@@ -23579,7 +23582,7 @@ function lockPhoneViewport() {
   fit();
 }
 
-const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker";
+const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, .settings-page";
 
 function revealTypingField() {
   const field = document.activeElement;
@@ -29431,7 +29434,7 @@ function manageChannelRow(channel, sections, nested) {
   const label = el("span", "manage-row-label");
   const icon = el("span", "channel-icon");
   icon.appendChild(channelKindMark(channel.kind, 18));
-  label.append(icon, channelNameNode(channel), el("span", "kind", channel.kind));
+  label.append(icon, channelNameNode(channel), el("span", "kind", pinnedActivity(channel) ? t("ui.activity") : channel.kind));
   row.appendChild(label);
   const movable = nested && channelOrderMode;
   if (movable) row.appendChild(orderKeys(`c:${channel.id}`, channelShownName(channel), dir => Boolean(channelStep(sections, channel.id, dir, CHANNEL_STEP_RULES)), dir => stepChannelOrder(channel.id, dir)));

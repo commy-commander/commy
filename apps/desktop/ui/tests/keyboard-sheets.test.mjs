@@ -1,0 +1,41 @@
+import { englishSource } from "./i18n-global.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (...parts) => englishSource(readFileSync(new URL(`../${parts.join("/")}`, import.meta.url), "utf8").replace(/\r\n/g, "\n"));
+const app = read("scripts", "app.js");
+const phone = read("styles", "studio-tonal-phone.css");
+const studio = read("styles", "studio.css");
+const base = read("styles", "styles.css");
+const SLIM_UP = 'html[data-look="studio"][data-fit="slim"].keyboard-up:root';
+const SHEETS = ":is(#modal-activities, #modal-create-channel, #modal-create-server)";
+
+test("Server Settings > Channels labels an activity channel Activity", () => {
+  assert.match(app, /el\("span", "kind", pinnedActivity\(channel\) \? "Activity" : channel.kind\)/);
+});
+
+test("a toast that does something when tapped is a button", () => {
+  assert.match(app, /if \(onClick\) node.setAttribute\("role", "button"\);\n\s+else node.removeAttribute\("role"\);/);
+});
+
+test("phone sheets with a field scroll as a whole above the keyboard, with the field under the title", () => {
+  assert.ok(phone.includes(`${SLIM_UP} ${SHEETS} { overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 72px 0 16px;`));
+  assert.ok(phone.includes(`${SLIM_UP} ${SHEETS} > .modal-actions { position: static; margin-top: 18px; }`));
+  assert.ok(phone.includes(`${SLIM_UP} #modal-activities :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; overflow: visible; }`));
+  assert.ok(phone.includes(`${SLIM_UP} #modal-activities #activity-plex-items { flex: none; min-height: 280px; }`));
+});
+
+test("settings pages pad for the keyboard and bring the field being typed in above it", () => {
+  assert.ok(phone.includes(`${SLIM_UP} .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }`));
+  assert.match(app, /const SHEET_FIELDS = "#modal-event, \.modal, \.pt-sheet, \.pt-profile, \.pt-picker, \.settings-page";/);
+});
+
+test("dialogs on tablets and the unfolded Duo fit above the keyboard", () => {
+  assert.ok(base.includes('html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop { bottom: auto; height: var(--app-height, 100dvh); }'));
+  assert.ok(base.includes('html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop > .modal { max-height: calc(var(--app-height, 100dvh) - 24px); overflow-y: auto; overscroll-behavior: contain; }'));
+});
+
+test("the voice room keeps its Activities key in narrow windows and on tablets", () => {
+  assert.ok(!studio.includes("#vr-activities:not(.is-live)"));
+});

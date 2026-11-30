@@ -2160,7 +2160,6 @@ html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .main > .awaited-ba
   html[data-look="studio"]:not([data-fit="slim"]) .vr-grid { --vr-gap: 12; --vr-row: 36; --vr-seat: 8; padding: 14px 16px 36px; }
   html[data-look="studio"]:not([data-fit="slim"]) #app.vr-open .vp-meter { right: 72px; }
   html[data-look="studio"]:not([data-fit="slim"]) .vr-clock,
-  html[data-look="studio"]:not([data-fit="slim"]) .vr-tools #vr-activities:not(.is-live),
   html[data-look="studio"]:not([data-fit="slim"]) .vr-tools #vr-full { display: none; }
   html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="seat"] { grid-template-columns: 30px minmax(0, 1fr); column-gap: 9px; padding: 0 6px 0 10px; }
   html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="seat"] .vr-av { width: 30px; height: 30px; font-size: 12px; }
