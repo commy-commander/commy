@@ -23644,7 +23644,7 @@ function lockPhoneViewport() {
   fit();
 }
 
-const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, .settings-page";
+const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, .settings-page, #member-card";
 
 function revealTypingField() {
   const field = document.activeElement;

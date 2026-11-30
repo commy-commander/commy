@@ -9299,6 +9299,9 @@ html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-w
 html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide #activity-plex-items { flex: none; min-height: 280px; }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app .settings-content { scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #member-card:focus-within { top: auto !important; bottom: calc(var(--keyboard-height, 0px) + 8px); display: flex; flex-direction: column; max-height: calc(var(--app-height, 100dvh) - 16px); }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #member-card:focus-within > * { flex: none; }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #member-card:focus-within > .mc-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 12px; }
 
 @media (max-width: 700px) {
   body.mobile-app :is(.emoji-picker, .emoji-pop) { bottom: var(--keyboard-height, 0px) !important; padding-bottom: env(safe-area-inset-bottom); }

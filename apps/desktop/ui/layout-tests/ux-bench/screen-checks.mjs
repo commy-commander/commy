@@ -184,6 +184,8 @@ export async function tapTargets(page, minTarget) {
       }
       reachable.push({ node, r: box });
       if (scrolledPartlyOut(node, r)) continue;
+      const pad = document.getElementById("ux-keyboard");
+      if (pad && r.bottom > pad.getBoundingClientRect().top) continue;
       const looks = getComputedStyle(node);
       const plainText = looks.display === "inline" || /rgba\(\d+, \d+, \d+, 0\)|transparent/.test(looks.backgroundColor) && parseFloat(looks.borderTopWidth) === 0 && !node.querySelector("svg, img, i[data-i]");
       if (plainText) continue;

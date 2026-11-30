@@ -28,7 +28,7 @@ test("phone sheets with a field scroll as a whole above the keyboard, with the f
 
 test("settings pages pad for the keyboard and bring the field being typed in above it", () => {
   assert.ok(phone.includes(`${SLIM_UP} .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }`));
-  assert.match(app, /const SHEET_FIELDS = "#modal-event, \.modal, \.pt-sheet, \.pt-profile, \.pt-picker, \.settings-page";/);
+  assert.match(app, /const SHEET_FIELDS = "#modal-event, \.modal, \.pt-sheet, \.pt-profile, \.pt-picker, \.settings-page[,"]/);
 });
 
 test("dialogs on tablets and the unfolded Duo fit above the keyboard", () => {
@@ -50,6 +50,13 @@ test("settings on tablets and the unfolded Duo pad for the keyboard", () => {
 
 test("game search results come into view above the keyboard", () => {
   assert.match(app, /if \(hits\.length && document\.documentElement\.classList\.contains\("keyboard-up"\)\) box\.scrollIntoView\(\{ block: "nearest" \}\);/);
+});
+
+test("a member card on tablets and the unfolded Duo sits above the keyboard while you message from it", () => {
+  const CARD = 'html:not([data-fit="slim"]).keyboard-up body.mobile-app #member-card:focus-within';
+  assert.ok(base.includes(`${CARD} { top: auto !important; bottom: calc(var(--keyboard-height, 0px) + 8px); display: flex; flex-direction: column; max-height: calc(var(--app-height, 100dvh) - 16px); }`));
+  assert.ok(base.includes(`${CARD} > .mc-body { flex: 0 1 auto; min-height: 0; overflow-y: auto;`));
+  assert.match(app, /const SHEET_FIELDS = "[^"]*, #member-card";/);
 });
 
 test("the voice room keeps its Activities key in narrow windows and on tablets", () => {
