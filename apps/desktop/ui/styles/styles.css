@@ -5310,6 +5310,8 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .role-banner-btn:hover { background: rgba(11, 13, 23, .9); }
 .role-banner-btn.icon { width: 28px; padding: 0; justify-content: center; }
 .role-card-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; font-size: 14px; font-weight: 500; }
+.role-card-row > .manage-row-label { flex-wrap: wrap; row-gap: 6px; }
+.role-card-row > .btn-small { flex-shrink: 0; }
 .role-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role-card .role-form { border-top: 1px solid var(--bg-active); }
 #new-role-card { margin-bottom: 14px; }

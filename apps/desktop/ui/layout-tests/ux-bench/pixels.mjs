@@ -82,6 +82,15 @@ export async function blendingLayers(pixels, shot, list) {
           if (!marked && distance(inside, outside) <= limit) flat++;
         }
         if (!samples || flat / samples < share) continue;
+        let framed = 0;
+        for (let along = from; along <= to; along += 6) {
+          const point = offset => horizontal ? at(along, edge + inward * offset) : at(edge + inward * offset, along);
+          const start = point(1);
+          for (let depth = 2; depth <= 16; depth++) {
+            if (distance(point(depth), start) > limit) { framed++; break; }
+          }
+        }
+        if (framed / samples >= share) continue;
         const ground = horizontal ? at((from + to) / 2, edge - inward * 6) : at(edge - inward * 6, (from + to) / 2);
         let busy = 0, seen = 0;
         for (let along = from; along <= to; along += 3) {

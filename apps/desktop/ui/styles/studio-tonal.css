@@ -502,6 +502,7 @@ html[data-look="studio"]:root[data-theme="light"] {
   --shadow-2: 0 18px 40px -14px rgba(30, 40, 100, .3), 0 2px 8px rgba(30, 40, 100, .12);
 }
 html[data-look="studio"]:root :is(.soundboard-pop, .audio-pop, .voice-pop, .vr-pop, .emoji-picker, .emoji-pop, .gif-picker, .search-pop, .pins-pop, .pop-menu, .profile-pop, .text-style-pop):not(.pt-tray) { background: var(--float) !important; box-shadow: 0 0 0 1px var(--float-line), var(--shadow-2) !important; }
+html[data-look="studio"]:root:not([data-fit="slim"]) .member-card { box-shadow: 0 0 0 1px var(--float-line), var(--shadow-2); }
 html[data-look="studio"]:root :is(.soundboard-pop, .audio-pop, .voice-pop, .vr-pop, .profile-pop):not(.pt-tray) .key:not(.primary, .danger, .cream, .is-on, .is-down, [aria-pressed="true"]),
 html[data-look="studio"]:root .soundboard-pop:not(.pt-tray) .sb-sound { background: var(--float-key) !important; }
 

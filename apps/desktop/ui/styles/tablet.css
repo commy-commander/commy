@@ -23,7 +23,8 @@ html[data-look="studio"][data-touch="tablet"] .channel.active:hover { min-height
 html[data-look="studio"][data-touch="tablet"] .channel:hover:not(.active) { background: none; }
 
 html[data-look="studio"][data-touch="tablet"] .chat-header { height: 64px; }
-html[data-look="studio"][data-touch="tablet"] .header-actions { gap: 4px; }
+html[data-look="studio"][data-touch="tablet"] .header-actions { gap: 4px; flex-shrink: 0; }
+html[data-look="studio"][data-touch="tablet"] .chat-header .presence-dot { flex-shrink: 0; }
 html[data-look="studio"][data-touch="tablet"] .header-actions .icon-btn { width: 44px; height: 44px; }
 html[data-look="studio"][data-touch="tablet"] .header-actions .icon-btn > svg { width: 22px; height: 22px; }
 
@@ -173,3 +174,12 @@ html[data-look="studio"][data-touch="tablet"][data-fold="tabletop"] #app.vr-open
   width: 380px;
   height: auto;
 }
+
+html[data-look="studio"][data-touch="tablet"] .sidebar-game-tags .game-chip { position: relative; }
+html[data-look="studio"][data-touch="tablet"] .sidebar-game-tags .game-chip::after { content: ""; position: absolute; inset: -5px -3px; }
+html[data-look="studio"][data-touch="tablet"] .dm-group-add { position: relative; }
+html[data-look="studio"][data-touch="tablet"] .dm-group-add::after { content: ""; position: absolute; inset: -7px; }
+html[data-look="studio"][data-touch="tablet"] .game-chip .game-chip-x { position: relative; }
+html[data-look="studio"][data-touch="tablet"] .game-chip .game-chip-x::before { content: ""; position: absolute; inset: -16px -6px -16px -10px; }
+html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji { position: relative; }
+html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji::after { content: ""; position: absolute; inset: -8px; }

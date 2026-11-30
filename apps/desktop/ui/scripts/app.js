@@ -22322,13 +22322,16 @@ function narrowViewServer() {
 function paintNarrowServerIcon(icon, server) {
   icon.replaceChildren();
   icon.style.background = "";
+  icon.classList.remove("ink");
   if (!server) {
     icon.style.background = "var(--bg-active)";
     icon.appendChild(svgIcon("chatBubble", 26));
     return;
   }
   paintServerIcon(icon, server);
-  icon.style.background = serverTint(server.id);
+  const tint = serverTint(server.id);
+  icon.style.background = tint;
+  icon.classList.toggle("ink", serverTintIsLight(tint));
 }
 
 function paintNarrowRail() {

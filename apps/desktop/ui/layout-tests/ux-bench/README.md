@@ -44,11 +44,11 @@ Pictures depend on fonts, so keep the approved set on the machine that runs the 
 | Text runs under a control | a long name runs under a key in the same row, or off the screen |
 | Runs off the screen | a menu, sheet or popover goes past the screen edge and its rows cannot be reached |
 | Tap lands on something else | the middle of a control that is partly visible is covered by another control |
-| Tap target under 24 px | on touch layouts, the area that answers a tap (including any invisible hit area) is under 24 px |
+| Tap target under 24 px | on touch layouts, the area that answers a tap (including any invisible hit area) is under 24 px; a control cut off at the edge of a list that can still scroll to it is skipped |
 | Tap does nothing | a tap in the flow changed nothing on screen and started nothing (sound, copy, share, window) |
 | Nothing to tap | the control the flow needs is not on screen on this layout |
 | Swipe does not scroll / Swipe also taps | a touch drag on a long list did not scroll it, or fired a tap on what the finger started on |
-| Layer blends into the page | a bar, sheet or card has no visible edge where content sits right next to it |
+| Layer blends into the page | a bar, sheet or card has no visible edge where content sits right next to it, and no framed card sits just inside that edge |
 | Faint text on a layer | text on a bar, sheet or card measures under 3:1 against what is actually drawn behind it |
 
 Small targets (24 to 32 px) and targets closer than 4 px are listed as notes and do not fail the run.

@@ -124,6 +124,21 @@ export async function tapTargets(page, minTarget) {
       return null;
     };
     const onScreen = r => r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    const scrolledPartlyOut = (node, r) => {
+      for (let item = node.parentElement; item && item !== document.body; item = item.parentElement) {
+        const style = getComputedStyle(item);
+        const sr = item.getBoundingClientRect();
+        if (/(auto|scroll)/.test(style.overflowY)) {
+          if (r.bottom > sr.bottom - 1 && item.scrollTop + item.clientHeight < item.scrollHeight - 1) return true;
+          if (r.top < sr.top + 1 && item.scrollTop > 0) return true;
+        }
+        if (/(auto|scroll)/.test(style.overflowX)) {
+          if (r.right > sr.right - 1 && item.scrollLeft + item.clientWidth < item.scrollWidth - 1) return true;
+          if (r.left < sr.left + 1 && item.scrollLeft > 0) return true;
+        }
+      }
+      return false;
+    };
     const pointer = node => getComputedStyle(node).cursor === "pointer" && !(node.parentElement && getComputedStyle(node.parentElement).cursor === "pointer");
     const tappable = [...new Set([...document.querySelectorAll(CONTROLS), ...[...document.querySelectorAll("body *")].filter(pointer)])];
     const controls = tappable.filter(shown).filter(node => !node.parentElement.closest(CONTROLS)).filter(node => { const r = node.getBoundingClientRect(); return r.width >= 2 && r.height >= 2 && onScreen(r); });
@@ -159,6 +174,7 @@ export async function tapTargets(page, minTarget) {
         if (right > left) box = { left, top, right, bottom, width: right - left, height: bottom - top };
       }
       reachable.push({ node, r: box });
+      if (scrolledPartlyOut(node, r)) continue;
       const looks = getComputedStyle(node);
       const plainText = looks.display === "inline" || /rgba\(\d+, \d+, \d+, 0\)|transparent/.test(looks.backgroundColor) && parseFloat(looks.borderTopWidth) === 0 && !node.querySelector("svg, img, i[data-i]");
       if (plainText) continue;
