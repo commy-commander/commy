@@ -183,3 +183,5 @@ html[data-look="studio"][data-touch="tablet"] .game-chip .game-chip-x { position
 html[data-look="studio"][data-touch="tablet"] .game-chip .game-chip-x::before { content: ""; position: absolute; inset: -16px -6px -16px -10px; }
 html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji { position: relative; }
 html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji::after { content: ""; position: absolute; inset: -8px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .sidebar-header:not(.has-banner),
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .sidebar-header.has-banner.plain { height: 60px; }
