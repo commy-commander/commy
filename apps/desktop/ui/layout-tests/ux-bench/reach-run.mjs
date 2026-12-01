@@ -9,7 +9,7 @@ import { plexAccount } from "./plex.mjs";
 import { mockNames, reachFeature, walk } from "./reach.mjs";
 
 function options(argv) {
-  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", help: false };
+  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") opts.help = true;
@@ -25,6 +25,7 @@ function options(argv) {
     else if (arg === "--friend-profile") opts.friendProfile = argv[++i];
     else if (arg === "--shared") opts.shared = argv[++i];
     else if (arg === "--shared-voice") opts.sharedVoice = argv[++i];
+    else if (arg === "--server") opts.server = argv[++i];
     else throw new Error(`unknown option ${arg}`);
   }
   return opts;
@@ -34,7 +35,7 @@ const MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-st
 
 async function openApp(page, url, layout) {
   await page.goto(`${url}${layout.query ? `${url.includes("?") ? "&" : "?"}${layout.query}` : ""}`);
-  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && document.getElementById("startup") && document.getElementById("startup").classList.contains("hidden"), null, { timeout: 60000 });
+  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && document.getElementById("startup") && document.getElementById("startup").classList.contains("hidden"), null, { timeout: 180000 });
   await page.waitForTimeout(1500);
 }
 
@@ -68,7 +69,7 @@ function report(rows, missing, manual, staging = []) {
   const troubled = rows.filter(row => row.ok && row.problems.length);
   const head = failed.length || troubled.length || missing.length ? `${failed.length} of ${rows.length} feature checks could not be used to the end, ${troubled.length} worked with something covered or overlapping` : `All ${rows.length} feature checks were used to the end with nothing covered`;
   const problemList = row => row.problems.length ? `<ul>${row.problems.map(item => `<li>${escape(item.what)} (after ${escape(item.at)})</li>`).join("")}</ul>` : "";
-  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : row.kind === "icon-broken" ? "an icon did not load or draw" : row.kind === "plex-sign-in" ? "Plex sign-in did not go through" : row.kind === "not-playing" ? "no video playing" : "not on screen"}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
+  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : row.kind === "icon-broken" ? "an icon did not load or draw" : row.kind === "plex-sign-in" ? "Plex sign-in did not go through" : row.kind === "not-playing" ? "no video playing" : row.kind === "crashed" ? "the check itself crashed" : "not on screen"}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
     + troubled.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}: works, but something is covered</h2><p>${escape(row.about)}</p>${problemList(row)}<img src="${escape(row.picture)}" alt=""></section>`).join("\n");
   const table = rows.map(row => `<tr><td>${escape(row.feature)}</td><td>${escape(row.layout)}</td><td class="${row.ok && !row.problems.length ? "ok" : "bad"}">${!row.ok ? `stopped at ${escape(row.step)}` : row.problems.length ? `${row.problems.length} covered or overlapping` : "used to the end"}</td><td><a href="${escape(row.picture)}">last screen</a></td></tr>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feature reach</title><style>
@@ -101,24 +102,30 @@ async function run() {
   const ui = opts.url ? null : await serveUi();
   const browser = opts.url ? null : await launchBrowser({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
-  const real = { server: `Reach ${stamp}`, made: false };
+  const real = { server: opts.server || `Reach ${stamp}`, made: Boolean(opts.server) };
   const rows = [];
   const have = haves(opts);
   const partners = await openPartners(opts);
   try {
     for (const [layoutName, layout] of pickLayouts(opts.layout)) {
       for (const feature of features.filter(feature => runsOn(feature, layoutName, layout, have))) {
-        const page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
-        const names = opts.url ? { ...(await mockNames(page, real.server)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
-        for (const partner of Object.values(partners)) await openApp(partner.page, opts.url, partner.layout);
-        const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
-        let shown = feature;
-        if (opts.url && feature.start === "new-server" && real.made) {
-          const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer, partners });
-          shown = back.ok ? { ...feature, start: null } : feature;
+        let page = null;
+        let result;
+        try {
+          page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
+          const names = opts.url ? { ...(await mockNames(page, real.server)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
+          for (const partner of Object.values(partners)) await openApp(partner.page, opts.url, partner.layout);
+          const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
+          let shown = feature;
+          if (opts.url && feature.start === "new-server" && real.made) {
+            const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer, partners });
+            shown = back.ok ? { ...feature, start: null } : feature;
+          }
+          result = await reachFeature(page, layout, shown, names, { answer, partners });
+          if (opts.url && feature.start === "new-server" && result.ok) real.made = true;
+        } catch (error) {
+          result = { ok: false, index: 0, step: "running the check", kind: "crashed", during: String(error && error.message || error).split("\n")[0], onScreen: [], shot: page ? await page.screenshot().catch(() => Buffer.alloc(0)) : Buffer.alloc(0) };
         }
-        const result = await reachFeature(page, layout, shown, names, { answer, partners });
-        if (opts.url && feature.start === "new-server" && result.ok) real.made = true;
         const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [] };
         row.picture = `${layoutName}__${feature.id}.png`;
         writeFileSync(join(out, row.picture), result.shot);
@@ -126,7 +133,7 @@ async function run() {
         rows.push(row);
         console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
         for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);
-        await page.context().close();
+        if (page) await page.context().close().catch(() => {});
       }
     }
   } finally {

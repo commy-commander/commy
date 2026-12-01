@@ -39,7 +39,12 @@ function androidDriver(serial, pkg) {
   const size = /(\d+)x(\d+)/.exec(adb("shell", "wm", "size").split("\n").filter(Boolean).pop());
   const screen = { width: Number(size[1]), height: Number(size[2]) };
   const dump = () => {
-    adb("shell", "uiautomator", "dump", "/sdcard/reach-ui.xml");
+    try {
+      adb("shell", "uiautomator", "dump", "/sdcard/reach-ui.xml");
+    } catch {
+      execSync("sleep 1");
+      adb("shell", "uiautomator", "dump", "/sdcard/reach-ui.xml");
+    }
     return parseAndroidDump(adb("exec-out", "cat", "/sdcard/reach-ui.xml"));
   };
   return {
@@ -237,10 +242,14 @@ async function run() {
   try {
     for (const feature of features) {
       const start = feature.start ? STARTS[feature.start] : null;
-      await driver.relaunch();
       let result = { ok: true };
       const typing = [];
-      if (start && !(feature.start === "new-server" && made)) {
+      try {
+        await driver.relaunch();
+      } catch (error) {
+        result = { ok: false, index: 0, step: "open the app", kind: "device-error", during: String(error && error.message || error).split("\n")[0], onScreen: [] };
+      }
+      if (result.ok && start && !(feature.start === "new-server" && made)) {
         result = await walkDevice(driver, start[form], names, opts.answer, typing);
         if (feature.start === "new-server" && result.ok) { made = true; names.current = names.server; }
         if (!result.ok) result.during = `getting to ${start.about}`;
@@ -251,7 +260,7 @@ async function run() {
       }
       const row = { feature: feature.id, prs: feature.prs, about: feature.about, device: driver.name, ...result };
       row.picture = `${driver.name}__${feature.id}.png`;
-      writeFileSync(join(out, row.picture), await driver.shot());
+      writeFileSync(join(out, row.picture), await driver.shot().catch(() => Buffer.alloc(0)));
       row.typing = typing.map((item, n) => {
         const picture = `${driver.name}__${feature.id}__typing-${n + 1}.png`;
         writeFileSync(join(out, picture), item.png);

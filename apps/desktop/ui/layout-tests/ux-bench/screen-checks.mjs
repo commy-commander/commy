@@ -35,9 +35,12 @@ export async function controlsOverlap(page) {
     };
     const cutAtListEdge = node => {
       for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
-        if (!/(auto|scroll)/.test(getComputedStyle(box).overflowY) || box.scrollHeight <= box.clientHeight) continue;
+        const style = getComputedStyle(box);
+        const rows = /(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight;
+        const across = /(auto|scroll)/.test(style.overflowX) && box.scrollWidth > box.clientWidth;
+        if (!rows && !across) continue;
         const r = node.getBoundingClientRect(), edge = box.getBoundingClientRect();
-        return r.top < edge.top - 1 || r.bottom > edge.bottom + 1;
+        return (rows && (r.top < edge.top - 1 || r.bottom > edge.bottom + 1)) || (across && (r.left < edge.left - 1 || r.right > edge.right + 1));
       }
       return false;
     };

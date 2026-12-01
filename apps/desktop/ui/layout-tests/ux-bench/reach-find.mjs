@@ -45,7 +45,8 @@ export async function markByName(page, name, { scroll = true } = {}) {
       if (names.some(text => text.startsWith(want + " ") || text.startsWith(want + ":") || text.startsWith(want + "("))) return 2;
       return 0;
     };
-    const ranked = all.map(node => ({ node, score: score(node) })).filter(item => item.score).sort((a, b) => b.score - a.score || a.node.getBoundingClientRect().width * a.node.getBoundingClientRect().height - b.node.getBoundingClientRect().width * b.node.getBoundingClientRect().height);
+    const group = node => node.querySelector(".group-avatar") ? 1 : 0;
+    const ranked = all.map(node => ({ node, score: score(node) })).filter(item => item.score).sort((a, b) => b.score - a.score || group(a.node) - group(b.node) || a.node.getBoundingClientRect().width * a.node.getBoundingClientRect().height - b.node.getBoundingClientRect().width * b.node.getBoundingClientRect().height);
     let pick = ranked.find(item => hittable(item.node));
     if (!pick && scroll) {
       for (const item of ranked) {

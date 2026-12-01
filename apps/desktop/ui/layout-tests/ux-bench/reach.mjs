@@ -84,6 +84,13 @@ async function note(page, layout, what, problems, typing = true) {
   }
 }
 
+async function tapMarked(page, layout, label, step) {
+  const target = page.locator("[data-reach-target]");
+  const field = await target.evaluate(node => node.matches("label, input, textarea, select") || Boolean(node.querySelector("input, textarea")), null, { timeout: 3000 });
+  const found = await realTap(page, layout, target, label, step.hold ? "long" : "tap");
+  return { field, found };
+}
+
 export async function walk(page, layout, steps, names, { answer = answerInMock, shots = [], problems = [], partners = {} } = {}) {
   for (const [index, step] of steps.entries()) {
     const what = describe(step, names);
@@ -173,9 +180,14 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       await note(page, layout, what, problems, false);
       continue;
     }
-    const field = await page.locator("[data-reach-target]").evaluate(node => node.matches("label, input, textarea, select") || Boolean(node.querySelector("input, textarea")));
     const chooser = step.file ? page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null) : null;
-    const found = await realTap(page, layout, page.locator("[data-reach-target]"), label, step.hold ? "long" : "tap");
+    let field, found;
+    try {
+      ({ field, found } = await tapMarked(page, layout, label, step));
+    } catch {
+      if (!(await findWithin(page, label, step)).found) return { ok: false, index, step: what, kind: "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      ({ field, found } = await tapMarked(page, layout, label, step));
+    }
     if (step.file) {
       const picker = await chooser;
       if (!picker) return { ok: false, index, step: what, kind: "no-file-picker", onScreen: await shownNames(page), shot: await screenshotOf(page) };
