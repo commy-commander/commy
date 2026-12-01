@@ -1,0 +1,21 @@
+name: Node
+description: Set up Node 24, taking it from the runner cache first so a GitHub API rate limit cannot fail the job
+inputs:
+  cache:
+    required: false
+    default: ""
+  cache-dependency-path:
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.tool_cache }}/node
+        key: node-24-${{ runner.os }}-${{ runner.arch }}-1
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ">=24.22.1 <25"
+        cache: ${{ inputs.cache }}
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}

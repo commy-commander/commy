@@ -77,10 +77,17 @@ function callBarProblems({ open, bar, parts }) {
   return problems;
 }
 
+async function inBatches(jobs, size) {
+  const results = [];
+  for (let i = 0; i < jobs.length; i += size) results.push(...await Promise.all(jobs.slice(i, i + size).map(job => job())));
+  return results;
+}
+
 async function sweepLook(browser, url, language, look) {
   const page = await browser.newPage({ viewport: { width: WIDTHS[0], height: HEIGHTS[0] } });
+  page.setDefaultTimeout(90000);
   await page.addInitScript(code => localStorage.setItem("commy.accessibility", JSON.stringify({ language: code })), language);
-  await page.goto(`${url}/index.html?studio&streams`);
+  await page.goto(`${url}/index.html?studio&streams`, { waitUntil: "domcontentloaded" });
   await joinTheVoiceRoom(page);
   await wearLook(page, look);
   const failures = [];
@@ -99,8 +106,8 @@ test("every call bar key, End included, stays inside the bar at every window siz
   const ui = await serveUi();
   const browser = await chromium.launch();
   try {
-    const sweeps = LANGUAGES.flatMap(language => STATES.map(look => sweepLook(browser, ui.url, language, look)));
-    const failures = (await Promise.all(sweeps)).flat();
+    const sweeps = LANGUAGES.flatMap(language => STATES.map(look => () => sweepLook(browser, ui.url, language, look)));
+    const failures = (await inBatches(sweeps, 4)).flat();
     assert.deepEqual(failures, []);
   } finally {
     await browser.close();
