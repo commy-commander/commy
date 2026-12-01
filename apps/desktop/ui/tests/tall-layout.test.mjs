@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { LOOK_TALL_KEY, TALL_LAYOUTS, tallLayoutChosen, tallLayoutNote, windowFit, windowZoom, windowLayout, windowStack, lookAttributes } = require("../scripts/look.js");
+const { midsizeZoom, knownZoom, LOOK_FIT, LOOK_TALL_KEY, TALL_LAYOUTS, tallLayoutChosen, tallLayoutNote, windowFit, windowZoom, windowLayout, windowStack, lookAttributes } = require("../scripts/look.js");
 const { phoneAppViewport, browserViewport, SLIM_VIEWPORT, TWO_PANE_VIEWPORT, PHONE_APP_VIEWPORT, BROWSER_VIEWPORT } = require("../scripts/phone.js");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../scripts/app.js", import.meta.url), "utf8");
@@ -45,7 +45,7 @@ test("midsize layout keeps tall windows wider than 700 on the midsize or roomy l
   assert.equal(windowFit(1200, 3840, false, false, "midsize"), "roomy");
 });
 
-test("nothing 700 wide or narrower can take the midsize layout", () => {
+test("a page 700 wide or narrower is always on the phone layout", () => {
   for (const tall of TALL_LAYOUTS) {
     assert.equal(windowFit(700, 1400, false, false, tall), "slim");
     assert.equal(windowFit(390, 844, true, false, tall), "slim");
@@ -120,4 +120,34 @@ test("Appearance offers the choice, hidden only on phones too small for anything
     assert.ok(en.includes(`"${key}":`), `en ${key}`);
     assert.ok(es.includes(`"${key}":`), `es ${key}`);
   }
+});
+
+test("the desktop app zooms a midsize window narrower than 940 out to a 940 wide page, never below 0.7", () => {
+  assert.equal(LOOK_FIT.midsizeWidth, 940);
+  assert.equal(LOOK_FIT.zoomMin, 0.7);
+  assert.equal(midsizeZoom(940), 1);
+  assert.equal(midsizeZoom(1400), 1);
+  assert.equal(midsizeZoom(846), 0.9);
+  assert.equal(midsizeZoom(658), 0.7);
+  assert.equal(midsizeZoom(520), 0.7);
+  assert.equal(windowZoom(846, 1600, "midsize"), 0.9);
+  assert.equal(windowZoom(650, 1400, "auto"), 650 / 550);
+  assert.equal(knownZoom("0.7"), 0.7);
+  assert.equal(knownZoom("0.69"), 1);
+});
+
+test("in the desktop app a midsize window as narrow as the smallest window stays on the midsize layout", () => {
+  for (const [width, height] of [[520, 1400], [600, 1300], [650, 1400], [700, 2000], [846, 1600]]) {
+    const layout = windowLayout({ width, height, canZoom: true, tall: "midsize" });
+    assert.ok(layout.width > LOOK_FIT.slimWidth, `${width} wide lays out ${layout.width}`);
+    const attrs = lookAttributes({ ...base, storedTall: "midsize", width: layout.width, height: layout.height, zoom: layout.zoom, canZoom: true });
+    assert.equal(attrs.fit, "compact", `${width}x${height}`);
+    assert.equal(tallLayoutNote("midsize", attrs), null);
+  }
+});
+
+test("a browser cannot zoom itself out, so a midsize page 700 wide or narrower stays on the phone layout and says why", () => {
+  const attrs = lookAttributes({ ...base, storedTall: "midsize", width: 650, height: 1400, canZoom: false });
+  assert.equal(attrs.fit, "slim");
+  assert.equal(tallLayoutNote("midsize", attrs), "too-narrow");
 });

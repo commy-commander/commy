@@ -63,7 +63,7 @@ const LOCALE_ES = {
   "appearance.tallLayout.phone": "Diseño de teléfono",
   "appearance.tallLayout.midsize": "Diseño intermedio",
   "appearance.tallLayout.zoomIn": "Este navegador deja la página demasiado ancha para el diseño de teléfono. Amplía la página para cambiar a él.",
-  "appearance.tallLayout.tooNarrow": "Esta ventana es demasiado estrecha para el diseño intermedio. Hazla más ancha de 700 píxeles para cambiar a él.",
+  "appearance.tallLayout.tooNarrow": "Esta ventana es demasiado estrecha para el diseño intermedio. Hazla más ancha de 700 píxeles, o reduce la página, para cambiar a él.",
   "appearance.tallStack": "Ventana alta apilada",
   "appearance.tallStack.sub": "Cuando la ventana es muy alta y estrecha, muestra tus servidores, el chat y la sala de voz apilados juntos en lugar de una pantalla cada vez.",
   "appearance.stackPanels": "Paneles apilados",

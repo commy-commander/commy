@@ -63,7 +63,7 @@ const LOCALE_EN = {
   "appearance.tallLayout.phone": "Phone layout",
   "appearance.tallLayout.midsize": "Midsize layout",
   "appearance.tallLayout.zoomIn": "This browser keeps the page too wide for the phone layout. Zoom the page in to switch to it.",
-  "appearance.tallLayout.tooNarrow": "This window is too narrow for the midsize layout. Make it wider than 700 pixels to switch to it.",
+  "appearance.tallLayout.tooNarrow": "This window is too narrow for the midsize layout. Make it wider than 700 pixels, or zoom the page out, to switch to it.",
   "appearance.tallStack": "Stacked Tall Window",
   "appearance.tallStack.sub": "When the window is very tall and narrow, show your servers, chat and voice room stacked together instead of one screen at a time.",
   "appearance.stackPanels": "Stacked Panels",
