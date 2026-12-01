@@ -21,7 +21,7 @@ export function describe(step, names) {
   if (step.plexSignIn) return "sign in on the Plex page that opened";
   if (step.plays) return "the video plays";
   if (step.gone) return `"${fill(step.gone, names)}" goes away`;
-  if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick a picture`;
+  if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick ${step.file === "song" ? "a song" : "a picture"}`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
   if (step.hold) return `press and hold "${fill(step.hold, names)}"`;
   if (step.type) return `type "${fill(step.type, names)}"`;
@@ -32,6 +32,27 @@ export function describe(step, names) {
   if (step.choose) return `choose "${fill(step.choose, names)}"`;
   if (step.turn) return `turn the phone ${step.turn}`;
   return JSON.stringify(step);
+}
+
+export const SONG_NAME = "reach-song.wav";
+
+export function songWav(seconds = 3, rate = 8000) {
+  const count = seconds * rate;
+  const wav = Buffer.alloc(44 + count * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + count * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(count * 2, 40);
+  for (let i = 0; i < count; i++) wav.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 8000), 44 + i * 2);
+  return wav;
 }
 
 async function answerInMock(page) {
@@ -201,6 +222,11 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
     if (step.file) {
       const picker = await chooser;
       if (!picker) return { ok: false, index, step: what, kind: "no-file-picker", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      if (step.file === "song") {
+        await picker.setFiles({ name: SONG_NAME, mimeType: "audio/wav", buffer: songWav() });
+        await page.waitForTimeout(900);
+        continue;
+      }
       const png = await page.evaluate(() => {
         const canvas = document.createElement("canvas");
         canvas.width = 900;

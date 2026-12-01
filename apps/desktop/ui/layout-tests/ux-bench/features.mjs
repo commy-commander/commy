@@ -20,10 +20,17 @@ export const STARTS = {
 };
 
 const LINK = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+const SONG_LINK = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3";
+const OWN_QUIZ = "Is the Sun a star?\n* Yes\nNo\n\nDo spiders have eight legs?\n* Yes\nNo\nOnly some";
 const PHONE_MENU = [{ tap: "{server}" }, { tap: "{server} options" }];
 const PHONE_SETTINGS = [...PHONE_MENU, { tap: "Server Settings" }];
+const LISTEN = link => [{ tap: "Listen together" }, { tap: "Song link" }, { type: link }, { tap: "Start listening" }, { see: "End" }];
+const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap: "Send", optional: true }, { see: "reach-song.wav", within: 15000 }];
+const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const TURN_ON = [{ tap: "Activities are off" }, { see: "Watch together" }];
+const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
+const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON];
 const PHONE_PROFILE = [{ tap: "You" }, { tap: "All settings" }, { tap: "Profile" }];
 const WIDE_PROFILE = [{ tap: "Settings" }, { tap: "Profile" }];
 const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profile" }];
@@ -35,15 +42,15 @@ const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wa
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
 const RENAME = [{ on: "friend", tap: "Settings" }, { on: "friend", tap: "Profile" }, { on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend} {stamp}" }, { on: "friend", tap: "Save Changes" }, { on: "friend", wait: 1500 }];
 const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend}" }, { on: "friend", tap: "Save Changes" }, { on: "friend", wait: 1500 }, { on: "friend", press: "Escape" }];
-const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 
-const PLEX_ROOM = [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }];
+const PLEX_ROOM = room => [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: room }, { tap: "Create Channel" }, { tap: room }];
 const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn: true, optional: true }, { see: "Search movies and shows", within: 60000 }];
+const PLEX_SHOW = [...PLEX_SIGN_IN, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
-const PLEX_ON_TWIN = [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Movie Night", within: SYNC }, { on: "twin", tap: "Browse Plex" }];
+const PLEX_ON_TWIN = room => [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: room, within: SYNC }, { on: "twin", tap: "Browse Plex" }];
 const PLEX_DISCONNECT = [{ tap: "Settings" }, { tap: "Privacy & Safety" }, { tap: "Disconnect" }, { see: "Plex is disconnected from this device" }, { press: "Escape" }];
-const FRIEND_JOINS = [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "Movie Night", within: SYNC }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", tap: "Sign in with Plex", within: 15000 }, { on: "friend", plexSignIn: true }, { on: "friend", plays: true, within: 90000 }];
+const FRIEND_JOINS = room => [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: room, within: SYNC }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", tap: "Sign in with Plex", within: 15000 }, { on: "friend", plexSignIn: true }, { on: "friend", plays: true, within: 90000 }];
 
 export const FEATURES = [
   {
@@ -59,8 +66,8 @@ export const FEATURES = [
     prs: [615, 610],
     about: "Make a Plex activity channel, open it, sign in to Plex, search for a show and pick an episode from a season",
     start: "new-server",
-    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }, { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SHOW],
-    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }, { tap: "Browse Plex" }, ...PLEX_SHOW],
+    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Plex Browse {stamp}" }, { tap: "Create Channel" }, { tap: "Plex Browse {stamp}" }, { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SHOW],
+    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Plex Browse {stamp}" }, { tap: "Create Channel" }, { tap: "Plex Browse {stamp}" }, { tap: "Browse Plex" }, ...PLEX_SHOW],
   },
   {
     id: "settings-activity-channel",
@@ -87,6 +94,56 @@ export const FEATURES = [
     wide: [{ tap: "General" }, { wait: 2500 }, { see: "Bot Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
   },
   {
+    id: "listen-youtube",
+    prs: [676],
+    about: "From a voice room, start Listen together with a YouTube link",
+    start: "new-server",
+    phone: [...PHONE_VOICE, ...LISTEN(LINK)],
+    wide: [...WIDE_VOICE, ...LISTEN(LINK)],
+  },
+  {
+    id: "listen-mp3",
+    prs: [676],
+    about: "From a voice room, start Listen together with a direct link to an mp3 (the web app sends people to the desktop app for direct links)",
+    start: "new-server",
+    appOnly: true,
+    phone: [...PHONE_VOICE, ...LISTEN(SONG_LINK)],
+    wide: [...WIDE_VOICE, ...LISTEN(SONG_LINK)],
+  },
+  {
+    id: "listen-attached-song",
+    prs: [676],
+    about: "Send a song in the text channel, then pick it in Listen together from a voice room",
+    start: "new-server",
+    needs: ["web"],
+    phone: [{ tap: "general" }, ...SEND_SONG("File"), { press: "Escape" }, { tap: "Back", optional: true }, ...PHONE_VOICE, { tap: "Listen together" }, { tap: "reach-song.wav" }, { tap: "Start listening" }, { see: "End" }],
+    wide: [{ tap: "general" }, ...SEND_SONG("Upload a File"), ...WIDE_VOICE, { tap: "Listen together" }, { tap: "reach-song.wav" }, { tap: "Start listening" }, { see: "End" }],
+  },
+  {
+    id: "listen-channel",
+    prs: [676],
+    about: "Make a Listen together activity channel from Create Channel, open it and start a song from a YouTube link",
+    start: "new-server",
+    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { tap: "Listen together" }, { tap: "Channel Name" }, { type: "music-room" }, { tap: "Create Channel" }, { tap: "music-room" }, { wait: 3500 }, { tap: "Pick a song" }, { tap: "Song link" }, { type: LINK }, { tap: "Start listening" }, { see: "End" }],
+    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Listen together" }, { tap: "Channel Name" }, { type: "music-room" }, { tap: "Create Channel" }, { tap: "music-room" }, { tap: "Pick a song" }, { tap: "Song link" }, { type: LINK }, { tap: "Start listening" }, { see: "End" }],
+  },
+  {
+    id: "trivia-own",
+    prs: [676],
+    about: "From a voice room, write your own two-question quiz in Trivia night and host it to the final scores",
+    start: "new-server",
+    phone: [...PHONE_VOICE, ...OWN_TRIVIA],
+    wide: [...WIDE_VOICE, ...OWN_TRIVIA],
+  },
+  {
+    id: "trivia-with-friend",
+    prs: [676],
+    about: "Host a Write your own quiz in a voice room you share with a friend; the friend joins, answers both questions right and both see the final scores",
+    needs: ["friend", "shared"],
+    only: ["wide"],
+    wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Activities" }, { tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", see: "Question 1 of 2", within: 30000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { on: "friend", see: "Question 2 of 2", within: 60000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { see: "Final scores", within: 90000 }, { on: "friend", see: "Final scores", within: 30000 }],
+  },
+  {
     id: "watch-sideways",
     prs: [611],
     about: "Watch together full screen with the phone turned sideways",
@@ -107,8 +164,8 @@ export const FEATURES = [
     prs: [608, 631],
     about: "Start Watch together with a link in a one-on-one call",
     start: "dm-call",
-    phone: [{ tap: "More" }, { tap: "Activities" }, { see: "Tic-tac-toe" }, ...WATCH_LINK],
-    wide: [{ tap: "Activities" }, { see: "Tic-tac-toe" }, ...WATCH_LINK],
+    phone: [{ tap: "More" }, { tap: "Activities" }, { see: "Watch together" }, ...WATCH_LINK],
+    wide: [{ tap: "Activities" }, { see: "Watch together" }, ...WATCH_LINK],
   },
   {
     id: "dm-call-pop-out",
@@ -169,8 +226,8 @@ export const FEATURES = [
     prs: [638],
     about: "Sort a Plex library, show only unwatched titles, and filter search results by kind",
     start: "new-server",
-    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }, { wait: 3500 }, { tap: "Browse Plex" }, { tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "TV Shows" }, { choose: "Recently added" }, { tap: "Unwatched" }, { see: "Harbor Lights" }],
-    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }, { tap: "Browse Plex" }, { tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "TV Shows" }, { choose: "Recently added" }, { tap: "Unwatched" }, { see: "Harbor Lights" }],
+    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Plex Sort {stamp}" }, { tap: "Create Channel" }, { tap: "Plex Sort {stamp}" }, { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, { tap: "TV Shows" }, { choose: "Recently added" }, { tap: "Unwatched" }, { see: "Harbor Lights" }],
+    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Plex Sort {stamp}" }, { tap: "Create Channel" }, { tap: "Plex Sort {stamp}" }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, { tap: "TV Shows" }, { choose: "Recently added" }, { tap: "Unwatched" }, { see: "Harbor Lights" }],
   },
   {
     id: "server-avatar-crop",
@@ -252,8 +309,8 @@ export const FEATURES = [
     about: "Sign in to Plex, find Arrested Development, play its first episode and change the quality",
     start: "new-server",
     needs: ["plex"],
-    phone: [...PHONE_MENU, ...PLEX_ROOM.slice(0, -1), { wait: 3500 }, { tap: "Movie Night", optional: true }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
-    wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
+    phone: [...PHONE_MENU, ...PLEX_ROOM("Plex Play {stamp}").slice(0, -1), { wait: 3500 }, { tap: "Plex Play {stamp}", optional: true }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
+    wide: [...PLEX_ROOM("Plex Play {stamp}"), { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
   },
   {
     id: "plex-join-midway",
@@ -261,7 +318,7 @@ export const FEATURES = [
     about: "Start a Plex episode in a server you share with a friend, and the friend joins mid-way and it plays for them",
     needs: ["plex", "friend", "shared"],
     only: ["wide"],
-    wide: [{ tap: "{shared}" }, ...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, { wait: 15000 }, ...FRIEND_JOINS],
+    wide: [{ tap: "{shared}" }, ...PLEX_ROOM("Plex Midway {stamp}"), { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, { wait: 15000 }, ...FRIEND_JOINS("Plex Midway {stamp}")],
   },
   {
     id: "plex-sign-in-sync",
@@ -270,7 +327,7 @@ export const FEATURES = [
     start: "new-server",
     needs: ["plex", "twin"],
     only: ["wide"],
-    wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_ON_TWIN, { on: "twin", see: "Search movies and shows", within: SYNC }, ...PLEX_DISCONNECT, { on: "twin", tap: "Movie Night" }, { on: "twin", tap: "Browse Plex" }, { on: "twin", see: "Sign in with Plex", within: SYNC }],
+    wide: [...PLEX_ROOM("Plex Sync {stamp}"), { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_ON_TWIN("Plex Sync {stamp}"), { on: "twin", see: "Search movies and shows", within: SYNC }, ...PLEX_DISCONNECT, { on: "twin", tap: "Plex Sync {stamp}" }, { on: "twin", tap: "Browse Plex" }, { on: "twin", see: "Sign in with Plex", within: SYNC }],
   },
   {
     id: "share-sheet",
@@ -295,6 +352,7 @@ export function runsOn(feature, layoutName, layout, have = []) {
   if (feature.manual) return false;
   if (!stepsFor(feature, layout)) return false;
   if ((feature.needs || []).some(need => !have.includes(need))) return false;
+  if (feature.appOnly && (layout.web || have.includes("web"))) return false;
   if (!feature.only) return true;
   return feature.only.some(where => where === layoutName || (where === "phone" && layout.phone) || (where === "wide" && !layout.phone) || (where === "desktop" && !layout.phone && !layout.web && !layout.touch));
 }
