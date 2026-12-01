@@ -27,7 +27,7 @@ runs:
       if: runner.os != 'Windows' || github.server_url == 'https://github.com'
       with:
         cache-bin: false
-        key: ${{ runner.os }}
+        key: ${{ runner.os }}-2
         save-if: ${{ github.ref == 'refs/heads/main' && (runner.os != 'macOS' || github.server_url == 'https://github.com') }}
 
     - name: cargo check
