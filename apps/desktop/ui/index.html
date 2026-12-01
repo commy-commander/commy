@@ -4113,8 +4113,12 @@
 
   <div class="pop-menu hidden" id="avatar-menu">
     <button id="avatar-upload" data-i18n="ui.upload-image">Upload Image</button>
-    <button id="avatar-emoji" data-i18n="ui.use-an-emoji-or-gif">Use an Emoji or GIF</button>
+    <button id="avatar-emoji" data-i18n="ui.use-an-emoji-gif-or-sticker">Use an Emoji, GIF or Sticker</button>
     <button id="avatar-remove" class="danger" data-i18n="ui.remove-avatar">Remove Avatar</button>
+  </div>
+  <div class="pop-menu hidden" id="server-avatar-menu">
+    <button id="server-avatar-upload" data-i18n="ui.upload-image">Upload Image</button>
+    <button id="server-avatar-emoji" data-i18n="ui.use-an-emoji-gif-or-sticker">Use an Emoji, GIF or Sticker</button>
   </div>
   <div class="pop-menu banner-menu hidden" id="banner-menu">
     <div class="banner-tiles" id="banner-tiles"></div>
@@ -4128,12 +4132,17 @@
     <div class="picker-tabs pop-tabs hidden" id="emoji-pop-tabs" role="tablist">
       <button type="button" role="tab" data-tab="emoji" class="active" data-i18n="ui.emoji">Emoji</button>
       <button type="button" role="tab" data-tab="gifs" data-i18n="ui.gifs">GIFs</button>
+      <button type="button" role="tab" data-tab="stickers" data-i18n="ui.stickers">Stickers</button>
     </div>
     <div class="emoji-browser" id="emoji-pop-browser"></div>
     <div class="pop-gifs hidden" id="emoji-pop-gifs">
       <input id="emoji-pop-gif-search" type="text" autocomplete="off" placeholder="Search GIFs" data-i18n-placeholder="ui.search-gifs" />
       <div class="gif-grid" id="emoji-pop-gif-grid"></div>
       <div class="gif-attrib" id="emoji-pop-gif-attrib"></div>
+    </div>
+    <div class="pop-gifs pop-stickers picker-plain hidden" id="emoji-pop-stickers">
+      <input id="emoji-pop-sticker-search" type="text" autocomplete="off" placeholder="Search stickers" data-i18n-placeholder="ui.search-stickers" />
+      <div class="emoji-grid" id="emoji-pop-sticker-grid" data-kind="stickers"></div>
     </div>
   </div>
 

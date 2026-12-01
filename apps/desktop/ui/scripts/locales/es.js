@@ -1244,7 +1244,7 @@ const LOCALE_ES = {
   "ui.server-muted": "Servidor silenciado",
   "ui.server-notification-settings": "Ajustes de notificaciones del servidor",
   "ui.ungroup-folder": "Deshacer carpeta",
-  "ui.use-an-emoji-or-gif": "Usar un emoji o GIF",
+  "ui.use-an-emoji-gif-or-sticker": "Usar un emoji, GIF o sticker",
   "ui.remove-avatar": "Quitar avatar",
   "ui.upload-a-picture": "Subir una imagen",
   "ui.game": "Juego",

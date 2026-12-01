@@ -8440,7 +8440,7 @@ function closeContextMenus() {
 function closeFloating(except) {
   if (except !== "profile-pop") closeDurations();
   if (except !== "conn-pop" && connTimer) closeConnPop();
-  for (const id of ["profile-pop", "avatar-menu", "banner-menu", "emoji-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "soundboard-pop", "member-menu", "room-member-menu", "stream-menu", "vp-more-menu", "msg-menu", "remind-pop", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "fp-menu", "composer-menu", "text-style-pop", "game-pop"]) {
+  for (const id of ["profile-pop", "avatar-menu", "banner-menu", "server-avatar-menu", "emoji-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "soundboard-pop", "member-menu", "room-member-menu", "stream-menu", "vp-more-menu", "msg-menu", "remind-pop", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "fp-menu", "composer-menu", "text-style-pop", "game-pop"]) {
     if (id !== except) $(id).classList.add("hidden");
   }
   if (except !== "channel-notify-menu") closeChannelNotifyMenu();
@@ -8730,9 +8730,9 @@ function appendComposerAddPrompt(b, groups) {
 }
 
 function appendCatalogBrowserSection(b, q) {
-  if (!b.opts.composer) return;
+  if (!b.opts.composer && !b.opts.onCatalog) return;
   const cells = emojiSection(b, "catalog", "emoji.gg", { icon: "globe", heading: false });
-  if (!appendCatalogSection(cells, q, "emojis")) {
+  if (!appendCatalogSection(cells, q, "emojis", b.opts.onCatalog || undefined)) {
     b.sections.pop();
     cells.parentElement.remove();
   }
@@ -8852,34 +8852,115 @@ function emojiPopBrowser() {
   return emojiBrowsers.pop;
 }
 
-function openEmojiPop(anchor, onPick, { custom = false, onClear = null, onGif = null } = {}) {
+const popPictures = { pick: null, shown: false, timer: null };
+
+function openEmojiPop(anchor, onPick, { custom = false, onClear = null, onGif = null, onPicture = null } = {}) {
   const pop = $("emoji-pop");
   const b = emojiPopBrowser();
   const done = () => pop.classList.add("hidden");
   pop.classList.remove("hidden");
-  popGifs.pick = onGif && ((gif, btn) => pickPopGif(gif, btn, onGif, done));
+  const gifPick = onPicture ? avatarGifs() && (async gif => onPicture(await gifPicture(gif))) : onGif;
+  popGifs.pick = gifPick && ((gif, btn) => pickPopGif(gif, btn, gifPick, done));
   popGifs.shown = false;
+  popPictures.pick = onPicture && ((makePicture, btn) => pickPopGif(makePicture, btn, async make => onPicture(await make()), done));
+  popPictures.shown = false;
   $("emoji-pop-gif-search").value = "";
-  $("emoji-pop-tabs").classList.toggle("hidden", !onGif);
-  openEmojiBrowser(b, { custom, onPick, onClear, onDone: done });
+  $("emoji-pop-sticker-search").value = "";
+  paintEmojiPopTabs(emojiPopTabs({ gifs: Boolean(gifPick), pictures: Boolean(onPicture) }));
+  const onCatalog = onPicture && ((item, slot) => popPictures.pick(() => catalogPicture(item), slot));
+  openEmojiBrowser(b, { custom, onPick, onClear, onDone: done, onCatalog });
   showEmojiPopTab("emoji");
   placePopup(pop, anchor, "above");
 }
 
+function paintEmojiPopTabs(tabs) {
+  const row = $("emoji-pop-tabs");
+  row.classList.toggle("hidden", !tabs.length);
+  row.style.setProperty("--tabs", String(Math.max(tabs.length, 1)));
+  for (const btn of row.querySelectorAll("button")) btn.classList.toggle("hidden", !tabs.includes(btn.dataset.tab));
+}
+
+function emojiPopSearch(tab) {
+  if (tab === "gifs") return $("emoji-pop-gif-search");
+  if (tab === "stickers") return $("emoji-pop-sticker-search");
+  return emojiPopBrowser().search;
+}
+
 function showEmojiPopTab(tab) {
-  const gifs = tab === "gifs";
   for (const btn of $("emoji-pop-tabs").querySelectorAll("button")) {
     btn.classList.toggle("active", btn.dataset.tab === tab);
     btn.setAttribute("aria-selected", String(btn.dataset.tab === tab));
   }
-  $("emoji-pop-browser").classList.toggle("hidden", gifs);
-  $("emoji-pop-gifs").classList.toggle("hidden", !gifs);
-  const search = gifs ? $("emoji-pop-gif-search") : emojiPopBrowser().search;
-  if (gifs && !popGifs.shown) {
+  $("emoji-pop-browser").classList.toggle("hidden", tab !== "emoji");
+  $("emoji-pop-gifs").classList.toggle("hidden", tab !== "gifs");
+  $("emoji-pop-stickers").classList.toggle("hidden", tab !== "stickers");
+  const search = emojiPopSearch(tab);
+  if (tab === "gifs" && !popGifs.shown) {
     popGifs.shown = true;
     renderGifResults(search.value, popGifs);
   }
+  if (tab === "stickers" && !popPictures.shown) {
+    popPictures.shown = true;
+    renderPopStickers(search.value);
+  }
   if (!isPhoneWidth(window.innerWidth)) search.focus();
+}
+
+function renderPopStickers(query) {
+  const grid = $("emoji-pop-sticker-grid");
+  grid.replaceChildren();
+  grid.scrollTop = 0;
+  const q = query.trim().toLowerCase();
+  appendExpressionGroups(grid, "stickers", q, sticker => {
+    const btn = el("button", "sticker-tile");
+    btn.type = "button";
+    btn.title = sticker.name;
+    btn.appendChild(customEmojiImg(sticker.name, sticker.image, "sticker-img"));
+    btn.onclick = () => popPictures.pick(() => serverStickerPicture(sticker), btn);
+    return btn;
+  }, { add: false });
+  const use = (item, slot) => popPictures.pick(() => catalogPicture(item), slot);
+  appendCatalogSection(grid, q, account.server_stickers ? "klipy" : "stickers", use);
+  if (!grid.childElementCount) grid.appendChild(el("div", "picker-empty", t("ui.no-matches")));
+}
+
+async function gifPicture(gif) {
+  return { src: await invoke("fetch_catalog_image", { url: gif.preview || gif.url }), name: gif.title };
+}
+
+async function catalogPicture(item) {
+  return { src: await invoke("fetch_catalog_image", { url: item.url }), name: item.title };
+}
+
+async function serverStickerPicture(sticker) {
+  const src = await expressionUrl(sticker.image);
+  if (!src) throw new Error(t("ui.that-emoji-could-not-be-loaded-right-now"));
+  return { src, name: sticker.name };
+}
+
+async function emojiTokenFromPicture(picture) {
+  const prepared = await prepareEmojiImage(picture.src, CATALOG_SIZES.emojis);
+  if (prepared.flattened) toast(t("ui.that-gif-is-over-kb-so-it-was-saved-as-a", { value: CATALOG_SIZES.emojis.maxGif / 1024 }));
+  const token = await invoke("store_catalog_emoji", { name: expressionName(picture.name, "emoji"), data: prepared.data });
+  if (!parseEmojiToken(token)) throw new Error(t("ui.that-emoji-could-not-be-saved"));
+  return token;
+}
+
+function pictureAsEmoji(set) {
+  return async picture => set(await emojiTokenFromPicture(picture));
+}
+
+async function serverEmojiFromPicture(picture) {
+  const server = state.currentServer;
+  const spec = CATALOG_SIZES.emojis;
+  const taken = (server.emojis || []).map(e => e.name);
+  if (taken.length >= spec.max) throw new Error(t("ui.this-server-already-has", { max: spec.max, kind: "emojis" }));
+  const name = freeExpressionName(expressionName(picture.name, "emoji"), taken);
+  const prepared = await prepareEmojiImage(picture.src, spec);
+  if (prepared.flattened) toast(t("ui.that-gif-is-over-kb-so-it-was-saved-as-a", { value: spec.maxGif / 1024 }));
+  await invoke(spec.command, { serverId: server.id, name, data: prepared.data });
+  await refreshExpressions();
+  return `:${name}:`;
 }
 
 async function pickPopGif(gif, btn, onGif, done) {
@@ -9151,6 +9232,49 @@ function cropAvatarPicture(src) {
   return adjustPicture(src, AVATAR_CROP_LOOK);
 }
 
+const EMOJI_PICTURE_FONT = '"Commy Flags", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+function emojiPictureSrc(glyph, size = SERVER_ICON_SIZE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.font = `${Math.round(size * 0.72)}px ${EMOJI_PICTURE_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(glyph, size / 2, size * 0.54);
+  return canvas.toDataURL("image/png");
+}
+
+async function serverIconFromPick(src) {
+  const blob = await (await fetch(src)).blob();
+  const plan = serverAvatarPickPlan(new Uint8Array(await blob.arrayBuffer()));
+  if (plan === "keep") return blobToBase64(blob);
+  if (plan === "too-large") throw new Error(t("ui.gif-avatars-can-be-up-to-kb-try-a", { value: SERVER_AVATAR_MAX_BYTES / 1024 }));
+  return (await prepareEmojiImage(src, { size: SERVER_ICON_SIZE, maxGif: 0 })).data;
+}
+
+async function pickServerAvatarEmoji(picked) {
+  const custom = parseEmojiToken(picked);
+  const src = custom ? await expressionUrl(custom.image) : emojiPictureSrc(picked);
+  if (!src) {
+    toast(t("ui.that-emoji-could-not-be-loaded-right-now"));
+    return;
+  }
+  await pickServerAvatarPicture({ src });
+}
+
+async function pickServerAvatarPicture(picture) {
+  await setServerImage("icon", await serverIconFromPick(picture.src));
+}
+
+let serverAvatarAnchor = null;
+
+function openServerAvatarMenu(anchor) {
+  serverAvatarAnchor = anchor;
+  placePopup($("server-avatar-menu"), anchor, "below");
+}
+
 async function serverIconFromPicture(src) {
   const blob = await (await fetch(src)).blob();
   const plan = serverAvatarPlan(new Uint8Array(await blob.arrayBuffer()));
@@ -9197,13 +9321,12 @@ async function pickEmojiAvatar(picked) {
   }
 }
 
-async function pickGifAvatar(gif) {
-  const src = await invoke("fetch_catalog_image", { url: gif.preview || gif.url });
-  await applyAvatar("image", await pictureToAvatar(src));
+async function pickPictureAvatar(picture) {
+  await applyAvatar("image", await pictureToAvatar(picture.src));
 }
 
 function avatarGifs() {
-  return avatarGifsOffered(gifSettings(), serverHasGifs()) ? pickGifAvatar : null;
+  return avatarGifsOffered(gifSettings(), serverHasGifs());
 }
 
 async function applyAvatar(kind, data) {
@@ -9415,7 +9538,11 @@ function pickChannelLead(anchor, which, changed) {
   openEmojiPop(anchor, picked => {
     const custom = parseEmojiToken(picked);
     set(custom ? `:${custom.name}:` : picked);
-  }, { custom: "local", onClear: draft.lead ? () => set("") : null });
+  }, {
+    custom: "local",
+    onClear: draft.lead ? () => set("") : null,
+    onPicture: canAddHere("emojis") ? async picture => set(await serverEmojiFromPicture(picture)) : null,
+  });
 }
 
 function insertEmojiInName(input, picked) {
@@ -16705,11 +16832,13 @@ function roleForm(server, role, onClose) {
     tagBtn.title = tagValue ? t("ui.change-the-role-emoji") : t("ui.add-an-emoji-shown-next-to-members-with");
     paintPreview();
   };
-  tagBtn.onclick = e => openEmojiPop(e.currentTarget, emoji => {
+  const setTag = emoji => {
     tagValue = emoji;
     paintTag();
-  }, {
+  };
+  tagBtn.onclick = e => openEmojiPop(e.currentTarget, setTag, {
     custom: true,
+    onPicture: pictureAsEmoji(setTag),
     onClear: tagValue ? () => {
       tagValue = null;
       paintTag();
@@ -18218,7 +18347,7 @@ async function searchEmojiggPicks(q) {
   return (page.results || []).slice(0, CATALOG_PICKER_SLOTS);
 }
 
-function appendCatalogSection(grid, q, kind) {
+function appendCatalogSection(grid, q, kind, use = CATALOG_PICKER[kind].use) {
   const spec = CATALOG_PICKER[kind];
   if (spec.external && !mayUseOtherServers()) return false;
   if (spec.external && !account.server_emojis) {
@@ -18257,7 +18386,7 @@ function appendCatalogSection(grid, q, kind) {
       img.src = viaAccountServer(item.preview || item.url);
       img.onerror = () => slot.classList.add("missing");
       slot.appendChild(img);
-      slot.onclick = () => spec.use(item, slot);
+      slot.onclick = () => use(item, slot);
     });
   };
   const key = `${spec.label}:${q}`;
@@ -18654,7 +18783,7 @@ function soundRow(server, sound, canDelete) {
           toast(String(err));
         }
       };
-      icon.onclick = e => openEmojiPop(e.currentTarget, setEmoji, { custom: true, onClear: sound.emoji ? () => setEmoji(null) : null });
+      icon.onclick = e => openEmojiPop(e.currentTarget, setEmoji, { custom: true, onClear: sound.emoji ? () => setEmoji(null) : null, onPicture: pictureAsEmoji(setEmoji) });
     } else {
       icon.disabled = true;
     }
@@ -18931,7 +19060,7 @@ function wireSoundUpload() {
       soundDraft.emoji = emoji;
       paintSoundEmoji();
     };
-    openEmojiPop(e.currentTarget, set, { custom: true, onClear: soundDraft.emoji ? () => set(null) : null });
+    openEmojiPop(e.currentTarget, set, { custom: true, onClear: soundDraft.emoji ? () => set(null) : null, onPicture: pictureAsEmoji(set) });
   };
   $("sound-name").addEventListener("input", e => {
     const clean = soundNameDraft(e.target.value);
@@ -27415,9 +27544,11 @@ function wireEvents() {
   };
   $("pp-emoji").onclick = e => {
     e.stopPropagation();
-    openEmojiPop(e.currentTarget, emoji => saveOwnProfile({ statusEmoji: emoji }), {
+    const setStatusEmoji = emoji => saveOwnProfile({ statusEmoji: emoji });
+    openEmojiPop(e.currentTarget, setStatusEmoji, {
       custom: true,
       onClear: state.user && state.user.status_emoji ? () => saveOwnProfile({ statusEmoji: "" }) : null,
+      onPicture: pictureAsEmoji(setStatusEmoji),
     });
   };
   $("pp-status").addEventListener("keydown", e => {
@@ -27569,7 +27700,7 @@ function wireEvents() {
       accountStatusEmoji = emoji;
       paintEmojiSlot($("account-status-emoji"), emoji);
     };
-    openEmojiPop(e.currentTarget, set, { custom: true, onClear: accountStatusEmoji ? () => set("") : null });
+    openEmojiPop(e.currentTarget, set, { custom: true, onClear: accountStatusEmoji ? () => set("") : null, onPicture: pictureAsEmoji(set) });
   };
   $("account-about-emoji").onclick = e => openEmojiPop(e.currentTarget, picked => {
     insertEmojiInName($("account-about"), picked);
@@ -27589,14 +27720,14 @@ function wireEvents() {
   $("avatar-emoji").onclick = e => {
     e.stopPropagation();
     $("avatar-menu").classList.add("hidden");
-    openEmojiPop(avatarMenuAnchor || e.currentTarget, pickEmojiAvatar, { custom: true, onGif: avatarGifs() });
+    openEmojiPop(avatarMenuAnchor || e.currentTarget, pickEmojiAvatar, { custom: true, onPicture: pickPictureAvatar });
   };
   $("avatar-remove").onclick = () => {
     $("avatar-menu").classList.add("hidden");
     applyAvatar("none");
   };
   document.addEventListener("mousedown", e => {
-    const open = ["emoji-pop", "avatar-menu", "banner-menu", "profile-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "msg-menu", "remind-pop", "member-menu", "room-member-menu", "stream-menu", "pp-durations", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "conn-pop", "fp-menu", "pins-pop", "threads-pop", "composer-menu", "search-pop"].map($).filter(n => !n.classList.contains("hidden"));
+    const open = ["emoji-pop", "avatar-menu", "banner-menu", "server-avatar-menu", "profile-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "msg-menu", "remind-pop", "member-menu", "room-member-menu", "stream-menu", "pp-durations", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "conn-pop", "fp-menu", "pins-pop", "threads-pop", "composer-menu", "search-pop"].map($).filter(n => !n.classList.contains("hidden"));
     closeMenuOutside("game-pop", e.target, ".game-link");
     closeMenuOutside("vp-more-menu", e.target, "#vp-more");
     if (!open.length) return;
@@ -27672,6 +27803,10 @@ function wireEvents() {
   $("emoji-pop-gif-search").addEventListener("input", e => {
     clearTimeout(popGifs.timer);
     popGifs.timer = setTimeout(() => renderGifResults(e.target.value, popGifs), 300);
+  });
+  $("emoji-pop-sticker-search").addEventListener("input", e => {
+    clearTimeout(popPictures.timer);
+    popPictures.timer = setTimeout(() => renderPopStickers(e.target.value), 300);
   });
   document.addEventListener("mousedown", e => {
     if (!$("gif-picker").classList.contains("hidden") && !$("gif-picker").contains(e.target) && !e.target.closest("#gif-btn, #mc-gif")) {
@@ -27886,7 +28021,14 @@ function wireEvents() {
   wireNicknameModal();
   wireVoiceStatus();
 
-  $("overview-icon").onclick = async () => {
+  $("overview-icon").onclick = e => openServerAvatarMenu(e.currentTarget);
+  $("server-avatar-emoji").onclick = e => {
+    e.stopPropagation();
+    $("server-avatar-menu").classList.add("hidden");
+    openEmojiPop(serverAvatarAnchor || $("overview-icon"), pickServerAvatarEmoji, { custom: true, onPicture: pickServerAvatarPicture });
+  };
+  $("server-avatar-upload").onclick = async () => {
+    $("server-avatar-menu").classList.add("hidden");
     try {
       const src = await chooseImage(t("ui.choose-a-server-avatar"), $("server-image-file"));
       const data = src ? await serverIconFromPicture(src) : null;

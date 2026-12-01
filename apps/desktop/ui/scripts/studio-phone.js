@@ -1657,7 +1657,7 @@ function wireProfileEditor() {
       paintProfileEmoji();
       paintProfileSave();
     };
-    openEmojiPop(e.currentTarget, set, { custom: true, onClear: studioPhone.profileEmoji ? () => set("") : null });
+    openEmojiPop(e.currentTarget, set, { custom: true, onClear: studioPhone.profileEmoji ? () => set("") : null, onPicture: pictureAsEmoji(set) });
   };
   $("pt-prof-clear").onclick = () => openPickSheet(t("ui.clear-after"), clearAfterRows);
   $("pt-prof-tag").onclick = () => openPickSheet(t("ui.server-tag-2"), serverTagRows);

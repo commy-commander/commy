@@ -101,7 +101,7 @@ for (const [layoutName, layout] of Object.entries(LAYOUTS)) {
       const page = await openLayout(browser, url, layout);
       await openServerOverview(page);
       await offerPicture(page, 1600, 900);
-      await page.evaluate(() => document.getElementById("overview-icon").click());
+      await page.evaluate(() => { document.getElementById("overview-icon").click(); document.getElementById("server-avatar-upload").click(); });
       const dialog = await shownCropDialog(page);
       assert.equal(dialog.title, "Adjust your server avatar");
       assert.ok(dialog.stageClasses.includes("tile"), "the server avatar frame is the rounded tile");
@@ -143,7 +143,7 @@ test("cancelling the server avatar crop leaves the avatar as it was", async () =
     await openServerOverview(page);
     const before = await page.evaluate(() => state.currentServer.icon || null);
     await offerPicture(page, 800, 800);
-    await page.evaluate(() => document.getElementById("overview-icon").click());
+    await page.evaluate(() => { document.getElementById("overview-icon").click(); document.getElementById("server-avatar-upload").click(); });
     await shownCropDialog(page);
     await page.click("#avatar-crop-cancel");
     await settle(page, 300);
@@ -159,7 +159,7 @@ test("a GIF server avatar skips the crop step and is saved as it is so it keeps 
     const page = await openLayout(browser, url, LAYOUTS.desktop);
     await openServerOverview(page);
     await page.evaluate(gif => { window.chooseImage = async () => `data:image/gif;base64,${gif}`; }, TWO_FRAME_GIF);
-    await page.evaluate(() => document.getElementById("overview-icon").click());
+    await page.evaluate(() => { document.getElementById("overview-icon").click(); document.getElementById("server-avatar-upload").click(); });
     await page.waitForFunction(() => Boolean(state.currentServer.icon && mock.serverImages && mock.serverImages[state.currentServer.icon]));
     const saved = await page.evaluate(() => ({
       cropShown: !document.getElementById("modal-avatar-crop").classList.contains("hidden"),

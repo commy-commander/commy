@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { AVATAR_MAX_BYTES, SERVER_AVATAR_MAX_BYTES, pictureKind, avatarPicturePlan, serverAvatarPlan, avatarGifsOffered } = require("../scripts/avatar-picture.js");
+const { AVATAR_MAX_BYTES, SERVER_AVATAR_MAX_BYTES, pictureKind, avatarPicturePlan, serverAvatarPlan, serverAvatarPickPlan, emojiPopTabs, avatarGifsOffered } = require("../scripts/avatar-picture.js");
 
 const bytes = (text, size = text.length) => {
   const out = new Uint8Array(size);
@@ -54,4 +54,20 @@ test("a GIF server avatar is kept as it is so it keeps moving, and still picture
   assert.equal(serverAvatarPlan(png(2000)), "crop");
   assert.equal(serverAvatarPlan(jpeg(2000)), "crop");
   assert.equal(serverAvatarPlan(bytes("RIFF\0\0\0\0WEBPVP8 ")), "crop");
+});
+
+test("an emoji, GIF or sticker picked as a server avatar is kept when the server can store it, and redrawn when it cannot", () => {
+  assert.equal(serverAvatarPickPlan(bytes("GIF89a", 2000)), "keep");
+  assert.equal(serverAvatarPickPlan(bytes("GIF89a", SERVER_AVATAR_MAX_BYTES + 1)), "too-large");
+  assert.equal(serverAvatarPickPlan(png(2000)), "keep");
+  assert.equal(serverAvatarPickPlan(jpeg(2000)), "keep");
+  assert.equal(serverAvatarPickPlan(png(SERVER_AVATAR_MAX_BYTES + 1)), "redraw");
+  assert.equal(serverAvatarPickPlan(bytes("RIFF\0\0\0\0WEBPVP8 ")), "redraw");
+});
+
+test("the emoji pop shows tabs only when it offers more than emoji", () => {
+  assert.deepEqual(emojiPopTabs(), []);
+  assert.deepEqual(emojiPopTabs({ gifs: true }), ["emoji", "gifs"]);
+  assert.deepEqual(emojiPopTabs({ pictures: true }), ["emoji", "stickers"]);
+  assert.deepEqual(emojiPopTabs({ gifs: true, pictures: true }), ["emoji", "gifs", "stickers"]);
 });
