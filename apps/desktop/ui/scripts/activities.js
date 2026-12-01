@@ -17,6 +17,9 @@ const MARK_GLYPHS = { [MARK_X]: "X", [MARK_O]: "O" };
 const WATCH_SYNC_TOLERANCE_SECS = 1;
 const ACTIVITY_MAX_AVATARS = 8;
 const MAX_CHANNEL_VIDEOS = 6;
+const MAX_SHARED_VIDEOS = 24;
+const MAX_RECENT_VIDEOS = 12;
+const SHARED_LINK = /https?:\/\/[^\s<>"']+/gi;
 const VIDEO_LINK_EXTENSIONS = ["mp4", "webm", "ogg"];
 const MAX_WATCH_URL_CHARS = 2048;
 const YOUTUBE_ORIGIN = "https://www.youtube-nocookie.com";
@@ -136,6 +139,46 @@ function channelVideoAttachments(messages, limit = MAX_CHANNEL_VIDEOS, fits = is
 
 function channelSongAttachments(messages, limit = MAX_CHANNEL_VIDEOS) {
   return channelVideoAttachments(messages, limit, att => isAudioAttachment(att) || isVideoAttachment(att));
+}
+
+function sharedLinkTitle(message, matches) {
+  const preview = (message.previews || []).find(p => p && p.title && matches(p.url));
+  return preview ? plainMediaTitle(preview.title) : "";
+}
+
+function channelSharedVideos(messages, limit = MAX_SHARED_VIDEOS) {
+  const seen = new Map();
+  const out = [];
+  for (const message of [...(messages || [])].reverse()) {
+    const from = { by: message.author_name || "", at: message.created_at || null };
+    const found = [];
+    for (const [raw] of String(message.content || "").matchAll(SHARED_LINK)) {
+      const url = raw.replace(/[.,!?;:'")\]}]+$/, "");
+      const video = youtubeVideoId(url);
+      if (video) found.push({ kind: "youtube", key: `yt:${video}`, video, url, title: sharedLinkTitle(message, u => youtubeVideoId(u) === video), ...from });
+      else if (isVideoLink(url)) found.push({ kind: "link", key: `link:${url}`, url, title: sharedLinkTitle(message, u => u === url), ...from });
+    }
+    for (const att of message.attachments || []) {
+      if (isVideoAttachment(att)) found.push({ kind: "attachment", key: `file:${att.blob}`, att, title: att.filename || "", ...from });
+    }
+    for (const item of found) {
+      const earlier = seen.get(item.key);
+      if (earlier) {
+        if (!earlier.title) earlier.title = item.title;
+        continue;
+      }
+      if (out.length >= limit) continue;
+      seen.set(item.key, item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function rememberRecentVideo(list, entry, limit = MAX_RECENT_VIDEOS) {
+  if (!entry || !YOUTUBE_ID.test(entry.video || "")) return Array.isArray(list) ? list : [];
+  const kept = (Array.isArray(list) ? list : []).filter(v => v && v.video !== entry.video);
+  return [{ video: entry.video, title: plainMediaTitle(entry.title), at: entry.at }, ...kept].slice(0, limit);
 }
 
 const QUIZ_STAND_IN = { watch: { source: { link: { url: "" } } } };
@@ -544,6 +587,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     ACTIVITY_KINDS, PICKER_KINDS, MEDIA_KINDS, playsMedia, runPlaysMedia, isAudioLink, isListenLink, isAudioAttachment, channelSongAttachments, BOARD_CELLS, MARK_NONE, MARK_X, MARK_O, MARK_GLYPHS, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
     activityKindKey, activityKindInfo, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
+    channelSharedVideos, rememberRecentVideo, MAX_SHARED_VIDEOS, MAX_RECENT_VIDEOS,
     makeActivity, watchSource, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
     PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
     YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl,

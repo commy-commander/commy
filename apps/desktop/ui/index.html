@@ -845,18 +845,36 @@
           <div class="setting-sub" id="trivia-setup-note" data-i18n="ui.you-ask-the-questions-everyone-in-the">You host: your app asks each question. Everyone in the channel answers on their own screen, and quicker right answers score more.</div>
         </div>
         <div class="activity-setup-watch hidden" id="activity-setup-watch">
-          <label class="field-label"><span id="activity-link-label" data-i18n="ui.video-link">Video link</span>
+          <div class="activity-watch-sources" id="activity-watch-sources">
+            <div class="activity-watch-tabs" id="activity-watch-tabs" role="tablist" aria-label="Watch from" data-i18n-aria-label="ui.watch-from">
+              <button class="activity-watch-tab" id="activity-watch-tab-plex" type="button" role="tab" data-source="plex" aria-selected="false" data-i18n="ui.plex">Plex</button>
+              <button class="activity-watch-tab" id="activity-watch-tab-youtube" type="button" role="tab" data-source="youtube" aria-selected="false" data-i18n="ui.youtube">YouTube</button>
+            </div>
+            <button class="activity-plex-wide hidden" id="activity-plex-wide" type="button" title="Bigger view" aria-label="Bigger view" aria-pressed="false" data-i18n-title="ui.bigger-view" data-i18n-aria-label="ui.bigger-view"></button>
+          </div>
+          <label class="field-label" id="activity-link-field"><span id="activity-link-label" data-i18n="ui.video-link">Video link</span>
             <input id="activity-link-input" type="text" placeholder="A YouTube link, or https://… ending in .mp4, .webm or .ogg" data-i18n-placeholder="ui.a-youtube-link-or-https-ending-in-mp4" spellcheck="false" autocomplete="off" />
           </label>
           <div class="activity-chips" id="activity-chips"></div>
           <div class="setting-sub" id="activity-watch-note" data-i18n="ui.youtube-loads-for-each-person-only-after">YouTube loads for each person only after they join and choose to load it. Video files are fetched by each viewer's computer, like a link preview.</div>
+          <div class="activity-yt hidden" id="activity-yt">
+            <div class="activity-plex-find activity-yt-find">
+              <span class="activity-plex-find-icon" id="activity-yt-find-icon" aria-hidden="true"></span>
+              <input id="activity-yt-link" type="text" placeholder="Paste a YouTube link or a video link" aria-label="Video link" data-i18n-placeholder="ui.paste-a-youtube-link-or-a-video-link" data-i18n-aria-label="ui.video-link" spellcheck="false" autocomplete="off" enterkeyhint="go" />
+            </div>
+            <div class="activity-yt-gate hidden" id="activity-yt-gate">
+              <span data-i18n="ui.youtube-pictures-come-from-youtube">Pictures of YouTube videos come from YouTube, so it sees that you asked for them.</span>
+              <button class="btn-secondary btn-small" id="activity-yt-show" type="button" data-i18n="ui.show-pictures">Show pictures</button>
+            </div>
+            <div class="activity-plex-rows activity-yt-rows" id="activity-yt-rows"></div>
+            <div class="setting-sub" data-i18n="ui.youtube-loads-for-each-person-only-after">YouTube loads for each person only after they join and choose to load it. Video files are fetched by each viewer's computer, like a link preview.</div>
+          </div>
           <div class="activity-plex" id="activity-plex">
             <div class="activity-plex-head">
               <span class="activity-setup-title" data-i18n="ui.from-plex">From Plex</span>
               <select class="hidden" id="activity-plex-server" aria-label="Plex server" data-i18n-aria-label="ui.plex-server"></select>
               <button class="btn-secondary btn-small" id="activity-plex-connect" type="button" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
               <button class="btn-link activity-plex-remember hidden" id="activity-plex-remember" type="button" data-i18n="ui.open-here-next-time">Open here next time</button>
-              <button class="activity-plex-wide hidden" id="activity-plex-wide" type="button" title="Bigger view" aria-label="Bigger view" aria-pressed="false" data-i18n-title="ui.bigger-view" data-i18n-aria-label="ui.bigger-view"></button>
             </div>
             <div class="activity-plex-bar">
               <div class="activity-plex-find hidden" id="activity-plex-find">

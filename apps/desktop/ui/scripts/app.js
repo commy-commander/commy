@@ -20942,12 +20942,18 @@ const WATCH_SOUND_RESUME_MS = 1500;
 const WATCH_SOUND_RETRY_MS = 10000;
 const HLS_TYPE = "application/vnd.apple.mpegurl";
 
+const WATCH_SOURCE_KEY = "commy.watch.source";
+const RECENT_VIDEOS_KEY = "commy.watch.recent";
+
 const activityUi = {
   run: null,
   open: false,
   seq: Date.now(),
   pick: "tictactoe",
   chip: null,
+  ytPick: null,
+  watchSource: "plex",
+  ytPictures: false,
   videoBlob: null,
   settling: 0,
   yt: freshYouTubeView(),
@@ -23019,7 +23025,6 @@ function renderPlexPicker() {
   servers.onchange = () => choosePlexServer(servers.value);
   const browsing = signedIn && Boolean(browse.server);
   const show = browsing ? browse.show : null;
-  $("activity-plex-wide").classList.toggle("hidden", !browsing);
   paintPlexRemember(browsing, show);
   const home = browsing && !show && browse.place.at === "home";
   $("activity-plex-places").classList.toggle("hidden", !browsing || Boolean(show));
@@ -23070,7 +23075,7 @@ function renderPlexPicker() {
 
 function pickedPlexActivity(now, id) {
   const pick = activityUi.plexPick;
-  if (!pick || $("activity-link-input").value.trim() || activityUi.chip) return null;
+  if (!pick) return null;
   return makeActivity("watch", activityMe(), now, id, watchPlexSource(pick.library, pick.item, pick.title));
 }
 
@@ -23160,6 +23165,7 @@ function onYouTubeInfo(message) {
   if (message.title && message.title !== yt.title) {
     yt.title = message.title;
     paintWatchTitle(message.title);
+    noteRecentYouTube(run, message.title);
   }
   noteActivityVolume(message.volume);
   const before = yt.seen;
@@ -23328,12 +23334,15 @@ function openActivityPicker() {
   const pinned = voicePinned();
   activityUi.pick = pinned ? pinnedPick(pinned) : PICKER_KINDS[0].key;
   activityUi.chip = null;
+  activityUi.ytPick = null;
   activityUi.plexPick = null;
+  activityUi.watchSource = pinned === "plex" ? "plex" : watchSourceKept();
   $("activity-link-input").value = "";
+  $("activity-yt-link").value = "";
   setPlexWide(pinned === "plex" || (plexWideKept() && document.documentElement.dataset.fit !== "slim"));
   renderActivityPicker();
   showModal("modal-activities");
-  if (activityUi.pick === "watch" && !inDmCall()) openPlexPicker();
+  if (activityUi.pick === "watch" && watchSourceNow() === "plex") openPlexPicker();
 }
 
 function paintActivityPickerFor(pinned) {
@@ -23367,7 +23376,7 @@ function renderActivityPicker() {
     card.onclick = () => {
       activityUi.pick = kind.key;
       renderActivityPicker();
-      if (kind.key === "watch" && !inDmCall()) openPlexPicker();
+      if (kind.key === "watch" && watchSourceNow() === "plex") openPlexPicker();
     };
     cards.appendChild(card);
   }
@@ -23382,12 +23391,24 @@ function renderActivityPicker() {
   if (pick === "trivia") renderTriviaSetup();
   paintWatchSetup(listening);
   paintPlexWide();
+  const watching = pick === "watch";
+  const source = watchSourceNow();
+  $("activity-watch-sources").classList.toggle("hidden", !watching);
+  $("activity-watch-tabs").classList.toggle("hidden", inDmCall() || voicePinned() === "plex");
+  for (const tab of $("activity-watch-tabs").querySelectorAll("[data-source]")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.source === source));
+    tab.onclick = () => setWatchSource(tab.dataset.source);
+  }
+  $("activity-plex-wide").classList.toggle("hidden", inDmCall());
+  $("activity-link-field").classList.toggle("hidden", !listening);
+  $("activity-watch-note").classList.toggle("hidden", !listening);
+  $("activity-yt").classList.toggle("hidden", !watching || source !== "youtube");
   const chips = $("activity-chips");
   chips.innerHTML = "";
-  chips.dataset.empty = listening ? t("ui.no-songs-are-attached-in-the-open") : t("ui.no-videos-are-attached-in-the-open");
-  $("activity-plex").classList.toggle("hidden", inDmCall() || listening);
-  $("activity-chips").classList.toggle("hidden", inDmCall());
-  const attachments = inDmCall() || !watch ? [] : listening ? channelSongAttachments(state.renderedMessages) : channelVideoAttachments(state.renderedMessages);
+  chips.dataset.empty = t("ui.no-songs-are-attached-in-the-open");
+  $("activity-plex").classList.toggle("hidden", !watching || source !== "plex");
+  $("activity-chips").classList.toggle("hidden", inDmCall() || !listening);
+  const attachments = inDmCall() || !listening ? [] : channelSongAttachments(state.renderedMessages);
   for (const att of attachments) {
     const chip = el("button", "activity-chip");
     chip.type = "button";
@@ -23407,7 +23428,140 @@ function renderActivityPicker() {
   }
   const starts = { watch: t("ui.start-watching"), listen: t("ui.start-listening"), trivia: t("ui.start-the-quiz") };
   $("activity-start").textContent = starts[pick] || t("ui.start-game");
-  if (watch && !listening && !inDmCall()) renderPlexPicker();
+  if (watching && source === "plex") renderPlexPicker();
+  if (watching && source === "youtube") renderYouTubePicker();
+}
+
+function watchSourceKept() {
+  try {
+    return localStorage.getItem(WATCH_SOURCE_KEY) === "youtube" ? "youtube" : "plex";
+  } catch {
+    return "plex";
+  }
+}
+
+function watchSourceNow() {
+  if (inDmCall()) return "youtube";
+  if (voicePinned() === "plex") return "plex";
+  return activityUi.watchSource === "youtube" ? "youtube" : "plex";
+}
+
+function setWatchSource(source) {
+  activityUi.watchSource = source;
+  try {
+    localStorage.setItem(WATCH_SOURCE_KEY, source);
+  } catch {}
+  renderActivityPicker();
+  if (source === "plex") openPlexPicker();
+}
+
+function recentYouTubeVideos() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_VIDEOS_KEY) || "[]");
+    return Array.isArray(list) ? list.filter(v => v && typeof v.video === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function noteRecentYouTube(run, title) {
+  const video = run && run.kind === "watch" && watchYouTubeId(run.activity);
+  if (!video) return;
+  try {
+    localStorage.setItem(RECENT_VIDEOS_KEY, JSON.stringify(rememberRecentVideo(recentYouTubeVideos(), { video, title, at: Date.now() })));
+  } catch {}
+}
+
+function youtubePickerThumbnail(video) {
+  const url = youtubeThumbnail(video);
+  if (embedMode(url, mediaProxyOn()) === "auto") return viaAccountServer(url);
+  return activityUi.ytPictures ? url : null;
+}
+
+function youtubePicturesGated() {
+  return embedMode(youtubeThumbnail("aaaaaaaaaaa"), mediaProxyOn()) !== "auto" && !activityUi.ytPictures;
+}
+
+function sharedVideoName(item) {
+  if (item.title) return item.title;
+  if (item.kind === "youtube") return t("ui.youtube-video");
+  try {
+    return decodeURIComponent(new URL(item.url).pathname.split("/").pop()) || item.url;
+  } catch {
+    return item.url;
+  }
+}
+
+function sharedVideoSub(item, watched) {
+  const when = item.at ? relativeTimestamp(new Date(item.at)) : "";
+  if (watched) return when ? t("ui.watched-when", { when }) : "";
+  const parts = [];
+  if (item.kind === "attachment") parts.push(t("ui.video-file-size", { size: formatSize(item.att.size_bytes) }));
+  if (item.by) parts.push(item.by);
+  if (when) parts.push(when);
+  return parts.join(" · ");
+}
+
+function youtubeCard(item, watched = false) {
+  const row = el("li");
+  const pick = el("button", "activity-plex-item activity-yt-item");
+  pick.type = "button";
+  pick.dataset.kind = item.kind;
+  const name = sharedVideoName(item);
+  pick.title = name;
+  pick.setAttribute("aria-pressed", String(Boolean(activityUi.ytPick && activityUi.ytPick.key === item.key)));
+  const art = el("span", "activity-yt-art");
+  const src = item.kind === "youtube" ? youtubePickerThumbnail(item.video) : null;
+  if (src) {
+    const img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = src;
+    img.onerror = () => img.replaceWith(svgIcon("play", 28));
+    art.appendChild(img);
+  } else {
+    art.appendChild(svgIcon(item.kind === "youtube" ? "play" : item.kind === "link" ? "link" : "movie", 28));
+  }
+  art.appendChild(el("span", "activity-yt-badge", item.kind === "youtube" ? "YouTube" : item.kind === "link" ? t("ui.video-link") : t("ui.video-file")));
+  pick.append(art, el("span", "activity-plex-name", name));
+  const sub = sharedVideoSub(item, watched);
+  if (sub) pick.appendChild(el("span", "activity-plex-sub", sub));
+  pick.onclick = () => {
+    activityUi.ytPick = activityUi.ytPick && activityUi.ytPick.key === item.key ? null : item;
+    if (activityUi.ytPick) $("activity-yt-link").value = "";
+    renderActivityPicker();
+  };
+  row.appendChild(pick);
+  return row;
+}
+
+function youtubeRow(title, items, watched, empty) {
+  const section = el("section", "activity-plex-row activity-yt-row");
+  const head = el("div", "activity-plex-row-head");
+  head.appendChild(el("h3", "activity-plex-row-title", title));
+  section.appendChild(head);
+  if (!items.length) {
+    section.appendChild(el("p", "activity-yt-empty", empty));
+    return section;
+  }
+  const strip = el("ul", "activity-plex-strip activity-yt-strip");
+  strip.setAttribute("aria-label", title);
+  strip.append(...items.map(item => youtubeCard(item, watched)));
+  section.appendChild(strip);
+  return section;
+}
+
+function renderYouTubePicker() {
+  setIcon($("activity-yt-find-icon"), "link", 18);
+  const shared = inDmCall() ? [] : channelSharedVideos(state.renderedMessages);
+  const recent = recentYouTubeVideos().map(v => ({ kind: "youtube", key: `yt:${v.video}`, video: v.video, title: v.title, at: v.at }));
+  const channel = state.currentChannel && state.currentChannel.name;
+  const rows = [];
+  if (!inDmCall()) rows.push(youtubeRow(channel ? t("ui.shared-in-channel", { name: channel }) : t("ui.shared-here"), shared, false, t("ui.nothing-shared-here-yet")));
+  if (recent.length || inDmCall()) rows.push(youtubeRow(t("ui.watched-together-recently"), recent, true, t("ui.nothing-watched-yet")));
+  $("activity-yt-rows").replaceChildren(...rows);
+  const gated = youtubePicturesGated() && [...shared, ...recent].some(item => item.kind === "youtube");
+  $("activity-yt-gate").classList.toggle("hidden", !gated);
 }
 
 function paintWatchSetup(listening) {
@@ -23462,9 +23616,7 @@ function pickedActivity() {
   if (pick === "trivia") return pickedTrivia(now, id);
   if (!playsMedia(pick)) return makeActivity("tictactoe", activityMe(), now, id);
   const listening = pick === "listen";
-  const plex = listening ? null : pickedPlexActivity(now, id);
-  if (plex) return plex;
-  if (voicePinned() === "plex") throw new Error(t("ui.pick-something-from-plex"));
+  if (!listening) return pickedWatch(now, id);
   const url = $("activity-link-input").value.trim();
   if (url) {
     const youtube = youtubeVideoId(url);
@@ -23475,6 +23627,30 @@ function pickedActivity() {
   }
   if (activityUi.chip) return makeActivity(pick, activityMe(), now, id, watchAttachmentSource(activityUi.chip));
   throw new Error(listening ? t("ui.paste-a-song-link-or-pick-an-attached") : t("ui.paste-a-video-link-or-pick-an-attached"));
+}
+
+function pickedWatch(now, id) {
+  if (watchSourceNow() === "plex") {
+    const plex = pickedPlexActivity(now, id);
+    if (plex) return plex;
+    throw new Error(t("ui.pick-something-from-plex"));
+  }
+  const url = $("activity-yt-link").value.trim();
+  if (url) {
+    const youtube = youtubeVideoId(url);
+    if (youtube) return makeActivity("watch", activityMe(), now, id, watchYouTubeSource(youtube));
+    if (!isVideoLink(url)) throw new Error(t("ui.paste-a-youtube-link-or-a-direct-https"));
+    if (inBrowserApp()) throw new Error(WEB_DIRECT_LINK_NOTE);
+    return makeActivity("watch", activityMe(), now, id, watchLinkSource(url));
+  }
+  const shared = activityUi.ytPick;
+  if (shared && shared.kind === "youtube") return makeActivity("watch", activityMe(), now, id, watchYouTubeSource(shared.video));
+  if (shared && shared.kind === "attachment") return makeActivity("watch", activityMe(), now, id, watchAttachmentSource(shared.att));
+  if (shared && shared.kind === "link") {
+    if (inBrowserApp()) throw new Error(WEB_DIRECT_LINK_NOTE);
+    return makeActivity("watch", activityMe(), now, id, watchLinkSource(shared.url));
+  }
+  throw new Error(t("ui.paste-a-link-or-pick-a-video"));
 }
 
 function initActivityUi() {
@@ -23495,6 +23671,16 @@ function initActivityUi() {
   $("activity-plex-sign-in").onclick = signInToWatchPlex;
   $("activity-retry").onclick = retryPlexVideo;
   $("activity-plex-wide").onclick = () => setPlexWide(!activityUi.plexWide, true);
+  $("activity-yt-show").onclick = () => {
+    activityUi.ytPictures = true;
+    renderActivityPicker();
+  };
+  $("activity-yt-link").addEventListener("input", () => {
+    if ($("activity-yt-link").value.trim() && activityUi.ytPick) {
+      activityUi.ytPick = null;
+      renderActivityPicker();
+    }
+  });
   $("activity-plex-sort").onchange = () => {
     const browse = activityUi.plexBrowse;
     const value = $("activity-plex-sort").value;

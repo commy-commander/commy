@@ -50,7 +50,9 @@
   voice channel: watch or listen together to a YouTube link, a direct video
   link or an attached video, kept within a second or two of each other, with
   an "Up next" queue anyone who joined can add to, a small player that keeps
-  going while you chat, and the video turned down while people talk. YouTube
+  going while you chat, and the video turned down while people talk. The
+  YouTube tab lists the videos shared in the channel and the ones you watched
+  together recently, so you can pick one without pasting a link. YouTube
   only loads for each person after they choose to load it. Works with Plex:
   browse your libraries as rows of posters, search them with filters for
   shows, movies, episodes, sort order and unwatched titles, pick a movie or

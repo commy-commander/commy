@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const {
   ACTIVITY_KINDS, PICKER_KINDS, BOARD_CELLS, MARK_X, MARK_O, MARK_NONE, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
   activityKindKey, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
+  channelSharedVideos, rememberRecentVideo, MAX_RECENT_VIDEOS,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
   watchTargetPosition, watchNeedsSeek, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
@@ -64,6 +65,33 @@ test("only direct https video links are accepted", () => {
   assert.ok(!isVideoLink("https://example.org/a b.mp4"));
   assert.ok(!isVideoLink(""));
   assert.ok(!isVideoLink(null));
+});
+
+test("videos shared in the open channel are offered newest first, once each, with the newest title known", () => {
+  const video = (blob, filename = "clip.mp4") => ({ blob, filename, size_bytes: 10, mime: "video/mp4", provider: null });
+  const messages = [
+    { author_name: "nova", created_at: "2026-12-01T10:00:00Z", content: "look https://youtu.be/aqz-KE-bpKQ.", previews: [{ url: "https://youtu.be/aqz-KE-bpKQ", title: "Night trains" }], attachments: [] },
+    { author_name: "ferris", created_at: "2026-12-01T11:00:00Z", content: "a file https://example.com/a/trailer.mp4 and a page https://example.com/page", attachments: [video("b", "raid.webm"), { blob: "pic", mime: "image/png" }] },
+    { author_name: "sleepy", created_at: "2026-12-01T12:00:00Z", content: "again https://www.youtube.com/watch?v=aqz-KE-bpKQ", attachments: [] },
+  ];
+  const shared = channelSharedVideos(messages);
+  assert.deepEqual(shared.map(v => v.key), ["yt:aqz-KE-bpKQ", "link:https://example.com/a/trailer.mp4", "file:b"]);
+  assert.equal(shared[0].title, "Night trains");
+  assert.equal(shared[0].by, "sleepy");
+  assert.equal(shared[2].att.filename, "raid.webm");
+  assert.deepEqual(channelSharedVideos(messages, 1).map(v => v.key), ["yt:aqz-KE-bpKQ"]);
+  assert.deepEqual(channelSharedVideos(null), []);
+});
+
+test("recently watched videos keep the newest first, without repeats, up to the limit", () => {
+  let list = [];
+  for (let i = 0; i < MAX_RECENT_VIDEOS + 3; i++) list = rememberRecentVideo(list, { video: `video${String(i).padStart(6, "0")}`, title: `Video ${i}`, at: i });
+  assert.equal(list.length, MAX_RECENT_VIDEOS);
+  assert.equal(list[0].title, `Video ${MAX_RECENT_VIDEOS + 2}`);
+  list = rememberRecentVideo(list, { video: list[5].video, title: "Again", at: 99 });
+  assert.equal(list[0].title, "Again");
+  assert.equal(list.filter(v => v.video === list[0].video).length, 1);
+  assert.deepEqual(rememberRecentVideo(list, { video: "bad id", title: "x" }), list);
 });
 
 test("attached videos in the open channel are offered newest first without repeats", () => {

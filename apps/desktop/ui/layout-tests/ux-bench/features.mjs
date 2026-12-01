@@ -27,7 +27,7 @@ const PHONE_SETTINGS = [...PHONE_MENU, { tap: "Server Settings" }];
 const LISTEN = link => [{ tap: "Listen together" }, { tap: "Song link" }, { type: link }, { tap: "Start listening" }, { see: "End" }];
 const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap: "Send", optional: true }, { see: "reach-song.wav", within: 15000 }];
 const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
-const WATCH_LINK = [{ tap: "Watch together" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
+const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const TURN_ON = [{ tap: "Activities are off" }, { see: "Watch together" }];
 const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
 const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON];
@@ -60,8 +60,8 @@ export const FEATURES = [
     prs: [607, 615, 630, 632],
     about: "Make a Watch together activity channel from Create Channel, open it and start a video in it",
     start: "new-server",
-    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { wait: 3500 }, { tap: "Pick a video" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }],
-    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { tap: "Pick a video" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }],
+    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { wait: 3500 }, { tap: "Pick a video" }, { tap: "YouTube" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }],
+    wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { tap: "Pick a video" }, { tap: "YouTube" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }],
   },
   {
     id: "activity-channel-plex",
@@ -144,6 +144,14 @@ export const FEATURES = [
     needs: ["friend", "shared"],
     only: ["wide"],
     wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Activities" }, { tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", see: "Question 1 of 2", within: 30000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { on: "friend", see: "Question 2 of 2", within: 60000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { see: "Final scores", within: 90000 }, { on: "friend", see: "Final scores", within: 30000 }],
+  },
+  {
+    id: "youtube-rows",
+    prs: [684],
+    about: "Share a YouTube link in chat, then pick it from the Shared row on the YouTube tab of Watch together and start it",
+    start: "new-server",
+    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
+    wide: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
   },
   {
     id: "watch-sideways",
