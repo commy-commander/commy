@@ -839,6 +839,7 @@ async function mockInvoke(cmd, args = {}) {
     case "get_server": {
       const s = mock.servers[args.serverId];
       if (!s) throw "unknown server";
+      if (s.loadDelay) await new Promise(done => setTimeout(done, s.loadDelay));
       const members = s.members.map(m => mockProfileFor({ username: m.username || m.name, nickname: m.nickname || null, priority_speaker: false, ...m }));
       if (mock.user && !members.some(m => m.id === "me")) {
         const presence = mock.user.presence === "invisible" ? "offline" : mock.user.presence || "online";
@@ -23732,15 +23733,21 @@ function setViewMode(mode) {
   syncRulesGate();
 }
 
+let viewTurn = 0;
+
 async function selectServer(serverId) {
   closeContextMenus();
+  const turn = ++viewTurn;
   const previous = state.currentServer && state.currentServer.id;
+  let server;
   try {
-    state.currentServer = await invoke("get_server", { serverId });
+    server = await invoke("get_server", { serverId });
   } catch (e) {
-    toast(String(e));
+    if (turn === viewTurn) toast(String(e));
     return;
   }
+  if (turn !== viewTurn) return;
+  state.currentServer = server;
   if (previous !== serverId) resetSearch();
   state.historyAnchor = null;
   setViewMode("server");
@@ -23915,6 +23922,7 @@ function formatShortTime(iso) {
 async function enterDmMode(openFirst = true) {
   setViewMode("dm");
   if (openFirst && state.showDmProfile && studioDesk()) $("dm-profile").classList.remove("hidden");
+  viewTurn++;
   state.currentServer = null;
   state.currentChannel = null;
   if (!openFirst) state.currentDm = null;
@@ -24165,6 +24173,7 @@ function openGroupMenu(thread, x, y) {
 }
 
 async function selectDm(userId, name) {
+  viewTurn++;
   if (!state.currentDm || state.currentDm.user !== userId) {
     cancelReply();
     hideAnywayBar();
