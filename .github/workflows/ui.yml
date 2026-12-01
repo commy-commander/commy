@@ -78,7 +78,7 @@ jobs:
     name: Call bar layout
     needs: changes
     if: needs.changes.outputs.layout == 'true'
-    runs-on: commy-any
+    runs-on: commy-ci
     defaults:
       run:
         working-directory: apps/desktop/ui/layout-tests
