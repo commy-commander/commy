@@ -2915,10 +2915,11 @@ function giveFocusBackFromModal() {
 }
 
 const MODALS_WITHOUT_CLOSE = ["modal-call", "modal-signin", "modal-claim", "modal-username"];
+const MODALS_WITH_OWN_CLOSE = ["modal-catalog"];
 let modalCloseKey = null;
 
 function modalHasClose(id) {
-  return !MODALS_WITHOUT_CLOSE.includes(id);
+  return !MODALS_WITHOUT_CLOSE.includes(id) && !MODALS_WITH_OWN_CLOSE.includes(id);
 }
 
 function placeModalClose(modal) {

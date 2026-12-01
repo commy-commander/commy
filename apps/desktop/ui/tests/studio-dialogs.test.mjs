@@ -351,8 +351,26 @@ test("every window on a computer has a round close key in its top corner, and th
   assert.match(read("../styles/styles.css"), /\.modal-close \{ display: none; \}/);
   assert.ok(css.includes(`${R} .modal.dialog > h2 { padding-right: 36px; }`));
   assert.ok(app.includes('const MODALS_WITHOUT_CLOSE = ["modal-call", "modal-signin", "modal-claim", "modal-username"];'));
+  assert.ok(app.includes('return !MODALS_WITHOUT_CLOSE.includes(id) && !MODALS_WITH_OWN_CLOSE.includes(id);'));
   assert.match(app, /\n  placeModalClose\(\$\(id\)\);\n/);
   assert.ok(app.includes("modalCloseKey.onclick = hideModals;"));
+});
+
+test("a window with its own close key in its header never gets the round one too", () => {
+  const own = JSON.parse(app.match(/const MODALS_WITH_OWN_CLOSE = (\[[^\]]*\]);/)[1]);
+  const modalMarkup = at => {
+    let depth = 0;
+    for (const tag of html.slice(at).matchAll(/<\/?div\b/g)) {
+      depth += tag[0] === "<div" ? 1 : -1;
+      if (depth === 0) return html.slice(at, at + tag.index);
+    }
+    return html.slice(at);
+  };
+  const withOwnKey = [...html.matchAll(/<div class="modal[ "][^>]*id="([^"]+)"/g)]
+    .filter(match => /<button class="icon-btn"[^>]*title="Close"/.test(modalMarkup(match.index)))
+    .map(match => match[1]);
+  assert.deepEqual(withOwnKey, ["modal-catalog"]);
+  assert.deepEqual(own, withOwnKey);
 });
 
 test("a long poll scrolls its options inside the dialog", () => {
