@@ -192,6 +192,7 @@ pub struct Unsent {
     dirty: bool,
     writing: bool,
     told: bool,
+    carried: bool,
 }
 
 impl Unsent {
@@ -200,6 +201,7 @@ impl Unsent {
         for plain in plains {
             unsent.next += 1;
             let since = (!quiet(&plain)).then_some(now_ms);
+            unsent.carried |= since.is_some();
             unsent.entries.push((unsent.next, plain, since));
         }
         unsent
@@ -236,14 +238,16 @@ impl Unsent {
 
     pub fn news(&mut self, now_ms: i64, wait_ms: i64) -> Option<usize> {
         let shown: Vec<i64> = self.entries.iter().filter_map(|(_, _, since)| *since).collect();
-        let late = shown.iter().any(|since| now_ms - since >= wait_ms);
+        let late = self.carried || shown.iter().any(|since| now_ms - since >= wait_ms);
+        if shown.is_empty() && (self.told || self.carried) {
+            self.told = false;
+            self.carried = false;
+            return Some(0);
+        }
         if late && !self.told {
             self.told = true;
+            self.carried = false;
             return Some(shown.len());
-        }
-        if shown.is_empty() && self.told {
-            self.told = false;
-            return Some(0);
         }
         None
     }
@@ -528,6 +532,20 @@ mod tests {
         assert_eq!(unsent.news(11_000, 8_000), Some(0), "the read still waiting does not hold the notice");
         unsent.sent(read);
         assert_eq!(unsent.news(12_000, 8_000), None);
+    }
+
+    #[test]
+    fn changes_carried_over_a_reload_are_reported_at_once_and_again_when_they_arrive() {
+        let mut quick = Unsent::restored(vec![b"about me".to_vec()], 1_000, |_| false);
+        quick.sent(1);
+        assert_eq!(quick.news(1_500, 8_000), Some(0), "sent before the first look still says it arrived");
+        let mut slow = Unsent::restored(vec![b"about me".to_vec(), b"read".to_vec()], 1_000, |plain| plain == b"read");
+        assert_eq!(slow.news(1_500, 8_000), Some(1), "still waiting after a reload says so at once");
+        assert_eq!(slow.news(20_000, 8_000), None);
+        slow.sent(1);
+        assert_eq!(slow.news(21_000, 8_000), Some(0));
+        let mut reads = Unsent::restored(vec![b"read".to_vec()], 1_000, |_| true);
+        assert_eq!(reads.news(20_000, 8_000), None, "only read positions carried over say nothing");
     }
 
     #[test]

@@ -161,6 +161,7 @@ impl Session {
         }
         self.replay_account(replay);
         self.resend_unsent();
+        self.adopt_shared_profile();
         self.open_waiting(waiting, same_home);
         spawn_local(self.clone().run_sync(events));
         spawn_local(self.clone().tend_copy());
