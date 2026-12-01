@@ -185,6 +185,23 @@ services:
     networks: [edge, db]
     logging: *logging
 
+  crew:
+    <<: *hardened
+    profiles: [crew]
+    mem_limit: ${CREW_MEM_LIMIT:-768m}
+    build:
+      context: ..
+      dockerfile: crates/commy-crew/Dockerfile
+    image: ${CREW_IMAGE:-commy-crew:local}
+    restart: unless-stopped
+    environment:
+      COMMY_RELAY_URLS: ${COMMY_RELAY_URLS:-}
+      RUST_LOG: ${CREW_LOG:-commy_crew=info,commy_bot=info,warn}
+    volumes:
+      - crewdata:/data
+    networks: [edge]
+    logging: *logging
+
   relay:
     <<: *hardened
     mem_limit: ${RELAY_MEM_LIMIT:-512m}
@@ -302,6 +319,7 @@ networks:
     internal: true
 
 volumes:
+  crewdata:
   pgdata:
   redisdata:
   caddy_data:

@@ -473,6 +473,35 @@ website forwards both paths to the auth server's render endpoint, like the
 account pages. `docker compose exec auth node src/listing-cli.js list` shows
 every application.
 
+## Running the store's bots
+
+`commy-crew serve` runs Commy's ten store bots and adds them to servers when
+someone picks **Add** in the Bot Store. It is a compose service behind the
+`crew` profile, so it only starts where it is turned on. Staging first;
+production only with the owner's go and the privacy policy addition. Add to
+that environment's `deploy/.env`:
+
+```bash
+COMPOSE_PROFILES=crew
+CREW_IMAGE=git.commy.chat/commy/commy-crew:staging
+CREW_URL=https://<that environment's domain>/crew
+AGENT_SERVICES=auth web sync crew
+```
+
+Then:
+
+```bash
+docker compose pull crew && docker compose up -d crew
+docker compose up -d auth
+curl -fs https://<domain>/crew/healthz
+```
+
+The edge proxy sends `/crew/*` to `<project>-crew:47700`, so reload the edge
+Caddy once after updating its Caddyfile. The bots keep their keys in the
+`crewdata` volume; back it up like the database, because a new volume makes
+new bots that servers would have to add again. The discovery document then
+lists `crew`, and the store offers "Commy runs it".
+
 ## Turning on bot listings
 
 Bot developers list their own bots in the bot store from `/bots/developer`,
@@ -486,9 +515,9 @@ LISTING_REVIEW_EMAIL=<the listing review inbox>
 ```
 
 Then restart auth only, as above. The discovery document then lists `botList`,
-and `/api/auth/commy/bot-list` answers an empty list. On commy.chat the website
-forwards `/bots/developer` and `/bots/review` to the auth server's render
-endpoint, like the server listing pages.
+and `/api/auth/commy/bot-list` answers an empty list. The edge proxy sends
+`/bots/developer` and `/bots/review` straight to the auth server, and keeps
+review links out of its access log.
 
 ## Hardening the server
 

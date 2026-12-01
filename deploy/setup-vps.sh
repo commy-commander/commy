@@ -49,6 +49,7 @@ BETTER_AUTH_SECRET=$(openssl rand -base64 32)
 WEB_IMAGE=$WEB_IMAGES/commy-web:$env
 AUTH_IMAGE=$IMAGES/commy-auth:$env
 SYNC_IMAGE=$IMAGES/commy-sync:$env
+CREW_IMAGE=$IMAGES/commy-crew:$env
 EOF
 		if [ "$env" != prod ]; then
 			printf 'AGENT_SERVICES=auth web sync\nSYNC_URL=wss://%s/sync\n' "$(host_for "$env")" >>"$envfile"

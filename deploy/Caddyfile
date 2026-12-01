@@ -21,7 +21,7 @@
 		reverse_proxy auth:3001
 	}
 
-	@pages path /account /account/* /signup /delete-account /device /i/* /web /web/* /servers/apply /servers/review
+	@pages path /account /account/* /signup /delete-account /device /i/* /web /web/* /servers/apply /servers/review /bots/developer /bots/review
 	handle @pages {
 		reverse_proxy auth:3001
 	}
@@ -29,6 +29,12 @@
 	@sync path /sync /sync/*
 	handle @sync {
 		reverse_proxy sync:3002
+	}
+
+	@crew path /crew /crew/*
+	handle @crew {
+		uri strip_prefix /crew
+		reverse_proxy crew:47700
 	}
 
 	@relay path /relay /relay/* /ping /generate_204

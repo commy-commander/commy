@@ -48,6 +48,7 @@ awk '/^\(commy\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$here/Caddyfile"
 	sed -e "s#{args\[0\]}-auth:3001#127.0.0.1:$echo_port#" \
 		-e "s#{args\[0\]}-web:3000#127.0.0.1:$echo_port#" \
 		-e "s#{args\[0\]}-sync:3002#127.0.0.1:$echo_port#" \
+		-e "s#{args\[0\]}-crew:47700#127.0.0.1:$echo_port#" \
 		-e "s#/var/log/caddy/access.log#$work/access.log#" >>"$work/Caddyfile"
 printf '\nhttp://:%s {\n\timport commy edge-test\n}\n' "$port" >>"$work/Caddyfile"
 
@@ -79,6 +80,10 @@ check "the sync service is told the visitor's own address" \
 	"$(via_proxy "$url/sync/healthz")" "198.51.100.7"
 check "a chain the visitor started does not reach the sync service" \
 	"$(curl -fs --interface 127.0.0.2 -H "CF-Connecting-IP: 198.51.100.7" -H "X-Forwarded-For: 6.6.6.6, 198.51.100.7" "$url/sync")" "198.51.100.7"
+check "the bot store service is told the visitor's own address" \
+	"$(via_proxy "$url/crew/healthz")" "198.51.100.7"
+check "the bot developer pages are told the visitor's own address" \
+	"$(via_proxy "$url/bots/developer")" "198.51.100.7"
 check "a chain the visitor started does not reach the auth server" \
 	"$(curl -fs --interface 127.0.0.2 -H "CF-Connecting-IP: 198.51.100.7" -H "X-Forwarded-For: 6.6.6.6, 198.51.100.7" "$url/api/auth/get-session")" "198.51.100.7"
 
@@ -87,6 +92,7 @@ for path in /i/K7QX2M9P "/api/auth/commy/invites/resolve?code=K7QX2M9P" /api/aut
 	"/api/auth/verify-email?token=t1" "/api/auth/magic-link/verify?token=t2" "/api/auth/reset-password/t3" \
 	"/api/auth/callback/google?code=c1&state=s1" "/account/reset-password?token=t4" "/device?user_code=ABCD1234" \
 	"/api/auth/device?user_code=ABCD1234" "/api/auth/commy/device-request?user_code=ABCD1234" \
+	"/bots/review?token=t5" "/api/auth/commy/bots/review?token=t6" \
 	/sync /sync/healthz; do
 	curl -fs -o /dev/null "$url$path"
 done
@@ -102,6 +108,7 @@ check "provider callbacks are not logged" "$(logged /api/auth/callback/)" 0
 check "device codes are not logged" "$(logged /device)" 0
 check "device codes sent to the account server are not logged" "$(grep -c 'user_code' "$work/access.log" || true)" 0
 check "sync service calls are not logged" "$(logged /sync)" 0
+check "bot review links are not logged" "$(logged /bots/review)$(logged /api/auth/commy/bots/review)" 00
 check "other requests are logged" "$(logged /docs)" 1
 
 full="$work/full"

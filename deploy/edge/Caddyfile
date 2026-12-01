@@ -24,7 +24,7 @@
 	@sync path /sync /sync/*
 	log_skip @sync
 
-	@secrets path /api/auth/verify-email* /api/auth/magic-link/* /api/auth/reset-password/* /api/auth/callback/* /api/auth/commy/email/* /api/auth/device* /api/auth/commy/device-request* /account/reset-password* /device*
+	@secrets path /api/auth/verify-email* /api/auth/magic-link/* /api/auth/reset-password/* /api/auth/callback/* /api/auth/commy/email/* /api/auth/device* /api/auth/commy/device-request* /account/reset-password* /device* /bots/review* /api/auth/commy/bots/review*
 	log_skip @secrets
 
 	encode zstd gzip
@@ -52,6 +52,23 @@
 
 	handle @sync {
 		reverse_proxy {args[0]}-sync:3002 {
+			header_up X-Forwarded-For {client_ip}
+			lb_try_duration 5s
+		}
+	}
+
+	@bot_pages path /bots/developer /bots/review
+	handle @bot_pages {
+		reverse_proxy {args[0]}-auth:3001 {
+			header_up X-Forwarded-For {client_ip}
+			lb_try_duration 15s
+		}
+	}
+
+	@crew path /crew /crew/*
+	handle @crew {
+		uri strip_prefix /crew
+		reverse_proxy {args[0]}-crew:47700 {
 			header_up X-Forwarded-For {client_ip}
 			lb_try_duration 5s
 		}
