@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use commy_plex as plex;
 use commy_plex::view::{self, BrowseView, Place, PlayView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
+use n0_future::{FuturesUnordered, StreamExt};
 use serde_json::Value;
 use wasm_bindgen::JsValue;
 
@@ -198,9 +199,17 @@ impl Session {
         let all = self.plex_servers(device, &account).await?;
         let server = all.iter().find(|s| s.id == server_id).ok_or(NOT_SHARED)?;
         let token = server.token(&account).to_string();
-        for connection in browser_connections(server) {
-            if self.plex_send(plex::identity(device, &connection.uri, &token), PROBE_WAIT_MS).await.is_ok() {
-                let found = Reached { base: connection.uri.trim_end_matches('/').to_string(), token };
+        let mut probes: FuturesUnordered<_> = browser_connections(server)
+            .into_iter()
+            .map(|connection| {
+                let request = plex::identity(device, &connection.uri, &token);
+                let base = connection.uri.trim_end_matches('/').to_string();
+                async move { (base, self.plex_send(request, PROBE_WAIT_MS).await.is_ok()) }
+            })
+            .collect();
+        while let Some((base, answered)) = probes.next().await {
+            if answered {
+                let found = Reached { base, token: token.clone() };
                 self.plex.borrow_mut().reached.insert(server_id.to_string(), found.clone());
                 return Ok(found);
             }
