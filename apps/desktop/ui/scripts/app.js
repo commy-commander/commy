@@ -814,7 +814,7 @@ async function mockInvoke(cmd, args = {}) {
       if (Object.keys(mock.servers).length === 0 && !/[?&]noservers\b/.test(location.search)) mockSeed();
       return mock.user;
     case "list_servers":
-      return Object.values(mock.servers).map(s => ({ id: s.id, name: s.name, member_count: s.members.length, icon: s.icon || null, can_invite: !mock.plainMember, group: Boolean(s.group), tag: mockServerTagView(s) }));
+      return Object.values(mock.servers).map(s => ({ id: s.id, name: s.name, member_count: s.members.length, icon: s.icon || null, can_invite: !mock.plainMember, group: Boolean(s.group), tag: mockServerTagView(s), host_removed: Boolean(s.host_removed) }));
     case "create_group_dm": {
       const members = Object.values(mock.servers).flatMap(s => s.members).filter(m => args.userIds.includes(m.id));
       const seen = new Set();
@@ -3367,6 +3367,12 @@ function railServers() {
   return state.servers.filter(s => !s.group);
 }
 
+async function openFirstServer() {
+  const first = railServers().find(s => !s.host_removed);
+  if (first) await selectServer(first.id);
+  else await enterDmMode();
+}
+
 function isGroupServer(serverId) {
   return state.servers.some(s => s.id === serverId && s.group);
 }
@@ -3407,10 +3413,14 @@ function railServerButton(server, folderId) {
 }
 
 function shownServerName(server) {
-  return server ? serverShownName(server.name) : "";
+  return server ? serverShownName(server.name) || t("ui.a-server") : "";
 }
 
 function paintServerName(node, server) {
+  if (!String(server.name || "").trim()) {
+    node.textContent = t("ui.a-server");
+    return;
+  }
   node.replaceChildren(...serverNameParts(server.name, server.emojis).map(part => typeof part === "string"
     ? document.createTextNode(part)
     : serverNameEmoji(part.emoji)));
@@ -4428,10 +4438,7 @@ async function leaveServerView(serverId) {
     state.sharing = false;
   }
   await refreshServers();
-  if (!state.currentServer) {
-    if (railServers().length) await selectServer(railServers()[0].id);
-    else await enterDmMode();
-  }
+  if (!state.currentServer) await openFirstServer();
 }
 
 async function confirmLeaveServer() {
@@ -4444,10 +4451,7 @@ async function confirmLeaveServer() {
     markServerRead(serverId);
     if (state.currentServer && state.currentServer.id === serverId) state.currentServer = null;
     await refreshServers();
-    if (!state.currentServer) {
-      if (railServers().length) await selectServer(railServers()[0].id);
-      else await enterDmMode();
-    }
+    if (!state.currentServer) await openFirstServer();
   } catch (e) {
     toast(String(e));
   }
@@ -26560,8 +26564,7 @@ function wireEvents() {
       await loadReadState();
       await loadPins();
       await loadSaved();
-      if (railServers().length) await selectServer(railServers()[0].id);
-      else await enterDmMode();
+      await openFirstServer();
       if (!(await takePendingInviteLink())) await offerTrayPrompt();
     } catch (e) {
       toast(String(e));
@@ -31147,8 +31150,7 @@ async function continueBoot() {
   await loadReadState();
   await loadPins();
   await loadSaved();
-  if (railServers().length) await selectServer(railServers()[0].id);
-  else await enterDmMode();
+  await openFirstServer();
   await primeFriendPresence();
   const target = await invoke("take_notification_target").catch(() => null);
   if (target) await openNotificationTarget(target);
