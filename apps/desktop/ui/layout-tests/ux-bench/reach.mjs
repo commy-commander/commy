@@ -11,6 +11,10 @@ export function describe(step, names) {
     const { on, ...rest } = step;
     return `on ${on === "twin" ? "your other device" : "the friend's device"}, ${describe(rest, names)}`;
   }
+  if (step.optional) {
+    const { optional, ...rest } = step;
+    return `${describe(rest, names)}, if it is there`;
+  }
   if (step.reload) return "reload the page";
   if (step.back) return "go back";
   if (step.icons) return "the tab and Home Screen icons load and draw";
@@ -94,6 +98,11 @@ async function tapMarked(page, layout, label, step) {
 export async function walk(page, layout, steps, names, { answer = answerInMock, shots = [], problems = [], partners = {} } = {}) {
   for (const [index, step] of steps.entries()) {
     const what = describe(step, names);
+    if (step.optional) {
+      const { optional, ...rest } = step;
+      await walk(page, layout, [rest], names, { answer, shots, problems, partners });
+      continue;
+    }
     if (step.on) {
       const partner = partners[step.on];
       if (!partner) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [], shot: await screenshotOf(page) };
@@ -185,8 +194,9 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
     try {
       ({ field, found } = await tapMarked(page, layout, label, step));
     } catch {
-      if (!(await findWithin(page, label, step)).found) return { ok: false, index, step: what, kind: "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
-      ({ field, found } = await tapMarked(page, layout, label, step));
+      const again = (await findWithin(page, label, step)).found && await tapMarked(page, layout, label, step).catch(() => null);
+      if (!again) return { ok: false, index, step: what, kind: "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      ({ field, found } = again);
     }
     if (step.file) {
       const picker = await chooser;

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { controlsOverlap } from "./ux-bench/screen-checks.mjs";
 import { markByName } from "./ux-bench/reach-find.mjs";
+import { describe, walk } from "./ux-bench/reach.mjs";
 
 const BAR = `<style>
 body { margin: 0; font: 14px sans-serif; }
@@ -42,5 +43,16 @@ test("tapping a friend's name picks their own conversation over a group with the
   await withPage(`<div class="channel dm-thread" id="group" style="width:200px"><div class="group-avatar"></div><span>Ben</span></div><div class="channel dm-thread" id="direct" style="width:300px;height:50px"><span>Ben</span></div>`, async page => {
     assert.equal((await markByName(page, "Ben")).found, true);
     assert.equal(await page.evaluate(() => document.querySelector("[data-reach-target]").id), "direct");
+  });
+});
+
+test("an optional step that is not on screen is skipped and the journey goes on", async () => {
+  await withPage(`<button onclick="this.textContent='Done'">Go</button>`, async page => {
+    await page.evaluate(() => { window.__uxActivity = []; });
+    const result = await walk(page, { viewport: { width: 800, height: 600 } }, [{ tap: "Sign in with Plex", optional: true }, { tap: "Go" }, { see: "Done" }], {});
+    assert.equal(result.ok, true);
+    const stopped = await walk(page, { viewport: { width: 800, height: 600 } }, [{ tap: "Sign in with Plex" }], {});
+    assert.equal(stopped.kind, "nothing-to-tap");
+    assert.equal(describe({ tap: "Movie Night", optional: true }, {}), 'tap "Movie Night", if it is there');
   });
 });

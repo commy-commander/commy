@@ -37,6 +37,8 @@ async function openApp(page, url, layout) {
   await page.goto(`${url}${layout.query ? `${url.includes("?") ? "&" : "?"}${layout.query}` : ""}`);
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && document.getElementById("startup") && document.getElementById("startup").classList.contains("hidden"), null, { timeout: 180000 });
   await page.waitForTimeout(1500);
+  const notice = page.locator("#privacy-notice-done");
+  if (await notice.isVisible().catch(() => false)) await notice.click().catch(() => {});
 }
 
 async function openReal(opts, layout, profile = opts.profile) {

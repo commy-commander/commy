@@ -38,7 +38,7 @@ const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", pres
 const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search this server" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 
 const PLEX_ROOM = [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }];
-const PLEX_SIGN_IN = [{ tap: "Sign in with Plex" }, { plexSignIn: true }, { see: "Search this server", within: 60000 }];
+const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn: true, optional: true }, { see: "Search this server", within: 60000 }];
 const PLEX_PILOT = [{ tap: "Search this server" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
 const PLEX_ON_TWIN = [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Movie Night", within: SYNC }, { on: "twin", tap: "Browse Plex" }];
@@ -244,7 +244,7 @@ export const FEATURES = [
     about: "Sign in to Plex, find Arrested Development, play its first episode and change the quality",
     start: "new-server",
     needs: ["plex"],
-    phone: [...PHONE_MENU, ...PLEX_ROOM.slice(0, -1), { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
+    phone: [...PHONE_MENU, ...PLEX_ROOM.slice(0, -1), { wait: 3500 }, { tap: "Movie Night", optional: true }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
     wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
   },
   {
