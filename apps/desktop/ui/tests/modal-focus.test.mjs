@@ -90,3 +90,9 @@ test("a dialog opened from the keyboard shows the ring on its first button, even
   assert.match(app, /lastPressed = pressedFocusable\(e\.target\);\n  keyboardLast = false;/);
   assert.match(css, /\.ring-now:focus \{ outline: 2px solid var\(--focus\); outline-offset: 2px; \}/);
 });
+
+test("in the Tonal look, a dialog opened from the keyboard keeps the ring on its first key while it is still quiet", () => {
+  const dialogs = readFileSync(new URL("../styles/studio-dialogs.css", import.meta.url), "utf8");
+  assert.match(dialogs, /\.modal\.dialog\.quiet > \.answers > \.key:focus-visible:not\(\.ring-now\) \{ outline: 0; \}/);
+  assert.doesNotMatch(dialogs, /\.quiet > \.answers > \.key:focus-visible \{/);
+});

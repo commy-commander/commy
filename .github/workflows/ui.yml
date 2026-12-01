@@ -162,3 +162,23 @@ jobs:
           node installer/add-data-folder-page.mjs "$RUNNER_TEMP/nsis-upstream/$upstream" "$RUNNER_TEMP/installer-beta.nsi" beta
           grep -n 'take-over-test-build.nsh' "$RUNNER_TEMP/installer-beta.nsi"
           grep -q 'NSIS_HOOK_PREINSTALL' "$RUNNER_TEMP/installer-beta.nsi" || { echo "the installer template no longer calls NSIS_HOOK_PREINSTALL"; exit 1; }
+
+  webkit:
+    name: Mac WebKit focus ring
+    needs: changes
+    if: needs.changes.outputs.layout == 'true'
+    runs-on: commy-mac-ci
+    defaults:
+      run:
+        working-directory: apps/desktop/ui/layout-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ">=24.22.1 <25"
+      - name: Install Playwright WebKit
+        run: |
+          npm ci
+          npx playwright install webkit
+      - name: Focus ring in WebKit
+        run: node --test focus-ring.test.mjs

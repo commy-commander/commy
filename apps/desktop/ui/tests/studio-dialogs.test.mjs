@@ -166,7 +166,7 @@ test("a dialog opens without the focus ring until a key is pressed", () => {
   assert.equal(dialogJustOpened("modal dialog slab", false), false);
   assert.equal(dialogJustOpened("modal hidden", true), false);
   assert.equal(dialogJustOpened(null, false), false);
-  assert.ok(css.includes(`${P} .modal.dialog.quiet > .answers > .key:focus-visible { outline: 0; }`));
+  assert.ok(css.includes(`${P} .modal.dialog.quiet > .answers > .key:focus-visible:not(.ring-now) { outline: 0; }`));
   assert.ok(glue.includes("attributeOldValue: true"));
   assert.ok(glue.includes('modal.classList.remove("quiet")'));
 });

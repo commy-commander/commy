@@ -270,7 +270,7 @@ html[data-look="studio"] .modal.dialog > .delete-preview .msg-content {
 html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog.join { width: min(440px, calc(100vw - 48px)); }
 html[data-look="studio"]:not([data-fit="slim"]) .modal.modal-wide.dialog.join { width: min(560px, calc(100vw - 48px)); }
 html[data-look="studio"] .modal.dialog.join > p { font-size: 14.5px; }
-html[data-look="studio"] .modal.dialog.quiet > .answers > .key:focus-visible { outline: 0; }
+html[data-look="studio"] .modal.dialog.quiet > .answers > .key:focus-visible:not(.ring-now) { outline: 0; }
 html[data-look="studio"] .modal.dialog.join > .answers > .key.out-k {
   margin-right: auto;
   color: var(--danger-text);
