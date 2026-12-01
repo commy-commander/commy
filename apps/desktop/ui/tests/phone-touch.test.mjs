@@ -863,7 +863,7 @@ test("the Messages glue builds the card, the compose key and the side column fro
   assert.match(glue, /if \(e\.target\.closest\("button"\)\) return;\s+openMemberCard\(\{ id: row\.dataset\.person, name: row\.querySelector\("\.dm-name"\)\.textContent \}, row\);/);
   assert.match(glue, /const \{ shown, more \} = waitCards\(cards\.length, studioPhone\.waitsOpen\);/);
   assert.match(glue, /if \(thread\) time\.textContent = listAge\(thread\.last_at, now\);/);
-  assert.match(glue, /if \(tab === "messages" && state\.view !== "dm"\) await enterDmMode\(false\);/);
+  assert.match(glue, /if \(tab !== "messages"\) return;\n  if \(state\.view !== "dm"\) await enterDmMode\(false\);\n  else viewTurn\+\+;/);
   assert.match(glue, /decorateRooms\(\);\s+decorateMessages\(\);/);
   assert.match(app, /async function enterDmMode\(openFirst = true\) \{/);
   assert.match(app, /if \(!openFirst\) state\.currentDm = null;/);

@@ -4450,7 +4450,7 @@ async function leaveServerView(serverId) {
     state.sharing = false;
   }
   await refreshServers();
-  if (!state.currentServer) await openFirstServer();
+  if (!state.currentServer && state.view !== "dm") await openFirstServer();
 }
 
 async function confirmLeaveServer() {
@@ -4463,7 +4463,7 @@ async function confirmLeaveServer() {
     markServerRead(serverId);
     if (state.currentServer && state.currentServer.id === serverId) state.currentServer = null;
     await refreshServers();
-    if (!state.currentServer) await openFirstServer();
+    if (!state.currentServer && state.view !== "dm") await openFirstServer();
   } catch (e) {
     toast(String(e));
   }

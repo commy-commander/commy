@@ -602,7 +602,7 @@ function studioRailServer() {
 }
 
 async function setPhoneTab(tab) {
-  const again = tab === studioPhone.tab;
+  const again = tab === studioPhone.tab && (tab !== "messages" || state.view === "dm");
   studioPhone.tab = tab;
   const server = !again && homeNeedsServer(tab) ? studioRailServer() : null;
   if (server) return enterHomeTab(server);
@@ -616,7 +616,9 @@ async function setPhoneTab(tab) {
     scroller.scrollTo({ top: 0, behavior: studioPhone.calm ? "auto" : "smooth" });
     return;
   }
-  if (tab === "messages" && state.view !== "dm") await enterDmMode(false);
+  if (tab !== "messages") return;
+  if (state.view !== "dm") await enterDmMode(false);
+  else viewTurn++;
 }
 
 function homeNeedsServer(tab) {
