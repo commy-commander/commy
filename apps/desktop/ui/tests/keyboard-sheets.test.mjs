@@ -20,8 +20,8 @@ test("a toast that does something when tapped is a button", () => {
 });
 
 test("phone sheets with a field scroll as a whole above the keyboard, with the field under the title", () => {
-  assert.ok(phone.includes(`${SLIM_UP} ${SHEETS} { overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 72px 0 16px;`));
-  assert.ok(phone.includes(`${SLIM_UP} ${SHEETS} > .modal-actions { position: static; margin-top: 18px; }`));
+  assert.ok(phone.includes(`${SLIM_UP} ${SHEETS} { overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 72px 0 112px;`));
+  assert.ok(phone.includes(`${SLIM_UP} ${SHEETS} > .modal-actions { position: sticky; bottom: 0; z-index: 4; margin-top: 18px; padding: 10px 0 8px; background: var(--sheet-bg); }`));
   assert.ok(phone.includes(`${SLIM_UP} #modal-activities :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; overflow: visible; }`));
   assert.ok(phone.includes(`${SLIM_UP} #modal-activities #activity-plex-items { flex: none; min-height: 280px; }`));
 });

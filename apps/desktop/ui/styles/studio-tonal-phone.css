@@ -102,9 +102,9 @@ html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-event {
 html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-event::-webkit-scrollbar { display: none; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-event > .modal-actions { position: static; margin-top: 18px; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root .modal.dialog.slab { scroll-padding-bottom: 16px; }
-html[data-look="studio"][data-fit="slim"].keyboard-up:root :is(#modal-activities, #modal-create-channel, #modal-create-server) { overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 72px 0 16px; scrollbar-width: none; }
+html[data-look="studio"][data-fit="slim"].keyboard-up:root :is(#modal-activities, #modal-create-channel, #modal-create-server) { overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 72px 0 112px; scrollbar-width: none; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root :is(#modal-activities, #modal-create-channel, #modal-create-server)::-webkit-scrollbar { display: none; }
-html[data-look="studio"][data-fit="slim"].keyboard-up:root :is(#modal-activities, #modal-create-channel, #modal-create-server) > .modal-actions { position: static; margin-top: 18px; }
+html[data-look="studio"][data-fit="slim"].keyboard-up:root :is(#modal-activities, #modal-create-channel, #modal-create-server) > .modal-actions { position: sticky; bottom: 0; z-index: 4; margin-top: 18px; padding: 10px 0 8px; background: var(--sheet-bg); }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-activities :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; overflow: visible; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root #modal-activities #activity-plex-items { flex: none; min-height: 280px; }
 html[data-look="studio"][data-fit="slim"].keyboard-up:root .settings-content-inner { padding-bottom: calc(var(--keyboard-height, 0px) + 16px); scroll-padding-bottom: calc(var(--keyboard-height, 0px) + 16px); }
