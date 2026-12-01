@@ -35,11 +35,11 @@ const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wa
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
 const RENAME = [{ on: "friend", tap: "Settings" }, { on: "friend", tap: "Profile" }, { on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend} {stamp}" }, { on: "friend", tap: "Save Changes" }, { on: "friend", wait: 1500 }];
 const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend}" }, { on: "friend", tap: "Save Changes" }, { on: "friend", wait: 1500 }, { on: "friend", press: "Escape" }];
-const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search this server" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
+const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 
 const PLEX_ROOM = [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }];
-const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn: true, optional: true }, { see: "Search this server", within: 60000 }];
-const PLEX_PILOT = [{ tap: "Search this server" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
+const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn: true, optional: true }, { see: "Search movies and shows", within: 60000 }];
+const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
 const PLEX_ON_TWIN = [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Movie Night", within: SYNC }, { on: "twin", tap: "Browse Plex" }];
 const PLEX_DISCONNECT = [{ tap: "Settings" }, { tap: "Privacy & Safety" }, { tap: "Disconnect" }, { see: "Plex is disconnected from this device" }, { press: "Escape" }];
@@ -270,7 +270,7 @@ export const FEATURES = [
     start: "new-server",
     needs: ["plex", "twin"],
     only: ["wide"],
-    wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_ON_TWIN, { on: "twin", see: "Search this server", within: SYNC }, ...PLEX_DISCONNECT, { on: "twin", tap: "Movie Night" }, { on: "twin", tap: "Browse Plex" }, { on: "twin", see: "Sign in with Plex", within: SYNC }],
+    wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_ON_TWIN, { on: "twin", see: "Search movies and shows", within: SYNC }, ...PLEX_DISCONNECT, { on: "twin", tap: "Movie Night" }, { on: "twin", tap: "Browse Plex" }, { on: "twin", see: "Sign in with Plex", within: SYNC }],
   },
   {
     id: "share-sheet",

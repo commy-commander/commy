@@ -8238,14 +8238,72 @@ html:not([data-fit="slim"]) #modal-create-channel #create-channel-kinds { max-he
 .activity-plex-art img { width: 100%; height: 100%; object-fit: cover; }
 .activity-plex-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .activity-plex-sub { color: var(--text-muted); font-size: 11px; }
-.activity-plex-tools { display: flex; align-items: center; gap: 8px; }
+.activity-plex-bar { display: flex; flex-direction: column; gap: 8px; }
+html:not([data-fit="slim"]) #modal-activities.plex-wide .activity-plex-bar { flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 16px; }
+html:not([data-fit="slim"]) #modal-activities.plex-wide .activity-plex-bar .activity-plex-find { flex: 0 1 380px; }
+html:not([data-fit="slim"]) #modal-activities.plex-wide .activity-plex-bar .activity-plex-places { flex: 1; min-width: 0; }
+.activity-plex-find { position: relative; display: flex; align-items: center; flex: none; }
+.activity-plex-find.hidden { display: none; }
+.activity-plex-find-icon { position: absolute; left: 14px; display: inline-flex; color: var(--text-muted); pointer-events: none; }
+#modal-activities .activity-plex-find input { width: 100%; height: 42px; padding: 0 16px 0 42px; border-radius: var(--radius-pill); font-size: 14px; }
+.activity-plex-rows { display: flex; flex-direction: column; gap: 14px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.activity-plex-rows.hidden { display: none; }
+.activity-plex-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.activity-plex-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.activity-plex-row-title { margin: 0; color: var(--header-primary); font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-plex-see-all {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--link);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.activity-plex-see-all:hover { background: var(--bg-active); }
+.activity-plex-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 104px;
+  gap: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.activity-plex-strip > li { min-width: 0; scroll-snap-align: start; }
+.activity-plex-strip .activity-plex-item { padding: 0; }
+.activity-plex-strip .activity-plex-item:hover { background: transparent; }
+html[data-fit="slim"] .activity-plex-strip { grid-auto-columns: 96px; }
+.activity-plex-ghost { aspect-ratio: 2 / 3; border-radius: var(--radius); background: var(--bg-darkest); opacity: .7; }
+.activity-plex-item .activity-plex-art { position: relative; }
+.activity-plex-item .activity-plex-art img { transition: transform .18s ease; }
+.activity-plex-item:hover .activity-plex-art img { transform: scale(1.04); }
+.activity-plex-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.activity-plex-item[aria-pressed="true"] .activity-plex-art { box-shadow: 0 0 0 2px var(--accent); }
+.activity-plex-item .activity-plex-name { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 1; }
+.activity-plex-item .activity-plex-sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.activity-plex-progress { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 3px; border-radius: 2px; background: rgb(0 0 0 / .5); overflow: hidden; }
+.activity-plex-progress > span { display: block; height: 100%; background: var(--accent); }
+.activity-plex-seen { position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .activity-plex-item .activity-plex-art img { transition: none; } .activity-plex-item:hover .activity-plex-art img { transform: none; } }
+.activity-plex-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.activity-plex-filters:not(:has(> :not(.hidden))) { display: none; }
+.activity-plex-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .activity-plex-tools.hidden, .activity-plex-kinds.hidden, .activity-plex-more.hidden { display: none; }
 .activity-plex-tools select { width: auto; max-width: 200px; }
 .activity-plex-tools .activity-plex-tab[aria-pressed="true"] { background: var(--bg-active); color: var(--header-primary); border-color: var(--accent); }
 .activity-plex-kinds { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .activity-plex-more { align-self: center; flex: none; }
-.activity-plex-group { grid-column: 1 / -1; padding: 6px 2px 0; color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.activity-plex-group:first-child { padding-top: 0; }
 .activity-plex-wide {
   flex: none;
   display: grid;
@@ -8344,14 +8402,25 @@ html[data-fit="slim"] .activity-plex-wide { display: none; }
 .activity-plex-episode-summary { display: none; color: var(--text-muted); font-size: 12px; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #modal-activities.plex-wide { width: min(1180px, calc(100vw - 48px)); height: min(880px, calc(100vh - 48px)); max-height: none; }
 #modal-activities.plex-wide > p,
-#modal-activities.plex-wide > .activity-cards,
-#modal-activities.plex-wide .activity-setup-watch > :not(.activity-plex) { display: none; }
+#modal-activities.plex-wide .activity-setup-watch > .setting-sub { display: none; }
+#modal-activities.plex-wide:not(.pinned) > .activity-cards { display: flex; gap: 8px; }
+#modal-activities.plex-wide .activity-card { display: flex; width: auto; height: 40px; min-height: 0; flex-direction: row; align-items: center; gap: 8px; padding: 4px 16px 4px 6px; border-radius: var(--radius-pill); }
+#modal-activities.plex-wide .activity-card-icon { width: 30px; height: 30px; margin: 0; }
+#modal-activities.plex-wide .activity-card-blurb { display: none; }
+#modal-activities.plex-wide .activity-card-name { font-size: 13px; }
+html:root #modal-activities.plex-wide .activity-card[aria-checked="true"]::after { display: none !important; }
+#modal-activities.plex-wide:not(.pinned-plex) .activity-setup-watch > .field-label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; }
 #modal-activities.plex-wide .activity-setup.watching { flex: 1; height: auto; max-height: none; min-height: 0; overflow: hidden; }
 #modal-activities.plex-wide .activity-setup-watch { flex: 1; min-height: 0; }
 #modal-activities.plex-wide .activity-plex { flex: 1; min-height: 0; margin-top: 0; padding-top: 0; border-top: 0; gap: 12px; }
 #modal-activities.plex-wide .activity-plex-head .activity-setup-title { font-size: 16px; }
 #modal-activities.plex-wide .activity-plex-items { flex: 1; max-height: none; min-height: 0; align-content: start; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 12px; font-size: 13px; }
 #modal-activities.plex-wide .activity-plex-item { font-size: 13px; }
+#modal-activities.plex-wide .activity-plex-find input { height: 44px; padding-left: 44px; font-size: 15px; }
+#modal-activities.plex-wide .activity-plex-places .activity-plex-tab { height: 32px; padding: 0 14px; font-size: 13px; }
+#modal-activities.plex-wide .activity-plex-rows { flex: 1; max-height: none; min-height: 0; gap: 22px; }
+#modal-activities.plex-wide .activity-plex-row-title { font-size: 17px; }
+#modal-activities.plex-wide .activity-plex-strip { grid-auto-columns: 136px; gap: 14px; }
 #modal-activities.plex-wide .activity-plex-show { flex: 1; }
 #modal-activities.plex-wide .activity-plex-show-art { width: 48px; }
 #modal-activities.plex-wide .activity-plex-show-title { font-size: 19px; }

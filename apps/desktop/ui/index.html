@@ -818,18 +818,27 @@
               <button class="btn-link activity-plex-remember hidden" id="activity-plex-remember" type="button" data-i18n="ui.open-here-next-time">Open here next time</button>
               <button class="activity-plex-wide hidden" id="activity-plex-wide" type="button" title="Bigger view" aria-label="Bigger view" aria-pressed="false" data-i18n-title="ui.bigger-view" data-i18n-aria-label="ui.bigger-view"></button>
             </div>
-            <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
-            <input class="hidden" id="activity-plex-search" type="search" placeholder="Search this server" data-i18n-placeholder="ui.search-this-server" spellcheck="false" autocomplete="off" />
-            <div class="activity-plex-tools hidden" id="activity-plex-tools">
-              <select id="activity-plex-sort" aria-label="Sort by" data-i18n-aria-label="ui.sort-by">
-                <option value="title" data-i18n="ui.plex-sort-title">Title</option>
-                <option value="added" data-i18n="ui.plex-sort-added">Recently added</option>
-                <option value="released" data-i18n="ui.plex-sort-released">Release date</option>
-                <option value="watched" data-i18n="ui.plex-sort-watched">Recently watched</option>
-              </select>
-              <button class="activity-plex-tab" id="activity-plex-unwatched" type="button" aria-pressed="false" data-i18n="ui.plex-unwatched">Unwatched</button>
+            <div class="activity-plex-bar">
+              <div class="activity-plex-find hidden" id="activity-plex-find">
+                <span class="activity-plex-find-icon" id="activity-plex-find-icon" aria-hidden="true"></span>
+                <input id="activity-plex-search" type="search" placeholder="Search movies and shows" aria-label="Search movies and shows" data-i18n-placeholder="ui.search-movies-and-shows" data-i18n-aria-label="ui.search-movies-and-shows" spellcheck="false" autocomplete="off" enterkeyhint="search" />
+              </div>
+              <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
             </div>
-            <div class="activity-plex-kinds hidden" id="activity-plex-kinds" role="tablist" aria-label="Show only" data-i18n-aria-label="ui.show-only"></div>
+            <div class="activity-plex-filters">
+              <div class="activity-plex-kinds hidden" id="activity-plex-kinds" role="tablist" aria-label="Show only" data-i18n-aria-label="ui.show-only"></div>
+              <div class="activity-plex-tools hidden" id="activity-plex-tools">
+                <select id="activity-plex-sort" aria-label="Sort by" data-i18n-aria-label="ui.sort-by">
+                  <option value="match" data-i18n="ui.plex-sort-match">Best match</option>
+                  <option value="title" data-i18n="ui.plex-sort-title">Title</option>
+                  <option value="added" data-i18n="ui.plex-sort-added">Recently added</option>
+                  <option value="released" data-i18n="ui.plex-sort-released">Release date</option>
+                  <option value="watched" data-i18n="ui.plex-sort-watched">Recently watched</option>
+                </select>
+                <button class="activity-plex-tab" id="activity-plex-unwatched" type="button" aria-pressed="false" data-i18n="ui.plex-unwatched">Unwatched</button>
+              </div>
+            </div>
+            <div class="activity-plex-rows hidden" id="activity-plex-rows"></div>
             <ul class="activity-plex-items hidden" id="activity-plex-items"></ul>
             <button class="btn-secondary btn-small activity-plex-more hidden" id="activity-plex-more" type="button" data-i18n="ui.plex-show-more">Show more</button>
             <div class="activity-plex-show hidden" id="activity-plex-show">

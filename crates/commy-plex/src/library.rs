@@ -5,7 +5,7 @@ use crate::encode::{component, query};
 use crate::{PlexError, PlexResult};
 
 pub const PAGE_SIZE: u32 = 60;
-const SEARCH_LIMIT: &str = "20";
+const SEARCH_LIMIT: &str = "40";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Section {
@@ -145,6 +145,18 @@ pub struct Item {
     pub grandparent_rating_key: Option<String>,
     #[serde(default)]
     pub parent_title: Option<String>,
+    #[serde(default)]
+    pub title_sort: Option<String>,
+    #[serde(default)]
+    pub added_at: Option<i64>,
+    #[serde(default)]
+    pub last_viewed_at: Option<i64>,
+    #[serde(default)]
+    pub originally_available_at: Option<String>,
+    #[serde(default)]
+    pub view_count: Option<u32>,
+    #[serde(default)]
+    pub viewed_leaf_count: Option<u32>,
     #[serde(default, rename = "Media")]
     pub media: Vec<Media>,
 }
@@ -203,6 +215,26 @@ impl Item {
             ItemKind::Episode => 3,
             ItemKind::Other => 4,
         }
+    }
+
+    pub fn watched(&self) -> bool {
+        match self.kind() {
+            ItemKind::Show | ItemKind::Season => self.leaf_count.is_some_and(|all| all > 0 && self.viewed_leaf_count.unwrap_or(0) >= all),
+            _ => self.view_count.unwrap_or(0) > 0,
+        }
+    }
+
+    pub fn order_by(&self, other: &Item, sort: Sort) -> std::cmp::Ordering {
+        match sort {
+            Sort::Title => self.sort_title().cmp(&other.sort_title()),
+            Sort::Added => other.added_at.cmp(&self.added_at),
+            Sort::Released => (&other.originally_available_at, other.year).cmp(&(&self.originally_available_at, self.year)),
+            Sort::Watched => other.last_viewed_at.cmp(&self.last_viewed_at),
+        }
+    }
+
+    fn sort_title(&self) -> String {
+        self.title_sort.as_deref().unwrap_or(&self.title).to_lowercase()
     }
 
     pub fn artwork(&self) -> Option<&str> {
@@ -423,7 +455,7 @@ mod tests {
         assert!(watched.ends_with("&sort=lastViewedAt%3Adesc"), "{watched}");
         assert!(children(&device, base, "t", "901").url.ends_with("/library/metadata/901/children"));
         assert!(item(&device, base, "t", "../x").url.ends_with("/library/metadata/..%2Fx"));
-        assert!(search(&device, base, "t", "night train").url.ends_with("/hubs/search?query=night%20train&limit=20"));
+        assert!(search(&device, base, "t", "night train").url.ends_with("/hubs/search?query=night%20train&limit=40"));
         assert!(continue_watching(&device, base, "t").url.ends_with("/hubs/continueWatching/items"));
     }
 

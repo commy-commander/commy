@@ -9,6 +9,7 @@ pub const SIGNED_OUT: &str = "Sign in with Plex first";
 pub const SIGN_IN_EXPIRED: &str = "Your Plex sign-in has expired. Sign in with Plex again.";
 pub const NO_ACCESS: &str = "Plex won't let this account stream from that server right now. Away from the server's home network, Plex asks for the server owner's Plex Pass or your own Remote Watch Pass.";
 pub const UNREACHABLE: &str = "Commy couldn't reach that Plex server";
+pub const SLOW: &str = "Plex is taking a long time to answer. Try again in a moment.";
 pub const NOT_SHARED: &str = "This Plex account can't see that server. Ask the host to share the library with you in Plex.";
 pub const GONE: &str = "That title is no longer on the server";
 pub const CANT_PLAY: &str = "Commy can't play that title";
@@ -61,6 +62,7 @@ pub struct ItemView {
     pub episodes: Option<u32>,
     pub show_key: Option<String>,
     pub show_title: Option<String>,
+    pub watched: bool,
 }
 
 #[derive(Debug, Serialize, Default, PartialEq)]
@@ -165,7 +167,13 @@ pub enum Place {
     },
     Continue,
     Children { key: String },
-    Search { text: String },
+    Search {
+        text: String,
+        #[serde(default)]
+        sort: Option<library::Sort>,
+        #[serde(default)]
+        unwatched: bool,
+    },
 }
 
 pub fn kind_name(kind: ItemKind) -> &'static str {
@@ -198,7 +206,7 @@ pub fn place_request(device: &Device, base: &str, token: &str, place: &Place) ->
         }
         Place::Continue => library::continue_watching(device, base, token),
         Place::Children { key } => library::children(device, base, token, key),
-        Place::Search { text } => library::search(device, base, token, text),
+        Place::Search { text, .. } => library::search(device, base, token, text),
     }
 }
 
@@ -220,12 +228,16 @@ pub fn item_view(item: &Item, art: Option<String>, still: Option<String>) -> Ite
         episodes: item.leaf_count,
         show_key: item.show_key().map(str::to_string),
         show_title: item.show_title().map(str::to_string),
+        watched: item.watched(),
     }
 }
 
-fn ranked_for_search(items: Vec<Item>) -> Vec<Item> {
+fn ranked_for_search(items: Vec<Item>, sort: Option<library::Sort>, unwatched: bool) -> Vec<Item> {
     let mut seen = std::collections::HashSet::new();
-    let mut items: Vec<Item> = items.into_iter().filter(|item| seen.insert(item.rating_key.clone())).collect();
+    let mut items: Vec<Item> = items.into_iter().filter(|item| seen.insert(item.rating_key.clone()) && !(unwatched && item.watched())).collect();
+    if let Some(sort) = sort {
+        items.sort_by(|a, b| a.order_by(b, sort));
+    }
     items.sort_by_key(Item::search_rank);
     items
 }
@@ -237,8 +249,8 @@ pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str) -> Option<Strin
         return Ok(BrowseView { sections, items: Vec::new(), more: false });
     }
     let mut items = library::parse_items(body).map_err(|e| e.to_string())?;
-    if matches!(place, Place::Search { .. }) {
-        items = ranked_for_search(items);
+    if let Place::Search { sort, unwatched, .. } = place {
+        items = ranked_for_search(items, *sort, *unwatched);
     }
     let view = |item: &Item| {
         let still = if item.kind() == ItemKind::Episode { item.thumb.as_deref().and_then(&art) } else { None };
@@ -310,7 +322,9 @@ mod tests {
         let sorted: Place = serde_json::from_str(r#"{"at":"library","key":"2","start":0,"sort":"added","unwatched":true,"shows":true}"#).unwrap();
         assert_eq!(sorted, Place::Library { key: "2".into(), start: Some(0), sort: library::Sort::Added, unwatched: true, shows: true });
         assert!(serde_json::from_str::<Place>(r#"{"at":"library","key":"2","sort":"bogus"}"#).is_err(), "only known sorts reach Plex");
-        assert_eq!(serde_json::from_str::<Place>(r#"{"at":"search","text":"night"}"#).unwrap(), Place::Search { text: "night".into() });
+        assert_eq!(serde_json::from_str::<Place>(r#"{"at":"search","text":"night"}"#).unwrap(), Place::Search { text: "night".into(), sort: None, unwatched: false });
+        let filtered: Place = serde_json::from_str(r#"{"at":"search","text":"night","sort":"added","unwatched":true}"#).unwrap();
+        assert_eq!(filtered, Place::Search { text: "night".into(), sort: Some(library::Sort::Added), unwatched: true });
         assert_eq!(serde_json::from_str::<Place>(r#"{"at":"continue"}"#).unwrap(), Place::Continue);
         let request = place_request(&sample(), "https://a.plex.direct:32400", "t", &place);
         assert!(request.url.starts_with("https://a.plex.direct:32400/library/sections/1/all"));
@@ -333,13 +347,37 @@ mod tests {
     }
 
     #[test]
+    fn search_results_can_be_sorted_and_left_to_unwatched_titles() {
+        let body = r#"{"MediaContainer":{"Hub":[
+          {"type":"movie","Metadata":[
+            {"ratingKey":"1","type":"movie","title":"The Bridge","titleSort":"Bridge","addedAt":100,"originallyAvailableAt":"2019-03-01","year":2019,"viewCount":2,"lastViewedAt":900},
+            {"ratingKey":"2","type":"movie","title":"Anchor","addedAt":300,"originallyAvailableAt":"2021-06-01","year":2021},
+            {"ratingKey":"3","type":"movie","title":"Cove","addedAt":200,"year":2020,"lastViewedAt":500}]},
+          {"type":"show","Metadata":[
+            {"ratingKey":"10","type":"show","title":"Zephyr","leafCount":8,"viewedLeafCount":8,"addedAt":50},
+            {"ratingKey":"11","type":"show","title":"Bay","leafCount":8,"viewedLeafCount":3,"addedAt":10}]}]}}"#;
+        let keys = |sort: Option<library::Sort>, unwatched: bool| {
+            let view = browse_view(body, &Place::Search { text: "x".into(), sort, unwatched }, |_| None).unwrap();
+            view.items.iter().map(|i| i.key.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(keys(None, false), ["10", "11", "1", "2", "3"], "Plex's own order, shows first");
+        assert_eq!(keys(Some(library::Sort::Title), false), ["11", "10", "2", "1", "3"], "titleSort leaves out The");
+        assert_eq!(keys(Some(library::Sort::Added), false), ["10", "11", "2", "3", "1"]);
+        assert_eq!(keys(Some(library::Sort::Released), false), ["10", "11", "2", "1", "3"]);
+        assert_eq!(keys(Some(library::Sort::Watched), false), ["10", "11", "1", "3", "2"]);
+        assert_eq!(keys(None, true), ["11", "2", "3"], "watched movies and fully watched shows drop out");
+        let view = browse_view(body, &Place::Search { text: "x".into(), sort: None, unwatched: false }, |_| None).unwrap();
+        assert_eq!(view.items.iter().map(|i| i.watched).collect::<Vec<_>>(), [true, false, true, false, false]);
+    }
+
+    #[test]
     fn search_puts_shows_first_then_movies_then_episodes() {
         let body = r#"{"MediaContainer":{"Hub":[
           {"type":"episode","Metadata":[{"ratingKey":"21","type":"episode","title":"Harbor Night","grandparentTitle":"Harbor Lights","grandparentRatingKey":"300","parentIndex":1,"index":4,"thumb":"/e.jpg","grandparentThumb":"/s.jpg"}]},
           {"type":"movie","Metadata":[{"ratingKey":"7","type":"movie","title":"Harbor","year":2001}]},
           {"type":"season","Metadata":[{"ratingKey":"20","type":"season","title":"Season 1","parentRatingKey":"300","parentTitle":"Harbor Lights"}]},
           {"type":"show","Metadata":[{"ratingKey":"300","type":"show","title":"Harbor Lights","leafCount":16},{"ratingKey":"7","type":"movie","title":"Harbor"}]}]}}"#;
-        let place = Place::Search { text: "harbor".into() };
+        let place = Place::Search { text: "harbor".into(), sort: None, unwatched: false };
         let view = browse_view(body, &place, |thumb| Some(format!("art:{thumb}"))).unwrap();
         assert_eq!(view.items.iter().map(|i| i.kind).collect::<Vec<_>>(), ["show", "movie", "season", "episode"]);
         assert_eq!(view.items[0].episodes, Some(16));

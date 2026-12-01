@@ -52,6 +52,22 @@ impl Server {
         order
     }
 
+    pub fn probe_rounds(&self) -> Vec<Vec<&Connection>> {
+        let mut rounds: Vec<Vec<&Connection>> = Vec::new();
+        let mut last = None;
+        for connection in self.connection_order() {
+            let round = (connection.relay, connection.protocol != "https");
+            if last != Some(round) {
+                rounds.push(Vec::new());
+                last = Some(round);
+            }
+            if let Some(current) = rounds.last_mut() {
+                current.push(connection);
+            }
+        }
+        rounds
+    }
+
     pub fn token<'a>(&'a self, account_token: &'a str) -> &'a str {
         self.access_token.as_deref().filter(|t| !t.is_empty()).unwrap_or(account_token)
     }
@@ -108,6 +124,20 @@ mod tests {
                 "https://52-1-2-3.5f2c.plex.direct:32400",
                 "http://192.168.1.9:32400",
                 "https://52-1-2-4.5f2c.plex.direct:8443",
+            ]
+        );
+    }
+
+    #[test]
+    fn secure_direct_addresses_are_tried_together_before_plain_local_and_then_relay() {
+        let servers = parse_servers(BODY).unwrap();
+        let rounds: Vec<Vec<&str>> = servers[0].probe_rounds().iter().map(|round| round.iter().map(|c| c.uri.as_str()).collect()).collect();
+        assert_eq!(
+            rounds,
+            [
+                vec!["https://192-168-1-9.5f2c.plex.direct:32400", "https://52-1-2-3.5f2c.plex.direct:32400"],
+                vec!["http://192.168.1.9:32400"],
+                vec!["https://52-1-2-4.5f2c.plex.direct:8443"],
             ]
         );
     }

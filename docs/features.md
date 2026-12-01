@@ -52,7 +52,9 @@
   an "Up next" queue anyone who joined can add to, a small player that keeps
   going while you chat, and the video turned down while people talk. YouTube
   only loads for each person after they choose to load it. Works with Plex:
-  pick a movie or episode from a Plex library and everyone who joins streams
+  browse your libraries as rows of posters, search them with filters for
+  shows, movies, episodes, sort order and unwatched titles, pick a movie or
+  episode, and everyone who joins streams
   it from that server with their own Plex sign-in, on desktop, phone or the
   web app. Commy only shares which title is playing, never the Plex sign-in;
   your own devices pick up your Plex sign-in through end-to-end encrypted sync,

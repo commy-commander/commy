@@ -15,6 +15,7 @@ const PRODUCT: &str = "Commy";
 const PLATFORM: &str = "Web";
 const REQUEST_WAIT_MS: u32 = 12_000;
 const PROBE_WAIT_MS: u32 = 4_000;
+const BROWSE_WAIT_MS: u32 = 30_000;
 
 #[derive(Clone)]
 pub(super) struct Reached {
@@ -228,7 +229,7 @@ impl Session {
     async fn plex_browse(&self, server: &str, place: &Place) -> Result<BrowseView, String> {
         let device = self.plex_device();
         let at = self.plex_reach(&device, server).await?;
-        let body = self.plex_send(view::place_request(&device, &at.base, &at.token, place), REQUEST_WAIT_MS).await?;
+        let body = self.plex_send(view::place_request(&device, &at.base, &at.token, place), BROWSE_WAIT_MS).await?;
         view::browse_view(&body, place, |thumb| Some(plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
     }
 

@@ -1,7 +1,8 @@
 use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
 use commy_plex as plex;
-use commy_plex::view::{self, BrowseView, Place, PlayChoice, PlayView, ServerView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
+use commy_plex::view::{self, BrowseView, Place, PlayChoice, PlayView, ServerView, SignInStart, NOT_SHARED, SIGNED_OUT, SLOW, UNREACHABLE};
+use n0_future::{FuturesUnordered, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ const DEVICE_FILE: &str = "plex-device.txt";
 const PRODUCT: &str = "Commy";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
+const BROWSE_TIMEOUT: Duration = Duration::from_secs(30);
 const EXIT_WAIT: Duration = Duration::from_secs(2);
 pub const SCHEME: &str = "commy-plex";
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(30);
@@ -149,11 +151,32 @@ async fn send(http: &reqwest::Client, request: plex::Request, timeout: Duration)
         plex::Method::Put => http.put(&request.url),
     };
     let builder = request.headers.iter().fold(builder.timeout(timeout), |b, (name, value)| b.header(name, value));
-    let response = builder.send().await.map_err(|_| UNREACHABLE.to_string())?;
+    let response = builder.send().await.map_err(|e| sent_error(&e))?;
     if !response.status().is_success() {
         return Err(view::failure(response.status().as_u16()));
     }
-    response.text().await.map_err(|_| UNREACHABLE.to_string())
+    response.text().await.map_err(|e| sent_error(&e))
+}
+
+fn sent_error(error: &reqwest::Error) -> String {
+    if error.is_timeout() { SLOW } else { UNREACHABLE }.to_string()
+}
+
+async fn first_answer(http: &reqwest::Client, device: &plex::Device, token: &str, round: Vec<&plex::Connection>) -> Option<String> {
+    let mut probes: FuturesUnordered<_> = round
+        .into_iter()
+        .map(|connection| {
+            let request = plex::identity(device, &connection.uri, token);
+            let base = connection.uri.trim_end_matches('/').to_string();
+            async move { (base, send(http, request, PROBE_TIMEOUT).await.is_ok()) }
+        })
+        .collect();
+    while let Some((base, answered)) = probes.next().await {
+        if answered {
+            return Some(base);
+        }
+    }
+    None
 }
 
 async fn servers(http: &reqwest::Client, device: &plex::Device, token: &str) -> Result<Vec<plex::Server>, String> {
@@ -169,9 +192,9 @@ async fn reach(http: &reqwest::Client, device: &plex::Device, dir: &Path, server
     let all = servers(http, device, &account).await?;
     let server = all.iter().find(|s| s.id == server_id).ok_or_else(|| NOT_SHARED.to_string())?;
     let token = server.token(&account).to_string();
-    for connection in server.connection_order() {
-        if send(http, plex::identity(device, &connection.uri, &token), PROBE_TIMEOUT).await.is_ok() {
-            let found = Reached { base: connection.uri.trim_end_matches('/').to_string(), token };
+    for round in server.probe_rounds() {
+        if let Some(base) = first_answer(http, device, &token, round).await {
+            let found = Reached { base, token };
             reached().lock_or_recover().insert(server_id.to_string(), found.clone());
             return Ok(found);
         }
@@ -303,8 +326,15 @@ fn worth_retrying<T>(result: &Result<T, String>, server: &str) -> bool {
 
 async fn browse_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, place: &Place) -> Result<BrowseView, String> {
     let at = reach(http, device, dir, server).await?;
-    let body = send(http, view::place_request(device, &at.base, &at.token, place), REQUEST_TIMEOUT).await?;
+    let body = match send(http, view::place_request(device, &at.base, &at.token, place), BROWSE_TIMEOUT).await {
+        Err(e) if e == SLOW => return Err(still_there(http, device, &at).await.unwrap_or(e)),
+        other => other?,
+    };
     view::browse_view(&body, place, |thumb| proxied(server, &at, &plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
+}
+
+async fn still_there(http: &reqwest::Client, device: &plex::Device, at: &Reached) -> Option<String> {
+    send(http, plex::identity(device, &at.base, &at.token), PROBE_TIMEOUT).await.err().map(|_| UNREACHABLE.to_string())
 }
 
 async fn stop_recorded(http: &reqwest::Client, device: &plex::Device, dir: &Path, keep: &str) {
@@ -419,7 +449,7 @@ pub async fn plex_play(
     let dir = data_dir(&app)?;
     let device = device(&handle, &dir);
     let choice = choice.unwrap_or_default();
-    let first = play_once(&app.http, &device, &dir, &server, &item, choice).await;
+    let first = play_once(&app.http, &device, &dir, &server, &item, choice).await.map_err(|e| if e == SLOW { UNREACHABLE.to_string() } else { e });
     if worth_retrying(&first, &server) {
         return play_once(&app.http, &device, &dir, &server, &item, choice).await;
     }
