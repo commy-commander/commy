@@ -21031,6 +21031,10 @@ function inBrowserApp() {
   return document.documentElement.classList.contains("web-app");
 }
 
+function webDirectNote(listening) {
+  return listening ? t("ui.direct-song-links-play-in-the-commy-desktop") : WEB_DIRECT_LINK_NOTE;
+}
+
 function freshYouTubeView() {
   return { frame: null, video: null, ready: false, seen: null, settling: 0, title: null, error: null, greeter: null, volume: null, origin: YOUTUBE_ORIGIN, played: false, endedAt: null };
 }
@@ -21279,7 +21283,7 @@ function addToActivityQueue() {
   const source = queueSourceFrom(field.value, !inBrowserApp(), listening);
   if (!source) {
     const direct = listening ? isListenLink(field.value.trim()) : isVideoLink(field.value.trim());
-    toast(inBrowserApp() && direct ? WEB_DIRECT_LINK_NOTE : listening ? t("ui.paste-a-youtube-link-or-a-direct-song-link") : t("ui.paste-a-youtube-link-or-a-direct-https"));
+    toast(inBrowserApp() && direct ? webDirectNote(listening) : listening ? t("ui.paste-a-youtube-link-or-a-direct-song-link") : t("ui.paste-a-youtube-link-or-a-direct-https"));
     return;
   }
   field.value = "";
@@ -21958,7 +21962,7 @@ function renderActivityWatch(run, me) {
     const blocked = kind === "link" && inBrowserApp();
     $("activity-video").controls = isParticipant(run, me);
     if (!blocked) loadActivityVideo(run);
-    showActivityScreenNote(blocked ? WEB_DIRECT_LINK_NOTE : "", false);
+    showActivityScreenNote(blocked ? webDirectNote(run.kind === "listen") : "", false);
   }
   renderActivitySyncLabel(run);
 }
@@ -23359,7 +23363,7 @@ function renderActivityPicker() {
     card.setAttribute("aria-checked", String(kind.key === activityUi.pick));
     card.appendChild(el("span", "activity-card-icon")).appendChild(svgIcon(kind.icon, 22));
     card.appendChild(el("span", "activity-card-name", kind.name));
-    card.appendChild(el("span", "activity-card-blurb", kind.blurb));
+    card.appendChild(el("span", "activity-card-blurb", inBrowserApp() && kind.webBlurb ? kind.webBlurb : kind.blurb));
     card.onclick = () => {
       activityUi.pick = kind.key;
       renderActivityPicker();
@@ -23411,7 +23415,8 @@ function paintWatchSetup(listening) {
   const input = $("activity-link-input");
   const note = $("activity-watch-note");
   label.textContent = listening ? t("ui.song-link") : t("ui.video-link");
-  input.placeholder = listening ? t("ui.a-youtube-link-or-https-ending-in-mp3") : t("ui.a-youtube-link-or-https-ending-in-mp4");
+  if (listening && inBrowserApp()) input.placeholder = t("ui.a-youtube-link-to-a-song");
+  else input.placeholder = listening ? t("ui.a-youtube-link-or-https-ending-in-mp3") : t("ui.a-youtube-link-or-https-ending-in-mp4");
   note.textContent = listening ? t("ui.youtube-loads-for-each-person-only-after-songs") : t("ui.youtube-loads-for-each-person-only-after");
 }
 
@@ -23465,7 +23470,7 @@ function pickedActivity() {
     const youtube = youtubeVideoId(url);
     if (youtube) return makeActivity(pick, activityMe(), now, id, watchYouTubeSource(youtube));
     if (!(listening ? isListenLink(url) : isVideoLink(url))) throw new Error(listening ? t("ui.paste-a-youtube-link-or-a-direct-song-link") : t("ui.paste-a-youtube-link-or-a-direct-https"));
-    if (inBrowserApp()) throw new Error(WEB_DIRECT_LINK_NOTE);
+    if (inBrowserApp()) throw new Error(webDirectNote(listening));
     return makeActivity(pick, activityMe(), now, id, watchLinkSource(url));
   }
   if (activityUi.chip) return makeActivity(pick, activityMe(), now, id, watchAttachmentSource(activityUi.chip));

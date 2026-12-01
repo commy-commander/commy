@@ -8170,6 +8170,8 @@ html:not([data-fit="slim"]) #modal-create-channel #create-channel-kinds { max-he
 .create-activity-picks .kind-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .create-activity-picks .kind-option { padding-left: 14px; margin: 0; }
 #modal-activities.pinned .activity-cards { display: none; }
+html:not([data-fit="slim"]) #modal-activities:not(.plex-wide) { max-height: calc(100dvh - 32px); }
+html:not([data-fit="slim"]) #modal-activities:not(.plex-wide) > .activity-setup { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 #modal-activities.pinned-plex .activity-setup-watch > .field-label,
 #modal-activities.pinned-plex .activity-setup-watch > .activity-chips,
 #modal-activities.pinned-plex .activity-setup-watch > .setting-sub { display: none; }
@@ -9474,6 +9476,8 @@ body.mobile-app :is(.channel-scroll, .members, .eb-body, .gif-grid, .emoji-grid)
 body.mobile-app .eb-foot { display: none; }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop { bottom: auto; height: var(--app-height, 100dvh); }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app .modal-backdrop > .modal { max-height: calc(var(--app-height, 100dvh) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities:not(.plex-wide) { max-height: calc(var(--app-height, 100dvh) - 24px); }
+html.keyboard-up body.mobile-app #modal-activities > .activity-cards { display: none; }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide { height: auto; max-height: calc(var(--app-height, 100dvh) - 24px); overflow: hidden auto; scroll-padding: 16px; }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; overflow: visible; }
 html:not([data-fit="slim"]).keyboard-up body.mobile-app #modal-activities.plex-wide #activity-plex-items { flex: none; min-height: 280px; }

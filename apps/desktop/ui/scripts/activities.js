@@ -1,6 +1,6 @@
 const ACTIVITY_KINDS = [
-  { key: "watch", get name() { return t("ui.watch-together"); }, get blurb() { return t("ui.play-a-youtube-link-a-video-link-or-an"); }, icon: "movie", get pill() { return t("ui.watch"); } },
-  { key: "listen", get name() { return t("ui.listen-together"); }, get blurb() { return t("ui.play-songs-from-youtube-a-link-or-an"); }, icon: "music", get pill() { return t("ui.listen"); } },
+  { key: "watch", get name() { return t("ui.watch-together"); }, get blurb() { return t("ui.play-a-youtube-link-a-video-link-or-an"); }, icon: "movie", get pill() { return t("ui.watch"); }, get webBlurb() { return t("ui.play-a-youtube-link-or-an-attached-video"); } },
+  { key: "listen", get name() { return t("ui.listen-together"); }, get blurb() { return t("ui.play-songs-from-youtube-a-link-or-an"); }, icon: "music", get pill() { return t("ui.listen"); }, get webBlurb() { return t("ui.play-songs-from-youtube-or-an-attached"); } },
   { key: "trivia", get name() { return t("ui.trivia-night"); }, get blurb() { return t("ui.everyone-answers-on-a-timer-and-the"); }, icon: "trophy", get pill() { return t("ui.trivia"); } },
   { key: "tictactoe", get name() { return t("ui.tic-tac-toe"); }, get blurb() { return t("ui.two-play-everyone-else-in-the-channel"); }, icon: "gamepad", get pill() { return t("ui.game"); }, retired: true },
 ];

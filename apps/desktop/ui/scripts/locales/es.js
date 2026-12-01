@@ -3491,6 +3491,10 @@ const LOCALE_ES = {
   "ui.play-again": "Jugar otra vez",
   "ui.no-videos-are-attached-in-the-open": "No hay vídeos adjuntos en el canal abierto",
   "ui.no-songs-are-attached-in-the-open": "No hay canciones adjuntas en el canal abierto",
+  "ui.play-a-youtube-link-or-an-attached-video": "Pon un enlace de YouTube o un vídeo adjunto para verlo juntos",
+  "ui.play-songs-from-youtube-or-an-attached": "Pon canciones de YouTube o de un archivo adjunto. Cualquiera aquí puede añadir a la cola.",
+  "ui.direct-song-links-play-in-the-commy-desktop": "Los enlaces directos a canciones se reproducen en la app de escritorio de Commy. Aquí funcionan los enlaces de YouTube y las canciones adjuntas.",
+  "ui.a-youtube-link-to-a-song": "Un enlace de YouTube a una canción",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

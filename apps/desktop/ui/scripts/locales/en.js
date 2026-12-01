@@ -3491,6 +3491,10 @@ const LOCALE_EN = {
   "ui.play-again": "Play again",
   "ui.no-videos-are-attached-in-the-open": "No videos are attached in the open channel",
   "ui.no-songs-are-attached-in-the-open": "No songs are attached in the open channel",
+  "ui.play-a-youtube-link-or-an-attached-video": "Play a YouTube link or an attached video together",
+  "ui.play-songs-from-youtube-or-an-attached": "Play songs from YouTube or an attached file. Anyone here can add to the queue.",
+  "ui.direct-song-links-play-in-the-commy-desktop": "Direct song links play in the Commy desktop app. YouTube links and attached songs work here.",
+  "ui.a-youtube-link-to-a-song": "A YouTube link to a song",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);
