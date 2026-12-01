@@ -46,6 +46,8 @@ const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", pres
 const PLEX_ROOM = room => [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: room }, { tap: "Create Channel" }, { tap: room }];
 const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn: true, optional: true }, { see: "Search movies and shows", within: 60000 }];
 const PLEX_SHOW = [...PLEX_SIGN_IN, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
+const PLEX_ROWS = (search, show, unwatched = true) => [...PLEX_SIGN_IN, { see: "See all", within: 30000 }, { tap: "See all" }, { tap: "Home" }, { see: "See all", within: 30000 }, { tap: "Search movies and shows" }, { type: search }, { tap: "Shows", within: 15000 }, { choose: "Title" }, ...(unwatched ? [{ tap: "Unwatched" }] : []), { tap: show, within: 15000 }, { see: "Season 1", within: 15000 }];
+const STICKER = "#emoji-pop-sticker-grid .catalog-sticker:not([disabled])";
 const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
 const PLEX_ON_TWIN = room => [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: room, within: SYNC }, { on: "twin", tap: "Browse Plex" }];
@@ -234,8 +236,50 @@ export const FEATURES = [
     prs: [627],
     about: "Pick a new server avatar, move and zoom it, and save it",
     start: "new-server",
-    phone: [...PHONE_SETTINGS, { tap: "Overview" }, { tap: "Change server avatar", file: true }, { see: "Adjust your server avatar" }, { tap: "Save" }],
-    wide: [{ tap: "Server Settings" }, { tap: "Change server avatar", file: true }, { see: "Adjust your server avatar" }, { tap: "Save" }],
+    phone: [...PHONE_SETTINGS, { tap: "Overview" }, { tap: "Change server avatar" }, { tap: "Upload Image", file: true }, { see: "Adjust your server avatar" }, { tap: "Save" }],
+    wide: [{ tap: "Server Settings" }, { tap: "Change server avatar" }, { tap: "Upload Image", file: true }, { see: "Adjust your server avatar" }, { tap: "Save" }],
+  },
+  {
+    id: "server-avatar-gif",
+    prs: [674],
+    about: "Pick a moving GIF as the server avatar; it skips the crop step and keeps moving in settings and the server bar",
+    start: "new-server",
+    phone: [...PHONE_SETTINGS, { tap: "Overview" }, { tap: "Change server avatar" }, { tap: "Upload Image", file: "gif" }, { gone: "Adjust your server avatar" }, { gif: "#overview-icon", within: 15000 }],
+    wide: [{ tap: "Server Settings" }, { tap: "Change server avatar" }, { tap: "Upload Image", file: "gif" }, { gone: "Adjust your server avatar" }, { gif: "#overview-icon", within: 15000 }, { press: "Escape" }, { gif: ".server-icon.active", within: 15000 }],
+  },
+  {
+    id: "server-avatar-sticker",
+    prs: [679],
+    about: "Use a sticker as the server avatar from Use an Emoji, GIF or Sticker",
+    start: "new-server",
+    phone: [...PHONE_SETTINGS, { tap: "Overview" }, { tap: "Change server avatar" }, { tap: "Use an Emoji, GIF or Sticker" }, { tap: "Stickers" }, { tapAny: STICKER, about: "the first sticker", within: 15000 }, { picture: "#overview-icon", within: 15000 }],
+    wide: [{ tap: "Server Settings" }, { tap: "Change server avatar" }, { tap: "Use an Emoji, GIF or Sticker" }, { tap: "Stickers" }, { tapAny: STICKER, about: "the first sticker", within: 15000 }, { picture: "#overview-icon", within: 15000 }],
+  },
+  {
+    id: "channel-emoji-sticker",
+    prs: [679],
+    about: "Lead a new channel's name with a sticker picked from the channel emoji key",
+    start: "new-server",
+    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tapAny: "#create-channel-emoji", about: "the Channel emoji key inside the Channel Name field" }, { tap: "Stickers" }, { tapAny: STICKER, about: "the first sticker", within: 15000 }, { picture: "#create-channel-emoji", within: 15000 }],
+    wide: [{ tap: "Create Channel" }, { tapAny: "#create-channel-emoji", about: "the Channel emoji key inside the Channel Name field" }, { tap: "Stickers" }, { tapAny: STICKER, about: "the first sticker", within: 15000 }, { picture: "#create-channel-emoji", within: 15000 }],
+  },
+  {
+    id: "plex-rows",
+    prs: [675],
+    about: "Open the wide Plex browser, see rows of posters, open a row, then search, filter to shows, sort, show only unwatched and open a series",
+    start: "new-server",
+    needs: ["mock"],
+    phone: [...PHONE_MENU, ...PLEX_ROOM("Plex Rows {stamp}").slice(0, -1), { wait: 3500 }, { tap: "Plex Rows {stamp}", optional: true }, { tap: "Browse Plex" }, ...PLEX_ROWS("harbor", "Harbor Lights")],
+    wide: [...PLEX_ROOM("Plex Rows {stamp}"), { tap: "Browse Plex" }, ...PLEX_ROWS("harbor", "Harbor Lights")],
+  },
+  {
+    id: "plex-rows-real",
+    prs: [675],
+    about: "On a real Plex server, see rows of posters, search for a series, filter to shows, sort by title and open it",
+    start: "new-server",
+    needs: ["plex"],
+    phone: [...PHONE_MENU, ...PLEX_ROOM("Plex Rows {stamp}").slice(0, -1), { wait: 3500 }, { tap: "Plex Rows {stamp}", optional: true }, { tap: "Browse Plex" }, ...PLEX_ROWS("arrested", "Arrested Development", false)],
+    wide: [...PLEX_ROOM("Plex Rows {stamp}"), { tap: "Browse Plex" }, ...PLEX_ROWS("arrested", "Arrested Development", false)],
   },
   {
     id: "bot-store",

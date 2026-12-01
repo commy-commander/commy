@@ -18,10 +18,13 @@ export function describe(step, names) {
   if (step.reload) return "reload the page";
   if (step.back) return "go back";
   if (step.icons) return "the tab and Home Screen icons load and draw";
+  if (step.gif) return `the picture in ${step.gif} is a moving GIF`;
+  if (step.picture) return `a picture shows in ${step.picture}`;
+  if (step.tapAny) return `tap ${step.about || step.tapAny}`;
   if (step.plexSignIn) return "sign in on the Plex page that opened";
   if (step.plays) return "the video plays";
   if (step.gone) return `"${fill(step.gone, names)}" goes away`;
-  if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick ${step.file === "song" ? "a song" : "a picture"}`;
+  if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick ${step.file === "song" ? "a song" : step.file === "gif" ? "a moving GIF" : "a picture"}`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
   if (step.hold) return `press and hold "${fill(step.hold, names)}"`;
   if (step.type) return `type "${fill(step.type, names)}"`;
@@ -32,6 +35,48 @@ export function describe(step, names) {
   if (step.choose) return `choose "${fill(step.choose, names)}"`;
   if (step.turn) return `turn the phone ${step.turn}`;
   return JSON.stringify(step);
+}
+
+export const TWO_FRAME_GIF = "R0lGODlhAgACAPABAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAgAAA/wAAAAIChFEAOw==";
+
+async function markFirst(page, selector, within = 8000) {
+  const until = Date.now() + within;
+  for (;;) {
+    const found = await page.evaluate(selector => {
+      document.querySelectorAll("[data-reach-target]").forEach(node => node.removeAttribute("data-reach-target"));
+      const node = [...document.querySelectorAll(selector)].find(item => item.getClientRects().length && !item.closest(".hidden, [aria-hidden=true], [inert]"));
+      if (!node) return false;
+      node.scrollIntoView({ block: "nearest", inline: "nearest" });
+      node.setAttribute("data-reach-target", "1");
+      return true;
+    }, selector);
+    if (found) return true;
+    if (Date.now() > until) return false;
+    await page.waitForTimeout(1000);
+  }
+}
+
+async function gifShown(page, selector, within = 8000, anyPicture = false) {
+  const until = Date.now() + within;
+  for (;;) {
+    const gif = await page.evaluate(async ({ selector, anyPicture }) => {
+      for (const img of document.querySelectorAll(`:is(${selector}) img`)) {
+        if (!img.getClientRects().length || img.closest(".hidden")) continue;
+        if (anyPicture) {
+          if (img.complete && img.naturalWidth > 0) return true;
+          continue;
+        }
+        try {
+          const bytes = new Uint8Array(await (await fetch(img.currentSrc || img.src)).arrayBuffer());
+          if (String.fromCharCode(...bytes.slice(0, 4)) === "GIF8") return true;
+        } catch {}
+      }
+      return false;
+    }, { selector, anyPicture });
+    if (gif) return true;
+    if (Date.now() > until) return false;
+    await page.waitForTimeout(1000);
+  }
 }
 
 export const SONG_NAME = "reach-song.wav";
@@ -147,6 +192,20 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       if (!await videoPlaying(page, step.within)) return { ok: false, index, step: what, kind: "not-playing", onScreen: await shownNames(page), shot: await screenshotOf(page) };
       continue;
     }
+    if (step.picture) {
+      if (!await gifShown(page, step.picture, step.within, true)) return { ok: false, index, step: what, kind: "no-picture", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.tapAny) {
+      if (!await markFirst(page, step.tapAny, step.within)) return { ok: false, index, step: what, kind: "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      await tapMarked(page, layout, what, step);
+      await page.waitForTimeout(700);
+      continue;
+    }
+    if (step.gif) {
+      if (!await gifShown(page, step.gif, step.within)) return { ok: false, index, step: what, kind: "not-a-gif", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      continue;
+    }
     if (step.icons) {
       const broken = await tabIconProblems(page);
       if (broken.length) return { ok: false, index, step: what, kind: "icon-broken", onScreen: broken, shot: await screenshotOf(page) };
@@ -224,6 +283,11 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       if (!picker) return { ok: false, index, step: what, kind: "no-file-picker", onScreen: await shownNames(page), shot: await screenshotOf(page) };
       if (step.file === "song") {
         await picker.setFiles({ name: SONG_NAME, mimeType: "audio/wav", buffer: songWav() });
+        await page.waitForTimeout(900);
+        continue;
+      }
+      if (step.file === "gif") {
+        await picker.setFiles({ name: "reach-moving.gif", mimeType: "image/gif", buffer: Buffer.from(TWO_FRAME_GIF, "base64") });
         await page.waitForTimeout(900);
         continue;
       }
