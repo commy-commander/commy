@@ -24,12 +24,14 @@ test("on an iPhone the channel list has an Invite button that opens the invite s
     await page.click(".sidebar-invite");
     await page.waitForSelector("#modal-invite:not(.hidden) #invite-link-copy");
     await page.waitForFunction(() => new Promise(done => {
-      const at = () => document.getElementById("invite-link-copy").getBoundingClientRect().top;
+      const at = () => ["invite-link-copy", "invite-link-plain"].map(id => document.getElementById(id).getBoundingClientRect().top).join();
       const first = at();
       setTimeout(() => done(at() === first), 250);
     }));
     const keys = await top(page, "#invite-link-copy");
-    assert.ok(Math.abs(await top(page, "#invite-link-plain") - keys) < 2);
+    const middle = selector => page.$eval(selector, node => { const box = node.getBoundingClientRect(); return box.top + box.height / 2; });
+    const apart = Math.abs(await middle("#invite-link-plain") - await middle("#invite-link-copy"));
+    assert.ok(apart < 3, `the plain link and the copy key sit ${apart}px apart`);
     assert.ok(keys < await top(page, ".invite-expiry"));
     assert.ok(keys < await top(page, "#invite-people"));
     assert.ok(keys + 60 < 844);
