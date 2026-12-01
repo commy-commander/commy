@@ -33,8 +33,8 @@ const ABOUT_ME = [{ tap: "About Me" }, { type: "Reach {stamp}" }, { press: "Tab"
 const PHONE_ABOUT_ME = [{ tap: "About me" }, { type: "Reach {stamp}" }, { tap: "Save" }, { see: "About Me saved" }];
 const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wait: 800 }];
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
-const RENAME = [{ on: "friend", tap: "Settings" }, { on: "friend", tap: "Profile" }, { on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend} {stamp}" }, { on: "friend", press: "Tab" }, { on: "friend", wait: 1500 }];
-const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend}" }, { on: "friend", press: "Tab" }, { on: "friend", wait: 1500 }, { on: "friend", press: "Escape" }];
+const RENAME = [{ on: "friend", tap: "Settings" }, { on: "friend", tap: "Profile" }, { on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend} {stamp}" }, { on: "friend", tap: "Save Changes" }, { on: "friend", wait: 1500 }];
+const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", press: "Control+A" }, { on: "friend", type: "{friend}" }, { on: "friend", tap: "Save Changes" }, { on: "friend", wait: 1500 }, { on: "friend", press: "Escape" }];
 const PLEX_SHOW = [{ tap: "Sign in with Plex" }, { wait: 3000 }, { tap: "Search this server" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 
 const PLEX_ROOM = [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: "Movie Night" }, { tap: "Create Channel" }, { tap: "Movie Night" }];
@@ -232,10 +232,10 @@ export const FEATURES = [
   {
     id: "web-one-tab",
     prs: [584],
-    about: "Reload the web app and go back from Account, and it opens each time",
+    about: "Reload the web app, including while Account is open, and it opens each time",
     needs: ["web"],
     only: ["web"],
-    wide: [{ reload: true }, { see: "Direct Messages", within: 20000 }, { tap: "Settings" }, { tap: "Commy Account" }, { back: true }, { see: "Direct Messages", within: 20000 }],
+    wide: [{ reload: true }, { see: "Direct Messages", within: 20000 }, { tap: "Settings" }, { tap: "Commy Account" }, { reload: true }, { see: "Direct Messages", within: 20000 }],
   },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
   {
@@ -244,7 +244,7 @@ export const FEATURES = [
     about: "Sign in to Plex, find Arrested Development, play its first episode and change the quality",
     start: "new-server",
     needs: ["plex"],
-    phone: [...PHONE_MENU, ...PLEX_ROOM, { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
+    phone: [...PHONE_MENU, ...PLEX_ROOM.slice(0, -1), { wait: 3500 }, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
     wide: [...PLEX_ROOM, { tap: "Browse Plex" }, ...PLEX_SIGN_IN, ...PLEX_PILOT, ...PLEX_QUALITY],
   },
   {

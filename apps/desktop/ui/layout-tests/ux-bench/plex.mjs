@@ -13,9 +13,11 @@ function plexPageOf(context) {
 async function firstShown(page, selectors, within) {
   const until = Date.now() + within;
   for (;;) {
-    for (const selector of selectors) {
-      const found = page.locator(selector).first();
-      if (await found.isVisible().catch(() => false)) return found;
+    for (const frame of page.frames()) {
+      for (const selector of selectors) {
+        const found = frame.locator(selector).first();
+        if (await found.isVisible().catch(() => false)) return found;
+      }
     }
     if (Date.now() > until) return null;
     await page.waitForTimeout(500);
@@ -39,9 +41,15 @@ export async function signInOnPlexPage(context, account, within = 30000) {
   const withEmail = await firstShown(plex, ['button:has-text("Continue with Email")', 'a:has-text("Continue with Email")'], 8000);
   if (withEmail) await withEmail.click();
   const email = await firstShown(plex, ['input[type="email"]', 'input[name="email"]', "#email"], 15000);
-  const password = await firstShown(plex, ['input[type="password"]', "#password"], 5000);
-  if (!email || !password) return "the Plex sign-in page had no email and password fields";
+  if (!email) return "the Plex sign-in page had no email field";
   await email.fill(account.email);
+  let password = await firstShown(plex, ['input[type="password"]', "#password"], 3000);
+  if (!password) {
+    const next = await firstShown(plex, ['button:has-text("Continue")', 'button[type="submit"]'], 3000);
+    if (next) await next.click();
+    password = await firstShown(plex, ['input[type="password"]', "#password"], 10000);
+  }
+  if (!password) return "the Plex sign-in page had no password field";
   await password.fill(account.password);
   const submit = await firstShown(plex, ['button[type="submit"]', 'button:has-text("Sign In")'], 5000);
   if (!submit) return "the Plex sign-in page had no Sign In button";

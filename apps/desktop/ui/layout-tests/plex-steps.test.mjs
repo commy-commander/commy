@@ -28,6 +28,27 @@ test("the Plex sign-in step says what went wrong without a Plex page or account"
   }
 });
 
+test("the Plex sign-in step finds the form inside Plex's sign-in frame", async () => {
+  const browser = await launchBrowser();
+  try {
+    const context = await browser.newContext();
+    const signedIn = [];
+    await context.route("https://app.plex.tv/auth/**", route => route.fulfill({ contentType: "text/html", body: '<!doctype html><title>Plex</title><iframe src="https://app.plex.tv/auth-form/" style="width:400px;height:400px;border:0"></iframe>' }));
+    await context.route("https://app.plex.tv/auth-form/**", route => route.fulfill({ contentType: "text/html", body: `<!doctype html><button id="go">Continue with Email</button><form id="form" hidden><input type="email" name="email"><input type="password" name="password"><button type="submit">Sign In</button></form><script>
+      go.onclick = () => { go.hidden = true; form.hidden = false; };
+      form.onsubmit = e => { e.preventDefault(); parent.postMessage("signed-in:" + form.email.value, "*"); };
+    </script>` }));
+    const plex = await context.newPage();
+    await plex.exposeFunction("sawSignIn", value => signedIn.push(value));
+    await plex.addInitScript(() => window.addEventListener("message", e => window.sawSignIn && window.sawSignIn(String(e.data))));
+    await plex.goto("https://app.plex.tv/auth/#?code=bench");
+    assert.equal(await signInOnPlexPage(context, { email: "bench@example.com", password: "x" }, 5000), null);
+    assert.deepEqual(signedIn, ["signed-in:bench@example.com"]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a video counts as playing only once it has moved past two seconds", async () => {
   const browser = await launchBrowser();
   try {
