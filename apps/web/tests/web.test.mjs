@@ -154,7 +154,7 @@ test("replies cross into the backend as a status line and body", () => {
 test("the page may only talk to its own site, the relay, server file storage, GIF search, the voice downloads and secure sync servers, and frames nothing but the YouTube player", () => {
   const csp = contentSecurityPolicy(relayOrigins("https://relay.commy.chat:8443"));
   assert.match(csp, /default-src 'self'/);
-  assert.match(csp, /connect-src 'self' blob: https:\/\/relay\.commy\.chat:8443 wss:\/\/relay\.commy\.chat:8443 https:\/\/\*\.workers\.dev https:\/\/api\.klipy\.com https:\/\/api\.giphy\.com https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.hf\.co wss: https:\/\/\*\/sync\/ https:\/\/\*\/api\/auth\/commy\/invites\/ https:\/\/\*\/ping https:\/\/plex\.tv https:\/\/clients\.plex\.tv https:\/\/\*\.plex\.direct:\*;/);
+  assert.match(csp, /connect-src 'self' blob: data: https:\/\/relay\.commy\.chat:8443 wss:\/\/relay\.commy\.chat:8443 https:\/\/\*\.workers\.dev https:\/\/api\.klipy\.com https:\/\/api\.giphy\.com https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.hf\.co wss: https:\/\/\*\/sync\/ https:\/\/\*\/api\/auth\/commy\/invites\/ https:\/\/\*\/ping https:\/\/plex\.tv https:\/\/clients\.plex\.tv https:\/\/\*\.plex\.direct:\*;/);
   assert.match(csp, /img-src 'self' data: blob: https:\/\/\*\.plex\.direct:\*;/);
   assert.match(csp, /media-src 'self' data: blob: https:\/\/\*\.plex\.direct:\*;/);
   assert.deepEqual(PLEX_ACCOUNT_ORIGINS, ["https://plex.tv", "https://clients.plex.tv"], "Plex sign-in and server lists come only from Plex's own account hosts");
@@ -211,7 +211,7 @@ test("the page allows every relay it may be pointed at and names the first as it
   const relays = webRelayList(" https://relay.commy.chat:8443/, https://relay-staging.commy.chat:8443 ", "https://fallback.example");
   assert.deepEqual(relays, ["https://relay.commy.chat:8443", "https://relay-staging.commy.chat:8443"]);
   const html = injectWebShell(read("apps", "desktop", "ui", "index.html"), { relays });
-  assert.match(html, /connect-src 'self' blob: https:\/\/relay\.commy\.chat:8443 wss:\/\/relay\.commy\.chat:8443 https:\/\/relay-staging\.commy\.chat:8443 wss:\/\/relay-staging\.commy\.chat:8443 https:\/\/\*\.workers\.dev /);
+  assert.match(html, /connect-src 'self' blob: data: https:\/\/relay\.commy\.chat:8443 wss:\/\/relay\.commy\.chat:8443 https:\/\/relay-staging\.commy\.chat:8443 wss:\/\/relay-staging\.commy\.chat:8443 https:\/\/\*\.workers\.dev /);
   assert.match(html, /<meta name="commy-relays" content="https:\/\/relay\.commy\.chat:8443" \/>/);
   assert.deepEqual(webRelayList("", "https://fallback.example"), ["https://fallback.example"]);
 });

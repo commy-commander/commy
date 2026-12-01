@@ -121,6 +121,6 @@ test("the built-in voices run in the browser like the desktop: same commands, en
   const html = injectWebShell(read("apps", "desktop", "ui", "index.html"), { relays: ["https://relay.commy.chat:8443"] });
   const speech = html.indexOf("scripts/web-speech.js");
   assert.ok(html.indexOf("scripts/web-voice.js") < speech && speech < html.indexOf("scripts/web-bridge.js"));
-  assert.match(html, /connect-src 'self' blob: /);
+  assert.match(html, /connect-src 'self' blob: data: /);
   assert.ok(read("apps", "web", "ui", "web-bridge.js").includes("WEB_SPEECH_COMMANDS.includes(cmd)"));
 });

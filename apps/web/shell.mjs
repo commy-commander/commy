@@ -18,7 +18,7 @@ export function contentSecurityPolicy(relays) {
   return [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
-    `connect-src 'self' blob: ${[...relays, ...FILE_STORAGE_ORIGINS, ...GIF_SEARCH_ORIGINS, ...SPEECH_VOICE_ORIGINS, ...SYNC_HOST_ORIGINS, ...SYNC_HOST_READS, ...INVITE_READS, ...RELAY_PROBES, ...PLEX_ACCOUNT_ORIGINS, ...PLEX_SERVER_ORIGINS].join(" ")}`,
+    `connect-src 'self' blob: data: ${[...relays, ...FILE_STORAGE_ORIGINS, ...GIF_SEARCH_ORIGINS, ...SPEECH_VOICE_ORIGINS, ...SYNC_HOST_ORIGINS, ...SYNC_HOST_READS, ...INVITE_READS, ...RELAY_PROBES, ...PLEX_ACCOUNT_ORIGINS, ...PLEX_SERVER_ORIGINS].join(" ")}`,
     `img-src 'self' data: blob: ${PLEX_SERVER_ORIGINS.join(" ")}`,
     `media-src 'self' data: blob: ${PLEX_SERVER_ORIGINS.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
