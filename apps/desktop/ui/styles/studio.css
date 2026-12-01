@@ -958,7 +958,9 @@ html[data-look="studio"]:not([data-fit="slim"]) .voice-panel.in-audience .split-
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="muted"] .vp-status,
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="muted"] .vp-signal,
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="deafened"] .vp-status,
-html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="deafened"] .vp-signal { color: var(--text-muted); }
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="deafened"] .vp-signal,
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="afk"] .vp-status,
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="afk"] .vp-signal { color: var(--text-muted); }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-conn .icon-btn { width: 32px; height: 32px; border-radius: 50%; color: var(--text-muted); }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-conn .vp-hangup,
 html[data-look="studio"]:not([data-fit="slim"]) .vp-conn .vp-hangup:hover {
@@ -1071,6 +1073,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .vp-meter i:nth-child(12) { --h:
   to { scale: 1 var(--h2); }
 }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="deafened"] .vp-meter i { background: var(--text-faint); scale: 1 .08; animation: none; }
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel[data-dock="afk"] .vp-meter i { background: var(--text-faint); scale: 1 .08; animation: none; }
 @media (prefers-reduced-motion: reduce) {
   html[data-look="studio"]:not([data-fit="slim"]) .voice-panel.has-sound .vp-meter i { animation: none; }
 }

@@ -327,6 +327,7 @@ pub struct VoiceGates {
     pub deafened: bool,
     pub audience: bool,
     pub timeouts: HashMap<UserId, i64>,
+    pub afk: bool,
 }
 
 impl VoiceGates {
@@ -336,7 +337,16 @@ impl VoiceGates {
             deafened: state.server.server_deafened.contains(&me),
             audience: state.server.in_audience(channel, me),
             timeouts: state.server.timed_out_members(now).into_iter().map(|(user, t)| (user, t.until.timestamp_millis())).collect(),
+            afk: crate::afk::parked_in_afk(state, channel),
         }
+    }
+
+    pub fn mutes(&self) -> bool {
+        self.muted || self.afk
+    }
+
+    pub fn deafens(&self) -> bool {
+        self.deafened || self.afk
     }
 
     pub fn silenced(&self, user: UserId, now_ms: i64) -> bool {
@@ -344,7 +354,7 @@ impl VoiceGates {
     }
 
     pub fn keeps_me_quiet(&self, me: UserId, now_ms: i64) -> bool {
-        self.muted || self.deafened || self.audience || self.silenced(me, now_ms)
+        self.mutes() || self.deafens() || self.audience || self.silenced(me, now_ms)
     }
 }
 
@@ -525,6 +535,28 @@ mod tests {
         assert!(gates.silenced(them, now.timestamp_millis()));
         assert!(!gates.silenced(them, until.timestamp_millis() + 1));
         assert!(gates.keeps_me_quiet(them, now.timestamp_millis()));
+    }
+
+    #[test]
+    fn the_afk_room_mutes_and_deafens_without_counting_as_a_moderator() {
+        use commy_core::{Server, ServerEvent, UserProfile};
+        let owner = UserId::new();
+        let mut state = ServerState::new(Server::new("Hangout", owner));
+        let member = UserProfile::new("friend");
+        let (sid, them) = (state.server.id, member.id);
+        state.apply(ServerEvent::MemberJoin { server: sid, profile: member }).unwrap();
+        let room = |state: &ServerState, name: &str| state.server.channels.iter().find(|c| c.name == name).unwrap().id;
+        let (general, afk) = (room(&state, "General"), room(&state, "AFK"));
+        let now = Utc::now();
+        let parked = VoiceGates::of(&state, afk, them, now);
+        assert!(parked.afk && parked.mutes() && parked.deafens());
+        assert!(!parked.muted && !parked.deafened, "nobody server-muted them");
+        assert!(parked.keeps_me_quiet(them, now.timestamp_millis()));
+        let back = VoiceGates::of(&state, general, them, now);
+        assert!(!back.afk && !back.mutes() && !back.deafens());
+        assert!(!back.keeps_me_quiet(them, now.timestamp_millis()));
+        state.apply(ServerEvent::AfkChannelSet { server: sid, channel: None }).unwrap();
+        assert!(!VoiceGates::of(&state, afk, them, now).afk, "with AFK turned off the room is an ordinary voice room");
     }
 
     fn active_call(book: &mut CallBook, from: UserId) -> ChannelId {

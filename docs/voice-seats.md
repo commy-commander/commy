@@ -49,6 +49,12 @@ Change them only together with the tests named at the end.
 - Moves by a moderator (`VoiceMove`) never change seats. Only the moved
   member's voice device follows and re-announces. AFK works the same way: only
   the voice device moves itself (`commy_view::afk::idle_voice_step`).
+- The AFK room mutes and deafens whoever sits in it, however they got there.
+  Each app gates its own mic and speakers through `VoiceGates::afk` and leaves
+  the member's own mute and deafen settings alone, so they come back when the
+  member joins another room. `VoiceState` keeps carrying those own settings;
+  every app shows anyone in the AFK room as muted and deafened
+  (`commy_view::afk::shown_voice_flags`), so no wire field changes.
 
 ## Joining waits for a current server
 

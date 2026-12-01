@@ -56,6 +56,15 @@ pub fn parked_in_afk(state: &ServerState, channel: ChannelId) -> bool {
     state.server.afk_channel() == Some(channel)
 }
 
+pub fn shown_voice_flags(state: &ServerState, user: UserId) -> (bool, bool) {
+    let parked = state.voice_states.get(&user).is_some_and(|channel| parked_in_afk(state, *channel));
+    if parked {
+        (true, true)
+    } else {
+        state.voice_flags(user)
+    }
+}
+
 pub fn idle_secs(now: i64, last_ui: i64, last_voice: Option<i64>, sharing: bool) -> i64 {
     if sharing {
         return 0;
@@ -121,6 +130,24 @@ mod tests {
         let sid = state.server.id;
         state.apply(ServerEvent::AfkChannelSet { server: sid, channel: None }).unwrap();
         assert!(!parked_in_afk(&state, afk), "with AFK turned off the room is an ordinary voice room");
+    }
+
+    #[test]
+    fn everyone_in_the_afk_room_shows_muted_and_deafened() {
+        let (mut state, me, general, afk) = hangout();
+        let sit = |state: &mut ServerState, room: ChannelId, muted: bool| {
+            state.apply(ServerEvent::VoiceState { user: me, channel: Some(room), muted, deafened: false, since: Some(1) }).unwrap();
+        };
+        sit(&mut state, afk, false);
+        assert_eq!(shown_voice_flags(&state, me), (true, true));
+        sit(&mut state, general, false);
+        assert_eq!(shown_voice_flags(&state, me), (false, false), "their own choice comes back in another room");
+        sit(&mut state, general, true);
+        assert_eq!(shown_voice_flags(&state, me), (true, false));
+        let server = state.server.id;
+        state.apply(ServerEvent::AfkChannelSet { server, channel: None }).unwrap();
+        sit(&mut state, afk, false);
+        assert_eq!(shown_voice_flags(&state, me), (false, false), "with AFK turned off the room is an ordinary voice room");
     }
 
     #[test]

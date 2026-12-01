@@ -531,8 +531,8 @@ impl ServerView {
                     pins: state.server.pins.iter().filter(|p| p.channel == c.id && state.has_message(p.message)).count(),
                     voice_user_ids: voice.iter().map(|u| u.to_string()).collect(),
                     voice_since: voice.iter().map(|u| state.voice_since(*u)).collect(),
-                    voice_muted: voice.iter().map(|u| state.voice_flags(*u).0).collect(),
-                    voice_deafened: voice.iter().map(|u| state.voice_flags(*u).1).collect(),
+                    voice_muted: voice.iter().map(|u| afk::shown_voice_flags(state, *u).0).collect(),
+                    voice_deafened: voice.iter().map(|u| afk::shown_voice_flags(state, *u).1).collect(),
                     view_roles: c.view_roles.iter().map(|r| r.to_string()).collect(),
                     send_roles: c.send_roles.iter().map(|r| r.to_string()).collect(),
                     slow_mode: c.slow_mode,
@@ -560,7 +560,7 @@ impl ServerView {
             .into_iter()
             .map(|p| {
                 let tag = member_tag(state, p.id);
-                let (voice_muted, voice_deafened) = state.voice_flags(p.id);
+                let (voice_muted, voice_deafened) = afk::shown_voice_flags(state, p.id);
                 MemberView {
                     id: p.id.to_string(),
                     name: display_name(state, p.id),

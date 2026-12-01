@@ -255,7 +255,7 @@ impl Session {
 
     pub(super) fn voice_deafened(&self) -> bool {
         let voice = self.voice.borrow();
-        voice.deafened || voice.link.as_ref().is_some_and(|link| link.gates.deafened)
+        voice.deafened || voice.link.as_ref().is_some_and(|link| link.gates.deafens())
     }
 
     pub(super) fn voice_link_open(&self) -> bool {
@@ -960,7 +960,7 @@ impl Session {
     fn heard(&self, user: UserId, generation: u64, packet: MediaPacket) -> bool {
         let mut voice = self.voice.borrow_mut();
         let now = now_ms();
-        let gated = voice.link.as_ref().is_some_and(|link| link.gates.deafened || link.gates.silenced(user, now));
+        let gated = voice.link.as_ref().is_some_and(|link| link.gates.deafens() || link.gates.silenced(user, now));
         let deafened = voice.deafened || gated;
         let peer = voice.link.as_mut().and_then(|link| link.peers.get_mut(&user)).filter(|peer| peer.generation == generation);
         let Some(peer) = peer else { return false };
@@ -1038,6 +1038,9 @@ impl Session {
         }
         if was.audience != gates.audience {
             self.emit("stage-role", json!({ "audience": gates.audience }));
+        }
+        if was.afk != gates.afk {
+            self.emit("voice-afk", json!({ "server": server.to_string(), "channel": channel.to_string(), "afk": gates.afk }));
         }
         if gates.keeps_me_quiet(me, now_ms()) {
             self.quiet_down(true);

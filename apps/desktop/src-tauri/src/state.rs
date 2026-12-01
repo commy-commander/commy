@@ -242,6 +242,7 @@ pub struct App {
     pub talk_press: std::sync::atomic::AtomicU64,
     pub forced_mute: std::sync::atomic::AtomicBool,
     pub forced_deaf: std::sync::atomic::AtomicBool,
+    pub afk_parked: std::sync::atomic::AtomicBool,
     pub audience: std::sync::atomic::AtomicBool,
     pub voice_filter_held_back: std::sync::atomic::AtomicBool,
     pub share_seen: Mutex<HashMap<(ServerId, UserId), std::time::Instant>>,
@@ -331,6 +332,7 @@ impl Default for App {
             talk_press: std::sync::atomic::AtomicU64::new(0),
             forced_mute: std::sync::atomic::AtomicBool::new(false),
             forced_deaf: std::sync::atomic::AtomicBool::new(false),
+            afk_parked: std::sync::atomic::AtomicBool::new(false),
             audience: std::sync::atomic::AtomicBool::new(false),
             voice_filter_held_back: std::sync::atomic::AtomicBool::new(false),
             share_seen: Mutex::new(HashMap::new()),
@@ -397,6 +399,7 @@ impl App {
         self.auto_idle.store(false, Ordering::SeqCst);
         self.forced_mute.store(false, Ordering::SeqCst);
         self.forced_deaf.store(false, Ordering::SeqCst);
+        self.afk_parked.store(false, Ordering::SeqCst);
         self.audience.store(false, Ordering::SeqCst);
         self.voice_filter_held_back.store(false, Ordering::SeqCst);
         self.share_seen.lock_or_recover().clear();

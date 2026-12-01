@@ -1848,6 +1848,9 @@ pub(crate) fn forget_account_statics() {
 async fn stop_voice_here(app: &App, sid: ServerId, profile: &UserProfile) {
     let testing = pause_mic_test(app);
     *app.voice_session.lock_or_recover() = None;
+    if app.afk_parked.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        apply_voice_gates(app);
+    }
     voice_filter::apply(app);
     resume_mic_test(app, testing);
     *app.camera.lock_or_recover() = None;
@@ -2767,7 +2770,7 @@ async fn watch_screen(
 
 fn stream_audio_sink(app: &App, sharer: UserId) -> Option<StreamAudioSink> {
     let voice = app.voice.lock_or_recover().clone();
-    let gain = voice.stream_gain(app.forced_deaf.load(std::sync::atomic::Ordering::Relaxed));
+    let gain = voice.stream_gain(deafened_by_room_or_moderator(app));
     if let Some(session) = app.voice_session.lock_or_recover().as_ref() {
         return Some(StreamAudioSink::in_call(session.mixer.clone(), sharer, gain));
     }
@@ -2780,9 +2783,13 @@ fn stream_audio_sink(app: &App, sharer: UserId) -> Option<StreamAudioSink> {
     }
 }
 
+fn deafened_by_room_or_moderator(app: &App) -> bool {
+    app.forced_deaf.load(std::sync::atomic::Ordering::Relaxed) || app.afk_parked.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn apply_stream_volume(app: &App) {
     let voice = app.voice.lock_or_recover().clone();
-    let gain = voice.stream_gain(app.forced_deaf.load(std::sync::atomic::Ordering::Relaxed));
+    let gain = voice.stream_gain(deafened_by_room_or_moderator(app));
     for watch in app.watches.lock_or_recover().values() {
         watch.set_stream_volume(gain);
         watch.set_master_volume(voice.output_volume);
@@ -4309,7 +4316,9 @@ async fn set_afk_channel(
         channel_id.as_deref().filter(|c| !c.is_empty()).map(str::parse).transpose().map_err(err_to_string)?;
     let me = current_profile(&app)?;
     let event = managed(&app, sid, me.id, |state, perms| view::moderate::afk_channel(state, perms, channel))?;
-    apply_and_broadcast(&app, &handle, sid, event).await
+    apply_and_broadcast(&app, &handle, sid, event).await?;
+    refresh_forced_voice(&app, &handle);
+    Ok(())
 }
 
 #[tauri::command]
@@ -7988,9 +7997,8 @@ fn apply_voice_gates(app: &App) {
         (voice.muted, voice.deafened)
     };
     let forced_mute = app.forced_mute.load(std::sync::atomic::Ordering::Relaxed);
-    let forced_deaf = app.forced_deaf.load(std::sync::atomic::Ordering::Relaxed);
     let audience = app.audience.load(std::sync::atomic::Ordering::Relaxed);
-    let deaf = deafened || forced_deaf;
+    let deaf = deafened || deafened_by_room_or_moderator(app);
     app.processor.lock_or_recover().set_muted(muted || deaf || forced_mute || audience);
     if let Some(session) = app.voice_session.lock_or_recover().as_ref() {
         session.deafened.store(deaf, std::sync::atomic::Ordering::Relaxed);
@@ -8042,6 +8050,7 @@ fn refresh_forced_voice(app: &App, handle: &tauri::AppHandle) {
         _ => None,
     };
     let (muted, deafened, audience) = gates.as_ref().map_or((false, false, false), |g| (g.muted, g.deafened, g.audience));
+    let afk = gates.as_ref().is_some_and(|g| g.afk);
     if let (Some(session), Some(gates)) = (app.voice_session.lock_or_recover().as_mut(), gates) {
         session.set_timeouts(gates.timeouts);
     }
@@ -8050,6 +8059,7 @@ fn refresh_forced_voice(app: &App, handle: &tauri::AppHandle) {
         app.forced_deaf.swap(deafened, std::sync::atomic::Ordering::Relaxed),
     );
     let was_audience = app.audience.swap(audience, std::sync::atomic::Ordering::Relaxed);
+    let was_afk = app.afk_parked.swap(afk, std::sync::atomic::Ordering::Relaxed);
     apply_voice_gates(app);
     announce_voice_filter(app, handle, session.map(|(sid, _)| sid), false);
     if was != (muted, deafened) {
@@ -8058,6 +8068,17 @@ fn refresh_forced_voice(app: &App, handle: &tauri::AppHandle) {
     if was_audience != audience {
         let _ = handle.emit("stage-role", serde_json::json!({ "audience": audience }));
     }
+    if was_afk != afk {
+        let _ = handle.emit("voice-afk", afk_payload(session, afk));
+    }
+}
+
+fn afk_payload(session: Option<(ServerId, ChannelId)>, afk: bool) -> serde_json::Value {
+    serde_json::json!({
+        "server": session.map(|(sid, _)| sid.to_string()),
+        "channel": session.map(|(_, channel)| channel.to_string()),
+        "afk": afk,
+    })
 }
 
 #[tauri::command]
@@ -8170,7 +8191,7 @@ async fn run_net_loop(
                     app.share_seen.lock_or_recover().insert((server, *user), std::time::Instant::now());
                 }
                 let moderation = changes_who_may_do_what(&event)
-                    || matches!(event, ServerEvent::VoiceModerate { .. } | ServerEvent::MemberTimeout { .. } | ServerEvent::StageSet { .. });
+                    || matches!(event, ServerEvent::VoiceModerate { .. } | ServerEvent::MemberTimeout { .. } | ServerEvent::StageSet { .. } | ServerEvent::AfkChannelSet { .. });
                 let priority = matches!(
                     event,
                     ServerEvent::VoiceState { .. }

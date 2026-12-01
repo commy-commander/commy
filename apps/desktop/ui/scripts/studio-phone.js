@@ -2388,8 +2388,7 @@ function wireSwipes() {
 
 function roomVoice() {
   return {
-    muted: Boolean(state.voice && state.voice.muted),
-    deafened: Boolean(state.voice && state.voice.deafened),
+    ...myVoice(),
     camera: Boolean(state.cameraOn),
     sounds: !$("soundboard-pop").classList.contains("hidden"),
     hand: $("voice-panel").classList.contains("in-audience") ? { raised: $("vp-hand").classList.contains("on") } : null,

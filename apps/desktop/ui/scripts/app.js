@@ -23,6 +23,7 @@ const state = {
   voice: { noise_cancellation: true, echo_cancellation: true, auto_level: true, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
   voiceChannelId: null,
   voiceServer: null,
+  voiceAfk: null,
   voiceGate: VOICE_GATE_OPEN,
   shareSource: null,
   watchingName: null,
@@ -929,6 +930,8 @@ async function mockInvoke(cmd, args = {}) {
         rules: template.has_rules ? "Be kind." : null,
         members: [],
       };
+      const afkRoom = server.channels.find(c => c.kind === "voice" && /^afk$/i.test(c.name));
+      if (afkRoom) server.afk_channel = afkRoom.id;
       mock.servers[server.id] = server;
       return server;
     }
@@ -4766,6 +4769,7 @@ function textChannelRow(channel, canCreate, pinned = false) {
 function voiceChannelRow(channel, canCreate, pinned = false) {
   const row = el("div", "channel voice-channel");
   row.dataset.room = channel.id;
+  row.classList.toggle("afk-room", isAfkRoom(channel));
   const pinnedHere = isActivityChannel(channel);
   if (pinnedHere) row.classList.add("activity-channel");
   const icon = el("span", "channel-icon");
@@ -4780,7 +4784,7 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
     row.classList.add("active", "connected");
     row.title = studioDesk() ? t("ui.open-the-room") : t("ui.click-to-disconnect");
   } else {
-    row.title = full ? t("ui.this-channel-is-full") : isStageChannel(channel) ? t("ui.click-to-join-the-audience") : t("ui.click-to-join-voice");
+    row.title = full ? t("ui.this-channel-is-full") : isStageChannel(channel) ? t("ui.click-to-join-the-audience") : isAfkRoom(channel) ? t("ui.afk-room-mutes-and-deafens") : t("ui.click-to-join-voice");
   }
   const running = channel.activity || mediaActivity(channel.media_watch);
   if (running && activityPillLabel(running)) {
@@ -4935,12 +4939,14 @@ function voiceUserRow(channel, entry, myName, role = null) {
     setVoiceStatus(vu.lastChild, "micOff", t("ui.in-the-audience"));
     vu.lastChild.classList.remove("off");
   }
-  if (!isMe && muted && role !== "audience") setVoiceStatus(vu.lastChild, "micOff", t("ui.dock.muted"));
+  const server = state.currentServer;
+  const afkRoom = isAfkRoom(channel);
+  vu.classList.toggle("afk", afkRoom);
+  if (!isMe && muted && role !== "audience") setVoiceStatus(vu.lastChild, "micOff", afkRoom ? t("ui.muted-while-afk") : t("ui.dock.muted"));
   if (!isMe && deafened) {
     vu.appendChild(el("span", "vs-icon"));
-    setVoiceStatus(vu.lastChild, "headsetOff", t("ui.dock.deafened"));
+    setVoiceStatus(vu.lastChild, "headsetOff", afkRoom ? t("ui.deafened-while-afk") : t("ui.dock.deafened"));
   }
-  const server = state.currentServer;
   if (userId && server && (server.server_muted || []).includes(userId)) {
     vu.appendChild(el("span", "vs-icon forced"));
     setVoiceStatus(vu.lastChild, "micOff", t("ui.server-muted-2"));
@@ -4970,10 +4976,11 @@ function voiceUserRow(channel, entry, myName, role = null) {
     vu.onpointerdown = e => armVoiceDrag(e, vu, channel.id, userId, user);
   }
   if (isMe && channel.id === state.voiceChannelId && role !== "audience") {
-    if (state.voice.muted) setVoiceStatus(vu.lastChild, "micOff", t("ui.dock.muted"));
-    if (state.voice.deafened) {
+    const mine = myVoice();
+    if (mine.muted) setVoiceStatus(vu.lastChild, "micOff", mine.afk ? t("ui.muted-while-afk") : t("ui.dock.muted"));
+    if (mine.deafened) {
       vu.appendChild(el("span", "vs-icon"));
-      setVoiceStatus(vu.lastChild, "headsetOff", t("ui.dock.deafened"));
+      setVoiceStatus(vu.lastChild, "headsetOff", mine.afk ? t("ui.deafened-while-afk") : t("ui.dock.deafened"));
     }
   }
   return vu;
@@ -5536,7 +5543,7 @@ function playJoinCue(server, joined) {
   const board = soundboardPrefs();
   const clip = joinSoundToPlay({ joined, joinSounds: server.join_sounds, allowed: server.join_sounds_allowed, hearJoinSounds: board.joinSounds !== false });
   if (!clip) return playSound("join");
-  if (!board.enabled || state.voice.deafened) return;
+  if (!board.enabled || myVoice().deafened) return;
   playExpressionSound(clip, board.volume);
 }
 
@@ -6249,7 +6256,7 @@ function speakIncoming(msg, viewing) {
   const speak = shouldSpeakIncoming({
     mode: ttsPrefs().mode,
     tts: Boolean(msg.tts),
-    deafened: Boolean(state.voice.deafened),
+    deafened: myVoice().deafened,
     viewing: Boolean(viewing),
     blocked: isBlocked(msg.author),
     presence: state.user?.presence,
@@ -6992,7 +6999,7 @@ function syncCallPopKeys() {
   const session = navigator.mediaSession;
   if (!session || !callPopShowing()) return;
   try {
-    if (session.setMicrophoneActive) session.setMicrophoneActive(!state.voice.muted);
+    if (session.setMicrophoneActive) session.setMicrophoneActive(!myVoice().muted);
     if (session.setCameraActive) session.setCameraActive(Boolean(state.cameraOn));
   } catch {}
 }
@@ -7469,8 +7476,8 @@ function syncVoiceRoom(tiles) {
   const people = voiceRoomPeople({
     userIds: ids,
     names: channel.voice_users || [],
-    muted: own(channel.voice_muted || ids.map(() => false), Boolean(state.voice.muted)),
-    deafened: own(channel.voice_deafened || ids.map(() => false), Boolean(state.voice.deafened)),
+    muted: own(channel.voice_muted || ids.map(() => false), myVoice().muted),
+    deafened: own(channel.voice_deafened || ids.map(() => false), myVoice().deafened),
     speaking: [...state.speaking],
     shares: state.currentServer.screen_shares || [],
     cameras: left ? state.currentServer.cameras || [] : tiles.filter(t => t.kind === "camera").map(t => t.user),
@@ -13261,7 +13268,7 @@ function stopMicMeter() {
 
 function setTalking(talking) {
   state.talking = talking;
-  $("mute-btn").classList.toggle("talking", talking && !state.voice.muted);
+  $("mute-btn").classList.toggle("talking", talking && !myVoice().muted);
   for (const btn of talkButtons()) {
     btn.classList.toggle("on", talking);
     btn.textContent = talking ? t("ui.talking") : t("ui.hold-to-talk");
@@ -13294,6 +13301,35 @@ function wireTalkButton() {
   }
 }
 
+function paintVoiceKeys() {
+  const mine = myVoice();
+  $("mute-btn").classList.toggle("danger", mine.muted);
+  $("deafen-btn").classList.toggle("danger", mine.deafened);
+  $("mute-btn").classList.toggle("afk", mine.afk);
+  $("deafen-btn").classList.toggle("afk", mine.afk);
+  setIcon($("mute-btn"), mine.muted ? "micOff" : "mic");
+  setIcon($("deafen-btn"), mine.deafened ? "headsetOff" : "headset");
+  const v = voiceInputState(state.voice);
+  const titles = voiceKeyTitles(mine, talkKeyTitle(v.mode, v.talkKey, Boolean(state.talking)));
+  $("mute-btn").title = titles.mute;
+  $("mute-btn").classList.toggle("talking", Boolean(state.talking) && !mine.muted);
+  $("deafen-btn").title = titles.deafen;
+}
+
+function isAfkRoom(channel) {
+  return Boolean(channel && state.currentServer && state.currentServer.afk_channel === channel.id);
+}
+
+function myVoice() {
+  return ownVoiceFlags(state.voice, parkedInAfk({ voiceChannelId: state.voiceChannelId, voiceServer: state.voiceServer, afkSignal: state.voiceAfk }));
+}
+
+function afkHoldsVoiceKeys() {
+  if (!myVoice().afk) return false;
+  toast(t("ui.you-re-afk-join-another-voice-room"));
+  return true;
+}
+
 function renderPhoneVoice() {
   const vs = state.voiceServer;
   const live = Boolean(state.voiceChannelId && vs);
@@ -13303,13 +13339,18 @@ function renderPhoneVoice() {
   $("phone-voice-grid").classList.toggle("hidden", Boolean(vs.call));
   paintPhoneGridButton();
   $("phone-voice-signal").replaceChildren(svgIcon("signal", 14));
-  setIcon($("phone-voice-mute"), state.voice.muted ? "micOff" : "mic");
-  setIcon($("phone-voice-deafen"), state.voice.deafened ? "headsetOff" : "headset");
+  const mine = myVoice();
+  const titles = voiceKeyTitles(mine);
+  $("phone-voice-name").textContent = vs.call ? t("ui.call-with", { name: vs.name }) : mine.afk ? t("ui.afk-muted-and-deafened") : vs.channelName;
+  setIcon($("phone-voice-mute"), mine.muted ? "micOff" : "mic");
+  setIcon($("phone-voice-deafen"), mine.deafened ? "headsetOff" : "headset");
   setIcon($("phone-voice-hangup"), "hangup", 20);
-  $("phone-voice-mute").classList.toggle("danger", state.voice.muted);
-  $("phone-voice-deafen").classList.toggle("danger", state.voice.deafened);
-  $("phone-voice-mute").title = state.voice.muted ? t("ui.unmute") : t("ui.mute");
-  $("phone-voice-deafen").title = state.voice.deafened ? t("ui.undeafen") : t("ui.deafen");
+  $("phone-voice-mute").classList.toggle("danger", mine.muted);
+  $("phone-voice-deafen").classList.toggle("danger", mine.deafened);
+  $("phone-voice-mute").classList.toggle("afk", mine.afk);
+  $("phone-voice-deafen").classList.toggle("afk", mine.afk);
+  $("phone-voice-mute").title = titles.mute;
+  $("phone-voice-deafen").title = titles.deafen;
 }
 
 function wirePhoneVoice() {
@@ -17630,20 +17671,23 @@ function openSelfVoiceMenu(x, y) {
   item(t("settings.tab.profile"), () => openMemberCard(fullMember(state.user), { getBoundingClientRect: () => ({ left: x, top: y }) }));
   if (canChangeOwnNickname()) item(t("ui.change-nickname"), () => openNicknameModal(currentServerMember(state.user.id)));
   sep();
-  item(state.voice.muted ? t("ui.unmute") : t("ui.mute"), async () => {
+  const mine = myVoice();
+  item(mine.afk ? t("ui.muted-while-afk") : state.voice.muted ? t("ui.unmute") : t("ui.mute"), async () => {
+    if (afkHoldsVoiceKeys()) return;
     const before = { ...state.voice };
     state.voice = await invoke("set_muted", { muted: !state.voice.muted });
     playVoiceCue(before);
     renderUserPanel();
     renderChannels();
-  }, "ctx-check" + (state.voice.muted ? " checked" : ""));
-  item(state.voice.deafened ? t("ui.undeafen") : t("ui.deafen"), async () => {
+  }, "ctx-check" + (mine.muted ? " checked" : ""));
+  item(mine.afk ? t("ui.deafened-while-afk") : state.voice.deafened ? t("ui.undeafen") : t("ui.deafen"), async () => {
+    if (afkHoldsVoiceKeys()) return;
     const before = { ...state.voice };
     state.voice = await invoke("set_deafened", { deafened: !state.voice.deafened });
     playVoiceCue(before);
     renderUserPanel();
     renderChannels();
-  }, "ctx-check" + (state.voice.deafened ? " checked" : ""));
+  }, "ctx-check" + (mine.deafened ? " checked" : ""));
   level(t("ui.microphone"), "input_gain", v => setLevels(state.voice.output_volume ?? 1, v));
   level(t("ui.speakers"), "output_volume", v => setLevels(v, state.voice.input_gain ?? 1));
   sep();
@@ -18761,7 +18805,7 @@ async function playExpressionSound(ref, volume) {
 function onSoundboardPlay(play) {
   const prefs = soundboardPrefs();
   flashSoundboardUser(play.user, defaultSound(play.name)?.label || play.name);
-  if (!prefs.enabled || state.voice.deafened) return;
+  if (!prefs.enabled || myVoice().deafened) return;
   playExpressionSound(play.blob, (play.volume ?? 1) * prefs.volume);
 }
 
@@ -20816,8 +20860,7 @@ function paintStudioDock() {
   const words = studioDockWords({
     status: call && call.state !== "active" ? t("ui.calling") : t("ui.voice-connected"),
     where: call ? t("ui.call-with", { name: vs.name }) : `${channelTextName(vs.channelName)} / ${vs.name}`,
-    muted: state.voice.muted,
-    deafened: state.voice.deafened,
+    ...myVoice(),
   });
   panel.dataset.dock = words.state;
   $("vp-status-text").textContent = words.line;
@@ -20836,12 +20879,13 @@ function renderVoicePanel() {
   const vs = state.voiceServer;
   panel.classList.toggle("hidden", !(state.voiceChannelId && vs) && !voiceRoomLeft());
   syncSignalPolling(Boolean(state.voiceChannelId && vs));
+  paintVoiceKeys();
   renderPhoneVoice();
   paintStudioDock();
   if (!state.voiceChannelId || !vs) return renderCamGrid();
 
   const call = vs.call ? state.call : null;
-  $("vp-status-text").textContent = call && call.state !== "active" ? t("ui.calling") : t("ui.voice-connected");
+  $("vp-status-text").textContent = call && call.state !== "active" ? t("ui.calling") : myVoice().afk ? t("ui.afk-muted-and-deafened") : t("ui.voice-connected");
   $("vp-where").textContent = call ? t("ui.call-with", { name: vs.name }) : `${channelTextName(vs.channelName)} / ${vs.name}`;
   renderVoiceTopic(call ? null : vs);
   $("vp-camera-split").classList.toggle("hidden", Boolean(call) && call.state !== "active");
@@ -23812,16 +23856,8 @@ function renderUserPanel() {
   const label = presence === "invisible" ? t("ui.appearing-offline") : (back || PRESENCE_LABELS[presence] || t("ui.online"));
   $("me-status").textContent = label;
   $("me-status").classList.toggle("back", Boolean(back));
-  $("mute-btn").classList.toggle("danger", state.voice.muted);
-  $("deafen-btn").classList.toggle("danger", state.voice.deafened);
-  setIcon($("mute-btn"), state.voice.muted ? "micOff" : "mic");
-  setIcon($("deafen-btn"), state.voice.deafened ? "headsetOff" : "headset");
+  paintVoiceKeys();
   setIcon($("settings-btn"), "gear");
-  const v = voiceInputState(state.voice);
-  const talkTitle = talkKeyTitle(v.mode, v.talkKey, Boolean(state.talking));
-  $("mute-btn").title = state.voice.muted ? t("ui.unmute") : talkTitle || t("ui.mute");
-  $("mute-btn").classList.toggle("talking", Boolean(state.talking) && !state.voice.muted);
-  $("deafen-btn").title = state.voice.deafened ? t("ui.undeafen") : t("ui.deafen");
   paintStudioDock();
   renderPhoneVoice();
   if (state.currentServer && state.voiceChannelId && state.view === "server") renderChannels();
@@ -24001,7 +24037,8 @@ function narrowVoiceTile(channel) {
   const connected = channel.id === state.voiceChannelId;
   const tile = el("button", "narrow-voice-tile" + (connected ? " connected" : ""));
   tile.dataset.room = channel.id;
-  tile.title = connected ? t("ui.you-are-in-2", { value: channelShownName(channel) }) : t("ui.join-2", { value: channelShownName(channel) });
+  tile.classList.toggle("afk-room", isAfkRoom(channel));
+  tile.title = connected ? t("ui.you-are-in-2", { value: channelShownName(channel) }) : isAfkRoom(channel) ? t("ui.afk-room-mutes-and-deafens") : t("ui.join-2", { value: channelShownName(channel) });
   const grid = el("span", "narrow-voice-grid");
   grid.append(...voiceRingCells(channel));
   const head = el("span", "narrow-voice-head");
@@ -26532,12 +26569,12 @@ async function toggleVoice(channel, back = false) {
     }
     state.voiceServer = leaving
       ? null
-      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), room: activityRoomOf(channel) };
+      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
     if (leaving) {
       state.sharing = false;
       state.shareSource = null;
     }
-    if (!leaving || !voiceRoom.left) toast(leaving ? t("ui.disconnected-from-voice") : back ? t("ui.back-in", { value: channelTextName(channel.name) }) : isStageChannel(channel) ? t("ui.joined-the-stage", { value: channelShownName(channel) }) : t("ui.joined-voice", { value: channelShownName(channel) }));
+    if (!leaving || !voiceRoom.left) toast(leaving ? t("ui.disconnected-from-voice") : back ? t("ui.back-in", { value: channelTextName(channel.name) }) : isStageChannel(channel) ? t("ui.joined-the-stage", { value: channelShownName(channel) }) : joinedVoiceWords(channelShownName(channel), isAfkRoom(channel)));
     if (leaving) playSound("leave");
     else playJoinCue(state.currentServer, [state.user.id]);
     renderShareButton();
@@ -28016,6 +28053,7 @@ function wireEvents() {
   };
 
   $("mute-btn").onclick = async () => {
+    if (afkHoldsVoiceKeys()) return;
     const before = { ...state.voice };
     state.voice = await invoke("set_muted", { muted: !state.voice.muted });
     playVoiceCue(before);
@@ -28024,6 +28062,7 @@ function wireEvents() {
   };
 
   $("deafen-btn").onclick = async () => {
+    if (afkHoldsVoiceKeys()) return;
     const before = { ...state.voice };
     state.voice = await invoke("set_deafened", { deafened: !state.voice.deafened });
     playVoiceCue(before);
@@ -29206,6 +29245,13 @@ function wireEvents() {
       renderChannels();
     });
     window.__TAURI__.event.listen("voice-filter-held", event => onVoiceFilterHeld(event.payload));
+    window.__TAURI__.event.listen("voice-afk", event => {
+      const { channel, afk } = event.payload || {};
+      state.voiceAfk = channel ? { channel, afk: Boolean(afk) } : null;
+      renderUserPanel();
+      renderVoicePanel();
+      if (state.currentServer) renderChannels();
+    });
     window.__TAURI__.event.listen("stage-role", event => {
       const { audience } = event.payload || {};
       toast(audience ? t("ui.you-are-in-the-audience-now") : t("ui.you-can-speak-now"));
@@ -29418,7 +29464,8 @@ function wireEvents() {
       state.voice = event.payload;
       playVoiceCue(before);
       renderUserPanel();
-      toast(state.voice.deafened ? t("ui.dock.deafened") : state.voice.muted ? t("ui.dock.muted") : t("ui.unmuted-4"));
+      const mine = myVoice();
+      toast(mine.afk ? t("ui.you-re-afk-join-another-voice-room") : mine.deafened ? t("ui.dock.deafened") : mine.muted ? t("ui.dock.muted") : t("ui.unmuted-4"));
     });
     window.__TAURI__.event.listen("talk-key", event => setTalking(Boolean(event.payload)));
     window.__TAURI__.event.listen("voice-speaking", event => {

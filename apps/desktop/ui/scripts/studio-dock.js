@@ -1,5 +1,6 @@
 const STUDIO_DOCK_BARS = 12;
 const STUDIO_DOCK_LINES = {
+  get afk() { return [t("ui.dock.afk"), t("ui.dock.afk.sub")]; },
   get deafened() { return [t("ui.dock.deafened"), t("ui.dock.deafened.sub")]; },
   get muted() { return [t("ui.dock.muted"), t("ui.dock.muted.sub")]; },
 };
@@ -40,8 +41,8 @@ function studioDockQuality(quality) {
   return { line: words[0], sub: words[1] };
 }
 
-function studioDockWords({ status, where, muted, deafened }) {
-  const state = deafened ? "deafened" : muted ? "muted" : "live";
+function studioDockWords({ status, where, muted, deafened, afk }) {
+  const state = afk ? "afk" : deafened ? "deafened" : muted ? "muted" : "live";
   const lines = STUDIO_DOCK_LINES[state] || [status || "", where || ""];
   return { state, line: lines[0], sub: lines[1] };
 }

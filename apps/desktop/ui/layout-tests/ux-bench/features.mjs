@@ -48,6 +48,8 @@ const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn
 const PLEX_SHOW = [...PLEX_SIGN_IN, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
 const PLEX_ROWS = (search, show, unwatched = true) => [...PLEX_SIGN_IN, { see: "See all", within: 30000 }, { tap: "See all" }, { tap: "Home" }, { see: "See all", within: 30000 }, { tap: "Search movies and shows" }, { type: search }, { tap: "Shows", within: 15000 }, { choose: "Title" }, ...(unwatched ? [{ tap: "Unwatched" }] : []), { tap: show, within: 15000 }, { see: "Season 1", within: 15000 }];
 const STICKER = "#emoji-pop-sticker-grid .catalog-sticker:not([disabled])";
+const AFK_ROOM = "AFK room: join and you're muted and deafened";
+const AFK_LOCKED = "You're AFK. Join another voice room to talk and listen again.";
 const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
 const PLEX_ON_TWIN = room => [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: room, within: SYNC }, { on: "twin", tap: "Browse Plex" }];
@@ -321,6 +323,14 @@ export const FEATURES = [
     needs: ["twin"],
     phone: [{ tap: "General" }, { wait: 3500 }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", see: "{me}", inside: ".voice-user", within: SYNC }],
     wide: [{ tap: "General" }, { wait: 2500 }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", see: "{me}", inside: ".voice-user", within: SYNC }],
+  },
+  {
+    id: "afk-mutes-and-deafens",
+    prs: [685],
+    about: "Join the AFK room: you are muted and deafened and the mute and deafen keys say so and stay put, then join General and your own mic and headset come back",
+    start: "new-server",
+    phone: [{ tap: AFK_ROOM }, { wait: 3500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Back, and stay in the room" }, { tap: "General" }, { wait: 3500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
+    wide: [{ tap: AFK_ROOM }, { wait: 2500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Muted while AFK" }, { see: AFK_LOCKED }, { see: "Muted while AFK" }, { tap: "General" }, { wait: 2500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
   },
   {
     id: "friend-rename",

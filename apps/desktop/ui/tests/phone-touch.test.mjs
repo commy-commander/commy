@@ -459,6 +459,16 @@ test("the More menu holds sounds, the camera and deafen switches, Share where a 
   assert.ok(glue.includes('else if (id === "share") $("share-btn").click();'));
 });
 
+test("in the AFK room the mic and deafen keys show off and say AFK, even with hold to talk or a raised hand", () => {
+  const afk = { afk: true, muted: true, deafened: true };
+  assert.deepEqual(roomKeyState("mic", afk), { down: true, icon: "mic-off", label: "Muted while AFK", word: "AFK" });
+  assert.deepEqual(roomKeyState("mic", { ...afk, talk: true }), roomKeyState("mic", afk));
+  assert.deepEqual(roomKeyState("mic", { ...afk, hand: { raised: false } }), roomKeyState("mic", afk));
+  assert.deepEqual(roomKeyState("deafen", afk), { down: true, icon: "headphone-off", label: "Deafened while AFK" });
+  assert.equal(roomKeyState("mic", { muted: false }).label, "Mute");
+  assert.ok(glue.includes("...myVoice(),"));
+});
+
 test("More opens its menu as a latched key, lights when anything inside is on, and closes on a tap elsewhere", () => {
   assert.deepEqual(roomKeyState("more", {}), { down: false, lit: false, icon: "ellipsis", label: "More voice controls" });
   assert.deepEqual(roomKeyState("more", { more: true }), { down: true, lit: false, icon: "x", label: "More voice controls" });
