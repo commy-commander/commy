@@ -204,6 +204,7 @@ html[data-look="studio"][data-fit="slim"] .pt-servers-keys > .pt-servers-key {
   transition: scale var(--t-hover) var(--ease-spring);
 }
 html[data-look="studio"][data-fit="slim"] .pt-servers-keys > .pt-servers-key:active { scale: .97 .95; }
+html[data-look="studio"][data-fit="slim"] .pt-servers-keys > .pt-servers-key[hidden] { display: none; }
 html[data-look="studio"][data-fit="slim"] .pt-servers-keys > .pt-servers-key .i { width: 19px; height: 19px; color: var(--text-muted); }
 
 @media (prefers-reduced-motion: reduce) {

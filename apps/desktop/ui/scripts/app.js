@@ -21345,6 +21345,29 @@ function renderVoicePanelActivity() {
   btn.title = run ? t("ui.is-running-in-your-voice-channel", { value: activityName(run.activity) }) : t("ui.start-something-together-with-everyone");
   btn.onclick = () => (run && isParticipant(run, activityMe()) ? toggleActivityPanel() : openRunningActivity());
   paintCallActivitiesKey();
+  paintRailActivitiesKey();
+}
+
+function railActivitiesShown() {
+  const vp = $("vp-activities");
+  return Boolean(vp) && !vp.classList.contains("hidden");
+}
+
+function paintRailActivitiesKey() {
+  const key = $("rail-activities-btn");
+  if (!key) return;
+  const shown = railActivitiesShown();
+  key.classList.toggle("hidden", !shown);
+  const phoneKey = $("pt-servers-acts");
+  if (phoneKey) phoneKey.hidden = !shown;
+  if (!shown) return;
+  const run = activityUi.run;
+  const info = run ? activityKindInfo(run.activity) : null;
+  key.classList.toggle("running", Boolean(run));
+  key.replaceChildren(svgIcon(info ? info.icon : "gamepad", 20));
+  key.title = run ? t("ui.is-running-in-your-voice-channel", { value: activityName(run.activity) }) : t("ui.activities");
+  key.setAttribute("aria-label", key.title);
+  key.onclick = () => $("vp-activities").click();
 }
 
 function paintCallActivitiesKey() {
@@ -23213,6 +23236,7 @@ function serverSwitchRows() {
     narrowMenuRow(t("nav.addServer"), narrowGlyph("plus"), () => $("add-server-btn").click()),
     narrowMenuRow(t("nav.discover"), narrowGlyph("globe"), () => $("discover-btn").click()),
     narrowMenuRow(t("store.title"), narrowGlyph("bot"), () => $("store-btn").click()),
+    ...(railActivitiesShown() ? [narrowMenuRow(t("ui.activities"), narrowGlyph("gamepad"), () => $("rail-activities-btn").click())] : []),
   ];
 }
 

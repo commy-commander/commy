@@ -105,7 +105,7 @@ test("the row of servers gives way to the name on Home, and the sheet borrows th
 });
 
 test("the sheet keeps Add a server, Discover, the Bot Store and the server's own options in reach", () => {
-  assert.match(glue, /switcherKey\("plus", "Add a server", "add-server-btn"\), switcherKey\("compass", "Discover", "discover-btn"\), switcherKey\("bot", "Bot Store", "store-btn"\)/);
+  assert.match(glue, /switcherKey\("plus", "Add a server", "add-server-btn"\), switcherKey\("compass", "Discover", "discover-btn"\), switcherKey\("bot", "Bot Store", "store-btn"\), acts\)/);
   assert.match(glue, /options\.setAttribute\("aria-label", "Server options"\);/);
   assert.match(glue, /closeServerSwitcher\(\(\) => openServerMenu\(state\.currentServer, 0, 0\)\)/);
   assert.match(rule(".pt-servers-keys > .pt-servers-key"), /height: 64px;/);
@@ -130,4 +130,14 @@ test("a long press on a tile or on the server name opens that server's own menu"
   assert.match(glue, /slot\.addEventListener\("contextmenu", e => \{\n    const tile = e\.target\.closest\("\.server-icon:not\(\.waiting\), \.folder-head"\);/);
   assert.match(glue, /closeServerSwitcher\(\(\) => tile\.dispatchEvent\(new MouseEvent\("contextmenu"/);
   assert.match(glue, /\$\("server-name-header"\)\.addEventListener\("contextmenu", e => \{\n    if \(!switcherOn\(\) \|\| e\.target\.closest\("button"\)\) return;/);
+});
+
+test("in a voice room the sheet adds Activities as a fourth key, and hides it otherwise", () => {
+  assert.match(glue, /const acts = switcherKey\("gamepad-2", "Activities", "rail-activities-btn"\);/);
+  assert.match(glue, /acts\.hidden = \$\("rail-activities-btn"\)\.classList\.contains\("hidden"\);/);
+  assert.match(css, /\.pt-servers-keys > \.pt-servers-key\[hidden\] \{ display: none; \}/);
+  assert.match(html, /id="store-btn"[^]*?<\/button>\n\s*<button class="rail-btn rail-add rail-discover rail-activities hidden" id="rail-activities-btn"/);
+  const app = read("scripts", "app.js");
+  assert.match(app, /function paintRailActivitiesKey\(\) \{[^]*?key\.classList\.toggle\("hidden", !shown\);[^]*?if \(phoneKey\) phoneKey\.hidden = !shown;[^]*?key\.onclick = \(\) => \$\("vp-activities"\)\.click\(\);/);
+  assert.match(app, /paintCallActivitiesKey\(\);\n  paintRailActivitiesKey\(\);/);
 });
