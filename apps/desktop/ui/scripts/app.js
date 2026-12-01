@@ -7321,7 +7321,11 @@ function paintVoiceRoomDock(left) {
     const key = document.getElementById(id);
     if (key) key.disabled = resting;
   }
-  if (!resting) return;
+  if (resting) paintVoiceRoomLeftWords(panel, rejoin, left);
+  fitVoiceRoomDock();
+}
+
+function paintVoiceRoomLeftWords(panel, rejoin, left) {
   const channel = state.currentServer.channels.find(c => c.id === left.channel);
   const room = channel ? channelTextName(channel.name) : "";
   rejoin.title = t("ui.rejoin-2", { room });
@@ -8032,9 +8036,17 @@ function voiceRoomDockEdges(panel) {
   };
 }
 
+function holdVoiceRoomEndKey(panel) {
+  const rejoin = document.getElementById("vp-rejoin");
+  if (!rejoin || !rejoin.getClientRects().length) return panel.style.removeProperty("--vr-end");
+  const reach = Math.ceil(panel.getBoundingClientRect().right - rejoin.getBoundingClientRect().left);
+  panel.style.setProperty("--vr-end", `${reach}px`);
+}
+
 function fitVoiceRoomDock() {
   const panel = $("voice-panel");
   panel.classList.remove("vr-dock-quiet", "vr-dock-more", "vr-dock-four");
+  holdVoiceRoomEndKey(panel);
   paintVoiceRoomMoreLamp();
   if (!voiceRoom.open || !shownVoiceRoomDock(panel)) return $("vp-more-menu").classList.add("hidden");
   if (document.documentElement.dataset.panes === "2" || document.documentElement.dataset.fold === "tabletop") return wordTabletVoiceKeys(panel);

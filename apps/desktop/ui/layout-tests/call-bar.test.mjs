@@ -14,6 +14,10 @@ const STATES = [
   { name: "chat dragged wide", folded: true, chat: true, chatWidth: 640 },
   { name: "channels open, chat dragged wide", folded: false, chat: true, chatWidth: 640 },
   { name: "sharing, channels open, chat dragged wide", folded: false, chat: true, chatWidth: 640, sharing: true },
+  { name: "left voice, chat open", folded: true, chat: true, left: true },
+  { name: "left voice, chat closed", folded: true, chat: false, left: true },
+  { name: "left voice, channels and chat open", folded: false, chat: true, left: true },
+  { name: "left voice, channels open, chat dragged wide", folded: false, chat: true, chatWidth: 640, left: true },
 ];
 const SLACK = 0.5;
 
@@ -31,7 +35,16 @@ async function joinTheVoiceRoom(page) {
   });
 }
 
+async function leaveTheVoiceRoom(page) {
+  await page.evaluate(async () => {
+    await disconnectVoice();
+    clearTimeout(voiceRoom.left.timer);
+    paintStudioDock();
+  });
+}
+
 async function wearLook(page, look) {
+  if (look.left) await leaveTheVoiceRoom(page);
   await page.evaluate(look => {
     voiceRoom.folded = look.folded;
     voiceRoom.chat = look.chat;
@@ -50,7 +63,7 @@ async function measureCallBar(page) {
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
     };
     const bar = document.getElementById("voice-panel");
-    const parts = [...bar.querySelectorAll(".vp-conn-meta, .vp-voice .split-btn, .vp-voice > .icon-btn, .vp-actions > button, .vp-meter, #vp-disconnect")]
+    const parts = [...bar.querySelectorAll(".vp-conn-meta, .vp-voice .split-btn, .vp-voice > .icon-btn, .vp-actions > button, .vp-meter, #vp-disconnect, #vp-rejoin")]
       .filter(shown)
       .map(node => ({ name: node.id || node.className.split(" ")[0], ...box(node) }))
       .filter(part => part.right > part.left);
@@ -69,7 +82,7 @@ function overlapping(a, b) {
 function callBarProblems({ open, bar, parts }) {
   const problems = [];
   if (!open) problems.push("the voice room is not open");
-  if (!parts.some(part => part.name === "vp-disconnect")) problems.push("there is no end call key");
+  if (!parts.some(part => part.name === "vp-disconnect" || part.name === "vp-rejoin")) problems.push("there is no end call or rejoin key");
   for (const part of parts) if (outside(part, bar)) problems.push(`${part.name} sticks out of the bar`);
   parts.forEach((a, i) => parts.slice(i + 1).forEach(b => {
     if (overlapping(a, b)) problems.push(`${a.name} overlaps ${b.name}`);
@@ -119,6 +132,13 @@ test("the sweep notices an End key pushed out of the bar", () => {
   const bar = { left: 0, right: 600, top: 0, bottom: 66 };
   const end = { name: "vp-disconnect", left: 580, right: 626, top: 10, bottom: 56 };
   assert.deepEqual(callBarProblems({ open: true, bar, parts: [end] }), ["vp-disconnect sticks out of the bar"]);
+});
+
+test("the sweep notices a Rejoin key covering the meter", () => {
+  const bar = { left: 0, right: 900, top: 0, bottom: 66 };
+  const meter = { name: "vp-meter", left: 760, right: 824, top: 21, bottom: 45 };
+  const rejoin = { name: "vp-rejoin", left: 780, right: 889, top: 11, bottom: 55 };
+  assert.deepEqual(callBarProblems({ open: true, bar, parts: [meter, rejoin] }), ["vp-meter overlaps vp-rejoin"]);
 });
 
 test("the sweep notices keys that crowd each other", () => {
