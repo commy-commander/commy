@@ -247,6 +247,16 @@ if (IS_TAURI) {
     console.warn(`Commy: ${reason}`);
     toast(`${reason} ${t("ui.servers-stalled-reload")}`);
   });
+  window.__TAURI__.event.listen("account-unsent", e => {
+    const waiting = (e.payload && e.payload.waiting) || 0;
+    if (waiting) console.warn(`Commy: ${waiting} account changes are waiting for the sync service`);
+    else console.info("Commy: account changes reached the sync service");
+    toast(waiting ? t("ui.changes-waiting-to-sync") : t("ui.changes-synced"));
+  });
+  window.__TAURI__.event.listen("account-refused", e => {
+    console.warn(`Commy: the sync service refused an account change: ${(e.payload && e.payload.code) || "unknown"}`);
+    toast(t("ui.change-refused-by-sync"));
+  });
   window.__TAURI__.event.listen("web-join-unsent", e => {
     const { server } = e.payload || {};
     console.warn(`Commy: could not tell the sync service about joining ${server} within two minutes`);

@@ -18,6 +18,7 @@ const KEEP_EVERY: Duration = Duration::from_secs(15);
 pub(super) struct Resume {
     pub(super) home: Option<String>,
     pub(super) log: AccountLog,
+    pub(super) unsent: Vec<Vec<u8>>,
     pub(super) cursors: Vec<(ServerId, String, HashMap<StreamId, u64>)>,
     pub(super) opened: HashSet<ServerId>,
     pub(super) waiting: Vec<ServerCopy>,
@@ -39,7 +40,7 @@ impl Session {
             return Resume::default();
         }
         let stale: Writes = restored.outdated.into_iter().map(|name| (name, None)).collect();
-        let mut resume = Resume { home: restored.home, log: restored.log, ..Default::default() };
+        let mut resume = Resume { home: restored.home, log: restored.log, unsent: restored.unsent, ..Default::default() };
         for copy in restored.servers {
             if !self.client.borrow().tickets.contains_key(&copy.server) {
                 resume.waiting.push(copy);
@@ -194,7 +195,7 @@ impl Session {
         }
     }
 
-    async fn write_copy(&self, writes: Writes) -> bool {
+    pub(super) async fn write_copy(&self, writes: Writes) -> bool {
         let Ok(text) = serde_json::to_string(&writes) else { return false };
         matches!(self.host.copy_write(&text).await, Ok(answer) if answer.as_bool() == Some(true))
     }

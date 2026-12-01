@@ -14,7 +14,7 @@ use commy_net::server_wake::AllRings;
 use commy_net::{sync_streams, ServerTicket, WirePayload};
 use commy_sync::errands::{self, owner_work, ClaimBook, Errand, Instant};
 use commy_sync::wire::ErrorCode;
-use commy_sync::{Pool, StreamId, StreamKeys, SyncClient, SyncEvent};
+use commy_sync::{AppendError, Pool, StreamId, StreamKeys, SyncClient, SyncEvent};
 use commy_view::liveness::{ServiceRota, SERVICE_BEAT, SERVICE_TURNS, SWEEP_EVERY};
 
 const SERVICE_TURN: std::time::Duration = std::time::Duration::from_secs(SERVICE_BEAT.as_secs() / SERVICE_TURNS as u64);
@@ -27,7 +27,7 @@ use wasm_bindgen_futures::spawn_local;
 use super::copy::Resume;
 use super::checkpoints::{self, Checkpoints};
 use super::Session;
-use crate::browser_copy::Keeping;
+use crate::browser_copy::{Keeping, Unsent};
 use crate::client::Applied;
 #[derive(Default)]
 struct Places {
@@ -45,6 +45,10 @@ const MAX_MARKS_PER_RECORD: usize = 300;
 const DEEPEN_POLL: Duration = Duration::from_millis(250);
 const JOIN_SEND_WAIT: Duration = Duration::from_secs(120);
 const JOIN_SEND_POLL: Duration = Duration::from_millis(500);
+const UNSENT_CHECK: Duration = Duration::from_secs(1);
+const UNSENT_NOTICE_MS: i64 = 8_000;
+
+type Answered = (u64, Result<u64, AppendError>);
 
 fn chunks(marks: BTreeMap<String, ReadMark>, size: usize) -> Vec<BTreeMap<String, ReadMark>> {
     let mut out = Vec::new();
@@ -59,6 +63,10 @@ fn chunks(marks: BTreeMap<String, ReadMark>, size: usize) -> Vec<BTreeMap<String
         out.push(current);
     }
     out
+}
+
+fn quiet_record(plain: &[u8]) -> bool {
+    matches!(Record::parse(plain), Record::Read { .. })
 }
 
 pub(super) struct Live {
@@ -82,6 +90,7 @@ pub(super) struct Live {
     looked_back: HashSet<StreamId>,
     pub(super) checkpoints: Checkpoints,
     unplaced: HashSet<ServerId>,
+    answered: mpsc::UnboundedSender<Answered>,
 }
 
 impl Live {
@@ -113,7 +122,9 @@ impl Session {
         let service = url.clone();
         let stream = sync_streams::account_stream(&key);
         let account = stream.id;
-        let Resume { home, mut log, cursors, opened, waiting } = resume;
+        let Resume { home, mut log, unsent, cursors, opened, waiting } = resume;
+        let unsent = Unsent::restored(unsent, Utc::now().timestamp_millis(), quiet_record);
+        let (answered, answers) = mpsc::unbounded_channel();
         let same_home = home.as_deref() == Some(url.as_str());
         if !same_home {
             log.restart();
@@ -140,14 +151,16 @@ impl Session {
             all_rings: AllRings::default(),
             deepened: HashSet::new(),
             looked_back: HashSet::new(),
-            keeping: Keeping { log, saved: opened, ..Default::default() },
+            keeping: Keeping { log, unsent, saved: opened, ..Default::default() },
             checkpoints: Checkpoints::default(),
             unplaced: HashSet::new(),
+            answered,
         });
         if same_home {
             self.restore_cursors(cursors);
         }
         self.replay_account(replay);
+        self.resend_unsent();
         self.open_waiting(waiting, same_home);
         spawn_local(self.clone().run_sync(events));
         spawn_local(self.clone().tend_copy());
@@ -156,6 +169,7 @@ impl Session {
         spawn_local(self.clone().tend_presence());
         spawn_local(self.clone().tend_file_storage());
         spawn_local(self.clone().tend_passes());
+        spawn_local(self.clone().tend_unsent(answers));
         self.refresh_sync();
     }
 
@@ -943,11 +957,95 @@ impl Session {
     }
 
     pub(super) fn append_account(&self, plain: Vec<u8>) {
-        let Some((stream, client)) = self.sync.borrow().as_ref().and_then(|live| Some((live.account, live.pool.client_for(live.account)?))) else {
-            return;
+        let id = match self.sync.borrow_mut().as_mut() {
+            Some(live) => live.keeping.unsent.add(plain.clone(), Utc::now().timestamp_millis(), quiet_record(&plain)),
+            None => return,
         };
+        self.send_unsent(id, plain);
+    }
+
+    fn send_unsent(&self, id: u64, plain: Vec<u8>) {
+        let found = self.sync.borrow().as_ref().and_then(|live| Some((live.account, live.pool.client_for(live.account)?, live.answered.clone())));
+        let Some((stream, client, answered)) = found else { return };
         spawn_local(async move {
-            let _ = client.append(stream, plain).await;
+            let result = client.append(stream, plain).await;
+            let _ = answered.send((id, result));
+        });
+    }
+
+    fn resend_unsent(self: &Rc<Self>) {
+        let held: Vec<(u64, Vec<u8>)> = match self.sync.borrow().as_ref() {
+            Some(live) => live.keeping.unsent.entries().map(|(id, plain)| (id, plain.to_vec())).collect(),
+            None => return,
+        };
+        for (id, plain) in held {
+            let change = match self.sync.borrow_mut().as_mut() {
+                Some(live) => live.book.fold(Record::parse(&plain)),
+                None => return,
+            };
+            if matches!(change, Change::Partner(..) | Change::Relations(_)) {
+                self.on_account_change(change);
+            }
+            self.send_unsent(id, plain);
+        }
+    }
+
+    async fn tend_unsent(self: Rc<Self>, mut answers: mpsc::UnboundedReceiver<Answered>) {
+        loop {
+            let answer = n0_future::time::timeout(UNSENT_CHECK, answers.recv()).await;
+            if self.sync.borrow().is_none() {
+                return;
+            }
+            match answer {
+                Ok(Some((id, result))) => self.on_unsent_answer(id, result),
+                Ok(None) => return,
+                Err(_) => {}
+            }
+            self.tell_unsent();
+            self.keep_unsent();
+        }
+    }
+
+    fn on_unsent_answer(&self, id: u64, result: Result<u64, AppendError>) {
+        let refused = match &result {
+            Ok(_) => None,
+            Err(AppendError::Refused(code)) => Some(format!("{code:?}")),
+            Err(AppendError::Seal(_)) => Some("Seal".to_string()),
+            Err(AppendError::NotFollowed | AppendError::Stopped) => return,
+        };
+        if let Some(live) = self.sync.borrow_mut().as_mut() {
+            live.keeping.unsent.sent(id);
+        }
+        if let Some(code) = refused {
+            self.emit("account-refused", json!({ "code": code }));
+        }
+    }
+
+    fn tell_unsent(&self) {
+        let news = self.sync.borrow_mut().as_mut().and_then(|live| live.keeping.unsent.news(Utc::now().timestamp_millis(), UNSENT_NOTICE_MS));
+        if let Some(waiting) = news {
+            self.emit("account-unsent", json!({ "waiting": waiting }));
+        }
+    }
+
+    fn keep_unsent(self: &Rc<Self>) {
+        let Some(key) = self.status.borrow().key.clone() else { return };
+        let writes = match self.sync.borrow_mut().as_mut() {
+            Some(live) => {
+                let account = live.account;
+                live.keeping.unsent.writes(&key, account)
+            }
+            None => return,
+        };
+        if writes.is_empty() {
+            return;
+        }
+        let this = self.clone();
+        spawn_local(async move {
+            let kept = this.write_copy(writes).await;
+            if let Some(live) = this.sync.borrow_mut().as_mut() {
+                live.keeping.unsent.written(kept);
+            }
         });
     }
 

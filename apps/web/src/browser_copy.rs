@@ -14,6 +14,8 @@ pub const GIVE_UP_AFTER_FAILURES: u32 = 3;
 const ACCOUNT_HEAD: &str = "account";
 const ACCOUNT_PAGE_PREFIX: &str = "account-page-";
 const SERVER_PREFIX: &str = "server-";
+const UNSENT_NAME: &str = "account-unsent";
+pub const MAX_UNSENT: usize = 200;
 
 pub type Writes = BTreeMap<String, Option<String>>;
 
@@ -183,10 +185,103 @@ impl AccountLog {
     }
 }
 
+#[derive(Default, Debug, PartialEq)]
+pub struct Unsent {
+    entries: Vec<(u64, Vec<u8>, Option<i64>)>,
+    next: u64,
+    dirty: bool,
+    writing: bool,
+    told: bool,
+}
+
+impl Unsent {
+    pub fn restored(plains: Vec<Vec<u8>>, now_ms: i64, quiet: impl Fn(&[u8]) -> bool) -> Unsent {
+        let mut unsent = Unsent::default();
+        for plain in plains {
+            unsent.next += 1;
+            let since = (!quiet(&plain)).then_some(now_ms);
+            unsent.entries.push((unsent.next, plain, since));
+        }
+        unsent
+    }
+
+    pub fn add(&mut self, plain: Vec<u8>, now_ms: i64, quiet: bool) -> u64 {
+        self.next += 1;
+        self.entries.push((self.next, plain, (!quiet).then_some(now_ms)));
+        let excess = self.entries.len().saturating_sub(MAX_UNSENT);
+        self.entries.drain(..excess);
+        self.dirty = true;
+        self.next
+    }
+
+    pub fn sent(&mut self, id: u64) {
+        let before = self.entries.len();
+        self.entries.retain(|(held, _, _)| *held != id);
+        if self.entries.len() != before {
+            self.dirty = true;
+        }
+    }
+
+    pub fn entries(&self) -> impl Iterator<Item = (u64, &[u8])> {
+        self.entries.iter().map(|(id, plain, _)| (*id, plain.as_slice()))
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn news(&mut self, now_ms: i64, wait_ms: i64) -> Option<usize> {
+        let shown: Vec<i64> = self.entries.iter().filter_map(|(_, _, since)| *since).collect();
+        let late = shown.iter().any(|since| now_ms - since >= wait_ms);
+        if late && !self.told {
+            self.told = true;
+            return Some(shown.len());
+        }
+        if shown.is_empty() && self.told {
+            self.told = false;
+            return Some(0);
+        }
+        None
+    }
+
+    pub fn writes(&mut self, key: &SealKey, account: StreamId) -> Writes {
+        let mut writes = Writes::new();
+        if !self.dirty || self.writing {
+            return writes;
+        }
+        let value = match self.entries.is_empty() {
+            true => None,
+            false => {
+                let body: Vec<String> = self.entries.iter().map(|(_, plain, _)| BASE64URL_NOPAD.encode(plain)).collect();
+                match seal(key, account, UNSENT_NAME, body) {
+                    Some(sealed) => Some(sealed),
+                    None => return writes,
+                }
+            }
+        };
+        writes.insert(UNSENT_NAME.to_string(), value);
+        self.dirty = false;
+        self.writing = true;
+        writes
+    }
+
+    pub fn written(&mut self, kept: bool) {
+        self.writing = false;
+        if !kept {
+            self.dirty = true;
+        }
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Restored {
     pub home: Option<String>,
     pub log: AccountLog,
+    pub unsent: Vec<Vec<u8>>,
     pub servers: Vec<ServerCopy>,
     pub unreadable: bool,
     pub outdated: Vec<String>,
@@ -240,6 +335,14 @@ pub fn restore(key: &SealKey, account: StreamId, records: &HashMap<String, Strin
             }
         }
     }
+    if opened.contains_key(UNSENT_NAME) {
+        let plains = take::<Vec<String>>(&mut opened, UNSENT_NAME)
+            .and_then(|list| list.iter().map(|plain| BASE64URL_NOPAD.decode(plain.as_bytes()).ok()).collect::<Option<Vec<_>>>());
+        match plains {
+            Some(plains) => restored.unsent = plains,
+            None => restored.outdated.push(UNSENT_NAME.to_string()),
+        }
+    }
     let names: Vec<String> = opened.keys().cloned().collect();
     for name in names {
         let copy = name.starts_with(SERVER_PREFIX).then(|| take::<ServerCopy>(&mut opened, &name)).flatten();
@@ -259,6 +362,7 @@ pub fn same_socket(saved: &str, now: Option<&str>, home: &str) -> bool {
 #[derive(Default)]
 pub struct Keeping {
     pub log: AccountLog,
+    pub unsent: Unsent,
     pub saved: HashSet<ServerId>,
     pub failures: u32,
     pub writing: bool,
@@ -376,6 +480,64 @@ mod tests {
         let back = restore(&key, account(), &records(writes));
         assert_eq!(back.home.as_deref(), Some("new"));
         assert_eq!(back.log.len(), 1);
+    }
+
+    #[test]
+    fn an_unsent_change_comes_back_after_a_reload_until_it_is_sent() {
+        let key = SealKey::generate();
+        let mut unsent = Unsent::default();
+        let first = unsent.add(b"about me".to_vec(), 0, false);
+        unsent.add(b"display name".to_vec(), 0, false);
+        let kept = records(unsent.writes(&key, account()));
+        unsent.written(true);
+        let back = restore(&key, account(), &kept);
+        assert!(back.outdated.is_empty());
+        assert_eq!(back.unsent, vec![b"about me".to_vec(), b"display name".to_vec()]);
+        unsent.sent(first);
+        let writes = unsent.writes(&key, account());
+        unsent.written(true);
+        assert_eq!(restore(&key, account(), &records(writes)).unsent, vec![b"display name".to_vec()]);
+        unsent.sent(first + 1);
+        assert_eq!(unsent.writes(&key, account()).get("account-unsent"), Some(&None), "an empty list is removed");
+    }
+
+    #[test]
+    fn a_failed_unsent_write_is_tried_again_and_only_one_runs_at_a_time() {
+        let key = SealKey::generate();
+        let mut unsent = Unsent::default();
+        unsent.add(b"a".to_vec(), 0, false);
+        assert_eq!(unsent.writes(&key, account()).len(), 1);
+        unsent.add(b"b".to_vec(), 0, false);
+        assert!(unsent.writes(&key, account()).is_empty(), "one write at a time");
+        unsent.written(false);
+        assert_eq!(unsent.writes(&key, account()).len(), 1);
+        unsent.written(true);
+        assert!(unsent.writes(&key, account()).is_empty());
+    }
+
+    #[test]
+    fn the_person_hears_once_when_changes_wait_and_once_when_they_arrive() {
+        let mut unsent = Unsent::default();
+        let read = unsent.add(b"read".to_vec(), 0, true);
+        assert_eq!(unsent.news(9_000, 8_000), None, "a waiting read position says nothing");
+        let id = unsent.add(b"a".to_vec(), 1_000, false);
+        assert_eq!(unsent.news(2_000, 8_000), None, "a quick answer says nothing");
+        assert_eq!(unsent.news(9_000, 8_000), Some(1));
+        assert_eq!(unsent.news(10_000, 8_000), None);
+        unsent.sent(id);
+        assert_eq!(unsent.news(11_000, 8_000), Some(0), "the read still waiting does not hold the notice");
+        unsent.sent(read);
+        assert_eq!(unsent.news(12_000, 8_000), None);
+    }
+
+    #[test]
+    fn the_unsent_list_keeps_only_the_newest() {
+        let mut unsent = Unsent::default();
+        for n in 0..MAX_UNSENT + 5 {
+            unsent.add(n.to_string().into_bytes(), 0, true);
+        }
+        assert_eq!(unsent.len(), MAX_UNSENT);
+        assert_eq!(unsent.entries().next().map(|(_, plain)| plain.to_vec()), Some(b"5".to_vec()));
     }
 
     #[test]
