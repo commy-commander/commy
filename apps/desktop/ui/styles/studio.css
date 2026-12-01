@@ -44,6 +44,7 @@ html[data-look="studio"] .composer.fire::after { animation: studio-bar-fire 460m
   100% { filter: brightness(1); }
 }
 html[data-look="studio"] .composer > * { position: relative; z-index: 1; }
+html[data-look="studio"] .composer > .waiting-files { position: absolute; z-index: 5; left: 54px; right: 56px; }
 html[data-look="studio"] .composer textarea {
   align-self: stretch;
   min-height: 48px;

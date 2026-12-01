@@ -109,8 +109,8 @@ jobs:
       - uses: ./.github/actions/node
       - name: Install Playwright
         run: npm ci
-      - name: Flag emoji and Tall Screen Layout in Edge
-        run: node --test flag-emoji.test.mjs tall-layout.test.mjs
+      - name: Flag emoji, Tall Screen Layout and paste in Edge
+        run: node --test flag-emoji.test.mjs tall-layout.test.mjs paste-waits.test.mjs
       - name: Feature journeys in Edge
         if: github.event_name != 'pull_request'
         run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --out "$RUNNER_TEMP/reach-edge"

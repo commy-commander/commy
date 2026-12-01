@@ -329,6 +329,8 @@ const LOCALE_EN = {
   "ui.decline": "Decline",
   "ui.accept": "Accept",
   "ui.send-without-preview": "Send Without Preview",
+  "ui.files-to-send": "Files to send",
+  "ui.remove-file": "Remove {name}",
   "ui.recording": "Recording",
   "ui.up-to-5-00": "up to 5:00",
   "ui.send": "Send",

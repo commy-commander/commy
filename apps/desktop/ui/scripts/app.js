@@ -1101,6 +1101,16 @@ async function mockInvoke(cmd, args = {}) {
       if (name || args.archived || args.locked) c.threads.push({ root: args.rootId, name, archived: Boolean(args.archived), locked: Boolean(args.locked), by: "me" });
       return null;
     }
+    case "attach_bytes": {
+      const msg = {
+        id: crypto.randomUUID(), channel: args.channelId, author_id: "me",
+        author_name: mock.user.username, content: "",
+        created_at: new Date().toISOString(), edited: false, reactions: [], reply_to: null, reply_preview: null,
+        attachments: [{ filename: args.filename, size_bytes: Math.round(args.data.length * 3 / 4), is_image: /\.(png|jpe?g|gif|webp)$/i.test(args.filename), mime: "application/octet-stream", blob: "mock" + Date.now(), provider: null }],
+      };
+      (mock.messages[args.channelId] ||= []).push(msg);
+      return msg;
+    }
     case "send_message": {
       const chan = Object.values(mock.servers).flatMap(s => s.channels).find(c => c.id === args.channelId);
       if (chan && chan.kind === "announcement" && mock.plainMember) throw "only members allowed to post announcements can write in this channel";
@@ -24188,6 +24198,7 @@ async function selectDm(userId, name) {
   renderDmHeader(userId, name);
   renderDmPrivacy(userId, name);
   $("message-input").placeholder = t("ui.message-2", { name });
+  renderWaitingFiles();
   $("dm-profile-btn").classList.remove("hidden");
   renderCallButton();
   const threads = await renderDmThreads();
@@ -24749,7 +24760,9 @@ async function messageUser(userId, name) {
 async function sendDm() {
   const input = $("message-input");
   const content = input.value.trim();
-  if (!content || !state.currentDm) return;
+  if (!state.currentDm) return;
+  const target = attachTargetHere();
+  if (!content) return sendWaitingFiles(target);
   input.value = "";
   fitComposer(input);
   const replyTo = state.replyingTo ? state.replyingTo.id : null;
@@ -24757,6 +24770,7 @@ async function sendDm() {
   try {
     const partner = state.currentDm;
     await invoke("send_dm", { userId: partner.user, content: encodeCustomEmojis(content), replyTo });
+    await sendWaitingFiles(target);
     await selectDm(partner.user, partner.name);
     const paused = personPresence(partner.user) === "do_not_disturb";
     offerNotifyAnyway(paused ? [{ id: partner.user, name: partner.name }] : [], null, null);
@@ -24789,6 +24803,7 @@ async function selectChannel(channel) {
   syncPinButton();
   syncSlowMode();
   renderTypingStrip();
+  renderWaitingFiles();
   if (isDriveChannel(channel)) return openDrive(channel, switched);
   if (!channel || ageGated(channel)) return renderMessages([]);
   const messages = await fetchChannelMessagesWhenReady(channel);
@@ -24835,7 +24850,9 @@ async function sendMessage() {
   if (state.view === "dm") return sendDm();
   const typed = input.value.trim();
   const { tts, content } = parseTtsPrefix(typed);
-  if (!content || !state.currentServer || !state.currentChannel) return;
+  if (!state.currentServer || !state.currentChannel) return;
+  const target = attachTargetHere();
+  if (!content) return sendWaitingFiles(target);
   if (tts && !canSendTtsHere()) {
     toast(t("ui.you-can-t-send-text-to-speech-messages"));
     return;
@@ -24873,6 +24890,7 @@ async function sendMessage() {
       command,
     });
     pushOverlayChat(state.user.id, state.user.display_name || state.user.username, outgoing, false);
+    if (!command) await sendWaitingFiles(target);
     if (tts) speakIncoming({ author: state.user.id, author_name: state.user.display_name || state.user.username, content, tts: true }, true);
     noteSlowSend(state.currentChannel.id, 0);
     const sentIn = { server: state.currentServer, channel: state.currentChannel };
@@ -26344,24 +26362,132 @@ function toggleStageFullscreen() {
   else $("stage-view").requestFullscreen().catch(e => toast(String(e)));
 }
 
-async function uploadFileObject(file) {
-  const dm = inDmView();
-  if (!dm && (state.view !== "server" || !state.currentServer || !state.currentChannel)) {
-    toast(t("ui.open-a-channel-or-conversation-to-share"));
-    return;
+const waitingFiles = createWaitingFiles();
+const waitingPictures = new Map();
+
+function conversationKey(target = attachTargetHere()) {
+  if (!target) return null;
+  return target.dm ? `dm:${target.dm.user}` : `channel:${target.channel.id}`;
+}
+
+function waitingHere() {
+  return waitingFiles.list(conversationKey());
+}
+
+function onComposerPaste(e) {
+  const clip = e.clipboardData;
+  const action = pasteAction({
+    files: Array.from(clip?.files || []),
+    text: clip ? clip.getData("text/plain") : "",
+    imageLink: clip ? imageSourceFromHtml(clip.getData("text/html")) : null,
+  });
+  if (action.kind === "type") return;
+  e.preventDefault();
+  if (action.kind === "link") return insertIntoComposer(action.url);
+  waitFiles(action.files);
+}
+
+function waitFiles(files) {
+  if (!files.length) return;
+  const target = attachTargetHere();
+  const refusal = files.map(file => attachRefusal(target, file)).find(Boolean);
+  if (refusal) return toast(refusal);
+  waitingFiles.add(conversationKey(target), files);
+  renderWaitingFiles();
+  $("message-input").focus();
+}
+
+function waitingPicture(item) {
+  if (!waitingPictures.has(item.id)) waitingPictures.set(item.id, URL.createObjectURL(item.file));
+  return waitingPictures.get(item.id);
+}
+
+function forgetWaitingPictures(items) {
+  for (const item of items) {
+    const url = waitingPictures.get(item.id);
+    if (url) URL.revokeObjectURL(url);
+    waitingPictures.delete(item.id);
   }
-  if (!dm && !canAttachHere()) {
-    toast(t("ui.you-can-t-send-files-or-images-in-this"));
-    return;
+}
+
+function waitingFileTile(item, key) {
+  const name = item.file.name || "image.png";
+  const tile = el("div", "waiting-file");
+  tile.setAttribute("role", "listitem");
+  tile.title = name;
+  tile.dataset.name = name;
+  if (/^image\//.test(item.file.type)) {
+    const img = el("img");
+    img.alt = name;
+    img.src = waitingPicture(item);
+    tile.appendChild(img);
+  } else {
+    tile.append(svgIcon("uploadFile", 22), el("span", "waiting-file-name", name));
   }
-  if (file.size > 512 * 1024 * 1024) {
-    toast(t("ui.file-is-too-large-512-mb-max"));
-    return;
+  const remove = el("button", "waiting-file-remove");
+  remove.type = "button";
+  remove.setAttribute("aria-label", t("ui.remove-file", { name }));
+  remove.title = t("ui.remove-file", { name });
+  setIcon(remove, "close", 14);
+  remove.onclick = () => {
+    forgetWaitingPictures([item]);
+    waitingFiles.remove(key, item.id);
+    renderWaitingFiles();
+    $("message-input").focus();
+  };
+  tile.appendChild(remove);
+  return tile;
+}
+
+function renderWaitingFiles() {
+  const key = conversationKey();
+  const items = waitingFiles.list(key);
+  const tray = $("waiting-files");
+  tray.replaceChildren(...items.map(item => waitingFileTile(item, key)));
+  tray.classList.toggle("hidden", items.length === 0);
+  tray.closest(".composer").classList.toggle("has-waiting-files", items.length > 0);
+  fitComposer($("message-input"));
+}
+
+async function sendWaitingFiles(target) {
+  const key = conversationKey(target);
+  const items = waitingFiles.take(key);
+  renderWaitingFiles();
+  for (let i = 0; i < items.length; i++) {
+    if (await uploadFileObject(items[i].file, target)) {
+      forgetWaitingPictures([items[i]]);
+      continue;
+    }
+    waitingFiles.putBack(key, items.slice(i));
+    renderWaitingFiles();
+    return false;
   }
-  const refusal = dm ? null : uploadRefusal(state.currentServer, file.size);
+  return true;
+}
+
+function attachTargetHere() {
+  if (inDmView()) return { dm: state.currentDm };
+  if (state.view !== "server" || !state.currentServer || !state.currentChannel) return null;
+  return { server: state.currentServer, channel: state.currentChannel };
+}
+
+function stillShowingTarget(target) {
+  if (target.dm) return inDmView() && state.currentDm.user === target.dm.user;
+  return state.view === "server" && state.currentChannel && state.currentChannel.id === target.channel.id;
+}
+
+function attachRefusal(target, file) {
+  if (!target) return t("ui.open-a-channel-or-conversation-to-share");
+  if (!target.dm && target.server.can_attach_files === false) return t("ui.you-can-t-send-files-or-images-in-this");
+  if (file.size > 512 * 1024 * 1024) return t("ui.file-is-too-large-512-mb-max");
+  return target.dm ? null : uploadRefusal(target.server, file.size);
+}
+
+async function uploadFileObject(file, target = attachTargetHere()) {
+  const refusal = attachRefusal(target, file);
   if (refusal) {
     toast(refusal);
-    return;
+    return false;
   }
   const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
   const name = file.name && file.name !== "image.png"
@@ -26369,21 +26495,23 @@ async function uploadFileObject(file) {
     : `pasted-${Date.now()}.png`;
   const poster = wantsPoster(name, file.size) ? await videoPosterBase64(file) : null;
   try {
-    if (dm) {
-      await invoke("attach_dm_bytes", { userId: state.currentDm.user, filename: name, data, poster });
-      await selectDm(state.currentDm.user, state.currentDm.name);
-      return;
+    if (target.dm) {
+      await invoke("attach_dm_bytes", { userId: target.dm.user, filename: name, data, poster });
+      if (stillShowingTarget(target)) await selectDm(target.dm.user, target.dm.name);
+      return true;
     }
     await invoke("attach_bytes", {
-      serverId: state.currentServer.id,
-      channelId: state.currentChannel.id,
+      serverId: target.server.id,
+      channelId: target.channel.id,
       filename: name,
       data,
       poster,
     });
-    await selectChannel(state.currentChannel);
+    if (stillShowingTarget(target)) await selectChannel(state.currentChannel);
+    return true;
   } catch (e) {
     toast(String(e));
+    return false;
   }
 }
 
@@ -28147,18 +28275,7 @@ function wireEvents() {
   $("link-preview-send-toggle").addEventListener("change", onLinkPreviewSettingsChange);
   $("link-preview-show-toggle").addEventListener("change", onLinkPreviewSettingsChange);
 
-  $("message-input").addEventListener("paste", e => {
-    const files = Array.from(e.clipboardData?.files || []);
-    if (!files.length) return;
-    e.preventDefault();
-    const src = imageSourceFromHtml(e.clipboardData.getData("text/html"));
-    if (src) {
-      const input = $("message-input");
-      input.value = (input.value ? input.value.trimEnd() + " " : "") + src;
-      return;
-    }
-    for (const file of files) uploadFileObject(file);
-  });
+  $("message-input").addEventListener("paste", onComposerPaste);
 
   const messagesBox = $("messages");
   for (const evt of ["dragover", "dragenter"]) {
@@ -28171,7 +28288,7 @@ function wireEvents() {
   messagesBox.addEventListener("drop", e => {
     e.preventDefault();
     messagesBox.classList.remove("drop-hint");
-    for (const file of Array.from(e.dataTransfer?.files || [])) uploadFileObject(file);
+    waitFiles(Array.from(e.dataTransfer?.files || []));
   });
 
   $("share-cancel").onclick = () => {
@@ -28860,7 +28977,8 @@ function closeSheetsWhenTypingOnPhone() {
 function fitComposer(input) {
   input.rows = composerRows(input.value);
   const bar = input.closest(".composer");
-  if (bar) bar.classList.toggle("has-text", composerHasText(input.value));
+  const waiting = input.id === "message-input" ? waitingHere().length : 0;
+  if (bar) bar.classList.toggle("has-text", composerReady(input.value, waiting));
 }
 
 function fireComposer(input) {
