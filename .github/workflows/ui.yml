@@ -97,6 +97,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.layout == 'true'
     runs-on: windows-latest
+    timeout-minutes: 40
     env:
       UI_BROWSER_CHANNEL: msedge
     defaults:
