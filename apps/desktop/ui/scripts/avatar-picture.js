@@ -1,4 +1,5 @@
 const AVATAR_MAX_BYTES = 512 * 1024;
+const SERVER_AVATAR_MAX_BYTES = 1024 * 1024;
 
 function pictureKind(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
@@ -18,10 +19,14 @@ function avatarPicturePlan(bytes, { keepStill = false, max = AVATAR_MAX_BYTES } 
   return "redraw";
 }
 
+function serverAvatarPlan(bytes) {
+  return pictureKind(bytes) === "gif" ? avatarPicturePlan(bytes, { max: SERVER_AVATAR_MAX_BYTES }) : "crop";
+}
+
 function avatarGifsOffered(settings, serverGifs) {
   return settings && settings.key ? settings.provider === "klipy" : Boolean(serverGifs);
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { AVATAR_MAX_BYTES, pictureKind, avatarPicturePlan, avatarGifsOffered };
+  module.exports = { AVATAR_MAX_BYTES, SERVER_AVATAR_MAX_BYTES, pictureKind, avatarPicturePlan, serverAvatarPlan, avatarGifsOffered };
 }

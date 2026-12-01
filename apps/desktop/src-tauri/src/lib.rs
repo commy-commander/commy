@@ -5417,9 +5417,7 @@ async fn set_server_image(
         let state = servers.get(&sid).ok_or("unknown server")?;
         view::manage::server_images(state, our_permissions(&app, state, me.id), &which, None)?;
     }
-    let bytes = data
-        .map(|b64| view::profile::image_bytes(&b64, MAX_SERVER_IMAGE_BYTES, view::manage::SERVER_IMAGE_INVALID, view::manage::SERVER_IMAGE_INVALID))
-        .transpose()?;
+    let bytes = data.map(|b64| view::profile::server_picture_bytes(&which, &b64)).transpose()?;
     if which == "invite" && bytes.as_ref().is_some_and(|b| b.len() > invite_link::MAX_INVITE_BACKGROUND_BYTES) {
         return Err("invite backgrounds must be under 400 KB".into());
     }
@@ -5474,7 +5472,7 @@ pub(crate) async fn server_image_bytes(app: &App, image: &str) -> CmdResult<Vec<
         return Ok(bytes);
     }
     let bytes = fetch_shared_image(app, &image, MAX_SERVER_IMAGE_BYTES as u64).await?;
-    if bytes.len() > MAX_SERVER_IMAGE_BYTES || !is_jpeg_or_png(&bytes) {
+    if bytes.len() > MAX_SERVER_IMAGE_BYTES || !view::pictures::is_server_picture(&bytes) {
         return Err("server image is not a valid picture".into());
     }
     if let Some(path) = &path {

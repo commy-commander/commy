@@ -140,7 +140,10 @@ impl Session {
         let image = match args.data.as_deref() {
             None => None,
             Some(data) => {
-                let bytes = profile::image_bytes(data, MAX_SERVER_IMAGE_BYTES, invalid, invalid)?;
+                let bytes = match (channel, role) {
+                    (None, None) => profile::server_picture_bytes(&which, data)?,
+                    _ => profile::image_bytes(data, MAX_SERVER_IMAGE_BYTES, invalid, invalid)?,
+                };
                 if which == "invite" && bytes.len() > invite::MAX_INVITE_BACKGROUND_BYTES {
                     return Err("invite backgrounds must be under 400 KB".into());
                 }

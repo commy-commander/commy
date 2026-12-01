@@ -151,3 +151,24 @@ test("cancelling the server avatar crop leaves the avatar as it was", async () =
     assert.deepEqual(page.uiErrors, []);
   });
 });
+
+const TWO_FRAME_GIF = "R0lGODlhAgACAPABAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAgAAA/wAAAAIChFEAOw==";
+
+test("a GIF server avatar skips the crop step and is saved as it is so it keeps moving", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openLayout(browser, url, LAYOUTS.desktop);
+    await openServerOverview(page);
+    await page.evaluate(gif => { window.chooseImage = async () => `data:image/gif;base64,${gif}`; }, TWO_FRAME_GIF);
+    await page.evaluate(() => document.getElementById("overview-icon").click());
+    await page.waitForFunction(() => Boolean(state.currentServer.icon && mock.serverImages && mock.serverImages[state.currentServer.icon]));
+    const saved = await page.evaluate(() => ({
+      cropShown: !document.getElementById("modal-avatar-crop").classList.contains("hidden"),
+      data: mock.serverImages[state.currentServer.icon],
+    }));
+    assert.equal(saved.cropShown, false);
+    assert.equal(saved.data, `data:image/gif;base64,${TWO_FRAME_GIF}`);
+    await page.waitForSelector("#overview-icon.has-image img");
+    assert.equal(await page.evaluate(() => document.querySelector("#overview-icon img").src.startsWith("data:image/gif;")), true);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

@@ -8,6 +8,7 @@ pub const MAX_SERVER_NAME_BYTES: usize = 100;
 pub const MAX_CHANNEL_NAME_BYTES: usize = 50;
 pub const MAX_CHANNEL_MOVES: usize = 200;
 pub const SERVER_IMAGE_INVALID: &str = "server images must be a JPEG or PNG under 1 MB";
+pub const SERVER_AVATAR_INVALID: &str = "server avatars must be a JPEG, PNG or GIF under 1 MB";
 pub const CHANNEL_BANNER_INVALID: &str = "channel banners must be a JPEG or PNG under 1 MB";
 pub const ROLE_BANNER_INVALID: &str = "role banners must be a JPEG or PNG under 1 MB";
 

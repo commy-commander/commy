@@ -1534,7 +1534,7 @@ async function mockInvoke(cmd, args = {}) {
     }
     case "set_server_image": {
       const ref = args.data ? `mock${Date.now()}@mock` : null;
-      if (ref) mock.serverImages = { ...(mock.serverImages || {}), [ref]: `data:image/jpeg;base64,${args.data}` };
+      if (ref) mock.serverImages = { ...(mock.serverImages || {}), [ref]: `data:image/${args.data.startsWith("R0lGOD") ? "gif" : "jpeg"};base64,${args.data}` };
       mock.servers[args.serverId][args.which === "invite" ? "invite_background" : args.which] = ref;
       return null;
     }
@@ -9151,7 +9151,11 @@ function cropAvatarPicture(src) {
   return adjustPicture(src, AVATAR_CROP_LOOK);
 }
 
-function serverIconFromPicture(src) {
+async function serverIconFromPicture(src) {
+  const blob = await (await fetch(src)).blob();
+  const plan = serverAvatarPlan(new Uint8Array(await blob.arrayBuffer()));
+  if (plan === "keep") return blobToBase64(blob);
+  if (plan === "too-large") throw new Error(t("ui.gif-avatars-can-be-up-to-kb-try-a", { value: SERVER_AVATAR_MAX_BYTES / 1024 }));
   return adjustPicture(src, SERVER_ICON_CROP_LOOK);
 }
 

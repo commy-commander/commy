@@ -20,6 +20,10 @@ pub fn is_profile_picture(bytes: &[u8]) -> bool {
     is_jpeg_or_png(bytes) || is_gif(bytes)
 }
 
+pub fn is_server_picture(bytes: &[u8]) -> bool {
+    is_jpeg_or_png(bytes) || is_gif(bytes)
+}
+
 pub fn picture_mime(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(&[0x89, b'P']) {
         "image/png"
@@ -126,6 +130,14 @@ mod tests {
         assert!(is_profile_picture(&[0xff, 0xd8, 0xff, 0xe0]));
         assert!(!is_profile_picture(b"RIFF\0\0\0\0WEBPVP8 "));
         assert!(!is_profile_picture(b"<svg>"));
+    }
+
+    #[test]
+    fn server_pictures_may_be_animated_gifs_for_server_avatars() {
+        assert!(is_server_picture(b"GIF89a..."));
+        assert!(is_server_picture(b"\x89PNG\r\n"));
+        assert!(is_server_picture(&[0xff, 0xd8, 0xff, 0xe0]));
+        assert!(!is_server_picture(b"RIFF\0\0\0\0WEBPVP8 "));
     }
 
     #[test]

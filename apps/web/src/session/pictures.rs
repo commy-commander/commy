@@ -5,7 +5,7 @@ use commy_core::server::ImageRef;
 use commy_net::node::is_blob_of;
 use commy_sync::picture::MAX_PICTURE_PLAIN;
 use commy_sync::PictureKey;
-use commy_view::pictures::{self, expression_mime, is_jpeg_or_png, is_profile_picture, picture_mime};
+use commy_view::pictures::{self, expression_mime, is_profile_picture, is_server_picture, picture_mime};
 use serde_json::Value;
 use wasm_bindgen_futures::spawn_local;
 
@@ -32,7 +32,7 @@ impl Session {
             }
             "fetch_server_image" => {
                 let image = ImageRef::parse(args.image.as_deref().unwrap_or("")).ok_or("bad image reference")?;
-                let bytes = self.picture(&image.blob, Some(&image.provider), pictures::MAX_SERVER_IMAGE_BYTES, is_jpeg_or_png).await?;
+                let bytes = self.picture(&image.blob, Some(&image.provider), pictures::MAX_SERVER_IMAGE_BYTES, is_server_picture).await?;
                 Ok(Value::String(files::data_url(picture_mime(&bytes), &bytes)))
             }
             "fetch_expression" => {

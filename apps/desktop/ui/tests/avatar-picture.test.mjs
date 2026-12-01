@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { AVATAR_MAX_BYTES, pictureKind, avatarPicturePlan, avatarGifsOffered } = require("../scripts/avatar-picture.js");
+const { AVATAR_MAX_BYTES, SERVER_AVATAR_MAX_BYTES, pictureKind, avatarPicturePlan, serverAvatarPlan, avatarGifsOffered } = require("../scripts/avatar-picture.js");
 
 const bytes = (text, size = text.length) => {
   const out = new Uint8Array(size);
@@ -44,4 +44,14 @@ test("GIF avatars are offered only where picked GIFs can be fetched", () => {
   assert.equal(avatarGifsOffered({ provider: "klipy", key: "" }, false), false);
   assert.equal(avatarGifsOffered({ provider: "klipy", key: "k" }, false), true);
   assert.equal(avatarGifsOffered({ provider: "giphy", key: "k" }, true), false);
+});
+
+test("a GIF server avatar is kept as it is so it keeps moving, and still pictures go to the crop step", () => {
+  assert.equal(SERVER_AVATAR_MAX_BYTES, 1024 * 1024);
+  assert.equal(serverAvatarPlan(bytes("GIF89a", 1000)), "keep");
+  assert.equal(serverAvatarPlan(bytes("GIF89a", SERVER_AVATAR_MAX_BYTES)), "keep");
+  assert.equal(serverAvatarPlan(bytes("GIF89a", SERVER_AVATAR_MAX_BYTES + 1)), "too-large");
+  assert.equal(serverAvatarPlan(png(2000)), "crop");
+  assert.equal(serverAvatarPlan(jpeg(2000)), "crop");
+  assert.equal(serverAvatarPlan(bytes("RIFF\0\0\0\0WEBPVP8 ")), "crop");
 });

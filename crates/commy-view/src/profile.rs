@@ -5,7 +5,8 @@ use commy_core::user::{
 use commy_core::{Avatar, Presence, UserProfile};
 
 use crate::act::Act;
-use crate::pictures::{is_jpeg_or_png, is_profile_picture};
+use crate::manage::{SERVER_AVATAR_INVALID, SERVER_IMAGE_INVALID};
+use crate::pictures::{is_jpeg_or_png, is_profile_picture, is_server_picture, MAX_SERVER_IMAGE_BYTES};
 
 const MAX_DISPLAY_NAME_BYTES: usize = 64;
 
@@ -130,6 +131,13 @@ pub const AVATAR_NOT_IMAGE: &str = "avatar must be a JPEG, PNG or GIF image";
 
 pub fn image_bytes(data: &str, max: usize, too_large: &str, not_image: &str) -> Act<Vec<u8>> {
     checked_bytes(data, max, too_large, not_image, is_jpeg_or_png)
+}
+
+pub fn server_picture_bytes(which: &str, data: &str) -> Act<Vec<u8>> {
+    match which {
+        "icon" => checked_bytes(data, MAX_SERVER_IMAGE_BYTES, SERVER_AVATAR_INVALID, SERVER_AVATAR_INVALID, is_server_picture),
+        _ => image_bytes(data, MAX_SERVER_IMAGE_BYTES, SERVER_IMAGE_INVALID, SERVER_IMAGE_INVALID),
+    }
 }
 
 pub fn avatar_bytes(data: &str, max: usize) -> Act<Vec<u8>> {
@@ -310,6 +318,19 @@ mod tests {
         assert_eq!(avatar_bytes(&data_encoding::BASE64.encode(PNG), 100), Ok(PNG.to_vec()));
         assert_eq!(avatar_bytes(&data_encoding::BASE64.encode(b"RIFF\0\0\0\0WEBPVP8 "), 100), Err(AVATAR_NOT_IMAGE.into()));
         assert_eq!(image_bytes(&gif, 100, "big", "bad"), Err("bad".into()));
+    }
+
+    #[test]
+    fn a_server_avatar_may_be_an_animated_gif_but_its_banner_may_not() {
+        let gif = data_encoding::BASE64.encode(b"GIF89a....");
+        assert_eq!(server_picture_bytes("icon", &gif), Ok(b"GIF89a....".to_vec()));
+        assert_eq!(server_picture_bytes("icon", &data_encoding::BASE64.encode(PNG)), Ok(PNG.to_vec()));
+        assert_eq!(server_picture_bytes("banner", &gif), Err(SERVER_IMAGE_INVALID.into()));
+        assert_eq!(server_picture_bytes("invite", &gif), Err(SERVER_IMAGE_INVALID.into()));
+        let webp = data_encoding::BASE64.encode(b"RIFF\0\0\0\0WEBPVP8 ");
+        assert_eq!(server_picture_bytes("icon", &webp), Err(SERVER_AVATAR_INVALID.into()));
+        let huge = data_encoding::BASE64.encode(&[b"GIF89a".as_slice(), &vec![0; MAX_SERVER_IMAGE_BYTES]].concat());
+        assert_eq!(server_picture_bytes("icon", &huge), Err(SERVER_AVATAR_INVALID.into()));
     }
 
     #[test]
