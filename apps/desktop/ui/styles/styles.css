@@ -8031,6 +8031,54 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-slot { height: 36px; display: flex; align-items: center; justify-content: center; }
 .activity-hint { font-size: 13px; color: var(--text-muted); }
 
+.activity-trivia { flex: 1; min-width: 0; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; overflow-y: auto; }
+.trivia-top { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.trivia-round { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.trivia-clock { flex: none; min-width: 40px; height: 28px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--bg-raised); color: var(--header-primary); font: 700 14px/28px var(--font-display); text-align: center; font-variant-numeric: tabular-nums; }
+.trivia-clock:empty { visibility: hidden; }
+.trivia-clock.low { background: var(--red); color: #fff; }
+.trivia-bar { flex: none; height: 4px; border-radius: 2px; background: var(--bg-mid); overflow: hidden; }
+.trivia-bar > span { display: block; width: 0; height: 100%; background: var(--accent); transition: width .25s linear; }
+.trivia-question { flex: none; min-height: 30px; font: 700 22px/1.3 var(--font-display); color: var(--header-primary); text-wrap: balance; overflow-wrap: anywhere; }
+.trivia-choices { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trivia-choices.hidden { display: none; }
+.trivia-choice { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-mid); color: var(--text-normal); font: 500 15px/1.3 var(--font); text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: background var(--t-hover) ease, border-color var(--t-hover) ease; }
+.trivia-choice:not(:disabled):hover { background: var(--bg-hover); border-color: var(--accent); }
+.trivia-choice:disabled { cursor: default; }
+.trivia-choice:disabled:not(.picked, .right, .wrong) { opacity: .65; }
+.trivia-letter { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg-raised); color: var(--header-primary); font: 700 13px/1 var(--font-display); }
+.trivia-choice.picked { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.trivia-choice.picked .trivia-letter { background: var(--accent); color: var(--accent-ink); }
+.trivia-choice.right { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.trivia-choice.right .trivia-letter { background: var(--green); color: #fff; }
+.trivia-choice.wrong { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.trivia-choice.wrong .trivia-letter { background: var(--red); color: #fff; }
+.trivia-status { flex: none; min-height: 20px; font-size: 14px; line-height: 20px; color: var(--text-muted); }
+.trivia-status.good { color: var(--green); font-weight: 600; }
+.trivia-board { flex: none; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.trivia-board.hidden { display: none; }
+.trivia-row { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 8px; border-radius: var(--radius-sm); background: var(--bg-mid); }
+.trivia-row.me { box-shadow: inset 0 0 0 1px var(--accent); }
+.trivia-place { flex: none; width: 22px; text-align: center; font: 700 13px/1 var(--font-display); color: var(--text-muted); }
+.trivia-board.final .trivia-row:first-child .trivia-place { color: var(--yellow); }
+.trivia-row .avatar { flex: none; width: 24px; height: 24px; font-size: 9px; }
+.trivia-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-normal); font-weight: 500; }
+.trivia-gain { flex: none; color: var(--green); font-size: 12px; font-weight: 700; }
+.trivia-points { flex: none; min-width: 48px; text-align: right; font: 700 14px/1 var(--font-display); color: var(--header-primary); font-variant-numeric: tabular-nums; }
+.activity-trivia > .activity-slot { flex: none; }
+.activity-trivia > .activity-slot:has(> .hidden:only-child) { display: none; }
+
+.activity-setup-trivia { display: flex; flex-direction: column; gap: 10px; }
+.activity-setup-trivia select, .activity-setup-trivia textarea { width: 100%; }
+.activity-setup-trivia textarea { min-height: 132px; resize: vertical; font: 400 13px/1.45 var(--font); }
+.activity-setup-trivia > .setting-sub { color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+.trivia-setup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.activity-watch.listening .activity-screen { flex: 0 0 220px; height: 220px; background: var(--bg-mid); }
+.activity-watch.listening.audio-only .activity-screen::before { content: ""; position: absolute; inset: 0 0 48px; z-index: 1; margin: auto; width: 72px; height: 72px; pointer-events: none; background: var(--accent); opacity: .85; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3v10.55A4 4 0 1 0 14 17V7h4V3z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3v10.55A4 4 0 1 0 14 17V7h4V3z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.activity-watch.listening.audio-only .activity-screen video { background: transparent; }
+.activity-watch.listening .activity-queue { flex: 1 1 auto; max-height: none; }
+
 .activity-watch { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px; gap: 8px; }
 .activity-screen { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
 .activity-screen video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
@@ -8127,15 +8175,16 @@ html:not([data-fit="slim"]) #modal-create-channel #create-channel-kinds { max-he
 #modal-activities.pinned-plex .activity-setup-watch > .setting-sub { display: none; }
 
 .modal-activities { width: 480px; }
-.activity-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.activity-cards { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .activity-card {
-  height: 128px;
+  min-height: 64px;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 10px 14px;
   border: 2px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-dark);
@@ -8147,7 +8196,7 @@ html:not([data-fit="slim"]) #modal-create-channel #create-channel-kinds { max-he
 }
 .activity-card:hover { background: var(--bg-hover); }
 .activity-card[aria-checked="true"] { border-color: var(--accent); }
-.activity-card-icon { display: inline-flex; color: var(--accent); }
+.activity-card-icon { grid-row: span 2; display: inline-flex; color: var(--accent); }
 .activity-card-name { font-family: var(--font-display); font-weight: 700; font-size: 15px; line-height: 20px; color: var(--header-primary); }
 .activity-card-blurb { font-size: 12px; color: var(--text-muted); line-height: 16px; max-height: 32px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .activity-setup { height: 132px; display: flex; flex-direction: column; justify-content: flex-start; }
@@ -8157,7 +8206,7 @@ html:not([data-fit="slim"]) #modal-create-channel #create-channel-kinds { max-he
 .activity-setup-watch { display: flex; flex-direction: column; gap: 8px; height: 100%; }
 .activity-setup-watch .field-label input { width: 100%; }
 .activity-chips { height: 26px; display: flex; gap: 6px; overflow: hidden; }
-.activity-chips:empty::before { content: "No videos are attached in the open channel"; font-size: 12px; color: var(--text-faint); line-height: 26px; }
+.activity-chips:empty::before { content: attr(data-empty); font-size: 12px; color: var(--text-faint); line-height: 26px; }
 .activity-chip {
   height: 26px;
   max-width: 200px;

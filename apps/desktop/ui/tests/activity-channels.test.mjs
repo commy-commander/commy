@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const {
   ACTIVITY_CREATE_KIND, AUTOPLAY_COUNTDOWN_SECS, pinnedActivity, isActivityChannel, channelAutoplay, rememberedPlexPlace,
-  activityCreateKind, isActivityCreateKind, pinnedTakes, episodePlace, nextEpisodeIn, seasonAfter, autoplayDriver, countdownLeft,
+  activityCreateKind, isActivityCreateKind, pinnedTakes, pinnedPick, episodePlace, nextEpisodeIn, seasonAfter, autoplayDriver, countdownLeft,
 } = require("../scripts/activity-channels.js");
 
 const room = (activity, kind = "voice") => ({ id: "c1", kind, activity_channel: activity });
@@ -15,7 +15,8 @@ test("only a voice channel with a known pinned kind counts as an activity channe
   assert.equal(pinnedActivity(room({ kind: "plex", plex: null, autoplay_off: false })), "plex");
   assert.equal(pinnedActivity(room({ kind: "watch" })), "watch");
   assert.equal(pinnedActivity(room({ kind: "plex" }, "text")), null);
-  assert.equal(pinnedActivity(room({ kind: "listen" })), null);
+  assert.equal(pinnedActivity(room({ kind: "listen" })), "listen");
+  assert.equal(pinnedActivity(room({ kind: "karaoke" })), null);
   assert.equal(pinnedActivity(room(null)), null);
   assert.equal(pinnedActivity(null), null);
   assert.equal(isActivityChannel(room({ kind: "watch" })), true);
@@ -55,6 +56,17 @@ test("a pinned channel takes only what its kind plays", () => {
   assert.equal(pinnedTakes("plex", "watch", "plex"), true);
   assert.equal(pinnedTakes("plex", "watch", "youtube"), false);
   assert.equal(pinnedTakes("plex", "tictactoe", null), false);
+  assert.equal(pinnedTakes("listen", "listen", "youtube"), true);
+  assert.equal(pinnedTakes("listen", "watch", "youtube"), false);
+  assert.equal(pinnedTakes("watch", "listen", "youtube"), false);
+  assert.equal(pinnedTakes("plex", "trivia", null), false);
+});
+
+test("a pinned room opens the picker on its own kind", () => {
+  assert.equal(pinnedPick("listen"), "listen");
+  assert.equal(pinnedPick("watch"), "watch");
+  assert.equal(pinnedPick("plex"), "watch");
+  assert.equal(activityCreateKind("listen"), "activity-listen");
 });
 
 test("an episode's place comes from the play view, and a movie has none", () => {

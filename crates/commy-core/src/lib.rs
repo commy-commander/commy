@@ -51,7 +51,7 @@ pub mod wire_layout;
 pub mod test_support;
 
 pub use action::{Action, SignedEvent};
-pub use activity::{Activity, ActivityInput, ActivityKind, CallActivity, MediaItem, MediaWatch, QueueChange, QueuedWatch, WatchSource};
+pub use activity::{Activity, ActivityInput, ActivityKind, ActivityMore, AnyInput, CallActivity, MediaItem, MediaWatch, QueueChange, QueuedWatch, QuizInput, TriviaScore, WatchSource};
 pub use audit::{AuditEntry, AuditKind};
 pub use automod::{AutoMod, Hold};
 pub use catchup::{BucketDigest, BucketKey};

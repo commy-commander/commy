@@ -11,6 +11,14 @@ pub const BOARD_CELLS: usize = 9;
 pub const MAX_PLAYERS: usize = 2;
 pub const MAX_PARTICIPANTS: usize = 99;
 pub const VIDEO_LINK_EXTENSIONS: [&str; 3] = ["mp4", "webm", "ogg"];
+pub const AUDIO_LINK_EXTENSIONS: [&str; 8] = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav"];
+pub const MAX_TRIVIA_ROUNDS: u8 = 30;
+pub const MIN_TRIVIA_SECONDS: u8 = 5;
+pub const MAX_TRIVIA_SECONDS: u8 = 60;
+pub const MAX_TRIVIA_QUESTION_CHARS: usize = 300;
+pub const MAX_TRIVIA_CHOICE_CHARS: usize = 120;
+pub const MIN_TRIVIA_CHOICES: usize = 2;
+pub const MAX_TRIVIA_CHOICES: usize = 4;
 pub const YOUTUBE_VIDEO_ID_CHARS: usize = 11;
 pub const MAX_QUEUE_LENGTH: usize = 50;
 pub const MAX_QUEUE_TITLE_CHARS: usize = 120;
@@ -37,11 +45,20 @@ pub enum ActivityKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityMore {
+    Listen,
+    Trivia { pack: String, rounds: u8, seconds: u8 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Activity {
     pub id: String,
     pub kind: ActivityKind,
     pub starter: UserId,
     pub started_at: i64,
+    #[serde(default, with = "crate::wire_layout::later::activity_more")]
+    pub more: Option<ActivityMore>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -60,6 +77,27 @@ pub enum ActivityInput {
         position: f64,
         at: i64,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuizInput {
+    Ask { round: u8, question: String, choices: Vec<String>, ends_at: i64, scores: Vec<TriviaScore> },
+    Answer { round: u8, choice: u8 },
+    Reveal { round: u8, correct: u8, scores: Vec<TriviaScore> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AnyInput {
+    Activity(ActivityInput),
+    Quiz(QuizInput),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TriviaScore {
+    pub user: UserId,
+    pub points: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,9 +132,19 @@ pub struct MediaWatch {
     pub media: MediaItem,
     pub starter: UserId,
     pub started_at: i64,
+    #[serde(default, with = "crate::wire_layout::later::media_listen")]
+    pub listen: bool,
 }
 
 pub fn is_video_link(url: &str) -> bool {
+    is_direct_link(url, &VIDEO_LINK_EXTENSIONS)
+}
+
+pub fn is_audio_link(url: &str) -> bool {
+    is_direct_link(url, &AUDIO_LINK_EXTENSIONS)
+}
+
+fn is_direct_link(url: &str, extensions: &[&str]) -> bool {
     if url.len() > MAX_WATCH_URL_CHARS || url.chars().any(char::is_whitespace) {
         return false;
     }
@@ -108,7 +156,7 @@ pub fn is_video_link(url: &str) -> bool {
     }
     let file = path.rsplit('/').next().unwrap_or("");
     let Some((stem, ext)) = file.rsplit_once('.') else { return false };
-    !stem.is_empty() && VIDEO_LINK_EXTENSIONS.iter().any(|e| ext.eq_ignore_ascii_case(e))
+    !stem.is_empty() && extensions.iter().any(|e| ext.eq_ignore_ascii_case(e))
 }
 
 pub fn is_youtube_video_id(id: &str) -> bool {
@@ -123,6 +171,26 @@ impl WatchSource {
                 attachment.mime_type.starts_with("video/") && !attachment.blob.is_empty() && !attachment.filename.is_empty()
             }
             WatchSource::YouTube { video } => is_youtube_video_id(video),
+        }
+    }
+
+    pub fn valid_to_hear(&self) -> bool {
+        match self {
+            WatchSource::Link { url } => is_audio_link(url) || is_video_link(url),
+            WatchSource::Attachment { attachment } => {
+                (attachment.mime_type.starts_with("audio/") || attachment.mime_type.starts_with("video/"))
+                    && !attachment.blob.is_empty()
+                    && !attachment.filename.is_empty()
+            }
+            WatchSource::YouTube { video } => is_youtube_video_id(video),
+        }
+    }
+
+    pub fn valid_for(&self, listening: bool) -> bool {
+        if listening {
+            self.valid_to_hear()
+        } else {
+            self.valid()
         }
     }
 }
@@ -153,11 +221,8 @@ impl MediaWatch {
 }
 
 impl ActivityKind {
-    pub fn name(&self) -> &'static str {
-        match self {
-            ActivityKind::Watch { .. } => "Watch together",
-            ActivityKind::TicTacToe => "Tic-tac-toe",
-        }
+    pub fn quiz_stand_in() -> Self {
+        ActivityKind::Watch { source: WatchSource::Link { url: String::new() } }
     }
 
     pub fn valid(&self) -> bool {
@@ -168,12 +233,59 @@ impl ActivityKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Family {
+    Media,
+    Board,
+    Quiz { rounds: u8 },
+}
+
 impl Activity {
+    pub fn name(&self) -> &'static str {
+        match (&self.more, &self.kind) {
+            (Some(ActivityMore::Listen), _) => "Listen together",
+            (Some(ActivityMore::Trivia { .. }), _) => "Trivia night",
+            (None, ActivityKind::Watch { .. }) => "Watch together",
+            (None, ActivityKind::TicTacToe) => "Tic-tac-toe",
+        }
+    }
+
     pub fn valid(&self) -> bool {
         !self.id.is_empty()
             && self.id.len() <= MAX_ACTIVITY_ID_CHARS
             && self.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            && self.kind.valid()
+            && self.kind_valid()
+    }
+
+    fn kind_valid(&self) -> bool {
+        match (&self.more, &self.kind) {
+            (None, kind) => kind.valid(),
+            (Some(ActivityMore::Listen), ActivityKind::Watch { source }) => source.valid_to_hear(),
+            (Some(ActivityMore::Listen), ActivityKind::TicTacToe) => false,
+            (Some(ActivityMore::Trivia { pack, rounds, seconds }), kind) => {
+                *kind == ActivityKind::quiz_stand_in()
+                    && !pack.trim().is_empty()
+                    && plain_title(pack)
+                    && (1..=MAX_TRIVIA_ROUNDS).contains(rounds)
+                    && (MIN_TRIVIA_SECONDS..=MAX_TRIVIA_SECONDS).contains(seconds)
+            }
+        }
+    }
+
+    pub fn plays_media(&self) -> bool {
+        self.family() == Family::Media
+    }
+
+    pub fn listening(&self) -> bool {
+        matches!(self.more, Some(ActivityMore::Listen))
+    }
+
+    fn family(&self) -> Family {
+        match (&self.more, &self.kind) {
+            (Some(ActivityMore::Trivia { rounds, .. }), _) => Family::Quiz { rounds: *rounds },
+            (_, ActivityKind::Watch { .. }) => Family::Media,
+            (_, ActivityKind::TicTacToe) => Family::Board,
+        }
     }
 }
 
@@ -181,17 +293,34 @@ fn finite_position(position: f64) -> bool {
     position.is_finite() && position >= 0.0
 }
 
+fn plain_question(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= max && !text.chars().any(char::is_control)
+}
+
+fn plain_scores(scores: &[TriviaScore]) -> bool {
+    let mut users: Vec<UserId> = scores.iter().map(|score| score.user).collect();
+    users.sort_unstable();
+    users.dedup();
+    scores.len() <= MAX_PARTICIPANTS && users.len() == scores.len()
+}
+
+fn fair_round(round: u8, rounds: u8) -> bool {
+    round >= 1 && round <= rounds
+}
+
 impl ActivityInput {
-    pub fn valid_for(&self, kind: &ActivityKind) -> bool {
-        self.fits(matches!(kind, ActivityKind::Watch { .. }))
+    pub fn valid_for(&self, activity: &Activity) -> bool {
+        self.fits(activity.family())
     }
 
-    fn fits(&self, watch: bool) -> bool {
+    fn fits(&self, family: Family) -> bool {
+        let media = family == Family::Media;
+        let game = family == Family::Board;
         match self {
             ActivityInput::Join | ActivityInput::Leave => true,
-            ActivityInput::Playback { position, .. } => watch && finite_position(*position),
-            ActivityInput::Move { cell } => !watch && (*cell as usize) < BOARD_CELLS,
-            ActivityInput::Rematch => !watch,
+            ActivityInput::Playback { position, .. } => media && finite_position(*position),
+            ActivityInput::Move { cell } => game && (*cell as usize) < BOARD_CELLS,
+            ActivityInput::Rematch => game,
             ActivityInput::Sync { participants, players, board, position, .. } => {
                 participants.len() <= MAX_PARTICIPANTS
                     && players.len() <= MAX_PLAYERS
@@ -207,6 +336,79 @@ impl ActivityInput {
     }
 }
 
+impl QuizInput {
+    pub fn valid_for(&self, activity: &Activity) -> bool {
+        self.fits(activity.family())
+    }
+
+    fn fits(&self, family: Family) -> bool {
+        let Family::Quiz { rounds } = family else { return false };
+        match self {
+            QuizInput::Ask { round, question, choices, scores, .. } => {
+                fair_round(*round, rounds)
+                    && plain_question(question, MAX_TRIVIA_QUESTION_CHARS)
+                    && (MIN_TRIVIA_CHOICES..=MAX_TRIVIA_CHOICES).contains(&choices.len())
+                    && choices.iter().all(|choice| plain_question(choice, MAX_TRIVIA_CHOICE_CHARS))
+                    && plain_scores(scores)
+            }
+            QuizInput::Answer { round, choice } => fair_round(*round, rounds) && (*choice as usize) < MAX_TRIVIA_CHOICES,
+            QuizInput::Reveal { round, correct, scores } => {
+                fair_round(*round, rounds) && (*correct as usize) < MAX_TRIVIA_CHOICES && plain_scores(scores)
+            }
+        }
+    }
+
+    pub fn starter_only(&self) -> bool {
+        matches!(self, QuizInput::Ask { .. } | QuizInput::Reveal { .. })
+    }
+}
+
+impl From<ActivityInput> for AnyInput {
+    fn from(input: ActivityInput) -> Self {
+        AnyInput::Activity(input)
+    }
+}
+
+impl From<QuizInput> for AnyInput {
+    fn from(quiz: QuizInput) -> Self {
+        AnyInput::Quiz(quiz)
+    }
+}
+
+impl AnyInput {
+    pub fn of(input: &ActivityInput, quiz: Option<&QuizInput>) -> Self {
+        match quiz {
+            Some(quiz) => AnyInput::Quiz(quiz.clone()),
+            None => AnyInput::Activity(input.clone()),
+        }
+    }
+
+    pub fn into_parts(self) -> (ActivityInput, Option<QuizInput>) {
+        match self {
+            AnyInput::Activity(input) => (input, None),
+            AnyInput::Quiz(quiz) => (ActivityInput::Join, Some(quiz)),
+        }
+    }
+
+    fn fits(&self, family: Family) -> bool {
+        match self {
+            AnyInput::Activity(input) => input.fits(family),
+            AnyInput::Quiz(quiz) => quiz.fits(family),
+        }
+    }
+
+    pub fn valid_for(&self, activity: &Activity) -> bool {
+        self.fits(activity.family())
+    }
+
+    pub fn starter_only(&self) -> bool {
+        match self {
+            AnyInput::Activity(input) => input.starter_only(),
+            AnyInput::Quiz(quiz) => quiz.starter_only(),
+        }
+    }
+}
+
 fn plain_title(title: &str) -> bool {
     title.chars().count() <= MAX_QUEUE_TITLE_CHARS && !title.chars().any(char::is_control)
 }
@@ -217,21 +419,29 @@ fn plain_run_id(run: &str) -> bool {
 
 impl QueuedWatch {
     pub fn valid(&self) -> bool {
-        self.source.valid() && plain_title(&self.title)
+        self.valid_for(false)
+    }
+
+    pub fn valid_for(&self, listening: bool) -> bool {
+        self.source.valid_for(listening) && plain_title(&self.title)
     }
 }
 
 impl QueueChange {
     pub fn valid(&self) -> bool {
+        self.valid_for(false)
+    }
+
+    pub fn valid_for(&self, listening: bool) -> bool {
         match self {
-            QueueChange::Add { source, title } => source.valid() && plain_title(title),
+            QueueChange::Add { source, title } => source.valid_for(listening) && plain_title(title),
             QueueChange::Remove { .. } => true,
             QueueChange::Skip { run } | QueueChange::Finished { run } => plain_run_id(run),
             QueueChange::Lineup { items } => {
                 let mut slots: Vec<u32> = items.iter().map(|item| item.slot).collect();
                 slots.sort_unstable();
                 slots.dedup();
-                items.len() <= MAX_QUEUE_LENGTH && slots.len() == items.len() && items.iter().all(QueuedWatch::valid)
+                items.len() <= MAX_QUEUE_LENGTH && slots.len() == items.len() && items.iter().all(|item| item.valid_for(listening))
             }
         }
     }
@@ -274,8 +484,9 @@ pub fn pinned(state: &ServerState, channel: ChannelId) -> Option<PinnedActivity>
 pub fn fits_channel(state: &ServerState, channel: ChannelId, activity: &Activity) -> bool {
     match pinned(state, channel) {
         None => state.server.activities_enabled,
-        Some(PinnedActivity::Watch) => matches!(activity.kind, ActivityKind::Watch { .. }),
+        Some(PinnedActivity::Watch) => activity.more.is_none() && matches!(activity.kind, ActivityKind::Watch { .. }),
         Some(PinnedActivity::Plex) => false,
+        Some(PinnedActivity::Listen) => activity.listening(),
     }
 }
 
@@ -284,6 +495,7 @@ pub fn media_fits_channel(state: &ServerState, channel: ChannelId, watch: &Media
         None => state.server.activities_enabled,
         Some(PinnedActivity::Watch) => true,
         Some(PinnedActivity::Plex) => watch.media.provider == PLEX_PROVIDER,
+        Some(PinnedActivity::Listen) => watch.listen,
     }
 }
 
@@ -308,58 +520,97 @@ pub fn admits_media_set(state: &ServerState, by: UserId, channel: ChannelId, wat
 }
 
 struct Running {
-    watch: bool,
+    family: Family,
+    listening: bool,
     starter: UserId,
 }
 
 fn running(state: &ServerState, channel: ChannelId) -> Option<Running> {
     if let Some(activity) = state.activities.get(&channel) {
-        return Some(Running { watch: matches!(activity.kind, ActivityKind::Watch { .. }), starter: activity.starter });
+        return Some(Running { family: activity.family(), listening: activity.listening(), starter: activity.starter });
     }
-    state.media_watches.get(&channel).map(|media| Running { watch: true, starter: media.starter })
+    state.media_watches.get(&channel).map(|media| Running { family: Family::Media, listening: media.listen, starter: media.starter })
+}
+
+fn admits_with(state: &ServerState, by: UserId, channel: ChannelId, fits: impl Fn(Family) -> bool, starter_only: bool) -> bool {
+    let Some(running) = running(state, channel) else { return false };
+    present(state, by, channel) && fits(running.family) && (!starter_only || running.starter == by)
 }
 
 pub fn admits_input(state: &ServerState, by: UserId, channel: ChannelId, input: &ActivityInput) -> bool {
-    let Some(running) = running(state, channel) else { return false };
-    present(state, by, channel) && input.fits(running.watch) && (!input.starter_only() || running.starter == by)
+    admits_with(state, by, channel, |family| input.fits(family), input.starter_only())
+}
+
+pub fn admits_quiz(state: &ServerState, by: UserId, channel: ChannelId, quiz: &QuizInput) -> bool {
+    admits_with(state, by, channel, |family| quiz.fits(family), quiz.starter_only())
+}
+
+pub fn admits_step(state: &ServerState, by: UserId, channel: ChannelId, input: &ActivityInput, quiz: Option<&QuizInput>) -> bool {
+    match quiz {
+        Some(quiz) => admits_quiz(state, by, channel, quiz),
+        None => admits_input(state, by, channel, input),
+    }
 }
 
 pub fn admits_queue(state: &ServerState, by: UserId, channel: ChannelId, change: &QueueChange) -> bool {
     let Some(running) = running(state, channel) else { return false };
-    running.watch && present(state, by, channel) && change.valid() && (!change.starter_only() || running.starter == by)
+    running.family == Family::Media
+        && present(state, by, channel)
+        && change.valid_for(running.listening)
+        && (!change.starter_only() || running.starter == by)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum CallActivity {
     Set { activity: Option<Activity> },
-    Input { seq: u64, input: ActivityInput },
+    Input {
+        seq: u64,
+        input: ActivityInput,
+        #[serde(default, with = "crate::wire_layout::later::call_quiz")]
+        quiz: Option<QuizInput>,
+    },
     Queue { seq: u64, change: QueueChange },
 }
 
 impl Eq for CallActivity {}
 
+impl CallActivity {
+    pub fn input(seq: u64, input: AnyInput) -> Self {
+        let (input, quiz) = input.into_parts();
+        CallActivity::Input { seq, input, quiz }
+    }
+}
+
 impl WatchSource {
     pub fn fits_a_call(&self) -> bool {
-        self.valid() && !matches!(self, WatchSource::Attachment { .. })
+        self.fits_a_call_for(false)
+    }
+
+    pub fn fits_a_call_for(&self, listening: bool) -> bool {
+        self.valid_for(listening) && !matches!(self, WatchSource::Attachment { .. })
     }
 }
 
 impl Activity {
     pub fn fits_a_call(&self) -> bool {
         self.valid()
-            && match &self.kind {
-                ActivityKind::Watch { source } => source.fits_a_call(),
-                ActivityKind::TicTacToe => true,
+            && match (&self.more, &self.kind) {
+                (Some(ActivityMore::Trivia { .. }), _) | (_, ActivityKind::TicTacToe) => true,
+                (more, ActivityKind::Watch { source }) => source.fits_a_call_for(more.is_some()),
             }
     }
 }
 
 impl QueueChange {
     pub fn fits_a_call(&self) -> bool {
-        self.valid()
+        self.fits_a_call_for(false)
+    }
+
+    pub fn fits_a_call_for(&self, listening: bool) -> bool {
+        self.valid_for(listening)
             && match self {
-                QueueChange::Add { source, .. } => source.fits_a_call(),
-                QueueChange::Lineup { items } => items.iter().all(|item| item.source.fits_a_call()),
+                QueueChange::Add { source, .. } => source.fits_a_call_for(listening),
+                QueueChange::Lineup { items } => items.iter().all(|item| item.source.fits_a_call_for(listening)),
                 QueueChange::Remove { .. } | QueueChange::Skip { .. } | QueueChange::Finished { .. } => true,
             }
     }
@@ -369,11 +620,12 @@ pub fn admits_call_activity(running: Option<&Activity>, by: UserId, step: &CallA
     match step {
         CallActivity::Set { activity: Some(next) } => next.starter == by && next.fits_a_call(),
         CallActivity::Set { activity: None } => running.is_some(),
-        CallActivity::Input { input, .. } => {
-            running.is_some_and(|run| input.valid_for(&run.kind) && (!input.starter_only() || run.starter == by))
+        CallActivity::Input { input, quiz, .. } => {
+            let input = AnyInput::of(input, quiz.as_ref());
+            running.is_some_and(|run| input.valid_for(run) && (!input.starter_only() || run.starter == by))
         }
         CallActivity::Queue { change, .. } => running.is_some_and(|run| {
-            matches!(run.kind, ActivityKind::Watch { .. }) && change.fits_a_call() && (!change.starter_only() || run.starter == by)
+            run.plays_media() && change.fits_a_call_for(run.listening()) && (!change.starter_only() || run.starter == by)
         }),
     }
 }
@@ -385,12 +637,12 @@ mod tests {
     use crate::test_support::{fixture, join};
 
     fn game(starter: UserId) -> Activity {
-        Activity { id: "run-1".into(), kind: ActivityKind::TicTacToe, starter, started_at: 1_000 }
+        Activity { id: "run-1".into(), kind: ActivityKind::TicTacToe, starter, started_at: 1_000, more: None }
     }
 
     fn watch(starter: UserId, url: &str) -> Activity {
         let source = WatchSource::Link { url: url.into() };
-        Activity { id: "run-2".into(), kind: ActivityKind::Watch { source }, starter, started_at: 1_000 }
+        Activity { id: "run-2".into(), kind: ActivityKind::Watch { source }, starter, started_at: 1_000, more: None }
     }
 
     fn enter_voice(state: &mut ServerState, user: UserId, channel: ChannelId) {
@@ -455,8 +707,8 @@ mod tests {
 
     #[test]
     fn inputs_match_their_activity() {
-        let board = ActivityKind::TicTacToe;
-        let film = ActivityKind::Watch { source: WatchSource::Link { url: "https://example.org/a.mp4".into() } };
+        let board = game(UserId::new());
+        let film = watch(UserId::new(), "https://example.org/a.mp4");
         assert!(ActivityInput::Join.valid_for(&board) && ActivityInput::Leave.valid_for(&film));
         assert!(ActivityInput::Move { cell: 8 }.valid_for(&board));
         assert!(!ActivityInput::Move { cell: 9 }.valid_for(&board));
@@ -536,7 +788,7 @@ mod tests {
         let leave = ServerEvent::VoiceState { user, channel: None, muted: false, deafened: false, since: None };
         assert_eq!(state.apply(leave), Ok(true));
         assert!(state.activities.is_empty(), "the starter leaving voice ends the run");
-        let input = ServerEvent::ActivityInput { server: sid, channel: voice, seq: 1, input: ActivityInput::Join, by: user };
+        let input = ServerEvent::ActivityInput { server: sid, channel: voice, seq: 1, input: ActivityInput::Join, by: user, quiz: None };
         assert_eq!(state.apply(input), Ok(false), "inputs never touch the store");
     }
 
@@ -555,7 +807,7 @@ mod tests {
 
     fn plex(starter: UserId, item: &str) -> MediaWatch {
         let media = MediaItem { provider: PLEX_PROVIDER.into(), library: "5f2c9e1a7b".into(), item: item.into(), title: "Night Train".into() };
-        MediaWatch { id: "run-3".into(), media, starter, started_at: 1_000 }
+        MediaWatch { id: "run-3".into(), media, starter, started_at: 1_000, listen: false }
     }
 
     #[test]
@@ -804,15 +1056,16 @@ mod tests {
     fn call_inputs_fit_what_is_running_and_sync_stays_with_the_starter() {
         let (me, them) = (UserId::new(), UserId::new());
         let link = watch(them, "https://example.com/clip.mp4");
-        let play = CallActivity::Input { seq: 1, input: ActivityInput::Playback { playing: true, position: 3.0, at: 9 } };
+        let play = CallActivity::Input { seq: 1, input: ActivityInput::Playback { playing: true, position: 3.0, at: 9 }, quiz: None };
         assert!(admits_call_activity(Some(&link), me, &play));
         assert!(!admits_call_activity(None, me, &play));
         assert!(!admits_call_activity(Some(&game(them)), me, &play));
-        let mv = CallActivity::Input { seq: 2, input: ActivityInput::Move { cell: 4 } };
+        let mv = CallActivity::Input { seq: 2, input: ActivityInput::Move { cell: 4 }, quiz: None };
         assert!(admits_call_activity(Some(&game(them)), me, &mv));
         let sync = CallActivity::Input {
             seq: 3,
             input: ActivityInput::Sync { participants: vec![], players: vec![], board: vec![0; BOARD_CELLS], position: 0.0, playing: false, at: 0 },
+            quiz: None,
         };
         assert!(admits_call_activity(Some(&link), them, &sync));
         assert!(!admits_call_activity(Some(&link), me, &sync));
@@ -820,5 +1073,169 @@ mod tests {
         assert!(admits_call_activity(Some(&link), me, &add("https://example.com/next.webm")));
         assert!(!admits_call_activity(Some(&game(them)), me, &add("https://example.com/next.webm")));
         assert!(!admits_call_activity(Some(&link), me, &add("not a link")));
+    }
+
+    fn song(starter: UserId, url: &str) -> Activity {
+        let source = WatchSource::Link { url: url.into() };
+        Activity { id: "run-4".into(), kind: ActivityKind::Watch { source }, starter, started_at: 1_000, more: Some(ActivityMore::Listen) }
+    }
+
+    fn quiz(starter: UserId, rounds: u8) -> Activity {
+        let more = Some(ActivityMore::Trivia { pack: "General knowledge".into(), rounds, seconds: 20 });
+        Activity { id: "run-5".into(), kind: ActivityKind::quiz_stand_in(), starter, started_at: 1_000, more }
+    }
+
+    fn ask(round: u8, choices: usize) -> QuizInput {
+        let choices = (0..choices).map(|n| format!("Choice {n}")).collect();
+        QuizInput::Ask { round, question: "Which planet is closest to the Sun?".into(), choices, ends_at: 9_000, scores: vec![] }
+    }
+
+    #[test]
+    fn listening_takes_songs_as_well_as_videos() {
+        let user = UserId::new();
+        assert!(is_audio_link("https://cdn.example/set/track.mp3"));
+        assert!(is_audio_link("https://cdn.example/a.FLAC?sig=1"));
+        assert!(!is_audio_link("http://cdn.example/track.mp3"));
+        assert!(!is_audio_link("https://cdn.example/track.mid"));
+        assert!(song(user, "https://cdn.example/track.mp3").valid());
+        assert!(song(user, "https://cdn.example/live.mp4").valid(), "a video link can be listened to");
+        assert!(!watch(user, "https://cdn.example/track.mp3").valid(), "watching still needs a video");
+        let tune = Attachment { blob: "b".into(), filename: "song.m4a".into(), size_bytes: 1, mime_type: "audio/mp4".into(), provider: None };
+        assert!(WatchSource::Attachment { attachment: tune.clone() }.valid_to_hear());
+        assert!(!WatchSource::Attachment { attachment: tune.clone() }.valid());
+        let picture = Attachment { mime_type: "image/png".into(), ..tune };
+        assert!(!WatchSource::Attachment { attachment: picture }.valid_to_hear());
+        assert_eq!(song(user, "https://cdn.example/a.mp3").name(), "Listen together");
+    }
+
+    #[test]
+    fn trivia_needs_a_pack_and_sane_rounds() {
+        let user = UserId::new();
+        assert!(quiz(user, 10).valid());
+        assert!(!quiz(user, 0).valid());
+        assert!(!quiz(user, MAX_TRIVIA_ROUNDS + 1).valid());
+        let slow = Activity { more: Some(ActivityMore::Trivia { pack: "Pack".into(), rounds: 5, seconds: MAX_TRIVIA_SECONDS + 1 }), ..quiz(user, 5) };
+        assert!(!slow.valid());
+        let blank = Activity { more: Some(ActivityMore::Trivia { pack: "  ".into(), rounds: 5, seconds: 20 }), ..quiz(user, 5) };
+        assert!(!blank.valid());
+        let filmed = Activity { kind: ActivityKind::Watch { source: tune("dQw4w9WgXcQ") }, ..quiz(user, 5) };
+        assert!(!filmed.valid(), "a quiz carries only the stand-in that older apps turn away");
+        assert_eq!(quiz(user, 5).name(), "Trivia night");
+        assert!(!quiz(user, 5).kind.valid(), "older apps refuse the stand-in");
+    }
+
+    #[test]
+    fn trivia_inputs_stay_in_their_game() {
+        let user = UserId::new();
+        let trivia = quiz(user, 3);
+        let film = watch(user, "https://cdn.example/a.mp4");
+        assert!(ask(1, 4).valid_for(&trivia));
+        assert!(ask(3, 2).valid_for(&trivia));
+        assert!(!ask(4, 4).valid_for(&trivia), "past the last round");
+        assert!(!ask(0, 4).valid_for(&trivia));
+        assert!(!ask(1, 1).valid_for(&trivia) && !ask(1, 5).valid_for(&trivia));
+        assert!(!ask(1, 4).valid_for(&film));
+        assert!(QuizInput::Answer { round: 2, choice: 3 }.valid_for(&trivia));
+        assert!(!QuizInput::Answer { round: 2, choice: 4 }.valid_for(&trivia));
+        assert!(!ActivityInput::Playback { playing: true, position: 1.0, at: 1 }.valid_for(&trivia));
+        assert!(!ActivityInput::Move { cell: 1 }.valid_for(&trivia));
+        let sync = ActivityInput::Sync { participants: vec![user], players: vec![], board: vec![CELL_EMPTY; BOARD_CELLS], playing: false, position: 0.0, at: 1 };
+        assert!(sync.valid_for(&trivia), "latecomers learn who is playing");
+        let twice = vec![TriviaScore { user, points: 1 }, TriviaScore { user, points: 2 }];
+        assert!(!QuizInput::Reveal { round: 1, correct: 0, scores: twice }.valid_for(&trivia));
+        assert!(QuizInput::Reveal { round: 1, correct: 0, scores: vec![TriviaScore { user, points: 150 }] }.valid_for(&trivia));
+        assert!(ask(1, 4).starter_only() && !QuizInput::Answer { round: 1, choice: 0 }.starter_only());
+        let long = QuizInput::Ask { round: 1, question: "x".repeat(MAX_TRIVIA_QUESTION_CHARS + 1), choices: vec!["a".into(), "b".into()], ends_at: 0, scores: vec![] };
+        assert!(!long.valid_for(&trivia));
+    }
+
+    #[test]
+    fn only_the_quiz_host_asks_and_everyone_present_answers() {
+        let (mut state, _, _) = fixture();
+        state.server.activities_enabled = true;
+        let sid = state.server.id;
+        let voice = voice_channel(&state);
+        let host = join(&mut state, "host");
+        let player = join(&mut state, "player");
+        enter_voice(&mut state, host, voice);
+        enter_voice(&mut state, player, voice);
+        let start = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(quiz(host, 5)), by: host };
+        assert_eq!(state.apply(start), Ok(true));
+        assert!(admits_quiz(&state, host, voice, &ask(1, 4)));
+        assert!(!admits_quiz(&state, player, voice, &ask(1, 4)), "players cannot ask");
+        assert!(admits_step(&state, player, voice, &ActivityInput::Join, Some(&QuizInput::Answer { round: 1, choice: 2 })));
+        assert!(!admits_step(&state, player, voice, &ActivityInput::Join, Some(&QuizInput::Answer { round: 9, choice: 2 })));
+        assert!(admits_input(&state, player, voice, &ActivityInput::Join));
+        assert!(!admits_queue(&state, player, voice, &QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: String::new() }), "a quiz has no queue");
+    }
+
+    #[test]
+    fn a_listening_run_queues_songs_and_a_listen_channel_takes_only_listening() {
+        let (mut state, _, _) = fixture();
+        state.server.activities_enabled = true;
+        let sid = state.server.id;
+        let voice = voice_channel(&state);
+        let user = join(&mut state, "user");
+        enter_voice(&mut state, user, voice);
+        let start = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(song(user, "https://cdn.example/a.mp3")), by: user };
+        assert_eq!(state.apply(start), Ok(true));
+        let next = QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.ogg".into() }, title: "B side".into() };
+        assert!(admits_queue(&state, user, voice, &next));
+        let mp3 = QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.mp3".into() }, title: String::new() };
+        assert!(admits_queue(&state, user, voice, &mp3));
+        assert!(!mp3.valid(), "a watch queue still needs videos");
+        assert!(admits_input(&state, user, voice, &ActivityInput::Playback { playing: false, position: 30.0, at: 1 }));
+        assert!(!admits_quiz(&state, user, voice, &QuizInput::Answer { round: 1, choice: 0 }), "songs take no answers");
+        pin(&mut state, voice, PinnedActivity::Listen);
+        assert!(admits_set(&state, user, voice, Some(&song(user, "https://cdn.example/a.mp3"))));
+        assert!(!admits_set(&state, user, voice, Some(&watch(user, "https://cdn.example/a.mp4"))));
+        assert!(!admits_set(&state, user, voice, Some(&quiz(user, 3))));
+        assert!(!admits_media_set(&state, user, voice, Some(&plex(user, "1"))), "a Plex film is not for listening");
+        assert!(admits_media_set(&state, user, voice, Some(&MediaWatch { listen: true, ..plex(user, "1") })));
+    }
+
+    #[test]
+    fn older_apps_read_a_song_as_a_watch_and_turn_away_a_quiz() {
+        let user = UserId::new();
+        let old = |activity: &Activity| -> Activity { crate::wire_layout::read_as_first_layout(&crate::wire_layout::encode(activity).unwrap()).unwrap() };
+        let tag = |kind: &ActivityKind| postcard::to_stdvec(kind).unwrap()[0];
+        assert_eq!(tag(&watch(user, "https://cdn.example/a.mp4").kind), 0);
+        assert_eq!(tag(&ActivityKind::TicTacToe), 1);
+        let film = watch(user, "https://cdn.example/a.mp4");
+        assert_eq!(crate::wire_layout::encode(&film).unwrap(), crate::wire_layout::first_layout(&film).unwrap(), "a film reads the same to older apps");
+        let youtube = Activity { kind: ActivityKind::Watch { source: tune("dQw4w9WgXcQ") }, ..song(user, "https://cdn.example/a.mp3") };
+        assert!(youtube.valid() && old(&youtube).more.is_none() && old(&youtube).kind.valid(), "older apps watch a YouTube song");
+        assert!(!old(&song(user, "https://cdn.example/a.mp3")).kind.valid(), "older apps turn away an audio link");
+        let trivia = quiz(user, 2);
+        assert!(!old(&trivia).kind.valid(), "older apps turn away a quiz");
+        assert_eq!(crate::wire_layout::decode::<Activity>(&crate::wire_layout::encode(&trivia).unwrap()).unwrap(), trivia);
+        let json = serde_json::to_value(&trivia).unwrap();
+        assert_eq!(json["more"], serde_json::json!({ "trivia": { "pack": "General knowledge", "rounds": 2, "seconds": 20 } }));
+        assert_eq!(serde_json::to_value(song(user, "https://cdn.example/a.mp3")).unwrap()["more"], "listen");
+        let plain: Activity = serde_json::from_value(serde_json::json!({ "id": "run-1", "kind": "tic_tac_toe", "starter": user, "started_at": 1 })).unwrap();
+        assert_eq!(plain.more, None);
+        let step = CallActivity::input(4, ask(1, 2).into());
+        let heard: CallActivity = crate::wire_layout::decode(&crate::wire_layout::encode(&step).unwrap()).unwrap();
+        assert_eq!(heard, step);
+        assert_eq!(crate::wire_layout::read_as_first_layout::<CallActivity>(&crate::wire_layout::encode(&step).unwrap()).unwrap(), CallActivity::Input { seq: 4, input: ActivityInput::Join, quiz: None });
+        let film = plex(user, "1");
+        let heard: MediaWatch = crate::wire_layout::decode(&crate::wire_layout::encode(&MediaWatch { listen: true, ..film }).unwrap()).unwrap();
+        assert!(heard.listen);
+    }
+
+    #[test]
+    fn a_listening_call_skips_attachments_and_a_quiz_fits_a_call() {
+        let me = UserId::new();
+        assert!(song(me, "https://cdn.example/a.mp3").fits_a_call());
+        assert!(quiz(me, 3).fits_a_call());
+        let running = song(me, "https://cdn.example/a.mp3");
+        let add = CallActivity::Queue { seq: 1, change: QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.opus".into() }, title: String::new() } };
+        assert!(admits_call_activity(Some(&running), me, &add));
+        let them = UserId::new();
+        let host = quiz(them, 3);
+        assert!(admits_call_activity(Some(&host), them, &CallActivity::input(1, ask(1, 3).into())));
+        assert!(!admits_call_activity(Some(&host), me, &CallActivity::input(1, ask(1, 3).into())), "only the host asks");
+        assert!(admits_call_activity(Some(&host), me, &CallActivity::input(2, QuizInput::Answer { round: 1, choice: 2 }.into())));
+        assert!(!admits_call_activity(Some(&running), me, &CallActivity::input(2, QuizInput::Answer { round: 1, choice: 2 }.into())));
     }
 }

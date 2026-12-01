@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
-use commy_core::activity::{admits_input, admits_media_set, admits_queue, admits_set, fits_channel, media_fits_channel, pinned, present};
-use commy_core::{Activity, ActivityInput, ChannelId, MediaWatch, PinnedActivity, QueueChange, ServerEvent, ServerState, UserId};
+use commy_core::activity::{admits_media_set, admits_queue, admits_set, admits_step, fits_channel, media_fits_channel, pinned, present};
+use commy_core::{Activity, ActivityMore, AnyInput, ChannelId, MediaWatch, PinnedActivity, QueueChange, ServerEvent, ServerState, UserId};
 use serde::Serialize;
 
 use crate::act::{not_timed_out, Act};
@@ -19,6 +19,12 @@ pub const PLEX_ONLY: &str = "this channel only plays Plex";
 
 pub const WATCH_ONLY: &str = "this channel is for watching together";
 
+pub const LISTEN_ONLY: &str = "this channel is for listening together";
+
+pub const UNSUPPORTED_SONG: &str = "pick a YouTube link, a direct https link to a song, or an attached song";
+
+pub const UNSUPPORTED_TRIVIA: &str = "pick a question pack, 1 to 30 questions and 5 to 60 seconds each";
+
 pub const NOT_AN_ACTIVITY_CHANNEL: &str = "auto-play is only in activity channels";
 
 fn not_for_this_channel(state: &ServerState, channel: ChannelId) -> String {
@@ -26,6 +32,7 @@ fn not_for_this_channel(state: &ServerState, channel: ChannelId) -> String {
         None => ACTIVITIES_OFF,
         Some(PinnedActivity::Plex) => PLEX_ONLY,
         Some(PinnedActivity::Watch) => WATCH_ONLY,
+        Some(PinnedActivity::Listen) => LISTEN_ONLY,
     }
     .into()
 }
@@ -33,7 +40,7 @@ fn not_for_this_channel(state: &ServerState, channel: ChannelId) -> String {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum HeardInput {
-    Input(ActivityInput),
+    Input(AnyInput),
     Queue { queue: QueueChange },
 }
 
@@ -65,8 +72,13 @@ pub fn set(state: &ServerState, me: UserId, channel: ChannelId, activity: Option
     if activity.as_ref().is_some_and(|a| !fits_channel(state, channel, a)) {
         return Err(not_for_this_channel(state, channel));
     }
-    if activity.as_ref().is_some_and(|a| !a.valid()) {
-        return Err(UNSUPPORTED_SOURCE.into());
+    if let Some(bad) = activity.as_ref().filter(|a| !a.valid()) {
+        return Err(match bad.more {
+            Some(ActivityMore::Listen) => UNSUPPORTED_SONG,
+            Some(ActivityMore::Trivia { .. }) => UNSUPPORTED_TRIVIA,
+            None => UNSUPPORTED_SOURCE,
+        }
+        .into());
     }
     if !admits_set(state, me, channel, activity.as_ref()) {
         let running = if activity.is_some() { running_here(state, channel) } else { state.activities.contains_key(&channel) };
@@ -90,12 +102,13 @@ pub fn set_media(state: &ServerState, me: UserId, channel: ChannelId, watch: Opt
     Ok(ServerEvent::MediaWatchSet { server: state.server.id, channel, watch, by: me })
 }
 
-pub fn input(state: &ServerState, me: UserId, channel: ChannelId, seq: u64, input: ActivityInput, now: DateTime<Utc>) -> Act<ServerEvent> {
+pub fn input(state: &ServerState, me: UserId, channel: ChannelId, seq: u64, input: AnyInput, now: DateTime<Utc>) -> Act<ServerEvent> {
     not_timed_out(state, me, now)?;
-    if !admits_input(state, me, channel, &input) {
+    let (input, quiz) = input.into_parts();
+    if !admits_step(state, me, channel, &input, quiz.as_ref()) {
         return Err("that is not possible in the running activity".into());
     }
-    Ok(ServerEvent::ActivityInput { server: state.server.id, channel, seq, input, by: me })
+    Ok(ServerEvent::ActivityInput { server: state.server.id, channel, seq, input, by: me, quiz })
 }
 
 pub fn queue(state: &ServerState, me: UserId, channel: ChannelId, seq: u64, change: QueueChange, now: DateTime<Utc>) -> Act<ServerEvent> {
@@ -119,8 +132,9 @@ pub fn autoplay_set(state: &ServerState, me: UserId, channel: ChannelId, on: boo
 
 pub fn heard_input(state: &ServerState, my_channel: ChannelId, event: &ServerEvent) -> Option<InputView> {
     let (server, channel, seq, by, heard) = match event {
-        ServerEvent::ActivityInput { server, channel, seq, input, by } => {
-            (*server, *channel, *seq, *by, admits_input(state, *by, *channel, input).then(|| HeardInput::Input(input.clone())))
+        ServerEvent::ActivityInput { server, channel, seq, input, by, quiz } => {
+            let heard = admits_step(state, *by, *channel, input, quiz.as_ref()).then(|| HeardInput::Input(AnyInput::of(input, quiz.as_ref())));
+            (*server, *channel, *seq, *by, heard)
         }
         ServerEvent::ActivityQueue { server, channel, seq, change, by } => {
             (*server, *channel, *seq, *by, admits_queue(state, *by, *channel, change).then(|| HeardInput::Queue { queue: change.clone() }))
@@ -137,7 +151,7 @@ pub fn heard_input(state: &ServerState, my_channel: ChannelId, event: &ServerEve
 mod tests {
     use super::*;
     use commy_core::server::{ChannelKind, Member};
-    use commy_core::{ActivityKind, Server, WatchSource};
+    use commy_core::{ActivityInput, ActivityKind, QuizInput, Server, WatchSource};
 
     fn room() -> (ServerState, ChannelId, UserId, UserId) {
         let owner = UserId::new();
@@ -155,7 +169,7 @@ mod tests {
 
     fn film(starter: UserId) -> Activity {
         let source = WatchSource::YouTube { video: "dQw4w9WgXcQ".into() };
-        Activity { id: "run-1".into(), kind: ActivityKind::Watch { source }, starter, started_at: 1 }
+        Activity { id: "run-1".into(), kind: ActivityKind::Watch { source }, starter, started_at: 1, more: None }
     }
 
     #[test]
@@ -176,15 +190,15 @@ mod tests {
         let (mut state, voice, owner, member) = room();
         let now = Utc::now();
         let play = ActivityInput::Playback { playing: true, position: 3.0, at: 1 };
-        assert!(input(&state, member, voice, 1, play.clone(), now).is_err(), "no run yet");
+        assert!(input(&state, member, voice, 1, play.clone().into(), now).is_err(), "no run yet");
         state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
-        let event = input(&state, member, voice, 2, play.clone(), now).unwrap();
+        let event = input(&state, member, voice, 2, play.clone().into(), now).unwrap();
         let view = heard_input(&state, voice, &event).unwrap();
         assert_eq!(view.seq, 2);
         assert_eq!(view.by, member.to_string());
-        assert_eq!(view.input, HeardInput::Input(play));
+        assert_eq!(view.input, HeardInput::Input(play.into()));
         assert_eq!(heard_input(&state, ChannelId::new(), &event), None);
-        let stranger = ServerEvent::ActivityInput { server: state.server.id, channel: voice, seq: 3, input: ActivityInput::Join, by: UserId::new() };
+        let stranger = ServerEvent::ActivityInput { server: state.server.id, channel: voice, seq: 3, input: ActivityInput::Join, by: UserId::new(), quiz: None };
         assert_eq!(heard_input(&state, voice, &stranger), None);
     }
 
@@ -213,7 +227,7 @@ mod tests {
 
     fn plex_film(starter: UserId) -> MediaWatch {
         let media = commy_core::MediaItem { provider: "plex".into(), library: "a1b2c3d4e5".into(), item: "4512".into(), title: "Night Train".into() };
-        MediaWatch { id: "run-9".into(), media, starter, started_at: 1 }
+        MediaWatch { id: "run-9".into(), media, starter, started_at: 1, listen: false }
     }
 
     #[test]
@@ -225,9 +239,9 @@ mod tests {
         assert!(matches!(event, ServerEvent::MediaWatchSet { by, watch: Some(_), .. } if by == owner));
         state.apply(event).unwrap();
         let play = ActivityInput::Playback { playing: true, position: 12.0, at: 1 };
-        let heard = input(&state, member, voice, 1, play.clone(), now).unwrap();
-        assert_eq!(heard_input(&state, voice, &heard).unwrap().input, HeardInput::Input(play));
-        assert!(input(&state, member, voice, 2, ActivityInput::Move { cell: 1 }, now).is_err());
+        let heard = input(&state, member, voice, 1, play.clone().into(), now).unwrap();
+        assert_eq!(heard_input(&state, voice, &heard).unwrap().input, HeardInput::Input(play.into()));
+        assert!(input(&state, member, voice, 2, ActivityInput::Move { cell: 1 }.into(), now).is_err());
         assert_eq!(set_media(&state, member, voice, Some(plex_film(member)), now), Err("another activity is already running in this channel".into()));
         assert!(set(&state, member, voice, Some(film(member)), now).is_err(), "a video cannot replace someone else's media watch");
         assert_eq!(set_media(&state, member, voice, None, now), Err("only the person who started it or a moderator can end it".into()));
@@ -249,7 +263,7 @@ mod tests {
     fn queue_changes_read_as_one_queue_key_for_the_ui() {
         let view = HeardInput::Queue { queue: QueueChange::Skip { run: "run-1".into() } };
         assert_eq!(serde_json::to_string(&view).unwrap(), r#"{"queue":{"skip":{"run":"run-1"}}}"#);
-        assert_eq!(serde_json::to_string(&HeardInput::Input(ActivityInput::Join)).unwrap(), r#""join""#);
+        assert_eq!(serde_json::to_string(&HeardInput::Input(ActivityInput::Join.into())).unwrap(), r#""join""#);
     }
 
     #[test]
@@ -272,5 +286,55 @@ mod tests {
         let leave = ServerEvent::VoiceState { user: owner, channel: None, muted: false, deafened: false, since: None };
         state.apply(leave).unwrap();
         assert!(autoplay_set(&state, owner, voice, true, now).is_err(), "only people in the room flip auto-play");
+    }
+
+    #[test]
+    fn a_bad_song_or_quiz_says_what_to_pick() {
+        let (state, voice, _, member) = room();
+        let now = Utc::now();
+        let song = |url: &str| Activity {
+            kind: ActivityKind::Watch { source: WatchSource::Link { url: url.into() } },
+            more: Some(ActivityMore::Listen),
+            ..film(member)
+        };
+        assert!(set(&state, member, voice, Some(song("https://cdn.example/a.mp3")), now).is_ok());
+        assert_eq!(set(&state, member, voice, Some(song("https://cdn.example/a.txt")), now), Err(UNSUPPORTED_SONG.into()));
+        let quiz = Activity {
+            kind: ActivityKind::quiz_stand_in(),
+            more: Some(ActivityMore::Trivia { pack: "Science".into(), rounds: 0, seconds: 20 }),
+            ..film(member)
+        };
+        assert_eq!(set(&state, member, voice, Some(quiz), now), Err(UNSUPPORTED_TRIVIA.into()));
+    }
+
+    #[test]
+    fn a_listen_channel_turns_away_films() {
+        let (mut state, voice, _, member) = room();
+        let sid = state.server.id;
+        state.apply(ServerEvent::ChannelActivitySet { server: sid, channel: voice, activity: Some(commy_core::ChannelActivity::new(PinnedActivity::Listen)) }).unwrap();
+        assert_eq!(set(&state, member, voice, Some(film(member)), Utc::now()), Err(LISTEN_ONLY.into()));
+    }
+
+    #[test]
+    fn quiz_steps_ride_beside_a_plain_join_and_read_back_as_one_input() {
+        let (mut state, voice, owner, member) = room();
+        let now = Utc::now();
+        let trivia = Activity {
+            kind: ActivityKind::quiz_stand_in(),
+            more: Some(ActivityMore::Trivia { pack: "Science".into(), rounds: 5, seconds: 20 }),
+            ..film(owner)
+        };
+        state.apply(set(&state, owner, voice, Some(trivia), now).unwrap()).unwrap();
+        let ask: AnyInput = serde_json::from_str(r#"{"ask":{"round":1,"question":"Q?","choices":["a","b"],"ends_at":9,"scores":[]}}"#).unwrap();
+        assert!(matches!(ask, AnyInput::Quiz(QuizInput::Ask { round: 1, .. })));
+        assert!(input(&state, member, voice, 1, ask.clone(), now).is_err(), "only the host asks");
+        let event = input(&state, owner, voice, 1, ask.clone(), now).unwrap();
+        assert!(matches!(&event, ServerEvent::ActivityInput { input: ActivityInput::Join, quiz: Some(QuizInput::Ask { .. }), .. }));
+        let heard = heard_input(&state, voice, &event).unwrap();
+        assert_eq!(serde_json::to_value(&heard.input).unwrap(), serde_json::to_value(&ask).unwrap());
+        let answer = AnyInput::from(QuizInput::Answer { round: 1, choice: 1 });
+        assert!(input(&state, member, voice, 2, answer, now).is_ok());
+        assert!(input(&state, member, voice, 3, ActivityInput::Playback { playing: true, position: 1.0, at: 1 }.into(), now).is_err());
+        assert_eq!(serde_json::from_str::<AnyInput>(r#""join""#).unwrap(), AnyInput::Activity(ActivityInput::Join));
     }
 }

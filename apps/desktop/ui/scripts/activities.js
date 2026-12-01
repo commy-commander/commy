@@ -1,7 +1,12 @@
 const ACTIVITY_KINDS = [
   { key: "watch", get name() { return t("ui.watch-together"); }, get blurb() { return t("ui.play-a-youtube-link-a-video-link-or-an"); }, icon: "movie", get pill() { return t("ui.watch"); } },
-  { key: "tictactoe", get name() { return t("ui.tic-tac-toe"); }, get blurb() { return t("ui.two-play-everyone-else-in-the-channel"); }, icon: "gamepad", get pill() { return t("ui.game"); } },
+  { key: "listen", get name() { return t("ui.listen-together"); }, get blurb() { return t("ui.play-songs-from-youtube-a-link-or-an"); }, icon: "music", get pill() { return t("ui.listen"); } },
+  { key: "trivia", get name() { return t("ui.trivia-night"); }, get blurb() { return t("ui.everyone-answers-on-a-timer-and-the"); }, icon: "trophy", get pill() { return t("ui.trivia"); } },
+  { key: "tictactoe", get name() { return t("ui.tic-tac-toe"); }, get blurb() { return t("ui.two-play-everyone-else-in-the-channel"); }, icon: "gamepad", get pill() { return t("ui.game"); }, retired: true },
 ];
+const PICKER_KINDS = ACTIVITY_KINDS.filter(kind => !kind.retired);
+const MEDIA_KINDS = ["watch", "listen"];
+const AUDIO_LINK_EXTENSIONS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav"];
 
 const BOARD_CELLS = 9;
 const BOARD_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
@@ -30,9 +35,21 @@ const MEDIA_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 
 function activityKindKey(activity) {
   const kind = activity && activity.kind;
+  const more = activity && activity.more;
+  if (more && typeof more === "object" && more.trivia) return "trivia";
+  if (more === "listen" && kind && typeof kind === "object" && kind.watch) return "listen";
+  if (more) return null;
   if (kind === "tic_tac_toe") return "tictactoe";
   if (kind && typeof kind === "object" && kind.watch) return "watch";
   return null;
+}
+
+function playsMedia(kindKey) {
+  return MEDIA_KINDS.includes(kindKey);
+}
+
+function runPlaysMedia(run) {
+  return Boolean(run) && playsMedia(run.kind);
 }
 
 function activityKindInfo(activity) {
@@ -51,6 +68,18 @@ function activityPillLabel(activity) {
 }
 
 function isVideoLink(url) {
+  return isDirectLink(url, VIDEO_LINK_EXTENSIONS);
+}
+
+function isAudioLink(url) {
+  return isDirectLink(url, AUDIO_LINK_EXTENSIONS);
+}
+
+function isListenLink(url) {
+  return isAudioLink(url) || isVideoLink(url);
+}
+
+function isDirectLink(url, extensions) {
   const text = String(url || "");
   if (!text || text.length > MAX_WATCH_URL_CHARS || /\s/.test(text) || !text.startsWith("https://")) return false;
   const path = text.slice("https://".length).split(/[?#]/)[0];
@@ -59,7 +88,7 @@ function isVideoLink(url) {
   const file = path.slice(path.lastIndexOf("/") + 1);
   const dot = file.lastIndexOf(".");
   if (dot <= 0) return false;
-  return VIDEO_LINK_EXTENSIONS.includes(file.slice(dot + 1).toLowerCase());
+  return extensions.includes(file.slice(dot + 1).toLowerCase());
 }
 
 function youtubeVideoId(url) {
@@ -87,12 +116,16 @@ function isVideoAttachment(att) {
   return Boolean(att && att.blob && typeof att.mime === "string" && att.mime.startsWith("video/"));
 }
 
-function channelVideoAttachments(messages, limit = MAX_CHANNEL_VIDEOS) {
+function isAudioAttachment(att) {
+  return Boolean(att && att.blob && typeof att.mime === "string" && att.mime.startsWith("audio/"));
+}
+
+function channelVideoAttachments(messages, limit = MAX_CHANNEL_VIDEOS, fits = isVideoAttachment) {
   const seen = new Set();
   const out = [];
   for (const message of [...(messages || [])].reverse()) {
     for (const att of message.attachments || []) {
-      if (!isVideoAttachment(att) || seen.has(att.blob)) continue;
+      if (!fits(att) || seen.has(att.blob)) continue;
       seen.add(att.blob);
       out.push(att);
       if (out.length >= limit) return out;
@@ -101,9 +134,17 @@ function channelVideoAttachments(messages, limit = MAX_CHANNEL_VIDEOS) {
   return out;
 }
 
+function channelSongAttachments(messages, limit = MAX_CHANNEL_VIDEOS) {
+  return channelVideoAttachments(messages, limit, att => isAudioAttachment(att) || isVideoAttachment(att));
+}
+
+const QUIZ_STAND_IN = { watch: { source: { link: { url: "" } } } };
+
 function makeActivity(kindKey, starter, now, id, source) {
-  const kind = kindKey === "tictactoe" ? "tic_tac_toe" : { watch: { source } };
-  return { id, kind, starter, started_at: now };
+  if (kindKey === "tictactoe") return { id, kind: "tic_tac_toe", starter, started_at: now };
+  if (kindKey === "trivia") return { id, kind: QUIZ_STAND_IN, starter, started_at: now, more: { trivia: source } };
+  const activity = { id, kind: { watch: { source } }, starter, started_at: now };
+  return kindKey === "listen" ? { ...activity, more: "listen" } : activity;
 }
 
 function watchLinkSource(url) {
@@ -133,7 +174,7 @@ function watchPlexSource(library, item, title) {
 function mediaActivity(watch) {
   const media = watch && watch.media;
   if (!media || media.provider !== PLEX_PROVIDER) return null;
-  return makeActivity("watch", watch.starter, watch.started_at, watch.id, watchPlexSource(media.library, media.item, media.title));
+  return makeActivity(watch.listen ? "listen" : "watch", watch.starter, watch.started_at, watch.id, watchPlexSource(media.library, media.item, media.title));
 }
 
 function watchPlex(activity) {
@@ -145,12 +186,15 @@ function watchPlex(activity) {
 function mediaWatchOf(activity) {
   const plex = watchPlex(activity);
   if (!plex) return null;
-  return { id: activity.id, media: { provider: PLEX_PROVIDER, library: plex.library, item: plex.item, title: plex.title }, starter: activity.starter, started_at: activity.started_at };
+  const media = { provider: PLEX_PROVIDER, library: plex.library, item: plex.item, title: plex.title };
+  const watch = { id: activity.id, media, starter: activity.starter, started_at: activity.started_at };
+  return activityKindKey(activity) === "listen" ? { ...watch, listen: true } : watch;
 }
 
 function watchSource(activity) {
   const kind = activity && activity.kind;
-  return kind && typeof kind === "object" && kind.watch ? kind.watch.source : null;
+  if (!kind || typeof kind !== "object" || !playsMedia(activityKindKey(activity))) return null;
+  return kind.watch ? kind.watch.source : null;
 }
 
 function watchLinkUrl(activity) {
@@ -190,7 +234,8 @@ function watchTitle(activity) {
     return decodeURIComponent(file || url);
   }
   const att = watchAttachment(activity);
-  return att ? att.filename : t("ui.video-2");
+  if (att) return att.filename;
+  return activityKindKey(activity) === "listen" ? t("ui.song") : t("ui.video-2");
 }
 
 function youtubeEmbedUrl(video, origin) {
@@ -296,6 +341,7 @@ function newActivityRun(activity) {
     players: kind === "tictactoe" ? [activity.starter] : [],
     board: emptyBoard(),
     playback: { playing: false, position: 0, at: null },
+    trivia: kind === "trivia" ? freshTrivia(activity.more.trivia) : null,
     seqs: {},
   };
 }
@@ -387,7 +433,7 @@ function applyActivityInput(run, input, by, seq) {
       if (by === run.starter) return { ok: false, reason: "the starter ends it instead" };
       return { ok: removeParticipant(run, by), reason: null };
     case "playback": {
-      if (run.kind !== "watch" || !isParticipant(run, by)) return { ok: false, reason: "not watching" };
+      if (!runPlaysMedia(run) || !isParticipant(run, by)) return { ok: false, reason: "not watching" };
       const position = Number(body.position);
       if (!Number.isFinite(position) || position < 0) return { ok: false, reason: "bad position" };
       run.playback = { playing: Boolean(body.playing), position, at: Number(body.at) || null };
@@ -422,6 +468,10 @@ function applyActivityInput(run, input, by, seq) {
       run.playback = { playing: Boolean(body.playing), position: Number.isFinite(position) && position >= 0 ? position : 0, at: Number(body.at) || null };
       return { ok: true, reason: null };
     }
+    case "ask":
+    case "answer":
+    case "reveal":
+      return applyTriviaInput(run, kind, body, by);
     default:
       return { ok: false, reason: "unknown input" };
   }
@@ -492,9 +542,9 @@ function canEndActivity(run, meId, server) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    ACTIVITY_KINDS, BOARD_CELLS, MARK_NONE, MARK_X, MARK_O, MARK_GLYPHS, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
+    ACTIVITY_KINDS, PICKER_KINDS, MEDIA_KINDS, playsMedia, runPlaysMedia, isAudioLink, isListenLink, isAudioAttachment, channelSongAttachments, BOARD_CELLS, MARK_NONE, MARK_X, MARK_O, MARK_GLYPHS, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
     activityKindKey, activityKindInfo, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
-    makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
+    makeActivity, watchSource, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
     PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
     YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl,
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,

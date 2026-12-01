@@ -13,7 +13,7 @@ impl Session {
         if server == commy_core::ids::CALL_SERVER {
             let step = match cmd {
                 "set_activity" => CallActivity::Set { activity: args.activity },
-                "send_activity_input" => CallActivity::Input { seq: args.seq.ok_or("missing input number")?, input: args.input.ok_or("missing input")? },
+                "send_activity_input" => CallActivity::input(args.seq.ok_or("missing input number")?, args.input.ok_or("missing input")?),
                 "send_activity_queue" => CallActivity::Queue { seq: args.seq.ok_or("missing input number")?, change: args.change.ok_or("missing queue change")? },
                 _ => return Err(activities::NOT_IN_A_CALL.into()),
             };

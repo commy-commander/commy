@@ -209,6 +209,10 @@ later_fields! {
     channel_activity = 16,
     call_camera = 17,
     call_activity = 18,
+    media_listen = 19,
+    activity_more = 20,
+    activity_quiz = 21,
+    call_quiz = 22,
 }
 
 pub fn last_key() -> u16 {

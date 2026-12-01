@@ -252,8 +252,25 @@ function mockPlexBrowse(place) {
   return { sections: [], items: [episode(1, 2, { offset_ms: 1_300_000 }), film("4513", "Paper Kites", 2021, 330, { offset_ms: 2_400_000 }), show("402", "Moon Garden", 24, 280)].map((item, i) => (i === 2 ? episode(1, 5, { show_title: "Moon Garden", title: "Moon Garden S1E5: Night Market", name: "Night Market", art: mockPoster("Moon Garden", 280), offset_ms: 600_000 }) : item)) };
 }
 
+function mockTriviaOpponent(server, channel, input) {
+  const run = activityUi.run;
+  if (!run || !run.trivia || !(channel.voice_user_ids || []).includes(MOCK_OPPONENT)) return;
+  const send = (payload, delay) => setTimeout(() => onActivityInput({ server: server.id, channel: channel.id, seq: ++mockActivitySeq, by: MOCK_OPPONENT, ...payload }), delay);
+  if (!isParticipant(run, MOCK_OPPONENT) && mock.triviaJoined !== run.id) {
+    mock.triviaJoined = run.id;
+    send({ input: "join" }, 800);
+  }
+  const ask = input && input.ask;
+  const key = ask ? `${run.id}:${ask.round}` : null;
+  if (ask && mock.triviaAnswered !== key) {
+    mock.triviaAnswered = key;
+    send({ input: { answer: { round: ask.round, choice: Math.floor(Math.random() * ask.choices.length) } } }, 1500 + Math.random() * 3000);
+  }
+}
+
 function mockActivityOpponent(server, channel, input) {
   const activity = channel.activity;
+  if (activityKindKey(activity) === "trivia") return mockTriviaOpponent(server, channel, input);
   if (activity.kind !== "tic_tac_toe" || !(channel.voice_user_ids || []).includes(MOCK_OPPONENT)) return;
   const send = (payload, delay) => setTimeout(() => onActivityInput({ server: server.id, channel: channel.id, seq: ++mockActivitySeq, by: MOCK_OPPONENT, ...payload }), delay);
   const run = activityUi.run;
@@ -1265,6 +1282,7 @@ async function mockInvoke(cmd, args = {}) {
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
       if (!channel) throw "join a voice channel first";
       if (args.activity && channel.activity_channel && channel.activity_channel.kind === "plex") throw "this channel only plays Plex";
+      if (args.activity && channel.activity_channel && channel.activity_channel.kind === "listen" && activityKindKey(args.activity) !== "listen") throw "this channel is for listening together";
       if (args.activity && channel.activity && channel.activity.id !== args.activity.id && channel.activity.starter !== "me" && mock.plainMember) {
         throw "another activity is already running in this channel";
       }
@@ -1470,7 +1488,7 @@ async function mockInvoke(cmd, args = {}) {
     }
     case "create_channel": {
       const pick = isActivityCreateKind(args.kind) ? args.kind.slice(ACTIVITY_KIND_PREFIX.length) : null;
-      if (pick && !ACTIVITY_CHANNEL_PICKS.includes(pick)) throw "activity channels play plex or watch";
+      if (pick && !ACTIVITY_CHANNEL_PICKS.includes(pick)) throw "activity channels play plex, watch or listen";
       mock.servers[args.serverId].channels.push({
         id: crypto.randomUUID(), name: args.name, kind: pick ? "voice" : args.kind, topic: null, voice_users: [],
         ...(pick ? { activity_channel: { kind: pick, plex: null, autoplay_off: false } } : {}),
@@ -2339,6 +2357,8 @@ const ICONS = {
   signal: "M2 22h3v-5H2zm5 0h3v-9H7zm5 0h3V9h-3zm5 0h3V2h-3z",
   noise: "M7 18h2V6H7zm4 4h2V2h-2zm-8-8h2v-4H3zm12 4h2V6h-2zm4-8v4h2v-4z",
   soundboard: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
+  music: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
+  trophy: "M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z",
   flag: "M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z",
   more: "M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
   block: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4 12a8 8 0 0 1 12.9-6.3L5.7 16.9A7.9 7.9 0 0 1 4 12zm8 8a7.9 7.9 0 0 1-4.9-1.7L18.3 7.1A8 8 0 0 1 12 20z",
@@ -20946,6 +20966,9 @@ const activityUi = {
   plexPick: null,
   pinnedRoom: null,
   next: null,
+  triviaDeck: null,
+  quiz: null,
+  quizTicker: null,
 };
 
 let hlsLibrary = null;
@@ -21085,6 +21108,7 @@ function adoptActivity(activity, by) {
   if (nextVideo && activityUi.yt.ready && activityUi.yt.frame) switchYouTubeVideo(nextVideo);
   else releaseActivityVideo();
   cancelNextEpisode();
+  if (!activityUi.quiz || activityUi.quiz.run !== activity.id) stopHostingTrivia();
   activityUi.run = newActivityRun(activity);
   const me = activityMe();
   const pinned = Boolean(voicePinned());
@@ -21148,6 +21172,7 @@ function inviteToActivity(activity) {
 function endActivityLocally(by) {
   const was = activityUi.run;
   cancelNextEpisode();
+  stopHostingTrivia();
   activityUi.run = null;
   activityUi.queue = freshQueue();
   activityUi.open = Boolean(state.voiceChannelId && voicePinned());
@@ -21186,7 +21211,8 @@ function onActivityInput(payload) {
     if (activityUi.queue.items.length) sendQueueLineup();
   }
   if (payload.input && payload.input.playback) syncActivityVideo();
-  if (payload.input && payload.input.sync && run.kind === "watch") syncActivityVideo();
+  if (payload.input && payload.input.sync && runPlaysMedia(run)) syncActivityVideo();
+  if (run.trivia && run.starter === activityMe()) triviaHostHeard(payload.input);
   renderActivityUi();
 }
 
@@ -21249,9 +21275,11 @@ function changeQueue(input) {
 
 function addToActivityQueue() {
   const field = $("activity-queue-input");
-  const source = queueSourceFrom(field.value, !inBrowserApp());
+  const listening = Boolean(activityUi.run) && activityUi.run.kind === "listen";
+  const source = queueSourceFrom(field.value, !inBrowserApp(), listening);
   if (!source) {
-    toast(inBrowserApp() && isVideoLink(field.value.trim()) ? WEB_DIRECT_LINK_NOTE : t("ui.paste-a-youtube-link-or-a-direct-https"));
+    const direct = listening ? isListenLink(field.value.trim()) : isVideoLink(field.value.trim());
+    toast(inBrowserApp() && direct ? WEB_DIRECT_LINK_NOTE : listening ? t("ui.paste-a-youtube-link-or-a-direct-song-link") : t("ui.paste-a-youtube-link-or-a-direct-https"));
     return;
   }
   field.value = "";
@@ -21284,7 +21312,7 @@ async function advanceActivityQueue() {
 
 function onActivityWatchEnded() {
   const run = activityUi.run;
-  if (!run || run.kind !== "watch" || !isParticipant(run, activityMe())) return;
+  if (!runPlaysMedia(run) || !isParticipant(run, activityMe())) return;
   if (!firstEndOf(activityUi.endedRun, run)) return;
   activityUi.endedRun = run.id;
   if (watchSourceKind(run.activity) === "plex" && voicePinned()) queueNextEpisode(run);
@@ -21316,7 +21344,7 @@ function applyActivityDuck() {
   const duck = activityUi.duck;
   const run = activityUi.run;
   clearTimeout(duck.timer);
-  if (!run || run.kind !== "watch") {
+  if (!runPlaysMedia(run)) {
     if (duck.ducked) {
       duck.ducked = false;
       setActivityVolume(duck.base);
@@ -21356,6 +21384,7 @@ async function startActivity(activity) {
     hideModals();
     if (!activityUi.run || activityUi.run.id !== activity.id) adoptActivity(activity, activityMe());
     activityUi.open = true;
+    if (activityKindKey(activity) === "trivia") hostTrivia(activity.id, activityUi.triviaDeck);
     renderActivityUi();
     if (state.currentServer && state.currentServer.id === state.voiceServer.id) await refreshCurrentServer();
   } catch (e) {
@@ -21559,7 +21588,7 @@ function activityVideoLoaded(video) {
 }
 
 function activityPlaysHere(run, me) {
-  if (!run || run.kind !== "watch" || !isParticipant(run, me)) return false;
+  if (!runPlaysMedia(run) || !isParticipant(run, me)) return false;
   return Boolean(activityUi.yt.frame) || activityVideoLoaded($("activity-video"));
 }
 
@@ -21569,16 +21598,18 @@ function activityIdleHere() {
 
 function renderActivityIdle() {
   const pinned = voicePinned();
-  $("activity-icon").replaceChildren(svgIcon("movie", 20));
+  const icon = pinned === "listen" ? "music" : "movie";
+  $("activity-icon").replaceChildren(svgIcon(icon, 20));
   $("activity-title").textContent = (state.voiceServer && state.voiceServer.channelName) || t("ui.activity");
-  $("activity-sub").textContent = pinned === "plex" ? t("ui.plex") : t("ui.watch-together");
+  $("activity-sub").textContent = pinned === "plex" ? t("ui.plex") : pinned === "listen" ? t("ui.listen-together") : t("ui.watch-together");
   $("activity-people").replaceChildren();
   for (const id of ["activity-join", "activity-leave", "activity-end"]) $(id).classList.add("hidden");
   setIcon($("activity-close"), "chevronDown", 18);
   $("activity-game").classList.add("hidden");
   $("activity-watch").classList.add("hidden");
-  $("activity-idle-icon").replaceChildren(svgIcon("movie", 40));
-  $("activity-idle-pick").textContent = pinned === "plex" ? t("ui.browse-plex") : t("ui.pick-a-video");
+  $("activity-trivia").classList.add("hidden");
+  $("activity-idle-icon").replaceChildren(svgIcon(icon, 40));
+  $("activity-idle-pick").textContent = pinned === "plex" ? t("ui.browse-plex") : pinned === "listen" ? t("ui.pick-a-song") : t("ui.pick-a-video");
 }
 
 function renderActivityPanel() {
@@ -21616,8 +21647,12 @@ function renderActivityPanel() {
   $("activity-end").disabled = !mayEnd;
   setIcon($("activity-close"), "chevronDown", 18);
   $("activity-game").classList.toggle("hidden", run.kind !== "tictactoe");
-  $("activity-watch").classList.toggle("hidden", run.kind !== "watch");
+  $("activity-watch").classList.toggle("hidden", !runPlaysMedia(run));
+  $("activity-watch").classList.toggle("listening", run.kind === "listen");
+  $("activity-trivia").classList.toggle("hidden", run.kind !== "trivia");
+  panel.classList.toggle("quiz", run.kind === "trivia");
   if (run.kind === "tictactoe") renderTicTacToe(run, me);
+  else if (run.kind === "trivia") renderActivityTrivia(run, me);
   else renderActivityWatch(run, me);
 }
 
@@ -21671,6 +21706,221 @@ function renderTicTacToe(run, me) {
   else hint.textContent = isPlayer(run, me) ? t("ui.you-are", { value: MARK_GLYPHS[markOf(run, me)] }) : t("ui.you-are-watching");
 }
 
+const TRIVIA_TICK_MS = 250;
+const TRIVIA_BOARD_MAX = 10;
+
+function hostTrivia(runId, deck) {
+  stopHostingTrivia();
+  const run = activityUi.run;
+  if (!run || run.id !== runId || !run.trivia || run.starter !== activityMe() || !deck || !deck.length) return;
+  activityUi.quiz = { run: runId, deck, item: null, watch: null, timer: setTimeout(() => askTrivia(1), TRIVIA_FIRST_ASK_MS) };
+}
+
+function stopHostingTrivia() {
+  const host = activityUi.quiz;
+  if (host) {
+    clearTimeout(host.timer);
+    clearInterval(host.watch);
+  }
+  activityUi.quiz = null;
+}
+
+function hostedQuiz() {
+  const host = activityUi.quiz;
+  const run = activityUi.run;
+  return host && run && run.id === host.run && run.trivia ? { host, run, quiz: run.trivia } : null;
+}
+
+function askTrivia(round) {
+  const hosted = hostedQuiz();
+  if (!hosted) return;
+  const { host, quiz } = hosted;
+  const item = host.deck[round - 1];
+  if (!item) return;
+  clearTimeout(host.timer);
+  clearInterval(host.watch);
+  host.item = item;
+  sendActivityInput(triviaAskInput(item, round, Date.now() + quiz.seconds * 1000, round === 1 ? {} : quiz.scores));
+  host.watch = setInterval(checkTriviaRound, TRIVIA_TICK_MS);
+}
+
+function triviaPeopleHere(run) {
+  return inDmCall() ? run.participants : voiceRoomFacts().people;
+}
+
+function checkTriviaRound() {
+  const hosted = hostedQuiz();
+  if (!hosted) return stopHostingTrivia();
+  const { run, quiz } = hosted;
+  if (quiz.phase !== "asking") return;
+  if (Date.now() >= quiz.endsAt || everyoneAnswered(quiz, triviaAnswerers(run, triviaPeopleHere(run)))) revealTrivia();
+}
+
+function revealTrivia() {
+  const hosted = hostedQuiz();
+  if (!hosted || !hosted.host.item) return;
+  const { host, quiz } = hosted;
+  clearInterval(host.watch);
+  const round = quiz.round;
+  const correct = host.item.correct;
+  sendActivityInput(triviaRevealInput(round, correct, scoreTriviaRound(quiz, correct)));
+  if (round < quiz.rounds) host.timer = setTimeout(() => askTrivia(round + 1), TRIVIA_REVEAL_MS);
+}
+
+function triviaHostHeard(input) {
+  const kind = inputKind(input);
+  if (kind === "answer") checkTriviaRound();
+  else if (kind === "join") resendTrivia();
+}
+
+function resendTrivia() {
+  const hosted = hostedQuiz();
+  if (!hosted || !hosted.host.item) return;
+  const { host, quiz } = hosted;
+  if (quiz.phase === "asking") sendActivityInput(triviaAskInput(host.item, quiz.round, quiz.endsAt, quiz.scores), false);
+  else if (quiz.phase !== "ready") sendActivityInput(triviaRevealInput(quiz.round, host.item.correct, quiz.scores), false);
+}
+
+function answerTrivia(round, choice) {
+  const run = activityUi.run;
+  if (!run || !run.trivia) return;
+  sendActivityInput({ answer: { round, choice } });
+  if (hostedQuiz()) checkTriviaRound();
+}
+
+function playTriviaAgain() {
+  const run = activityUi.run;
+  if (!run || !run.trivia || run.starter !== activityMe()) return;
+  const quiz = run.trivia;
+  const kept = activityUi.quiz && activityUi.quiz.run === run.id ? activityUi.quiz.deck : [];
+  const questions = quiz.pack === TRIVIA_OWN_PACK ? kept : triviaPackQuestions(quiz.pack);
+  const deck = triviaDeck(questions, quiz.rounds);
+  if (!deck.length) return;
+  hostTrivia(run.id, deck);
+  quiz.phase = "ready";
+  quiz.round = 0;
+  quiz.question = "";
+  quiz.choices = [];
+  quiz.correct = null;
+  quiz.answers = {};
+  quiz.answeredAt = {};
+  quiz.gained = {};
+  quiz.scores = {};
+  renderActivityUi();
+}
+
+function triviaRoundText(quiz) {
+  if (quiz.phase === "ready") return triviaPackName(quiz.pack);
+  if (quiz.phase === "over") return t("ui.final-scores");
+  return t("ui.question-of", { round: quiz.round, rounds: quiz.rounds });
+}
+
+function triviaAnswerText(quiz) {
+  const at = quiz.correct;
+  return at === null || !quiz.choices[at] ? "" : `${TRIVIA_LETTERS[at]}: ${quiz.choices[at]}`;
+}
+
+function triviaStatusText(run, me, plays, now) {
+  const quiz = run.trivia;
+  const mine = Object.hasOwn(quiz.answers, me) ? quiz.answers[me] : null;
+  if (quiz.phase === "ready") return t("ui.the-first-question-is-coming-up");
+  if (quiz.phase === "asking") {
+    const total = triviaAnswerers(run, triviaPeopleHere(run)).length;
+    const answered = Object.keys(quiz.answers).length;
+    if (!isParticipant(run, me)) return t("ui.press-join-to-play-along");
+    if (!plays) return t("ui.have-answered", { count: answered, total });
+    if (mine !== null) return t("ui.locked-in-have-answered", { count: answered, total });
+    return now >= quiz.endsAt ? t("ui.times-up") : t("ui.pick-an-answer");
+  }
+  const answer = triviaAnswerText(quiz);
+  if (plays && mine !== null && mine === quiz.correct) return t("ui.right-points", { points: quiz.gained[me] || 0 });
+  if (plays && mine !== null) return t("ui.not-quite-the-answer-was", { value: answer });
+  return answer ? t("ui.the-answer-was", { value: answer }) : "";
+}
+
+function renderActivityTrivia(run, me) {
+  const quiz = run.trivia;
+  const now = Date.now();
+  const hosting = run.starter === me;
+  const plays = isParticipant(run, me) && (!hosting || triviaHostPlays(quiz));
+  const asking = quiz.phase === "asking";
+  const mine = Object.hasOwn(quiz.answers, me) ? quiz.answers[me] : null;
+  $("trivia-round").textContent = triviaRoundText(quiz);
+  paintTriviaClock(quiz, now);
+  $("trivia-question").textContent = quiz.phase === "ready" ? t("ui.get-ready") : quiz.question;
+  const choices = $("trivia-choices");
+  choices.classList.toggle("hidden", !quiz.choices.length);
+  choices.replaceChildren(...quiz.choices.map((text, i) => {
+    const key = el("button", "trivia-choice");
+    key.type = "button";
+    key.appendChild(el("span", "trivia-letter", TRIVIA_LETTERS[i]));
+    key.appendChild(el("span", "trivia-choice-text", text));
+    key.disabled = !asking || !plays || mine !== null || now >= quiz.endsAt;
+    key.setAttribute("aria-pressed", String(mine === i));
+    key.classList.toggle("picked", mine === i);
+    key.classList.toggle("right", !asking && quiz.correct === i);
+    key.classList.toggle("wrong", !asking && mine === i && quiz.correct !== i);
+    key.onclick = () => answerTrivia(quiz.round, i);
+    return key;
+  }));
+  const status = $("trivia-status");
+  status.textContent = triviaStatusText(run, me, plays, now);
+  status.classList.toggle("good", !asking && plays && mine !== null && mine === quiz.correct);
+  renderTriviaBoard(quiz, me);
+  $("trivia-again").classList.toggle("hidden", !hosting || quiz.phase !== "over");
+  keepTriviaClock(asking);
+}
+
+function renderTriviaBoard(quiz, me) {
+  const board = $("trivia-board");
+  const standings = triviaStandings(quiz);
+  const shown = (quiz.phase === "revealed" || quiz.phase === "over") && standings.length > 0;
+  board.classList.toggle("hidden", !shown);
+  board.classList.toggle("final", quiz.phase === "over");
+  if (!shown) return board.replaceChildren();
+  board.replaceChildren(...standings.slice(0, TRIVIA_BOARD_MAX).map(entry => {
+    const row = el("li", "trivia-row");
+    row.classList.toggle("me", entry.user === me);
+    row.appendChild(el("span", "trivia-place", String(entry.place)));
+    row.appendChild(makeAvatar(entry.user, activityMemberName(entry.user), "avatar avatar-sm"));
+    row.appendChild(el("span", "trivia-name", entry.user === me ? t("settings.group.you") : activityMemberName(entry.user)));
+    const gained = quiz.gained[entry.user];
+    if (gained && quiz.phase === "revealed") row.appendChild(el("span", "trivia-gain", `+${gained}`));
+    row.appendChild(el("span", "trivia-points", String(entry.points)));
+    return row;
+  }));
+}
+
+function paintTriviaClock(quiz, now) {
+  const asking = quiz.phase === "asking";
+  const left = triviaSecondsLeft(quiz, now);
+  const clock = $("trivia-clock");
+  const text = asking ? String(left) : "";
+  if (clock.textContent !== text) clock.textContent = text;
+  clock.classList.toggle("low", asking && left <= 5);
+  $("trivia-bar-fill").style.width = `${Math.round(triviaShare(quiz, now) * 1000) / 10}%`;
+}
+
+function keepTriviaClock(asking) {
+  if (asking && !activityUi.quizTicker) activityUi.quizTicker = setInterval(tickTriviaClock, TRIVIA_TICK_MS);
+  else if (!asking && activityUi.quizTicker) {
+    clearInterval(activityUi.quizTicker);
+    activityUi.quizTicker = null;
+  }
+}
+
+function tickTriviaClock() {
+  const run = activityUi.run;
+  const quiz = run && run.trivia;
+  if (!quiz || quiz.phase !== "asking") return keepTriviaClock(false);
+  const now = Date.now();
+  paintTriviaClock(quiz, now);
+  if (now >= quiz.endsAt && quiz.timeUp !== quiz.round) {
+    quiz.timeUp = quiz.round;
+    renderActivityUi();
+  }
+}
+
 function paintWatchTitle(title) {
   const line = $("activity-watch-title");
   if (line.textContent !== title) line.textContent = title;
@@ -21686,7 +21936,8 @@ function shareWatchTitle(title) {
   }
   const now = session.metadata;
   if (now && now.title === title) return;
-  session.metadata = new MediaMetadata({ title, artist: t("ui.watch-together"), album: "Commy" });
+  const listening = Boolean(activityUi.run) && activityUi.run.kind === "listen";
+  session.metadata = new MediaMetadata({ title, artist: listening ? t("ui.listen-together") : t("ui.watch-together"), album: "Commy" });
 }
 
 function renderActivityWatch(run, me) {
@@ -21875,7 +22126,10 @@ function queueRow(run, item, me) {
 function renderActivityQueue(run, me) {
   const joined = isParticipant(run, me);
   const items = activityUi.queue.items;
-  $("activity-queue-input").disabled = !joined;
+  const field = $("activity-queue-input");
+  const ask = run.kind === "listen" ? t("ui.add-a-song-link-to-the-queue") : t("ui.add-a-youtube-link-to-the-queue");
+  if (field.placeholder !== ask) field.placeholder = ask;
+  field.disabled = !joined;
   $("activity-queue-add").disabled = !joined;
   const skip = $("activity-queue-skip");
   skip.disabled = !items.length || !maySkipQueued(run, activityUi.queue, me);
@@ -23010,6 +23264,7 @@ async function loadActivityVideo(run) {
 function releaseActivityVideo() {
   releaseYouTube();
   releasePlexStream();
+  $("activity-watch").classList.remove("audio-only");
   const video = $("activity-video");
   if (!video) return;
   activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
@@ -23024,7 +23279,7 @@ function releaseActivityVideo() {
 function syncActivityVideo() {
   const run = activityUi.run;
   const video = $("activity-video");
-  if (!run || run.kind !== "watch") return;
+  if (!runPlaysMedia(run)) return;
   if (watchSourceKind(run.activity) === "youtube") return syncActivityYouTube();
   if (!activityVideoLoaded(video)) return;
   if (video.ended && holdsAtEnd(activityUi.videoEndedAt, run.playback)) {
@@ -23051,7 +23306,7 @@ function askToPressPlay(run) {
 function onActivityVideoChange() {
   const run = activityUi.run;
   const video = $("activity-video");
-  if (!run || run.kind !== "watch" || performance.now() < activityUi.settling) return;
+  if (!runPlaysMedia(run) || performance.now() < activityUi.settling) return;
   if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
   if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
   sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: Date.now() } });
@@ -23067,14 +23322,14 @@ function openActivityPicker() {
     return;
   }
   const pinned = voicePinned();
-  activityUi.pick = pinned ? "watch" : "tictactoe";
+  activityUi.pick = pinned ? pinnedPick(pinned) : PICKER_KINDS[0].key;
   activityUi.chip = null;
   activityUi.plexPick = null;
   $("activity-link-input").value = "";
   setPlexWide(pinned === "plex" || (plexWideKept() && document.documentElement.dataset.fit !== "slim"));
   renderActivityPicker();
   showModal("modal-activities");
-  if (pinned) openPlexPicker();
+  if (activityUi.pick === "watch" && !inDmCall()) openPlexPicker();
 }
 
 function paintActivityPickerFor(pinned) {
@@ -23088,6 +23343,7 @@ function paintActivityPickerFor(pinned) {
 
 function activityPickerIntro(pinned, name) {
   if (inDmCall()) return t("ui.you-and-name-both-take-part", { value: state.call.name });
+  if (pinned === "listen" && name) return t("ui.everyone-in-channel-hears-the-same-song", { name });
   if (pinned && name) return t("ui.everyone-in-channel-watches-at-the-same-spot", { name });
   return t("ui.everyone-in-your-voice-channel-can-take");
 }
@@ -23096,7 +23352,7 @@ function renderActivityPicker() {
   paintActivityPickerFor(voicePinned());
   const cards = $("activity-cards");
   cards.innerHTML = "";
-  for (const kind of ACTIVITY_KINDS) {
+  for (const kind of PICKER_KINDS) {
     const card = el("button", "activity-card");
     card.type = "button";
     card.setAttribute("role", "radio");
@@ -23111,20 +23367,28 @@ function renderActivityPicker() {
     };
     cards.appendChild(card);
   }
-  const watch = activityUi.pick === "watch";
-  $("activity-setup-game").classList.toggle("hidden", watch);
+  const pick = activityUi.pick;
+  const listening = pick === "listen";
+  const watch = playsMedia(pick);
+  $("activity-setup-game").classList.toggle("hidden", pick !== "tictactoe");
+  $("activity-setup-trivia").classList.toggle("hidden", pick !== "trivia");
   $("activity-setup-watch").classList.toggle("hidden", !watch);
-  $("activity-setup").classList.toggle("watching", watch);
+  $("activity-setup").classList.toggle("watching", watch || pick === "trivia");
+  $("activity-setup").classList.toggle("listening", listening);
+  if (pick === "trivia") renderTriviaSetup();
+  paintWatchSetup(listening);
   paintPlexWide();
   const chips = $("activity-chips");
   chips.innerHTML = "";
-  $("activity-plex").classList.toggle("hidden", inDmCall());
+  chips.dataset.empty = listening ? t("ui.no-songs-are-attached-in-the-open") : t("ui.no-videos-are-attached-in-the-open");
+  $("activity-plex").classList.toggle("hidden", inDmCall() || listening);
   $("activity-chips").classList.toggle("hidden", inDmCall());
-  for (const att of inDmCall() ? [] : channelVideoAttachments(state.renderedMessages)) {
+  const attachments = inDmCall() || !watch ? [] : listening ? channelSongAttachments(state.renderedMessages) : channelVideoAttachments(state.renderedMessages);
+  for (const att of attachments) {
     const chip = el("button", "activity-chip");
     chip.type = "button";
     chip.setAttribute("aria-pressed", String(activityUi.chip && activityUi.chip.blob === att.blob));
-    chip.appendChild(svgIcon("movie", 14));
+    chip.appendChild(svgIcon(isAudioAttachment(att) ? "music" : "movie", 14));
     chip.appendChild(el("span", null, att.filename));
     chip.title = `${att.filename}, ${formatSize(att.size_bytes)}`;
     chip.onclick = () => {
@@ -23137,27 +23401,75 @@ function renderActivityPicker() {
     };
     chips.appendChild(chip);
   }
-  $("activity-start").textContent = watch ? t("ui.start-watching") : t("ui.start-game");
-  if (watch && !inDmCall()) renderPlexPicker();
+  const starts = { watch: t("ui.start-watching"), listen: t("ui.start-listening"), trivia: t("ui.start-the-quiz") };
+  $("activity-start").textContent = starts[pick] || t("ui.start-game");
+  if (watch && !listening && !inDmCall()) renderPlexPicker();
+}
+
+function paintWatchSetup(listening) {
+  const label = $("activity-link-label");
+  const input = $("activity-link-input");
+  const note = $("activity-watch-note");
+  label.textContent = listening ? t("ui.song-link") : t("ui.video-link");
+  input.placeholder = listening ? t("ui.a-youtube-link-or-https-ending-in-mp3") : t("ui.a-youtube-link-or-https-ending-in-mp4");
+  note.textContent = listening ? t("ui.youtube-loads-for-each-person-only-after-songs") : t("ui.youtube-loads-for-each-person-only-after");
+}
+
+function renderTriviaSetup() {
+  const select = $("trivia-pack");
+  const choices = triviaPackChoices();
+  if (select.options.length !== choices.length || select.dataset.lang !== document.documentElement.lang) {
+    const was = select.value || TRIVIA_MIXED_PACK;
+    select.replaceChildren(...choices.map(choice => {
+      const option = el("option", null, choice.name);
+      option.value = choice.key;
+      return option;
+    }));
+    select.value = choices.some(choice => choice.key === was) ? was : TRIVIA_MIXED_PACK;
+    select.dataset.lang = document.documentElement.lang;
+  }
+  const own = select.value === TRIVIA_OWN_PACK;
+  $("trivia-own").placeholder = t("ui.trivia-own-example");
+  $("trivia-own-label").classList.toggle("hidden", !own);
+  $("trivia-setup-note").textContent = own ? t("ui.you-host-and-read-out-your-own") : t("ui.you-ask-the-questions-everyone-in-the");
+}
+
+function pickedTrivia(now, id) {
+  const key = $("trivia-pack").value || TRIVIA_MIXED_PACK;
+  let questions = [];
+  if (key === TRIVIA_OWN_PACK) {
+    const parsed = parseTriviaQuestions($("trivia-own").value);
+    if (!parsed.questions.length) throw new Error(t("ui.write-at-least-one-question"));
+    if (parsed.skipped) toast(t("ui.skipped-questions-that-need-fixing", { count: parsed.skipped }));
+    questions = parsed.questions;
+  } else {
+    questions = triviaPackQuestions(key);
+  }
+  const setup = triviaSetup(key, Math.min(Number($("trivia-rounds").value), questions.length), $("trivia-seconds").value);
+  activityUi.triviaDeck = triviaDeck(questions, setup.rounds);
+  return makeActivity("trivia", activityMe(), now, id, setup);
 }
 
 function pickedActivity() {
   const now = Date.now();
   const id = crypto.randomUUID();
-  if (activityUi.pick !== "watch") return makeActivity("tictactoe", activityMe(), now, id);
-  const plex = pickedPlexActivity(now, id);
+  const pick = activityUi.pick;
+  if (pick === "trivia") return pickedTrivia(now, id);
+  if (!playsMedia(pick)) return makeActivity("tictactoe", activityMe(), now, id);
+  const listening = pick === "listen";
+  const plex = listening ? null : pickedPlexActivity(now, id);
   if (plex) return plex;
   if (voicePinned() === "plex") throw new Error(t("ui.pick-something-from-plex"));
   const url = $("activity-link-input").value.trim();
   if (url) {
     const youtube = youtubeVideoId(url);
-    if (youtube) return makeActivity("watch", activityMe(), now, id, watchYouTubeSource(youtube));
-    if (!isVideoLink(url)) throw new Error(t("ui.paste-a-youtube-link-or-a-direct-https"));
+    if (youtube) return makeActivity(pick, activityMe(), now, id, watchYouTubeSource(youtube));
+    if (!(listening ? isListenLink(url) : isVideoLink(url))) throw new Error(listening ? t("ui.paste-a-youtube-link-or-a-direct-song-link") : t("ui.paste-a-youtube-link-or-a-direct-https"));
     if (inBrowserApp()) throw new Error(WEB_DIRECT_LINK_NOTE);
-    return makeActivity("watch", activityMe(), now, id, watchLinkSource(url));
+    return makeActivity(pick, activityMe(), now, id, watchLinkSource(url));
   }
-  if (activityUi.chip) return makeActivity("watch", activityMe(), now, id, watchAttachmentSource(activityUi.chip));
-  throw new Error(t("ui.paste-a-video-link-or-pick-an-attached"));
+  if (activityUi.chip) return makeActivity(pick, activityMe(), now, id, watchAttachmentSource(activityUi.chip));
+  throw new Error(listening ? t("ui.paste-a-song-link-or-pick-an-attached") : t("ui.paste-a-video-link-or-pick-an-attached"));
 }
 
 function initActivityUi() {
@@ -23238,10 +23550,12 @@ function initActivityUi() {
     if (run) changeQueue(queueSkipChange(run.id));
   };
   $("ttt-rematch").onclick = () => sendActivityInput("rematch");
+  $("trivia-pack").onchange = renderTriviaSetup;
+  $("trivia-again").onclick = playTriviaAgain;
   wireActivityVideo($("activity-video"));
   setInterval(() => {
     const run = activityUi.run;
-    if (run && run.kind === "watch" && run.playback.playing) syncActivityVideo();
+    if (runPlaysMedia(run) && run.playback.playing) syncActivityVideo();
     if (run && watchSourceKind(run.activity) === "plex") {
       reportPlexProgress(false);
       tapWatchSound($("activity-video"));
@@ -23251,7 +23565,10 @@ function initActivityUi() {
 
 function wireActivityVideo(video) {
   for (const name of ["play", "pause", "seeking", "seeked"]) video.addEventListener(name, onActivityVideoChange);
-  video.addEventListener("loadedmetadata", syncActivityVideo);
+  video.addEventListener("loadedmetadata", () => {
+    $("activity-watch").classList.toggle("audio-only", !video.videoWidth);
+    syncActivityVideo();
+  });
   video.addEventListener("ended", () => {
     activityUi.videoEndedAt = Date.now();
     onActivityWatchEnded();

@@ -334,6 +334,7 @@ html[data-look="studio"]:root .pt-profile .look.on::after {
   opacity: 1 !important;
   z-index: 3 !important;
 }
+html[data-look="studio"]:root #activity-cards .activity-card[aria-checked="true"]::after { inset: 0 14px 0 auto !important; margin: auto 0 !important; }
 
 html[data-look="studio"]:root .settings-content .segmented:not(.voice-filters) > button:not(.key).active,
 html[data-look="studio"]:root .events-tab.active,

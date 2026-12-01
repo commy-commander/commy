@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn a_call_activity_reaches_new_builds_and_older_builds_ignore_it() {
         let call = ChannelId::new();
-        let step = crate::activity::CallActivity::Input { seq: 7, input: crate::activity::ActivityInput::Join };
+        let step = crate::activity::CallActivity::Input { seq: 7, input: crate::activity::ActivityInput::Join, quiz: None };
         let action = DmAction::call(call, CallNote::Activity(step.clone()));
         let bytes = crate::wire_layout::encode(&action).unwrap();
         let decoded: DmAction = crate::wire_layout::decode(&bytes).unwrap();

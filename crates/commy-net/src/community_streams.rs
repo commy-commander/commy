@@ -464,7 +464,7 @@ mod tests {
         assert_eq!(encode_signal(node, &rename), None, "lasting changes are stored, never signalled");
         let sound = WirePayload::Event(ServerEvent::SoundboardPlay { server, channel, user: owner, name: "x".into() });
         assert!(!signals(streams_event(&sound)), "a sound would play twice when it also arrives from a peer");
-        let input = WirePayload::Event(ServerEvent::ActivityInput { server, channel, seq: 3, input: commy_core::ActivityInput::Join, by: owner });
+        let input = WirePayload::Event(ServerEvent::ActivityInput { server, channel, seq: 3, input: commy_core::ActivityInput::Join, by: owner, quiz: None });
         assert_eq!(decode_signal(&encode_signal(node, &input).unwrap(), Lane::State), Some((node, input.clone())), "numbered activity inputs reach the browser app, which hears no peers");
         let change = commy_core::QueueChange::Skip { run: "run-1".into() };
         let queue = WirePayload::Event(ServerEvent::ActivityQueue { server, channel, seq: 4, change, by: owner });

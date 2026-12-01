@@ -375,6 +375,20 @@
               <span class="activity-hint" id="ttt-hint"></span>
             </div>
           </div>
+          <div class="activity-trivia hidden" id="activity-trivia">
+            <div class="trivia-top">
+              <span class="trivia-round" id="trivia-round"></span>
+              <span class="trivia-clock" id="trivia-clock" role="timer"></span>
+            </div>
+            <div class="trivia-bar" aria-hidden="true"><span id="trivia-bar-fill"></span></div>
+            <div class="trivia-question" id="trivia-question" aria-live="polite"></div>
+            <div class="trivia-choices" id="trivia-choices"></div>
+            <div class="trivia-status" id="trivia-status" role="status"></div>
+            <ol class="trivia-board" id="trivia-board"></ol>
+            <div class="activity-slot">
+              <button class="btn-primary btn-small hidden" id="trivia-again" type="button" data-i18n="ui.play-again">Play again</button>
+            </div>
+          </div>
           <div class="activity-idle hidden" id="activity-idle">
             <span class="activity-idle-icon" id="activity-idle-icon"></span>
             <div class="activity-idle-title" id="activity-idle-title" data-i18n="ui.nothing-is-playing">Nothing is playing</div>
@@ -804,12 +818,38 @@
           <div class="activity-setup-title" data-i18n="ui.you-play-x">You play X</div>
           <div class="setting-sub" data-i18n="ui.the-first-person-to-press-join-plays-o">The first person to press Join plays O. Everyone else in the channel watches, and a Rematch swaps who starts.</div>
         </div>
+        <div class="activity-setup-trivia hidden" id="activity-setup-trivia">
+          <label class="field-label"><span data-i18n="ui.questions">Questions</span>
+            <select id="trivia-pack"></select>
+          </label>
+          <div class="trivia-setup-row">
+            <label class="field-label"><span data-i18n="ui.how-many">How many</span>
+              <select id="trivia-rounds">
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="15">15</option>
+                <option value="20">20</option>
+              </select>
+            </label>
+            <label class="field-label"><span data-i18n="ui.time-to-answer">Time to answer</span>
+              <select id="trivia-seconds">
+                <option value="10" data-i18n="ui.trivia-10-seconds">10 seconds</option>
+                <option value="20" selected data-i18n="ui.trivia-20-seconds">20 seconds</option>
+                <option value="30" data-i18n="ui.trivia-30-seconds">30 seconds</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label hidden" id="trivia-own-label"><span data-i18n="ui.your-questions">Your questions</span>
+            <textarea id="trivia-own" rows="7" spellcheck="true"></textarea>
+          </label>
+          <div class="setting-sub" id="trivia-setup-note" data-i18n="ui.you-ask-the-questions-everyone-in-the">You host: your app asks each question. Everyone in the channel answers on their own screen, and quicker right answers score more.</div>
+        </div>
         <div class="activity-setup-watch hidden" id="activity-setup-watch">
-          <label class="field-label"><span data-i18n="ui.video-link">Video link</span>
+          <label class="field-label"><span id="activity-link-label" data-i18n="ui.video-link">Video link</span>
             <input id="activity-link-input" type="text" placeholder="A YouTube link, or https://… ending in .mp4, .webm or .ogg" data-i18n-placeholder="ui.a-youtube-link-or-https-ending-in-mp4" spellcheck="false" autocomplete="off" />
           </label>
           <div class="activity-chips" id="activity-chips"></div>
-          <div class="setting-sub" data-i18n="ui.youtube-loads-for-each-person-only-after">YouTube loads for each person only after they join and choose to load it. Video files are fetched by each viewer's computer, like a link preview.</div>
+          <div class="setting-sub" id="activity-watch-note" data-i18n="ui.youtube-loads-for-each-person-only-after">YouTube loads for each person only after they join and choose to load it. Video files are fetched by each viewer's computer, like a link preview.</div>
           <div class="activity-plex" id="activity-plex">
             <div class="activity-plex-head">
               <span class="activity-setup-title" data-i18n="ui.from-plex">From Plex</span>
@@ -1845,7 +1885,7 @@
         </button>
         <button class="kind-option" data-kind="activity">
           <span class="kind-icon" id="create-activity-icon"></span>
-          <span class="kind-text"><strong data-i18n="ui.activity">Activity</strong><span data-i18n="ui.a-voice-channel-with-a-movie-screen">Watch together or Plex, built into a voice channel</span></span>
+          <span class="kind-text"><strong data-i18n="ui.activity">Activity</strong><span data-i18n="ui.a-voice-channel-with-a-movie-screen">Watch, listen or Plex, built into a voice channel</span></span>
           <span class="kind-radio"></span>
         </button>
         <div class="create-activity-picks hidden" id="create-activity-picks">
@@ -1857,6 +1897,10 @@
             </button>
             <button class="kind-option" type="button" role="radio" data-pick="watch">
               <span class="kind-text"><strong data-i18n="ui.watch-together">Watch together</strong><span data-i18n="ui.youtube-video-links-and-shared-videos">YouTube, video links and shared videos</span></span>
+              <span class="kind-radio"></span>
+            </button>
+            <button class="kind-option" type="button" role="radio" data-pick="listen">
+              <span class="kind-text"><strong data-i18n="ui.listen-together">Listen together</strong><span data-i18n="ui.songs-from-youtube-links-and-shared">Songs from YouTube, links and shared files</span></span>
               <span class="kind-radio"></span>
             </button>
           </div>
@@ -3137,6 +3181,7 @@
               <option value="" data-i18n="ui.off">Off</option>
               <option value="plex" data-i18n="ui.plex">Plex</option>
               <option value="watch" data-i18n="ui.watch-together">Watch together</option>
+              <option value="listen" data-i18n="ui.listen-together">Listen together</option>
             </select>
           </div>
           <div class="settings-card setting-row hidden" id="channel-limit-row">
@@ -3435,6 +3480,7 @@
                 <option value="drive" data-i18n="ui.drive">Drive</option>
                 <option value="activity-watch" data-i18n="ui.activity-watch-together">Activity: Watch together</option>
                 <option value="activity-plex" data-i18n="ui.activity-plex">Activity: Plex</option>
+                <option value="activity-listen" data-i18n="ui.activity-listen-together">Activity: Listen together</option>
                 <option value="category" data-i18n="ui.category">Category</option>
               </select>
               <button class="btn-primary btn-small" id="new-channel-save" data-i18n="ui.create">Create</button>
@@ -4258,6 +4304,8 @@
   <script src="scripts/saved.js"></script>
   <script src="scripts/polls.js"></script>
   <script src="scripts/voice-invite.js"></script>
+  <script src="scripts/trivia.js"></script>
+  <script src="scripts/trivia-packs.js"></script>
   <script src="scripts/activities.js"></script>
   <script src="scripts/activity-queue.js"></script>
   <script src="scripts/activity-channels.js"></script>

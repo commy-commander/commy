@@ -3124,3 +3124,9 @@ html[data-look="studio"][data-fit="slim"] .app > .activity-panel.mini {
   border-radius: var(--radius);
   box-shadow: var(--pillow), inset 0 0 0 1px var(--line);
 }
+html[data-look="studio"][data-fit="slim"] .activity-trivia { padding: 14px 12px calc(env(safe-area-inset-bottom) + 12px); gap: 10px; }
+html[data-look="studio"][data-fit="slim"] .trivia-question { font-size: 19px; }
+html[data-look="studio"][data-fit="slim"] .trivia-choices { grid-template-columns: 1fr; gap: 8px; }
+html[data-look="studio"][data-fit="slim"] .trivia-choice { min-height: 52px; font-size: 16px; }
+html[data-look="studio"][data-fit="slim"] .activity-setup-trivia textarea { font-size: 16px; }
+html[data-look="studio"][data-fit="slim"] .activity-watch.listening .activity-screen { flex-basis: 200px; height: 200px; }

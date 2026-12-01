@@ -127,7 +127,7 @@ use view::{
 use base64::Engine as _;
 use commy_core::SignedEvent;
 use commy_core::{
-    Activity, ActivityInput, Attachment, ChannelId, ChannelKind, DmAction, DmMessage, Identity, Message, MessageId, Permissions,
+    Activity, Attachment, ChannelId, ChannelKind, DmAction, DmMessage, Identity, Message, MessageId, Permissions,
     Presence, RoleId, ServerEvent, ServerId, ServerState, StoreError, UserId,
     UserProfile,
 };
@@ -7035,15 +7035,6 @@ struct ActivitySetView {
     by: String,
 }
 
-#[derive(Clone, serde::Serialize)]
-struct ActivityInputView {
-    server: String,
-    channel: String,
-    seq: u64,
-    input: ActivityInput,
-    by: String,
-}
-
 fn activity_set_view(sid: ServerId, channel: ChannelId, activity: &Option<Activity>, by: UserId) -> ActivitySetView {
     ActivitySetView { server: sid.to_string(), channel: channel.to_string(), activity: activity.clone(), by: by.to_string() }
 }
@@ -7121,11 +7112,11 @@ async fn send_activity_input(
     handle: tauri::AppHandle,
     server_id: String,
     seq: u64,
-    input: ActivityInput,
+    input: commy_core::AnyInput,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
     if sid == commy_core::ids::CALL_SERVER {
-        return calls::activity(&app, &handle, commy_core::CallActivity::Input { seq, input }).await;
+        return calls::activity(&app, &handle, commy_core::CallActivity::input(seq, input)).await;
     }
     let me = current_profile(&app)?;
     let channel = my_voice_channel(&app, sid)?;
@@ -7161,28 +7152,13 @@ async fn send_activity_queue(
     Ok(())
 }
 
-fn on_remote_activity_queue(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, sid: ServerId, event: &ServerEvent) {
+fn on_remote_activity_step(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, sid: ServerId, event: &ServerEvent) {
     let Some(mine) = app.voice_session.lock_or_recover().as_ref().filter(|s| s.server == sid).map(|s| s.channel) else { return };
     let heard = {
         let servers = app.servers.lock_or_recover();
         servers.get(&sid).and_then(|state| view::activities::heard_input(state, mine, event))
     };
     if let Some(view) = heard {
-        let _ = handle.emit("activity-input", view);
-    }
-}
-
-fn on_remote_activity_input(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, sid: ServerId, channel: ChannelId, seq: u64, input: &ActivityInput, by: UserId) {
-    let mine = app.voice_session.lock_or_recover().as_ref().map(|s| (s.server, s.channel));
-    if mine != Some((sid, channel)) {
-        return;
-    }
-    let allowed = {
-        let servers = app.servers.lock_or_recover();
-        servers.get(&sid).is_some_and(|state| commy_core::activity::admits_input(state, by, channel, input))
-    };
-    if allowed {
-        let view = ActivityInputView { server: sid.to_string(), channel: channel.to_string(), seq, input: input.clone(), by: by.to_string() };
         let _ = handle.emit("activity-input", view);
     }
 }
@@ -8172,15 +8148,9 @@ async fn run_net_loop(
                     }
                     continue;
                 }
-                if let ServerEvent::ActivityInput { channel, seq, input, by, .. } = &event {
+                if matches!(event, ServerEvent::ActivityInput { .. } | ServerEvent::ActivityQueue { .. }) {
                     if remote_action_ok(&app, server, &event, action) {
-                        on_remote_activity_input(&app, &handle, server, *channel, *seq, input, *by);
-                    }
-                    continue;
-                }
-                if matches!(event, ServerEvent::ActivityQueue { .. }) {
-                    if remote_action_ok(&app, server, &event, action) {
-                        on_remote_activity_queue(&app, &handle, server, &event);
+                        on_remote_activity_step(&app, &handle, server, &event);
                     }
                     continue;
                 }

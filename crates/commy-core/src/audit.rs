@@ -278,6 +278,7 @@ fn describe(state: &ServerState, by: UserId, event: &ServerEvent) -> Option<Desc
             let detail = match activity.as_ref().map(|a| a.kind) {
                 Some(crate::server::PinnedActivity::Plex) => "plex",
                 Some(crate::server::PinnedActivity::Watch) => "watch",
+                Some(crate::server::PinnedActivity::Listen) => "listen",
                 None => "voice",
             };
             (K::ChannelActivity, target, label, Some(detail.into()))

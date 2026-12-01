@@ -59,7 +59,8 @@ pub fn pinned_activity(raw: &str) -> Act<PinnedActivity> {
     match raw {
         "plex" => Ok(PinnedActivity::Plex),
         "watch" => Ok(PinnedActivity::Watch),
-        _ => Err("activity channels play plex or watch".into()),
+        "listen" => Ok(PinnedActivity::Listen),
+        _ => Err("activity channels play plex, watch or listen".into()),
     }
 }
 
@@ -309,6 +310,8 @@ mod tests {
         assert_eq!((channel.name.as_str(), channel.kind), ("Movie Night", ChannelKind::Voice));
         assert_eq!(channel.activity, Some(ChannelActivity::new(PinnedActivity::Plex)));
         assert!(create_channel(&state, perms, "Arcade", "activity-games", None).is_err());
+        let Ok(ServerEvent::ChannelCreate { channel: lounge, .. }) = create_channel(&state, perms, "Lofi Lounge", "activity-listen", None) else { panic!() };
+        assert_eq!(lounge.activity, Some(ChannelActivity::new(PinnedActivity::Listen)));
         let room = channel.id;
         state.apply(ServerEvent::ChannelCreate { server: state.server.id, channel }).unwrap();
         let text = state.server.channels.iter().find(|c| c.kind == ChannelKind::Text).map(|c| c.id).unwrap();

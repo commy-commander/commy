@@ -130,9 +130,13 @@ pub fn heard_call_activity(channel: ChannelId, by: UserId, step: &CallActivity) 
     let (server, channel, by_text) = (CALL_SERVER.to_string(), channel.to_string(), by.to_string());
     match step {
         CallActivity::Set { activity } => CallActivityHeard::Set(CallActivitySetView { server, channel, activity: activity.clone(), by: by_text }),
-        CallActivity::Input { seq, input } => {
-            CallActivityHeard::Input(InputView { server, channel, seq: *seq, input: HeardInput::Input(input.clone()), by: by_text })
-        }
+        CallActivity::Input { seq, input, quiz } => CallActivityHeard::Input(InputView {
+            server,
+            channel,
+            seq: *seq,
+            input: HeardInput::Input(commy_core::AnyInput::of(input, quiz.as_ref())),
+            by: by_text,
+        }),
         CallActivity::Queue { seq, change } => {
             CallActivityHeard::Input(InputView { server, channel, seq: *seq, input: HeardInput::Queue { queue: change.clone() }, by: by_text })
         }
@@ -532,7 +536,7 @@ mod tests {
 
     fn link_watch(starter: UserId) -> Activity {
         let source = commy_core::WatchSource::Link { url: "https://example.com/clip.mp4".into() };
-        Activity { id: "run-1".into(), kind: commy_core::ActivityKind::Watch { source }, starter, started_at: 1 }
+        Activity { id: "run-1".into(), kind: commy_core::ActivityKind::Watch { source }, starter, started_at: 1, more: None }
     }
 
     #[test]
@@ -547,7 +551,7 @@ mod tests {
         let heard = heard_call_activity(channel, nova, &start);
         assert_eq!(heard.event(), "activity-set");
         assert_eq!(heard.payload()["server"], CALL_SERVER.to_string());
-        let play = CallActivity::Input { seq: 1, input: commy_core::ActivityInput::Playback { playing: true, position: 2.0, at: 5 } };
+        let play = CallActivity::Input { seq: 1, input: commy_core::ActivityInput::Playback { playing: true, position: 2.0, at: 5 }, quiz: None };
         assert!(book.local_activity(me, &play).is_ok());
         assert_eq!(heard_call_activity(channel, me, &play).event(), "activity-input");
         assert!(book.local_activity(me, &CallActivity::Set { activity: None }).is_ok());

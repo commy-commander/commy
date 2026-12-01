@@ -53,7 +53,7 @@ function paintStudioIcons(root, source) {
 const STUDIO_APP_ICONS = {
   phone: "phone", speaker: "volume-2", mic: "mic", micOff: "mic-off", headset: "headphones", headsetOff: "headphone-off",
   chatBubble: "message-circle", chat: "message-square-text", plus: "plus", forum: "messages-square", grid: "layout-grid", list: "list",
-  screen: "monitor-up", screenOff: "monitor-x", hangup: "phone-off", signal: "bars", noise: "audio-lines", soundboard: "music",
+  screen: "monitor-up", screenOff: "monitor-x", hangup: "phone-off", signal: "bars", noise: "audio-lines", soundboard: "music", music: "music", trophy: "trophy",
   flag: "flag", more: "ellipsis", block: "ban", trash: "trash", eyeOff: "eye-off", thread: "message-square-text", lock: "lock", archive: "archive",
   reply: "reply", smilePlus: "smile-plus", play: "play", pause: "pause", send: "arrow-up", folder: "folder", camera: "video", cameraOff: "video-off",
   gear: "settings", pencil: "pencil", pointer: "mouse-pointer-2", eraser: "eraser", person: "user", friendAdd: "user-plus", serverAdd: "circle-plus",

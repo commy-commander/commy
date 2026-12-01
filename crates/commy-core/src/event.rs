@@ -350,6 +350,8 @@ pub enum ServerEvent {
         seq: u64,
         input: crate::activity::ActivityInput,
         by: UserId,
+        #[serde(default, with = "crate::wire_layout::later::activity_quiz")]
+        quiz: Option<crate::activity::QuizInput>,
     },
     ActivitiesSet {
         server: ServerId,
@@ -589,7 +591,7 @@ mod tests {
         assert_eq!(wire_tag(ServerEvent::BotCommandsSet { server, bot: user, commands: vec![], by: user }), 80);
         assert_eq!(wire_tag(ServerEvent::ActivitySet { server, channel, activity: None, by: user }), 81);
         let input = crate::activity::ActivityInput::Join;
-        assert_eq!(wire_tag(ServerEvent::ActivityInput { server, channel, seq: 1, input, by: user }), 82);
+        assert_eq!(wire_tag(ServerEvent::ActivityInput { server, channel, seq: 1, input, by: user, quiz: None }), 82);
         assert_eq!(wire_tag(ServerEvent::ActivitiesSet { server, enabled: true }), 83);
         let device = ServerEvent::DeviceAnnounce { server, user, node: "n".into(), voice: Some(channel), since: Some(1) };
         assert_eq!(wire_tag(device), 84);

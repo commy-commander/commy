@@ -1,4 +1,4 @@
-const ACTIVITY_CHANNEL_PICKS = ["plex", "watch"];
+const ACTIVITY_CHANNEL_PICKS = ["plex", "watch", "listen"];
 const ACTIVITY_CREATE_KIND = "activity";
 const ACTIVITY_KIND_PREFIX = "activity-";
 const AUTOPLAY_COUNTDOWN_SECS = 10;
@@ -32,8 +32,13 @@ function isActivityCreateKind(kind) {
 
 function pinnedTakes(pinned, kindKey, sourceKind) {
   if (!pinned) return true;
+  if (pinned === "listen") return kindKey === "listen";
   if (kindKey !== "watch") return false;
   return pinned === "watch" || sourceKind === "plex";
+}
+
+function pinnedPick(pinned) {
+  return pinned === "listen" ? "listen" : "watch";
 }
 
 function episodePlace(stream) {
@@ -69,6 +74,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     ACTIVITY_CHANNEL_PICKS, ACTIVITY_CREATE_KIND, ACTIVITY_KIND_PREFIX, AUTOPLAY_COUNTDOWN_SECS,
     pinnedActivity, isActivityChannel, channelAutoplay, rememberedPlexPlace, activityCreateKind, isActivityCreateKind,
-    pinnedTakes, episodePlace, nextEpisodeIn, seasonAfter, autoplayDriver, countdownLeft,
+    pinnedTakes, pinnedPick, episodePlace, nextEpisodeIn, seasonAfter, autoplayDriver, countdownLeft,
   };
 }

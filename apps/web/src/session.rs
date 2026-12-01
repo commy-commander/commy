@@ -292,7 +292,7 @@ struct Args {
     activity: Option<commy_core::Activity>,
     watch: Option<commy_core::MediaWatch>,
     seq: Option<u64>,
-    input: Option<commy_core::ActivityInput>,
+    input: Option<commy_core::AnyInput>,
     change: Option<commy_core::QueueChange>,
     server: Option<String>,
     item: Option<String>,

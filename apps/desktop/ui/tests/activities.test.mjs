@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  ACTIVITY_KINDS, BOARD_CELLS, MARK_X, MARK_O, MARK_NONE, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
+  ACTIVITY_KINDS, PICKER_KINDS, BOARD_CELLS, MARK_X, MARK_O, MARK_NONE, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
   activityKindKey, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
@@ -28,9 +28,11 @@ function seatedGame(starter = "m1", other = "me") {
   return run;
 }
 
-test("the picker offers exactly watch together and tic-tac-toe", () => {
-  assert.deepEqual(ACTIVITY_KINDS.map(k => k.key), ["watch", "tictactoe"]);
-  assert.deepEqual(ACTIVITY_KINDS.map(k => k.name), ["Watch together", "Tic-tac-toe"]);
+test("the picker offers watch, listen and trivia, and tic-tac-toe only still renders", () => {
+  assert.deepEqual(PICKER_KINDS.map(k => k.key), ["watch", "listen", "trivia"]);
+  assert.deepEqual(PICKER_KINDS.map(k => k.name), ["Watch together", "Listen together", "Trivia night"]);
+  assert.deepEqual(ACTIVITY_KINDS.map(k => k.key), ["watch", "listen", "trivia", "tictactoe"]);
+  assert.equal(activityName(game()), "Tic-tac-toe");
   assert.ok(ACTIVITY_KINDS.every(k => k.icon && k.blurb && k.pill));
 });
 
@@ -424,4 +426,11 @@ test("Plex sources keep titles plain and short and refuse odd keys", () => {
   const odd = makeActivity("watch", "m1", NOW, "run-3", watchPlexSource("../a", "1", "T"));
   assert.equal(watchPlex(odd), null);
   assert.equal(mediaWatchOf(odd), null);
+});
+
+test("a Plex listen goes out as a media watch marked listen and comes back as listening", () => {
+  const song = mediaActivity({ ...plexWatch(), listen: true });
+  assert.equal(activityKindKey(song), "listen");
+  assert.deepEqual(mediaWatchOf(song), { ...plexWatch(), listen: true });
+  assert.equal(activityKindKey(mediaActivity({ ...plexWatch(), listen: false })), "watch");
 });

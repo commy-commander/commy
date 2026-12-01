@@ -15,22 +15,23 @@ function cleanQueueTitle(title) {
   return plain.slice(0, QUEUE_TITLE_MAX).join("");
 }
 
-function queueSourceFrom(text, allowLinks = true) {
+function queueSourceFrom(text, allowLinks = true, listening = false) {
   const value = String(text || "").trim();
   if (!value) return null;
   const video = youtubeVideoId(value);
   if (video) return watchYouTubeSource(video);
-  if (allowLinks && isVideoLink(value)) return watchLinkSource(value);
+  if (allowLinks && (listening ? isListenLink(value) : isVideoLink(value))) return watchLinkSource(value);
   return null;
 }
 
-function sourceIsValid(source) {
+function sourceIsValid(source, listening = false) {
   if (!source || typeof source !== "object") return false;
   if (source.youtube) return /^[A-Za-z0-9_-]{11}$/.test(String(source.youtube.video || ""));
-  if (source.link) return isVideoLink(source.link.url);
+  if (source.link) return listening ? isListenLink(source.link.url) : isVideoLink(source.link.url);
   if (source.attachment) {
     const att = source.attachment.attachment;
-    return Boolean(att && att.blob && att.filename && String(att.mime_type || "").startsWith("video/"));
+    const mime = String((att && att.mime_type) || "");
+    return Boolean(att && att.blob && att.filename) && (mime.startsWith("video/") || (listening && mime.startsWith("audio/")));
   }
   return false;
 }
@@ -59,9 +60,9 @@ function queueLineupChange(queue) {
   return { queue: { lineup: { items: queue.items.slice(0, QUEUE_LINEUP_MAX).map(item => ({ ...item })) } } };
 }
 
-function queueItemFromWire(item) {
+function queueItemFromWire(item, listening = false) {
   if (!item || typeof item !== "object" || !Number.isInteger(item.slot) || item.slot < 0) return null;
-  if (!sourceIsValid(item.source) || typeof item.by !== "string" || !item.by) return null;
+  if (!sourceIsValid(item.source, listening) || typeof item.by !== "string" || !item.by) return null;
   return { slot: item.slot, source: item.source, title: cleanQueueTitle(item.title), by: item.by };
 }
 
@@ -78,12 +79,13 @@ function queueChangeKind(change) {
 }
 
 function applyQueueChange(run, queue, change, by, keeper) {
-  if (!run || run.kind !== "watch") return { ok: false, reason: "no watch" };
+  if (!runPlaysMedia(run)) return { ok: false, reason: "no watch" };
+  const listening = run.kind === "listen";
   const kind = queueChangeKind(change);
   const body = kind ? change[kind] || {} : {};
   if (kind === "lineup") {
     if (by !== run.starter) return { ok: false, reason: "only the starter keeps the queue" };
-    const items = (Array.isArray(body.items) ? body.items : []).slice(0, QUEUE_LINEUP_MAX).map(queueItemFromWire).filter(Boolean);
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, QUEUE_LINEUP_MAX).map(item => queueItemFromWire(item, listening)).filter(Boolean);
     queue.items = items;
     queue.nextSlot = Math.max(queue.nextSlot, ...items.map(item => item.slot + 1));
     return { ok: true, reason: null };
@@ -92,7 +94,7 @@ function applyQueueChange(run, queue, change, by, keeper) {
   switch (kind) {
     case "add": {
       if (!isParticipant(run, by)) return { ok: false, reason: t("ui.join-to-add-to-the-queue") };
-      if (!sourceIsValid(body.source)) return { ok: false, reason: t("ui.paste-a-youtube-link-or-a-direct-https") };
+      if (!sourceIsValid(body.source, listening)) return { ok: false, reason: listening ? t("ui.paste-a-youtube-link-or-a-direct-song-link") : t("ui.paste-a-youtube-link-or-a-direct-https") };
       if (queue.items.length >= QUEUE_MAX) return { ok: false, reason: t("ui.the-queue-is-full") };
       queue.items.push({ slot: queue.nextSlot++, source: body.source, title: cleanQueueTitle(body.title), by });
       return { ok: true, reason: null, broadcast: true };
@@ -121,13 +123,13 @@ function applyQueueChange(run, queue, change, by, keeper) {
 
 function nextQueuedActivity(queue, run, now, id) {
   if (!run || !queue.items.length) return null;
-  return makeActivity("watch", run.starter, now, id, queue.items[0].source);
+  return makeActivity(run.kind === "listen" ? "listen" : "watch", run.starter, now, id, queue.items[0].source);
 }
 
 function continuesQueue(previous, queue, activity) {
-  if (!previous || previous.kind !== "watch" || activityKindKey(activity) !== "watch") return false;
+  if (!runPlaysMedia(previous) || activityKindKey(activity) !== previous.kind) return false;
   if (activity.starter !== previous.starter || !queue.items.length) return false;
-  return sameSource(queue.items[0].source, activity.kind.watch.source);
+  return sameSource(queue.items[0].source, watchSource(activity));
 }
 
 function queueAfterHead(queue) {

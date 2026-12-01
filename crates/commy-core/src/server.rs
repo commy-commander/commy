@@ -83,6 +83,7 @@ pub struct Channel {
 pub enum PinnedActivity {
     Watch,
     Plex,
+    Listen,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

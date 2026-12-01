@@ -935,7 +935,7 @@ mod tests {
             ServerEvent::VoiceModerate { server: sid, user, muted: true, deafened: false },
             ServerEvent::HandRaise { server: sid, channel, user, raised: true },
             ServerEvent::ActivitySet { server: sid, channel, activity: None, by: user },
-            ServerEvent::ActivityInput { server: sid, channel, seq: 1, input: commy_core::ActivityInput::Join, by: user },
+            ServerEvent::ActivityInput { server: sid, channel, seq: 1, input: commy_core::ActivityInput::Join, by: user, quiz: None },
         ];
         for event in &transient {
             assert!(is_transient(event));
