@@ -23,7 +23,7 @@ const LINK = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 const PHONE_MENU = [{ tap: "{server}" }, { tap: "{server} options" }];
 const PHONE_SETTINGS = [...PHONE_MENU, { tap: "Server Settings" }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
-const TURN_ON = [{ tap: "Activities are off" }, { see: "Tic-tac-toe" }];
+const TURN_ON = [{ tap: "Activities are off" }, { see: "Watch together" }];
 const PHONE_PROFILE = [{ tap: "You" }, { tap: "All settings" }, { tap: "Profile" }];
 const WIDE_PROFILE = [{ tap: "Settings" }, { tap: "Profile" }];
 const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profile" }];
@@ -77,6 +77,14 @@ export const FEATURES = [
     start: "new-server",
     phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
     wide: [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
+  },
+  {
+    id: "voice-activities-key",
+    prs: [669],
+    about: "While in a voice room, open Activities from the key next to the Bot Store and start Watch together with a link",
+    start: "new-server",
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "Back, and stay in the room" }, { tap: "{server}" }, { see: "Bot Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
+    wide: [{ tap: "General" }, { wait: 2500 }, { see: "Bot Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
   },
   {
     id: "watch-sideways",
