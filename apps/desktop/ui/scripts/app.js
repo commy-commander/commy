@@ -20976,6 +20976,9 @@ const WEB_DIRECT_LINK_NOTE = "Direct video links play in the Commy desktop app. 
 
 const ACTIVITY_DUCK_KEY = "commy.activity-duck";
 const PLEX_REPORT_MS = 10000;
+const PLEX_BUFFER_AHEAD_SECS = 60;
+const WATCH_STALL_HOLD_MS = 1500;
+const PLEX_BUFFER_BEHIND_SECS = 30;
 const PLEX_SIGN_IN_POLL_MS = 2000;
 const PLEX_SIGN_IN_TRIES = 150;
 const PLEX_LOAD_WAIT_MS = 45000;
@@ -20999,6 +21002,11 @@ const activityUi = {
   watchSource: "plex",
   ytPictures: false,
   videoBlob: null,
+  videoWaiting: false,
+  videoJumpAt: 0,
+  syncSeeking: false,
+  stallTimer: 0,
+  heldForBuffer: false,
   settling: 0,
   yt: freshYouTubeView(),
   youtubeAllowedRun: null,
@@ -21264,8 +21272,8 @@ function onActivityInput(payload) {
     sendActivityInput(syncInput(run, Date.now()), false);
     if (activityUi.queue.items.length) sendQueueLineup();
   }
-  if (payload.input && payload.input.playback) syncActivityVideo();
-  if (payload.input && payload.input.sync && runPlaysMedia(run)) syncActivityVideo();
+  if (payload.input && payload.input.playback) syncActivityVideo(true);
+  if (payload.input && payload.input.sync && runPlaysMedia(run)) syncActivityVideo(true);
   if (run.trivia && run.starter === activityMe()) triviaHostHeard(payload.input);
   renderActivityUi();
 }
@@ -21360,7 +21368,7 @@ async function advanceActivityQueue() {
   activityUi.run.playback = { playing: true, position: 0, at: started };
   sendActivityInput(syncInput(activityUi.run, started), false);
   sendQueueLineup();
-  syncActivityVideo();
+  syncActivityVideo(true);
   renderActivityUi();
 }
 
@@ -22266,7 +22274,7 @@ async function attachPlexStream(video, stream, load) {
   if (!inBrowserApp()) video.crossOrigin = "anonymous";
   video.addEventListener("error", () => failPlexStream(load), { once: true });
   if (Hls && Hls.isSupported()) {
-    const hls = new Hls({ enableWorker: !inBrowserApp() });
+    const hls = new Hls({ enableWorker: !inBrowserApp(), maxBufferLength: PLEX_BUFFER_AHEAD_SECS, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
     activityUi.plex.hls = hls;
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data || !data.fatal) return;
@@ -23328,9 +23336,14 @@ function releaseActivityVideo() {
   video.load();
   activityUi.videoBlob = null;
   activityUi.videoEndedAt = null;
+  activityUi.videoWaiting = false;
+  activityUi.videoJumpAt = 0;
+  activityUi.syncSeeking = false;
+  activityUi.heldForBuffer = false;
+  clearTimeout(activityUi.stallTimer);
 }
 
-function syncActivityVideo() {
+function syncActivityVideo(follow = false) {
   const run = activityUi.run;
   const video = $("activity-video");
   if (!runPlaysMedia(run)) return;
@@ -23340,15 +23353,56 @@ function syncActivityVideo() {
     renderActivitySyncLabel(run);
     return;
   }
-  const target = watchTargetPosition(run.playback, Date.now());
-  const seek = !video.seeking && Number.isFinite(video.duration) && watchNeedsSeek(video.currentTime, target);
+  const now = Date.now();
+  const target = watchTargetPosition(run.playback, now);
+  const step = video.seeking || !Number.isFinite(video.duration) ? "none" : watchCatchUp(video.currentTime, target, {
+    follow,
+    playing: run.playback.playing,
+    buffering: activityUi.videoWaiting,
+    buffered: bufferedRanges(video),
+    lastJumpAt: activityUi.videoJumpAt,
+    now,
+  });
+  const seek = step === "seek" || step === "jump";
   const play = run.playback.playing && video.paused;
   const pause = !run.playback.playing && !video.paused;
   if (seek || play || pause) activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
-  if (seek) video.currentTime = target;
+  if (step === "jump") activityUi.videoJumpAt = now;
+  if (seek) {
+    activityUi.syncSeeking = true;
+    video.currentTime = target;
+  }
   if (play) video.play().catch(() => askToPressPlay(run));
   else if (pause) video.pause();
   renderActivitySyncLabel(run);
+}
+
+function holdForBuffering() {
+  const run = activityUi.run;
+  const video = $("activity-video");
+  if (!activityUi.videoWaiting || !runPlaysMedia(run) || watchSourceKind(run.activity) === "youtube") return;
+  if (!run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
+  activityUi.heldForBuffer = true;
+  sendActivityInput({ playback: { playing: false, position: video.currentTime, at: Date.now() } });
+  syncActivityVideo();
+}
+
+function resumeAfterBuffering() {
+  activityUi.heldForBuffer = false;
+  const run = activityUi.run;
+  const video = $("activity-video");
+  if (!runPlaysMedia(run) || run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
+  if (watchNeedsSeek(video.currentTime, run.playback.position || 0)) return;
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  syncActivityVideo();
+}
+
+function bufferedRanges(video) {
+  const ranges = [];
+  try {
+    for (let i = 0; i < video.buffered.length; i++) ranges.push([video.buffered.start(i), video.buffered.end(i)]);
+  } catch {}
+  return ranges;
 }
 
 function askToPressPlay(run) {
@@ -23357,7 +23411,12 @@ function askToPressPlay(run) {
   toast(t("ui.press-play-to-catch-up-with-everyone"));
 }
 
-function onActivityVideoChange() {
+function onActivityVideoChange(event) {
+  const kind = event && event.type;
+  if (activityUi.syncSeeking && (kind === "seeking" || kind === "seeked")) {
+    if (kind === "seeked") activityUi.syncSeeking = false;
+    return;
+  }
   const run = activityUi.run;
   const video = $("activity-video");
   if (!runPlaysMedia(run) || performance.now() < activityUi.settling) return;
@@ -23800,9 +23859,19 @@ function initActivityUi() {
 
 function wireActivityVideo(video) {
   for (const name of ["play", "pause", "seeking", "seeked"]) video.addEventListener(name, onActivityVideoChange);
+  video.addEventListener("waiting", () => {
+    activityUi.videoWaiting = true;
+    clearTimeout(activityUi.stallTimer);
+    activityUi.stallTimer = setTimeout(holdForBuffering, WATCH_STALL_HOLD_MS);
+  });
+  for (const name of ["playing", "canplay"]) video.addEventListener(name, () => {
+    activityUi.videoWaiting = false;
+    clearTimeout(activityUi.stallTimer);
+    if (activityUi.heldForBuffer) resumeAfterBuffering();
+  });
   video.addEventListener("loadedmetadata", () => {
     $("activity-watch").classList.toggle("audio-only", !video.videoWidth);
-    syncActivityVideo();
+    syncActivityVideo(true);
   });
   video.addEventListener("ended", () => {
     activityUi.videoEndedAt = Date.now();

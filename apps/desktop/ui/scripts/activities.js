@@ -15,6 +15,9 @@ const MARK_X = 1;
 const MARK_O = 2;
 const MARK_GLYPHS = { [MARK_X]: "X", [MARK_O]: "O" };
 const WATCH_SYNC_TOLERANCE_SECS = 1;
+const WATCH_CATCH_UP_REST_MS = 8000;
+const WATCH_BUFFER_EDGE_SECS = 0.5;
+const WATCH_JUMP_SECS = 5;
 const ACTIVITY_MAX_AVATARS = 8;
 const MAX_CHANNEL_VIDEOS = 6;
 const MAX_SHARED_VIDEOS = 24;
@@ -543,6 +546,16 @@ function watchNeedsSeek(current, target) {
   return Math.abs(Number(current) - Number(target)) > WATCH_SYNC_TOLERANCE_SECS;
 }
 
+function watchCatchUp(current, target, view) {
+  if (!watchNeedsSeek(current, target)) return "none";
+  const ranges = view.buffered || [];
+  if (ranges.some(([start, end]) => target >= start && target <= end - WATCH_BUFFER_EDGE_SECS)) return "seek";
+  if (view.follow || !view.playing || target < current) return "seek";
+  if (view.buffering || target - current < WATCH_JUMP_SECS) return "wait";
+  if (view.lastJumpAt && view.now - view.lastJumpAt < WATCH_CATCH_UP_REST_MS) return "wait";
+  return "jump";
+}
+
 function activityParticipants(run) {
   if (!run) return [];
   const rest = run.participants.filter(id => !run.players.includes(id));
@@ -594,6 +607,6 @@ if (typeof module !== "undefined" && module.exports) {
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
     newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
-    watchTargetPosition, watchNeedsSeek, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+    watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };
 }

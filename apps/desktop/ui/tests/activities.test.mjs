@@ -10,7 +10,7 @@ const {
   channelSharedVideos, rememberRecentVideo, MAX_RECENT_VIDEOS,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
-  watchTargetPosition, watchNeedsSeek, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+  watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
   PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
@@ -461,4 +461,24 @@ test("a Plex listen goes out as a media watch marked listen and comes back as li
   assert.equal(activityKindKey(song), "listen");
   assert.deepEqual(mediaWatchOf(song), { ...plexWatch(), listen: true });
   assert.equal(activityKindKey(mediaActivity({ ...plexWatch(), listen: false })), "watch");
+});
+
+test("a video that falls behind while buffering waits instead of chasing the clock", () => {
+  const view = { playing: true, buffering: false, buffered: [[0, 40]], lastJumpAt: 0, now: 100_000 };
+  assert.equal(watchCatchUp(30, 30.5, view), "none");
+  assert.equal(watchCatchUp(30, 35, view), "seek");
+  assert.equal(watchCatchUp(30, 39.8, view), "jump");
+  assert.equal(watchCatchUp(30, 50, { ...view, buffering: true }), "wait");
+  assert.equal(watchCatchUp(30, 33, { ...view, buffered: [[0, 32]] }), "wait");
+  assert.equal(watchCatchUp(30, 30 + WATCH_JUMP_SECS, { ...view, buffered: [[0, 32]] }), "jump");
+  assert.equal(watchCatchUp(30, 50, view), "jump");
+  assert.equal(watchCatchUp(30, 50, { ...view, lastJumpAt: view.now - WATCH_CATCH_UP_REST_MS + 1000 }), "wait");
+  assert.equal(watchCatchUp(30, 50, { ...view, lastJumpAt: view.now - WATCH_CATCH_UP_REST_MS - 1 }), "jump");
+});
+
+test("going back, following someone while paused, or following someone who moved the video always seeks", () => {
+  const view = { playing: true, buffering: true, buffered: [], lastJumpAt: 99_000, now: 100_000 };
+  assert.equal(watchCatchUp(50, 20, view), "seek");
+  assert.equal(watchCatchUp(20, 50, { ...view, playing: false }), "seek");
+  assert.equal(watchCatchUp(20, 23, { ...view, follow: true }), "seek");
 });
