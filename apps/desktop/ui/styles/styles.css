@@ -8379,7 +8379,12 @@ html:not([data-fit="slim"]) #modal-activities.plex-wide .activity-plex-bar .acti
 .activity-plex-strip > li { min-width: 0; scroll-snap-align: start; }
 .activity-plex-strip .activity-plex-item { padding: 0; }
 .activity-plex-strip .activity-plex-item:hover { background: transparent; }
-html[data-fit="slim"] .activity-plex-strip { grid-auto-columns: 96px; }
+html[data-fit="slim"] .activity-plex-strip { grid-auto-columns: 112px; gap: 12px; }
+html[data-fit="slim"] #modal-activities :is(#activity-setup, #activity-setup-watch, #activity-plex) { flex: none; min-height: auto; overflow: visible; }
+html[data-fit="slim"] #modal-activities :is(.activity-plex-rows, .activity-plex-items, .activity-plex-episodes, .activity-plex-show, .activity-plex-show-body) { flex: none; min-height: auto; max-height: none; overflow-y: visible; }
+html[data-fit="slim"] #modal-activities.plex-wide .activity-plex-show-body { flex-direction: column; }
+html[data-fit="slim"] #modal-activities.plex-wide .activity-plex-seasons { flex: none; flex-direction: row; overflow-x: auto; overflow-y: visible; }
+html[data-fit="slim"] #modal-activities.plex-wide .activity-plex-season { width: auto; flex: none; }
 .activity-plex-ghost { aspect-ratio: 2 / 3; border-radius: var(--radius); background: var(--bg-darkest); opacity: .7; }
 .activity-plex-item .activity-plex-art { position: relative; }
 .activity-plex-item .activity-plex-art img { transition: transform .18s ease; }
@@ -8416,6 +8421,22 @@ html[data-fit="slim"] .activity-plex-strip { grid-auto-columns: 96px; }
 .activity-plex-wide:hover, .activity-plex-wide[aria-pressed="true"] { background: var(--bg-active); color: var(--header-primary); }
 .activity-plex-wide.hidden { display: none; }
 html[data-fit="slim"] .activity-plex-wide { display: none; }
+@media (pointer: coarse) {
+  #modal-activities .activity-watch-tab { min-height: 44px; padding: 0 20px; font-size: 14px; }
+  #modal-activities .activity-plex-tab { min-height: 44px; padding: 0 16px; font-size: 14px; }
+  #modal-activities .activity-plex-places, #modal-activities .activity-plex-kinds { gap: 8px; }
+  #modal-activities .activity-plex-find input, #modal-activities .activity-yt-find #activity-yt-link { height: 48px; font-size: 16px; }
+  #modal-activities .activity-plex-tools select { min-height: 44px; font-size: 15px; }
+  #modal-activities .activity-plex-see-all { min-height: 44px; padding: 0 12px; font-size: 14px; }
+  #modal-activities .activity-plex-back { width: 44px; height: 44px; }
+  #modal-activities .activity-plex-season { min-height: 48px; padding: 6px 14px; }
+  #modal-activities .activity-plex-more, #modal-activities .activity-plex-head .btn-small, #modal-activities .activity-plex-head select { min-height: 44px; }
+  #modal-activities .activity-plex-wide { width: 44px; height: 44px; }
+  #activity-panel .vp-pill { min-height: 44px; padding: 0 16px; font-size: 14px; }
+  #activity-panel .icon-btn { width: 44px; height: 44px; }
+  #activity-panel .activity-watch-line { height: 48px; }
+  #activity-panel .btn-small { min-height: 44px; padding: 0 16px; font-size: 14px; }
+}
 .activity-plex-show { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .activity-plex-show.hidden { display: none; }
 .activity-plex-show-head { display: flex; align-items: center; gap: 10px; }
