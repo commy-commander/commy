@@ -64,10 +64,10 @@ fn plays_directly(item: &Item, fit: Fit) -> Option<&str> {
     if fit.max_height.is_some() || part.picked_subtitle().is_some() || !part.picked_audio_is_first() {
         return None;
     }
-    if part.video().and_then(|video| video.bit_depth).is_some_and(|depth| depth > MAX_DIRECT_BIT_DEPTH) {
+    let video = lower(&media.video_codec);
+    if video == "h264" && part.video().and_then(|video| video.bit_depth).is_some_and(|depth| depth > MAX_DIRECT_BIT_DEPTH) {
         return None;
     }
-    let video = lower(&media.video_codec);
     let video_ok = video == "h264" || (fit.hevc && video == "hevc");
     let container_ok = DIRECT_CONTAINERS.contains(&lower(&media.container).as_str());
     let audio_ok = DIRECT_AUDIO.contains(&lower(&media.audio_codec).as_str());
@@ -267,9 +267,13 @@ mod tests {
     }
 
     fn with_video_depth(depth: u32) -> Item {
+        with_video("h264", depth)
+    }
+
+    fn with_video(codec: &str, depth: u32) -> Item {
         let body = format!(
             r#"{{"MediaContainer":{{"Metadata":[{{"ratingKey":"4512","type":"episode","title":"Ginza",
-            "Media":[{{"container":"mp4","videoCodec":"h264","audioCodec":"aac","bitrate":4000,"Part":[{{"id":88,"key":"/library/parts/88/1/file.mp4","Stream":[{{"id":5,"streamType":1,"bitDepth":{depth},"displayTitle":"1080p (H.264 High 10)"}}]}}]}}]}}]}}}}"#
+            "Media":[{{"container":"mp4","videoCodec":"{codec}","audioCodec":"aac","bitrate":4000,"Part":[{{"id":88,"key":"/library/parts/88/1/file.mp4","Stream":[{{"id":5,"streamType":1,"bitDepth":{depth},"displayTitle":"1080p ({codec} {depth}-bit)"}}]}}]}}]}}]}}}}"#
         );
         parse_items(&body).unwrap().remove(0)
     }
@@ -281,6 +285,15 @@ mod tests {
         assert!(matches!(choose_stream(&device, BASE, "t", &with_video_depth(10), "s", ANY), Stream::Hls { .. }));
         let url = hls_url(&device, BASE, "t", "4512", "s", ANY);
         assert!(url.contains("%2Badd-limitation%28scope%3DvideoCodec%26scopeName%3Dh264%26type%3DupperBound%26name%3Dvideo.bitDepth%26value%3D8%29"));
+    }
+
+    #[test]
+    fn ten_bit_hevc_still_plays_directly_where_hevc_plays_and_av1_always_converts() {
+        let device = sample();
+        let hevc = Fit { hevc: true, max_kbps: None, max_height: None };
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_video("hevc", 10), "s", hevc), Stream::Direct { .. }));
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_video("hevc", 10), "s", ANY), Stream::Hls { .. }));
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_video("av1", 10), "s", hevc), Stream::Hls { .. }));
     }
 
     #[test]
