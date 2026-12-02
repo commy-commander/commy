@@ -6,7 +6,8 @@ use serde::Deserialize;
 const DIRECT_CONTAINERS: [&str; 3] = ["mp4", "m4v", "mov"];
 const DIRECT_AUDIO: [&str; 3] = ["aac", "mp3", "opus"];
 const HLS_CLIENT_PROFILE: &str = "Generic";
-const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,mp3)";
+const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,mp3)+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)";
+const MAX_DIRECT_BIT_DEPTH: u32 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
@@ -61,6 +62,9 @@ fn plays_directly(item: &Item, fit: Fit) -> Option<&str> {
     let media = item.media.first()?;
     let part = media.parts.first()?;
     if fit.max_height.is_some() || part.picked_subtitle().is_some() || !part.picked_audio_is_first() {
+        return None;
+    }
+    if part.video().and_then(|video| video.bit_depth).is_some_and(|depth| depth > MAX_DIRECT_BIT_DEPTH) {
         return None;
     }
     let video = lower(&media.video_codec);
@@ -260,6 +264,23 @@ mod tests {
             "Media":[{{"container":"mp4","videoCodec":"h264","audioCodec":"aac","bitrate":4000,"Part":[{{"id":88,"key":"/library/parts/88/1/file.mp4","Stream":[{tracks}]}}]}}]}}]}}}}"#
         );
         parse_items(&body).unwrap().remove(0)
+    }
+
+    fn with_video_depth(depth: u32) -> Item {
+        let body = format!(
+            r#"{{"MediaContainer":{{"Metadata":[{{"ratingKey":"4512","type":"episode","title":"Ginza",
+            "Media":[{{"container":"mp4","videoCodec":"h264","audioCodec":"aac","bitrate":4000,"Part":[{{"id":88,"key":"/library/parts/88/1/file.mp4","Stream":[{{"id":5,"streamType":1,"bitDepth":{depth},"displayTitle":"1080p (H.264 High 10)"}}]}}]}}]}}]}}}}"#
+        );
+        parse_items(&body).unwrap().remove(0)
+    }
+
+    #[test]
+    fn ten_bit_video_is_converted_to_eight_bit_because_web_players_freeze_on_it() {
+        let device = sample();
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_video_depth(8), "s", ANY), Stream::Direct { .. }));
+        assert!(matches!(choose_stream(&device, BASE, "t", &with_video_depth(10), "s", ANY), Stream::Hls { .. }));
+        let url = hls_url(&device, BASE, "t", "4512", "s", ANY);
+        assert!(url.contains("%2Badd-limitation%28scope%3DvideoCodec%26scopeName%3Dh264%26type%3DupperBound%26name%3Dvideo.bitDepth%26value%3D8%29"));
     }
 
     #[test]

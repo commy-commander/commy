@@ -2381,6 +2381,7 @@ const LOCALE_ES = {
   "ui.stream-to-your-voice-channel-at-60-fps": "Transmite {playing} a tu canal de voz a 60 fps",
   "ui.stream-volume-2": "Volumen de la transmisión {percent}%",
   "ui.streaming": "Transmitiendo {shareSource}",
+  "ui.source-video": "Origen: {video}",
   "ui.streaming-2": "Transmitiendo {sourceName}{value}",
   "ui.strikethrough": "Tachado",
   "ui.sunbeams": "Rayos de sol",

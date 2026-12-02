@@ -85,6 +85,7 @@ pub struct PlayView {
     pub season_key: Option<String>,
     pub season: Option<u32>,
     pub index: Option<u32>,
+    pub video: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -117,6 +118,7 @@ pub fn play_view(path: String, session: Option<String>, item: &Item) -> PlayView
         season_key: item.parent_rating_key.clone().filter(|_| episode),
         season: item.parent_index.filter(|_| episode),
         index: item.index.filter(|_| episode),
+        video: item.first_part().and_then(|part| part.video()).map(|video| video.label()),
     }
 }
 

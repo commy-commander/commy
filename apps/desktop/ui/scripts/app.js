@@ -21047,7 +21047,7 @@ const activityUi = {
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], episode: null };
+  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, episode: null };
 }
 
 function freshPlexBrowse() {
@@ -22482,6 +22482,10 @@ function openStreamMenu() {
     item(t("ui.off"), () => none || reloadPlexVideo({ subtitle: 0 }), "ctx-check" + (none ? " checked" : ""));
     for (const track of view.subtitles) item(track.label, () => track.picked || reloadPlexVideo({ subtitle: track.id }), "ctx-check" + (track.picked ? " checked" : ""));
   }
+  if (view.video) {
+    sep();
+    menu.appendChild(el("div", "ctx-title", t("ui.source-video", { video: view.video })));
+  }
   const spot = $("activity-stream").getBoundingClientRect();
   placeMenuAt(menu, spot.right, spot.top, spot.top);
 }
@@ -22524,6 +22528,7 @@ async function loadPlexVideo(run, plex, picks = {}) {
     activityUi.plex.session = stream.session || null;
     activityUi.plex.audio = stream.audio || [];
     activityUi.plex.subtitles = stream.subtitles || [];
+    activityUi.plex.video = stream.video || null;
     activityUi.plex.episode = episodePlace(stream);
     await attachPlexStream($("activity-video"), stream, load);
     if (current()) activityUi.plex.error = null;

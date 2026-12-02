@@ -50,6 +50,8 @@ pub struct Track {
     pub extended_display_title: Option<String>,
     #[serde(default)]
     pub selected: bool,
+    #[serde(default)]
+    pub bit_depth: Option<u32>,
 }
 
 impl Track {
@@ -81,6 +83,10 @@ pub struct Part {
 impl Part {
     pub fn tracks_of(&self, kind: TrackKind) -> impl Iterator<Item = &Track> {
         self.tracks.iter().filter(move |track| track.kind() == kind)
+    }
+
+    pub fn video(&self) -> Option<&Track> {
+        self.tracks_of(TrackKind::Video).next()
     }
 
     pub fn picked_subtitle(&self) -> Option<&Track> {
