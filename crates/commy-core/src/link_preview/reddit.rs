@@ -2,6 +2,7 @@ use super::{decode_entities, LinkPreview};
 use serde::Deserialize;
 
 pub const REDDIT_OEMBED: &str = "https://www.reddit.com/oembed";
+pub const REDDIT_PICTURE: &str = "https://www.redditstatic.com/shreddit/assets/favicon/192x192.png";
 const REDDIT_SITE: &str = "Reddit";
 const MAX_POST_ID_CHARS: usize = 12;
 

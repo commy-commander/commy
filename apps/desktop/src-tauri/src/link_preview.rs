@@ -1,5 +1,5 @@
 use crate::lock_or_recover::LockOrRecover;
-use commy_core::link_preview::reddit::{is_reddit_host, reddit_post, reddit_preview, RedditPost, REDDIT_OEMBED};
+use commy_core::link_preview::reddit::{is_reddit_host, reddit_post, reddit_preview, RedditPost, REDDIT_OEMBED, REDDIT_PICTURE};
 use commy_core::link_preview::{read_page_meta, LinkPreview, PreviewImage};
 use image::{DynamicImage, ImageFormat};
 use reqwest::header::{ACCEPT, LOCATION};
@@ -116,9 +116,12 @@ async fn build_reddit(raw: &str, url: &Url) -> Result<Prepared, String> {
         }
     };
     let oembed = Url::parse_with_params(REDDIT_OEMBED, &[("url", post.link.as_str())]).map_err(|e| e.to_string())?;
-    let answer = fetch(&oembed, "application/json", MAX_PAGE_BYTES).await?;
-    let preview = reddit_preview(raw, &post, &String::from_utf8_lossy(&answer.body)).ok_or_else(|| "Reddit sent nothing to preview".to_string())?;
-    Ok(Prepared { preview, picture: None })
+    let picture_url = Url::parse(REDDIT_PICTURE).map_err(|e| e.to_string())?;
+    let (answer, picture) = tokio::join!(fetch(&oembed, "application/json", MAX_PAGE_BYTES), thumbnail(&picture_url));
+    let mut preview = reddit_preview(raw, &post, &String::from_utf8_lossy(&answer?.body)).ok_or_else(|| "Reddit sent nothing to preview".to_string())?;
+    let picture = picture.ok();
+    preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
+    Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
 }
 
 fn reddit_post_at(url: &Url) -> Option<RedditPost> {
