@@ -47,7 +47,8 @@ test("discovery names the bot store service only when CREW_URL is set", () => {
   const config = loadConfig({ ...ENV, CREW_URL: "https://dev.commy.chat/crew/" });
   const on = discoveryDocument(config);
   assert.equal(on.features.crew, true);
-  assert.equal(on.endpoints.crew, "https://dev.commy.chat/crew");
+  assert.equal(on.endpoints.crew, `${ORIGIN}/api/auth/commy/crew`, "the apps go through the account server");
+  assert.equal(config.crewTarget, "https://dev.commy.chat/crew");
   assert.match(featureSummary(config), /crew=on/);
   for (const bad of ["http://commy.chat/crew", "wss://commy.chat/crew", "commy.chat/crew", "https://bad host/crew"]) {
     assert.throws(() => loadConfig({ ...ENV, CREW_URL: bad }), /CREW_URL/, bad);

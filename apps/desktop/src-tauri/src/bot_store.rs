@@ -16,6 +16,20 @@ fn answer_error(body: &Value, fallback: &str) -> String {
     body.get("error").or_else(|| body.get("message")).and_then(Value::as_str).unwrap_or(fallback).to_string()
 }
 
+fn roster(body: &Value) -> Value {
+    match body.get("bots") {
+        Some(bots) if bots.is_array() => json!({ "available": true, "bots": bots }),
+        _ => json!({ "available": false, "bots": [] }),
+    }
+}
+
+fn added(body: Value, fallback: &str) -> CmdResult<Value> {
+    match body.get("status").and_then(Value::as_str) {
+        Some("joining" | "already") => Ok(body),
+        _ => Err(answer_error(&body, fallback)),
+    }
+}
+
 #[tauri::command]
 pub async fn store_crew(app: tauri::State<'_, App>) -> CmdResult<Value> {
     let Some(url) = crew_url(&app).await else { return Ok(json!({ "available": false, "bots": [] })) };
@@ -24,7 +38,7 @@ pub async fn store_crew(app: tauri::State<'_, App>) -> CmdResult<Value> {
         Ok(res) if res.status().is_success() => res.json().await.unwrap_or(Value::Null),
         _ => return Ok(json!({ "available": false, "bots": [] })),
     };
-    Ok(json!({ "available": true, "bots": body.get("bots").cloned().unwrap_or_else(|| json!([])) }))
+    Ok(roster(&body))
 }
 
 #[tauri::command]
@@ -48,7 +62,7 @@ pub async fn add_store_bot(app: tauri::State<'_, App>, server_id: String, bot: S
     if !ok {
         return Err(answer_error(&body, "The bot store couldn't add that bot"));
     }
-    Ok(body)
+    added(body, "The bot store couldn't add that bot")
 }
 
 fn no_listings() -> Value {
@@ -67,7 +81,7 @@ pub async fn store_listings(app: tauri::State<'_, App>) -> CmdResult<Value> {
         Ok(res) if res.status().is_success() => res.json().await.unwrap_or(Value::Null),
         _ => return Ok(no_listings()),
     };
-    Ok(json!({ "available": true, "bots": body.get("bots").cloned().unwrap_or_else(|| json!([])) }))
+    Ok(roster(&body))
 }
 
 #[tauri::command]
@@ -94,7 +108,7 @@ pub async fn add_listed_bot(app: tauri::State<'_, App>, server_id: String, slug:
     if !ok {
         return Err(answer_error(&body, "The bot store couldn't add that bot"));
     }
-    Ok(body)
+    added(body, "The bot store couldn't add that bot")
 }
 
 #[tauri::command]

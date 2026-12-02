@@ -10,6 +10,7 @@ import { PASS_ISSUE_PATH, PASS_KEYS_PATH } from "./passes.js";
 import { RELAY_TICKET_PATH } from "./relay-ticket.js";
 import { contactKind } from "./listing-checks.js";
 import { BOT_INSTALL_PATH, BOT_LIST_PATH, BOT_REPORT_PATH } from "./bot-listing.js";
+import { CREW_PROXY_PATH } from "./crew-proxy.js";
 import { SERVER_BLOCKLIST_PATH } from "./server-blocklist.js";
 import { SERVER_LIST_PATH } from "./server-list.js";
 import { SERVER_PROOF_PATH } from "./server-proof.js";
@@ -243,6 +244,11 @@ export function loadConfig(env = process.env) {
   if (crewUrl && !/^https:\/\/[^/\s]+(\/\S*)?$/.test(crewUrl)) {
     throw new Error("Invalid auth server configuration:\n- CREW_URL must be the bot store service's https address, for example https://commy.chat/crew");
   }
+  const crewInternal = (env.CREW_INTERNAL_URL ?? "").trim().replace(/\/+$/, "") || null;
+  if (crewInternal && !/^https?:\/\/[^/\s]+(\/\S*)?$/.test(crewInternal)) {
+    throw new Error("Invalid auth server configuration:\n- CREW_INTERNAL_URL must be an http or https address the auth server can reach, for example http://crew:47700");
+  }
+  const crewTarget = crewUrl ? crewInternal ?? crewUrl : null;
 
   const turnstile =
     env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
@@ -279,6 +285,7 @@ export function loadConfig(env = process.env) {
     doorbell: env.DOORBELL !== "false",
     syncUrl,
     crewUrl,
+    crewTarget,
     linkBlocklistSources: linkBlocklistSources(env.LINK_BLOCKLIST_URLS),
     redisUrl: (env.REDIS_URL ?? "").trim() || null,
     trustedProxies,
@@ -398,7 +405,7 @@ export function discoveryDocument(config) {
       doorbellRing: `${api}/commy/doorbell/ring`,
       doorbellTake: `${api}/commy/doorbell/take`,
       sync: config.syncUrl,
-      crew: config.crewUrl,
+      crew: config.crewTarget ? `${api}${CREW_PROXY_PATH}` : config.crewUrl,
       homeCard: `${api}${HOME_CARD_PATH}`,
       homeKey: `${api}${HOME_KEY_PATH}`,
       serverProof: `${api}${SERVER_PROOF_PATH}`,

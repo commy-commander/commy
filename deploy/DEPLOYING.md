@@ -496,11 +496,23 @@ docker compose up -d auth
 curl -fs https://<domain>/crew/healthz
 ```
 
-The edge proxy sends `/crew/*` to `<project>-crew:47700`, so reload the edge
-Caddy once after updating its Caddyfile. The bots keep their keys in the
-`crewdata` volume; back it up like the database, because a new volume makes
-new bots that servers would have to add again. The discovery document then
-lists `crew`, and the store offers "Commy runs it".
+The apps never call `/crew` themselves. The discovery document lists `crew` as
+`https://<domain>/api/auth/commy/crew`, and the auth server passes the roster
+and each **Add** on to the crew service at `CREW_INTERNAL_URL` (default
+`http://crew:47700`, this stack's own service). So a sign-in page in front of
+the domain, such as Cloudflare Access on staging, only needs to let
+`/api/auth` through, as it already does for the apps. Set `CREW_INTERNAL_URL`
+only when commy-crew runs on another host. Check the whole path with:
+
+```bash
+curl -fs https://<domain>/api/auth/commy/crew/healthz
+```
+
+The edge proxy also sends `/crew/*` to `<project>-crew:47700` for checks from
+the VPS, so reload the edge Caddy once after updating its Caddyfile. The bots
+keep their keys in the `crewdata` volume; back it up like the database,
+because a new volume makes new bots that servers would have to add again. The
+store then offers "Commy runs it".
 
 ## Turning on bot listings
 

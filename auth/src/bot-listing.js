@@ -457,7 +457,7 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
       ),
       installListedBot: createAuthEndpoint(
         INSTALL_PATH,
-        { method: "POST", body: z.object({ slug: z.string().max(60), invite: z.string().max(200), request: z.record(z.string(), z.unknown()) }), use: [sessionMiddleware] },
+        { method: "POST", body: z.object({ slug: z.string().max(60), invite: z.string().max(12000), request: z.record(z.string(), z.unknown()) }), use: [sessionMiddleware] },
         async (ctx) => {
           const row = await createBotStore(ctx.context.adapter).find(ctx.body.slug);
           const entry = row && liveEntry(row);

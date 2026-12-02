@@ -175,9 +175,10 @@ test("a developer lists a bot, it is reviewed, served, installed through the acc
 
   const request = { bot: "Stellar", server: "s1", by: "u1", at: 1, sig: "x" };
   assert.equal((await call("POST", "/commy/bots/install", { slug: "stellar", invite: "abc", request })).status, 401);
-  const installed = await call("POST", "/commy/bots/install", { slug: "stellar", invite: "abc", request }, member);
-  assert.deepEqual(installed.json, { status: "joining", bot: "Stellar" });
-  assert.deepEqual(probes.posted[0], { url: `${INSTALL}/install`, body: { bot: "Stellar", invite: "abc", request } });
+  const invite = `commy${"a".repeat(640)}`;
+  const installed = await call("POST", "/commy/bots/install", { slug: "stellar", invite, request }, member);
+  assert.deepEqual(installed.json, { status: "joining", bot: "Stellar" }, "a real invite with its addresses and keys fits");
+  assert.deepEqual(probes.posted[0], { url: `${INSTALL}/install`, body: { bot: "Stellar", invite, request } });
 
   assert.equal((await call("POST", "/commy/bots/report", { slug: "stellar", reason: "  " }, member)).status, 400);
   assert.equal((await call("POST", "/commy/bots/report", { slug: "stellar", reason: "It posts spam" }, member)).status, 200);

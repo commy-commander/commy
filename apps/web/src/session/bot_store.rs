@@ -27,7 +27,7 @@ impl Session {
                 Ok(reply) if reply.ok() => serde_json::from_str(&reply.body).unwrap_or(Value::Null),
                 _ => return Ok(json!({ "available": false, "bots": [] })),
             };
-            return Ok(json!({ "available": true, "bots": body.get("bots").cloned().unwrap_or_else(|| json!([])) }));
+            return Ok(roster(&body));
         }
         let server: ServerId = parse(args.server_id.as_ref(), "server")?;
         let bot = args.bot.unwrap_or_default();
@@ -40,11 +40,7 @@ impl Session {
             .request("POST", &format!("{path}/install"), Some(json!({ "bot": bot, "invite": invite, "request": request })))
             .await
             .map_err(|_| "Couldn't reach the bot store. Check your connection and try again.".to_string())?;
-        let body: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
-        if !reply.ok() {
-            return Err(body.get("error").and_then(Value::as_str).unwrap_or("The bot store couldn't add that bot").to_string());
-        }
-        Ok(body)
+        added(reply.ok(), &reply.body)
     }
 
     async fn listing_path(&self, name: &str) -> Option<String> {
@@ -59,7 +55,7 @@ impl Session {
                 Ok(reply) if reply.ok() => serde_json::from_str(&reply.body).unwrap_or(Value::Null),
                 _ => return Ok(json!({ "available": false, "bots": [] })),
             };
-            return Ok(json!({ "available": true, "bots": body.get("bots").cloned().unwrap_or_else(|| json!([])) }));
+            return Ok(roster(&body));
         }
         let slug = args.slug.clone().unwrap_or_default();
         if cmd == "report_listed_bot" {
@@ -86,14 +82,26 @@ impl Session {
             .request("POST", &path, Some(json!({ "slug": slug, "invite": invite, "request": request })))
             .await
             .map_err(|_| "Couldn't reach the bot store. Check your connection and try again.".to_string())?;
-        if !reply.ok() {
-            return Err(answer_error(&reply.body, "The bot store couldn't add that bot"));
-        }
-        Ok(serde_json::from_str(&reply.body).unwrap_or(Value::Null))
+        added(reply.ok(), &reply.body)
     }
 }
 
 fn answer_error(body: &str, fallback: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     body.get("error").or_else(|| body.get("message")).and_then(Value::as_str).unwrap_or(fallback).to_string()
+}
+
+fn roster(body: &Value) -> Value {
+    match body.get("bots") {
+        Some(bots) if bots.is_array() => json!({ "available": true, "bots": bots }),
+        _ => json!({ "available": false, "bots": [] }),
+    }
+}
+
+fn added(ok: bool, text: &str) -> Result<Value, String> {
+    let body: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+    match body.get("status").and_then(Value::as_str) {
+        Some("joining" | "already") if ok => Ok(body),
+        _ => Err(answer_error(text, "The bot store couldn't add that bot")),
+    }
 }

@@ -26,6 +26,7 @@ import { commyEmailPreferences } from "./email-preferences.js";
 import { commyInvites } from "./invites.js";
 import { commyListing } from "./listing.js";
 import { commyBotListing } from "./bot-listing.js";
+import { commyCrewProxy } from "./crew-proxy.js";
 import { commyMedia } from "./media.js";
 import { commyPasswords, commySecurityNotices, commyStepUp, commyTwoFactorEverywhere, commyUnlinkLogins, noticeWhenALoginIsLinked } from "./security.js";
 import { commyVault } from "./vault.js";
@@ -98,7 +99,7 @@ export function postgresDatabase(pool) {
   return kyselyAdapter(new Kysely({ dialect: new PostgresDialect({ pool }) }), { type: "postgres", transaction: true });
 }
 
-export function buildAuthOptions(config, { pool, send, fetch, redis = null, homeKeys = null, listing = null, botProbes = undefined, isLeakedPassword = null }) {
+export function buildAuthOptions(config, { pool, send, fetch, redis = null, homeKeys = null, listing = null, botProbes = undefined, crewFetch = fetch, isLeakedPassword = null }) {
   const throwawayDomains = config.blockThrowawayEmails ? loadThrowawayDomains() : null;
   const plugins = [
     bearer(),
@@ -143,6 +144,7 @@ export function buildAuthOptions(config, { pool, send, fetch, redis = null, home
   if (config.doorbell) plugins.push(commyDoorbell({ redis }));
   if (config.listing.enabled && listing) plugins.push(commyListing({ config, send, checker: listing.checker, onChange: listing.onChange }));
   if (config.botListing?.enabled) plugins.push(commyBotListing({ config, send, probes: botProbes }));
+  if (config.crewTarget) plugins.push(commyCrewProxy({ target: config.crewTarget, fetchImpl: crewFetch }));
   if (throwawayDomains) plugins.push(commyThrowawayEmails({ domains: throwawayDomains }));
   if (isLeakedPassword) plugins.push(commyLeakedPasswords({ isLeaked: isLeakedPassword }));
 
