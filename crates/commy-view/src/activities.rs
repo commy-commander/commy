@@ -203,7 +203,7 @@ mod tests {
     }
 
     fn queued(video: &str) -> QueueChange {
-        QueueChange::Add { source: WatchSource::YouTube { video: video.into() }, title: "Song".into() }
+        QueueChange::Add { source: WatchSource::YouTube { video: video.into() }, title: "Song".into(), media: None }
     }
 
     #[test]

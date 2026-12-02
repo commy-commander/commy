@@ -3210,6 +3210,8 @@ const LOCALE_ES = {
   "ui.only-the-starter-or-whoever-added-this": "Solo quien empezó o quien añadió este puede saltarlo",
   "ui.nothing-is-queued": "No hay nada en la cola",
   "ui.up-next": "A continuación",
+  "ui.add-to-up-next": "Añadir a la cola",
+  "ui.it-plays-for-everyone-when-the-queue-reaches-it": "Se reproduce para todos cuando la cola llegue a ello.",
   "ui.queue-empty-hint": "Añade un enlace y se reproducirá cuando termine este.",
   "ui.add-a-youtube-link-to-the-queue": "Añade un enlace de YouTube a la cola",
   "ui.skip": "Saltar",

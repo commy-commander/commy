@@ -106,12 +106,19 @@ pub struct QueuedWatch {
     pub source: WatchSource,
     pub title: String,
     pub by: UserId,
+    #[serde(default, with = "crate::wire_layout::later::queue_media")]
+    pub media: Option<MediaItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QueueChange {
-    Add { source: WatchSource, title: String },
+    Add {
+        source: WatchSource,
+        title: String,
+        #[serde(default, with = "crate::wire_layout::later::queue_media")]
+        media: Option<MediaItem>,
+    },
     Remove { slot: u32 },
     Skip { run: String },
     Finished { run: String },
@@ -222,7 +229,7 @@ impl MediaWatch {
 
 impl ActivityKind {
     pub fn quiz_stand_in() -> Self {
-        ActivityKind::Watch { source: WatchSource::Link { url: String::new() } }
+        ActivityKind::Watch { source: WatchSource::media_stand_in() }
     }
 
     pub fn valid(&self) -> bool {
@@ -423,7 +430,20 @@ impl QueuedWatch {
     }
 
     pub fn valid_for(&self, listening: bool) -> bool {
-        self.source.valid_for(listening) && plain_title(&self.title)
+        queued_source_fits(&self.source, self.media.as_ref(), listening) && plain_title(&self.title)
+    }
+}
+
+impl WatchSource {
+    pub fn media_stand_in() -> Self {
+        WatchSource::Link { url: String::new() }
+    }
+}
+
+fn queued_source_fits(source: &WatchSource, media: Option<&MediaItem>, listening: bool) -> bool {
+    match media {
+        Some(media) => !listening && media.is_plex() && media.valid() && *source == WatchSource::media_stand_in(),
+        None => source.valid_for(listening),
     }
 }
 
@@ -434,7 +454,7 @@ impl QueueChange {
 
     pub fn valid_for(&self, listening: bool) -> bool {
         match self {
-            QueueChange::Add { source, title } => source.valid_for(listening) && plain_title(title),
+            QueueChange::Add { source, title, media } => queued_source_fits(source, media.as_ref(), listening) && plain_title(title),
             QueueChange::Remove { .. } => true,
             QueueChange::Skip { run } | QueueChange::Finished { run } => plain_run_id(run),
             QueueChange::Lineup { items } => {
@@ -609,8 +629,8 @@ impl QueueChange {
     pub fn fits_a_call_for(&self, listening: bool) -> bool {
         self.valid_for(listening)
             && match self {
-                QueueChange::Add { source, .. } => source.fits_a_call_for(listening),
-                QueueChange::Lineup { items } => items.iter().all(|item| item.source.fits_a_call_for(listening)),
+                QueueChange::Add { source, media, .. } => media.is_none() && source.fits_a_call_for(listening),
+                QueueChange::Lineup { items } => items.iter().all(|item| item.media.is_none() && item.source.fits_a_call_for(listening)),
                 QueueChange::Remove { .. } | QueueChange::Skip { .. } | QueueChange::Finished { .. } => true,
             }
     }
@@ -871,17 +891,17 @@ mod tests {
     }
 
     fn slot(slot: u32, video: &str, by: UserId) -> QueuedWatch {
-        QueuedWatch { slot, source: tune(video), title: String::new(), by }
+        QueuedWatch { slot, source: tune(video), title: String::new(), by, media: None }
     }
 
     #[test]
     fn queue_changes_carry_only_real_videos_and_plain_titles() {
         let user = UserId::new();
-        assert!(QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "Song".into() }.valid());
-        assert!(!QueueChange::Add { source: tune("nope"), title: String::new() }.valid());
-        assert!(!QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "x".repeat(MAX_QUEUE_TITLE_CHARS + 1) }.valid());
-        assert!(!QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "two\nlines".into() }.valid());
-        assert!(QueueChange::Add { source: WatchSource::Link { url: "https://example.org/a.mp4".into() }, title: String::new() }.valid());
+        assert!(QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "Song".into(), media: None }.valid());
+        assert!(!QueueChange::Add { source: tune("nope"), title: String::new(), media: None }.valid());
+        assert!(!QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "x".repeat(MAX_QUEUE_TITLE_CHARS + 1), media: None }.valid());
+        assert!(!QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "two\nlines".into(), media: None }.valid());
+        assert!(QueueChange::Add { source: WatchSource::Link { url: "https://example.org/a.mp4".into() }, title: String::new(), media: None }.valid());
         assert!(QueueChange::Skip { run: "run-1".into() }.valid());
         assert!(!QueueChange::Finished { run: "run 1".into() }.valid());
         assert!(!QueueChange::Skip { run: String::new() }.valid());
@@ -900,7 +920,7 @@ mod tests {
         let voice = state.server.channels.iter().find(|c| c.kind == crate::server::ChannelKind::Voice).map(|c| c.id).unwrap();
         let user = join(&mut state, "user");
         let other = join(&mut state, "other");
-        let add = QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: String::new() };
+        let add = QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: String::new(), media: None };
         let lineup = QueueChange::Lineup { items: vec![slot(1, "dQw4w9WgXcQ", other)] };
         enter_voice(&mut state, user, voice);
         assert!(!admits_queue(&state, user, voice, &add), "nothing is running");
@@ -919,12 +939,49 @@ mod tests {
         assert_eq!(state.apply(event), Ok(false), "queue changes never touch the store");
     }
 
+    fn queued_title(item: &str) -> MediaItem {
+        MediaItem { provider: PLEX_PROVIDER.into(), library: "5f2c9e1a7b".into(), item: item.into(), title: "Night Train".into() }
+    }
+
+    #[test]
+    fn a_plex_title_queues_behind_any_watch_and_older_apps_see_an_unplayable_stand_in() {
+        let (mut state, _, _) = fixture();
+        state.server.activities_enabled = true;
+        let sid = state.server.id;
+        let voice = voice_channel(&state);
+        let user = join(&mut state, "user");
+        enter_voice(&mut state, user, voice);
+        let add = QueueChange::Add { source: WatchSource::media_stand_in(), title: "Night Train".into(), media: Some(queued_title("41")) };
+        let start = ServerEvent::MediaWatchSet { server: sid, channel: voice, watch: Some(plex(user, "3")), by: user };
+        assert_eq!(state.apply(start), Ok(true));
+        assert!(admits_queue(&state, user, voice, &add), "behind a Plex title");
+        let film = Activity { kind: ActivityKind::Watch { source: tune("dQw4w9WgXcQ") }, ..game(user) };
+        assert_eq!(state.apply(ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(film), by: user }), Ok(true));
+        assert!(admits_queue(&state, user, voice, &add), "behind a YouTube video");
+        let item = QueuedWatch { slot: 1, source: WatchSource::media_stand_in(), title: "Night Train".into(), by: user, media: Some(queued_title("41")) };
+        assert!(QueueChange::Lineup { items: vec![item.clone(), slot(2, "dQw4w9WgXcQ", user)] }.valid());
+        assert!(!QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: String::new(), media: Some(queued_title("41")) }.valid(), "a Plex title carries only the stand-in");
+        assert!(!QueueChange::Add { source: WatchSource::media_stand_in(), title: String::new(), media: Some(queued_title("4 1")) }.valid());
+        let other = MediaItem { provider: "jelly".into(), ..queued_title("41") };
+        assert!(!QueueChange::Add { source: WatchSource::media_stand_in(), title: String::new(), media: Some(other) }.valid());
+        assert!(!QueueChange::Add { source: WatchSource::media_stand_in(), title: String::new(), media: None }.valid(), "the stand-in alone plays nothing");
+        assert!(!add.valid_for(true), "Plex songs are not queued yet");
+        assert!(!add.fits_a_call() && !QueueChange::Lineup { items: vec![item.clone()] }.fits_a_call(), "calls have no Plex");
+        let older: QueueChange = crate::wire_layout::read_as_first_layout(&crate::wire_layout::encode(&add).unwrap()).unwrap();
+        assert_eq!(older, QueueChange::Add { source: WatchSource::media_stand_in(), title: "Night Train".into(), media: None });
+        assert!(!older.valid(), "older apps turn the add away instead of playing something else");
+        let newer: QueueChange = crate::wire_layout::decode(&crate::wire_layout::encode(&add).unwrap()).unwrap();
+        assert_eq!(newer, add);
+        let lineup = QueueChange::Lineup { items: vec![item] };
+        assert_eq!(crate::wire_layout::decode::<QueueChange>(&crate::wire_layout::encode(&lineup).unwrap()).unwrap(), lineup);
+    }
+
     #[test]
     fn queue_changes_have_plain_json_names() {
         let json = serde_json::to_string(&QueueChange::Skip { run: "run-1".into() }).unwrap();
         assert_eq!(json, r#"{"skip":{"run":"run-1"}}"#);
-        let add = QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "Song".into() };
-        assert_eq!(serde_json::to_string(&add).unwrap(), r#"{"add":{"source":{"youtube":{"video":"dQw4w9WgXcQ"}},"title":"Song"}}"#);
+        let add = QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: "Song".into(), media: None };
+        assert_eq!(serde_json::to_string(&add).unwrap(), r#"{"add":{"source":{"youtube":{"video":"dQw4w9WgXcQ"}},"title":"Song","media":null}}"#);
     }
 
     fn voice_channel(state: &ServerState) -> ChannelId {
@@ -1069,7 +1126,7 @@ mod tests {
         };
         assert!(admits_call_activity(Some(&link), them, &sync));
         assert!(!admits_call_activity(Some(&link), me, &sync));
-        let add = |url: &str| CallActivity::Queue { seq: 4, change: QueueChange::Add { source: WatchSource::Link { url: url.into() }, title: "next".into() } };
+        let add = |url: &str| CallActivity::Queue { seq: 4, change: QueueChange::Add { source: WatchSource::Link { url: url.into() }, title: "next".into(), media: None } };
         assert!(admits_call_activity(Some(&link), me, &add("https://example.com/next.webm")));
         assert!(!admits_call_activity(Some(&game(them)), me, &add("https://example.com/next.webm")));
         assert!(!admits_call_activity(Some(&link), me, &add("not a link")));
@@ -1166,7 +1223,7 @@ mod tests {
         assert!(admits_step(&state, player, voice, &ActivityInput::Join, Some(&QuizInput::Answer { round: 1, choice: 2 })));
         assert!(!admits_step(&state, player, voice, &ActivityInput::Join, Some(&QuizInput::Answer { round: 9, choice: 2 })));
         assert!(admits_input(&state, player, voice, &ActivityInput::Join));
-        assert!(!admits_queue(&state, player, voice, &QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: String::new() }), "a quiz has no queue");
+        assert!(!admits_queue(&state, player, voice, &QueueChange::Add { source: tune("dQw4w9WgXcQ"), title: String::new(), media: None }), "a quiz has no queue");
     }
 
     #[test]
@@ -1179,9 +1236,9 @@ mod tests {
         enter_voice(&mut state, user, voice);
         let start = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(song(user, "https://cdn.example/a.mp3")), by: user };
         assert_eq!(state.apply(start), Ok(true));
-        let next = QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.ogg".into() }, title: "B side".into() };
+        let next = QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.ogg".into() }, title: "B side".into(), media: None };
         assert!(admits_queue(&state, user, voice, &next));
-        let mp3 = QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.mp3".into() }, title: String::new() };
+        let mp3 = QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.mp3".into() }, title: String::new(), media: None };
         assert!(admits_queue(&state, user, voice, &mp3));
         assert!(!mp3.valid(), "a watch queue still needs videos");
         assert!(admits_input(&state, user, voice, &ActivityInput::Playback { playing: false, position: 30.0, at: 1 }));
@@ -1229,7 +1286,7 @@ mod tests {
         assert!(song(me, "https://cdn.example/a.mp3").fits_a_call());
         assert!(quiz(me, 3).fits_a_call());
         let running = song(me, "https://cdn.example/a.mp3");
-        let add = CallActivity::Queue { seq: 1, change: QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.opus".into() }, title: String::new() } };
+        let add = CallActivity::Queue { seq: 1, change: QueueChange::Add { source: WatchSource::Link { url: "https://cdn.example/b.opus".into() }, title: String::new(), media: None } };
         assert!(admits_call_activity(Some(&running), me, &add));
         let them = UserId::new();
         let host = quiz(them, 3);

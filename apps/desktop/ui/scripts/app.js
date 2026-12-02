@@ -1327,7 +1327,7 @@ async function mockInvoke(cmd, args = {}) {
       }
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
-      if (!channel || !channel.activity) throw "nothing is running in this channel";
+      if (!channel || (!channel.activity && !channel.media_watch)) throw "nothing is running in this channel";
       return null;
     }
     case "send_activity_input": {
@@ -1337,8 +1337,8 @@ async function mockInvoke(cmd, args = {}) {
       }
       const s = mock.servers[args.serverId];
       const channel = s && s.channels.find(c => c.kind === "voice" && (c.voice_user_ids || []).includes("me"));
-      if (!channel || !channel.activity) throw "nothing is running in this channel";
-      mockActivityOpponent(s, channel, args.input);
+      if (!channel || (!channel.activity && !channel.media_watch)) throw "nothing is running in this channel";
+      if (channel.activity) mockActivityOpponent(s, channel, args.input);
       return null;
     }
     case "list_dm_threads":
@@ -21037,6 +21037,7 @@ const activityUi = {
   soundTriedAt: 0,
   plexBrowse: freshPlexBrowse(),
   plexPick: null,
+  queueing: false,
   pinnedRoom: null,
   next: null,
   triviaDeck: null,
@@ -21278,7 +21279,7 @@ function onActivityInput(payload) {
   const run = activityUi.run;
   if (!run || !activityPayloadHere(payload)) return;
   if (inputKind(payload.input) === "queue") {
-    if (!stale(run, payload.by, payload.seq)) onQueueChange(payload.input.queue, payload.by);
+    if (!stale(run, payload.by, payload.seq)) onQueueChange(queueChangeFromWire(payload.input.queue), payload.by);
     return;
   }
   const result = applyActivityInput(run, payload.input, payload.by, payload.seq);
@@ -21320,7 +21321,7 @@ async function sendActivityInput(input, applyLocally = true) {
 async function sendQueueWire(input) {
   const seq = ++activityUi.seq;
   try {
-    await invoke("send_activity_queue", { serverId: activityServerId(), seq, change: input.queue });
+    await invoke("send_activity_queue", { serverId: activityServerId(), seq, change: queueChangeToWire(input.queue) });
   } catch (e) {
     toast(String(e));
   }
@@ -21367,6 +21368,32 @@ function addToActivityQueue() {
   changeQueue(queueAddChange(source));
 }
 
+function mayQueuePlex(run) {
+  return Boolean(run) && run.kind === "watch" && !inDmCall() && isParticipant(run, activityMe());
+}
+
+function openPlexQueuePicker() {
+  if (!mayQueuePlex(activityUi.run)) return;
+  activityUi.queueing = true;
+  activityUi.pick = "watch";
+  activityUi.chip = null;
+  activityUi.ytPick = null;
+  activityUi.plexPick = null;
+  setPlexWide(plexWideKept() && document.documentElement.dataset.fit !== "slim");
+  renderActivityPicker();
+  showModal("modal-activities");
+  openPlexPicker();
+}
+
+function queuePickedPlex() {
+  const pick = activityUi.plexPick;
+  if (!pick) throw new Error(t("ui.pick-something-from-plex"));
+  if (!mayQueuePlex(activityUi.run)) throw new Error(t("ui.join-to-add-to-the-queue"));
+  activityUi.queueing = false;
+  hideModals();
+  changeQueue(queueAddChange(watchPlexSource(pick.library, pick.item, pick.title), pick.title));
+}
+
 async function advanceActivityQueue() {
   const run = activityUi.run;
   if (!keepsQueue(run) || !state.voiceServer) return;
@@ -21376,7 +21403,9 @@ async function advanceActivityQueue() {
   if (!next) return;
   activityUi.advancedFrom = run.id;
   try {
-    await invoke("set_activity", { serverId: activityServerId(), activity: next });
+    const watch = mediaWatchOf(next);
+    if (watch) await invoke("set_media_watch", { serverId: state.voiceServer.id, watch });
+    else await invoke("set_activity", { serverId: activityServerId(), activity: next });
   } catch (e) {
     activityUi.advancedFrom = null;
     toast(String(e));
@@ -22212,6 +22241,9 @@ function renderActivityQueue(run, me) {
   if (field.placeholder !== ask) field.placeholder = ask;
   field.disabled = !joined;
   $("activity-queue-add").disabled = !joined;
+  const plex = $("activity-queue-plex");
+  plex.classList.toggle("hidden", run.kind !== "watch" || inDmCall());
+  plex.disabled = !joined;
   const skip = $("activity-queue-skip");
   skip.disabled = !items.length || !maySkipQueued(run, activityUi.queue, me);
   skip.classList.toggle("hidden", !items.length);
@@ -23537,6 +23569,7 @@ function openActivityPicker() {
     return;
   }
   const pinned = voicePinned();
+  activityUi.queueing = false;
   activityUi.pick = pinned ? pinnedPick(pinned) : PICKER_KINDS[0].key;
   activityUi.chip = null;
   activityUi.ytPick = null;
@@ -23555,8 +23588,8 @@ function paintActivityPickerFor(pinned) {
   modal.classList.toggle("pinned", Boolean(pinned));
   modal.classList.toggle("pinned-plex", pinned === "plex");
   const name = state.voiceServer && state.voiceServer.channelName;
-  $("activities-title").textContent = pinned && name ? name : t("ui.activities");
-  $("activities-sub").textContent = activityPickerIntro(pinned, name);
+  $("activities-title").textContent = activityUi.queueing ? t("ui.add-to-up-next") : pinned && name ? name : t("ui.activities");
+  $("activities-sub").textContent = activityUi.queueing ? t("ui.it-plays-for-everyone-when-the-queue-reaches-it") : activityPickerIntro(pinned, name);
 }
 
 function activityPickerIntro(pinned, name) {
@@ -23567,7 +23600,7 @@ function activityPickerIntro(pinned, name) {
 }
 
 function renderActivityPicker() {
-  paintActivityPickerFor(voicePinned());
+  paintActivityPickerFor(activityUi.queueing ? "plex" : voicePinned());
   const cards = $("activity-cards");
   cards.innerHTML = "";
   for (const kind of PICKER_KINDS) {
@@ -23599,7 +23632,7 @@ function renderActivityPicker() {
   const watching = pick === "watch";
   const source = watchSourceNow();
   $("activity-watch-sources").classList.toggle("hidden", !watching);
-  $("activity-watch-tabs").classList.toggle("hidden", inDmCall() || voicePinned() === "plex");
+  $("activity-watch-tabs").classList.toggle("hidden", inDmCall() || voicePinned() === "plex" || activityUi.queueing);
   for (const tab of $("activity-watch-tabs").querySelectorAll("[data-source]")) {
     tab.setAttribute("aria-selected", String(tab.dataset.source === source));
     tab.onclick = () => setWatchSource(tab.dataset.source);
@@ -23632,7 +23665,7 @@ function renderActivityPicker() {
     chips.appendChild(chip);
   }
   const starts = { watch: t("ui.start-watching"), listen: t("ui.start-listening"), trivia: t("ui.start-the-quiz") };
-  $("activity-start").textContent = starts[pick] || t("ui.start-game");
+  $("activity-start").textContent = activityUi.queueing ? t("ui.add-to-up-next") : starts[pick] || t("ui.start-game");
   if (watching && source === "plex") renderPlexPicker();
   if (watching && source === "youtube") renderYouTubePicker();
 }
@@ -23647,7 +23680,7 @@ function watchSourceKept() {
 
 function watchSourceNow() {
   if (inDmCall()) return "youtube";
-  if (voicePinned() === "plex") return "plex";
+  if (voicePinned() === "plex" || activityUi.queueing) return "plex";
   return activityUi.watchSource === "youtube" ? "youtube" : "plex";
 }
 
@@ -23859,10 +23892,14 @@ function pickedWatch(now, id) {
 }
 
 function initActivityUi() {
-  $("activity-cancel").onclick = hideModals;
+  $("activity-cancel").onclick = () => {
+    activityUi.queueing = false;
+    hideModals();
+  };
   $("activity-start").onclick = async () => {
     try {
-      await startActivity(pickedActivity());
+      if (activityUi.queueing) queuePickedPlex();
+      else await startActivity(pickedActivity());
     } catch (e) {
       toast(e.message || String(e));
     }
@@ -23939,6 +23976,7 @@ function initActivityUi() {
   $("activity-stream").onclick = openStreamMenu;
   watchStreamMenuClose();
   $("activity-queue-add").onclick = addToActivityQueue;
+  $("activity-queue-plex").onclick = openPlexQueuePicker;
   $("activity-queue-input").addEventListener("keydown", event => {
     if (event.key === "Enter") addToActivityQueue();
   });

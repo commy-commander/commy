@@ -213,6 +213,7 @@ later_fields! {
     activity_more = 20,
     activity_quiz = 21,
     call_quiz = 22,
+    queue_media = 23,
 }
 
 pub fn last_key() -> u16 {

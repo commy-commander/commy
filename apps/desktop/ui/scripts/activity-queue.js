@@ -27,6 +27,7 @@ function queueSourceFrom(text, allowLinks = true, listening = false) {
 function sourceIsValid(source, listening = false) {
   if (!source || typeof source !== "object") return false;
   if (source.youtube) return /^[A-Za-z0-9_-]{11}$/.test(String(source.youtube.video || ""));
+  if (source.plex) return !listening && Boolean(watchPlex(makeActivity("watch", "", 0, "", source))) && Boolean(source.plex.title);
   if (source.link) return listening ? isListenLink(source.link.url) : isVideoLink(source.link.url);
   if (source.attachment) {
     const att = source.attachment.attachment;
@@ -58,6 +59,40 @@ function queueFinishedChange(runId) {
 
 function queueLineupChange(queue) {
   return { queue: { lineup: { items: queue.items.slice(0, QUEUE_LINEUP_MAX).map(item => ({ ...item })) } } };
+}
+
+const QUEUE_MEDIA_STAND_IN = { link: { url: "" } };
+
+function queuedMedia(source) {
+  const plex = source && source.plex;
+  return plex ? { provider: PLEX_PROVIDER, library: plex.library, item: plex.item, title: plex.title } : null;
+}
+
+function queuedSourceOf(source, media) {
+  if (!media) return source;
+  return media.provider === PLEX_PROVIDER ? watchPlexSource(media.library, media.item, media.title) : QUEUE_MEDIA_STAND_IN;
+}
+
+function queueItemToWire(item) {
+  const media = queuedMedia(item.source);
+  return media ? { ...item, source: QUEUE_MEDIA_STAND_IN, media } : { ...item };
+}
+
+function queueChangeToWire(change) {
+  const kind = queueChangeKind(change);
+  if (kind === "lineup") return { lineup: { items: (change.lineup.items || []).map(queueItemToWire) } };
+  const media = kind === "add" ? queuedMedia(change.add.source) : null;
+  return media ? { add: { ...change.add, source: QUEUE_MEDIA_STAND_IN, media } } : change;
+}
+
+function queueChangeFromWire(change) {
+  const kind = queueChangeKind(change);
+  const body = kind ? change[kind] : null;
+  if (!body || typeof body !== "object") return change;
+  const unwrap = ({ media, ...rest }) => ({ ...rest, source: queuedSourceOf(rest.source, media) });
+  if (kind === "lineup") return { lineup: { items: (Array.isArray(body.items) ? body.items : []).map(item => (item && typeof item === "object" ? unwrap(item) : item)) } };
+  if (kind === "add") return { add: unwrap(body) };
+  return change;
 }
 
 function queueItemFromWire(item, listening = false) {
@@ -170,6 +205,7 @@ function firstEndOf(endedRun, run) {
 function queueItemLabel(item) {
   if (item.title) return item.title;
   if (item.source && item.source.youtube) return t("ui.youtube-video");
+  if (item.source && item.source.plex) return item.source.plex.title || t("ui.video-2");
   if (item.source && item.source.link) {
     const file = String(item.source.link.url).split(/[?#]/)[0].split("/").pop();
     try {
@@ -186,7 +222,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_RELEASE_MS, DUCK_SETTLE_MS, FULL_VOLUME, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
     freshQueue, cleanQueueTitle, queueSourceFrom, sourceIsValid, sameSource,
-    queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire,
+    queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire, queueChangeToWire, queueChangeFromWire,
     mayRemoveQueued, maySkipQueued, queueChangeKind, applyQueueChange, nextQueuedActivity, continuesQueue, queueAfterHead,
     carriedParticipants, someoneElseSpeaking, duckedVolume, queueItemLabel,
   };

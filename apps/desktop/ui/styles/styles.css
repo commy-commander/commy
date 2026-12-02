@@ -8102,6 +8102,9 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .activity-queue-head input { flex: 1; min-width: 0; height: 30px; }
 .activity-queue-head .btn-small { flex-shrink: 0; }
 .activity-queue-head .vp-pill { flex-shrink: 0; min-width: 56px; height: 28px; }
+html[data-fit="slim"] .activity-queue { max-height: 260px; }
+html[data-fit="slim"] .activity-queue-head { height: auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+html[data-fit="slim"] .activity-queue-head input { flex: 1 1 60%; }
 .activity-queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; }
 .activity-queue-item { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--bg-mid); flex-shrink: 0; }
 .activity-queue-thumb { width: 52px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden; background: #000; color: var(--text-muted); }

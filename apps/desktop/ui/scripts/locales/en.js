@@ -3210,6 +3210,8 @@ const LOCALE_EN = {
   "ui.only-the-starter-or-whoever-added-this": "Only the person who started or whoever added this one can skip it",
   "ui.nothing-is-queued": "Nothing is queued",
   "ui.up-next": "Up next",
+  "ui.add-to-up-next": "Add to Up next",
+  "ui.it-plays-for-everyone-when-the-queue-reaches-it": "It plays for everyone when the queue gets to it.",
   "ui.queue-empty-hint": "Add a link and it plays when this one ends.",
   "ui.add-a-youtube-link-to-the-queue": "Add a YouTube link to the queue",
   "ui.skip": "Skip",

@@ -9,11 +9,11 @@ Object.assign(globalThis, activities);
 const {
   QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_SETTLE_MS, FULL_VOLUME, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
   freshQueue, cleanQueueTitle, queueSourceFrom, sourceIsValid, sameSource,
-  queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire,
+  queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire, queueChangeToWire, queueChangeFromWire,
   mayRemoveQueued, maySkipQueued, applyQueueChange, nextQueuedActivity, continuesQueue, queueAfterHead,
   carriedParticipants, someoneElseSpeaking, duckedVolume, queueItemLabel,
 } = require("../scripts/activity-queue.js");
-const { makeActivity, newActivityRun, watchYouTubeSource, applyActivityInput } = activities;
+const { makeActivity, newActivityRun, watchYouTubeSource, applyActivityInput, watchPlexSource, mediaWatchOf, mediaActivity } = activities;
 
 const NOW = Date.parse("2026-11-26T12:00:00Z");
 const SONG = "dQw4w9WgXcQ";
@@ -179,4 +179,45 @@ test("a player that reached the end stays there until someone plays or seeks aft
   assert.equal(holdsAtEnd(5000, { playing: false, position: 56, at: 6000 }), false, "the starter's pause at the end comes after it");
   assert.equal(holdsAtEnd(5000, { playing: true, position: 0, at: 9000 }), false, "someone plays it again");
   assert.equal(holdsAtEnd(5000, { playing: true, position: 0, at: null }), true);
+});
+
+test("a Plex title queues behind a watch and goes on the wire as a stand-in link with its media", () => {
+  const run = watching();
+  const queue = freshQueue();
+  const film = watchPlexSource("5f2c9e1a7b", "41", "Night Train");
+  const add = queueAddChange(film, "Night Train").queue;
+  assert.equal(applyQueueChange(run, queue, add, "guest", true).ok, true);
+  assert.equal(queueItemLabel(queue.items[0]), "Night Train");
+  const wire = queueChangeToWire(add);
+  assert.deepEqual(wire, { add: { source: { link: { url: "" } }, title: "Night Train", media: { provider: "plex", library: "5f2c9e1a7b", item: "41", title: "Night Train" } } });
+  assert.deepEqual(queueChangeFromWire(wire), add);
+  const lineup = queueLineupChange(queue).queue;
+  const heard = queueChangeFromWire(JSON.parse(JSON.stringify(queueChangeToWire(lineup))));
+  assert.equal(heard.lineup.items[0].media, undefined);
+  const copy = freshQueue();
+  assert.equal(applyQueueChange(run, copy, heard, "host", false).ok, true);
+  assert.deepEqual(copy.items, queue.items);
+  const plain = queueAddChange(watchYouTubeSource(OTHER)).queue;
+  assert.equal(queueChangeToWire(plain), plain);
+  assert.deepEqual(queueChangeFromWire({ add: { ...plain.add, media: null } }), plain);
+});
+
+test("a queued Plex title starts as a media watch and carries the queue on", () => {
+  const run = watching();
+  const queue = freshQueue();
+  applyQueueChange(run, queue, queueAddChange(watchPlexSource("5f2c9e1a7b", "41", "Night Train"), "Night Train").queue, "guest", true);
+  const next = nextQueuedActivity(queue, run, NOW, "run-2");
+  const watch = mediaWatchOf(next);
+  assert.deepEqual(watch.media, { provider: "plex", library: "5f2c9e1a7b", item: "41", title: "Night Train" });
+  assert.equal(watch.starter, "host");
+  assert.equal(continuesQueue(run, queue, mediaActivity(watch)), true);
+});
+
+test("a Plex title is turned away from a listening run and an unknown provider plays nothing", () => {
+  const run = newActivityRun(makeActivity("listen", "host", NOW, "run-1", watchYouTubeSource(SONG)));
+  const add = queueAddChange(watchPlexSource("5f2c9e1a7b", "41", "Night Train"), "Night Train").queue;
+  assert.equal(applyQueueChange(run, freshQueue(), add, "host", true).ok, false);
+  const other = queueChangeFromWire({ add: { source: { link: { url: "" } }, title: "x", media: { provider: "other", library: "a", item: "b", title: "x" } } });
+  assert.equal(sourceIsValid(other.add.source), false);
+  assert.equal(sourceIsValid(watchPlexSource("5f2c9e1a7b", "4 1", "Night Train")), false);
 });
