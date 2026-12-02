@@ -56,6 +56,16 @@ pub fn parked_in_afk(state: &ServerState, channel: ChannelId) -> bool {
     state.server.afk_channel() == Some(channel)
 }
 
+pub const CAMERA_OFF_WHILE_AFK: &str = "You're AFK. Join another voice room to turn your camera on.";
+
+pub fn camera_allowed(state: &ServerState, channel: ChannelId) -> Result<(), &'static str> {
+    if parked_in_afk(state, channel) {
+        Err(CAMERA_OFF_WHILE_AFK)
+    } else {
+        Ok(())
+    }
+}
+
 pub fn shown_voice_flags(state: &ServerState, user: UserId) -> (bool, bool) {
     let parked = state.voice_states.get(&user).is_some_and(|channel| parked_in_afk(state, *channel));
     if parked {
@@ -148,6 +158,16 @@ mod tests {
         state.apply(ServerEvent::AfkChannelSet { server, channel: None }).unwrap();
         sit(&mut state, afk, false);
         assert_eq!(shown_voice_flags(&state, me), (false, false), "with AFK turned off the room is an ordinary voice room");
+    }
+
+    #[test]
+    fn the_camera_stays_off_in_the_afk_room() {
+        let (mut state, _, general, afk) = hangout();
+        assert_eq!(camera_allowed(&state, afk), Err(CAMERA_OFF_WHILE_AFK));
+        assert_eq!(camera_allowed(&state, general), Ok(()));
+        let server = state.server.id;
+        state.apply(ServerEvent::AfkChannelSet { server, channel: None }).unwrap();
+        assert_eq!(camera_allowed(&state, afk), Ok(()), "with AFK turned off the room is an ordinary voice room");
     }
 
     #[test]

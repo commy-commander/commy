@@ -55,6 +55,8 @@ Change them only together with the tests named at the end.
   member joins another room. `VoiceState` keeps carrying those own settings;
   every app shows anyone in the AFK room as muted and deafened
   (`commy_view::afk::shown_voice_flags`), so no wire field changes.
+  The camera turns off on reaching the AFK room and can't be turned on there
+  (`commy_view::afk::camera_allowed`).
 
 ## Joining waits for a current server
 

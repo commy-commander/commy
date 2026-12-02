@@ -465,6 +465,7 @@ test("in the AFK room the mic and deafen keys show off and say AFK, even with ho
   assert.deepEqual(roomKeyState("mic", { ...afk, talk: true }), roomKeyState("mic", afk));
   assert.deepEqual(roomKeyState("mic", { ...afk, hand: { raised: false } }), roomKeyState("mic", afk));
   assert.deepEqual(roomKeyState("deafen", afk), { down: true, icon: "headphone-off", label: "Deafened while AFK" });
+  assert.deepEqual(roomKeyState("camera", { ...afk, camera: true }), { down: false, off: true, on: false, icon: "video-off", label: "Camera is off while AFK" });
   assert.equal(roomKeyState("mic", { muted: false }).label, "Mute");
   assert.ok(glue.includes("...myVoice(),"));
 });

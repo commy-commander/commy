@@ -123,6 +123,9 @@ impl Session {
             return self.start_call_camera(feed).await;
         }
         let (channel, _) = self.voice_here(server).ok_or("join a voice channel first")?;
+        if feed == Feed::Camera {
+            self.read_state(server, |state, _| commy_view::afk::camera_allowed(state, channel).map_err(String::from))?;
+        }
         let payload = self.client.borrow().act(server, |_, me, _, _| Ok(announce(feed, me.user, channel, true)))?;
         let generation = self.open_share(feed, server, channel);
         self.send_voice(server, &payload).await;

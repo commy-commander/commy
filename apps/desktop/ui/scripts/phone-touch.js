@@ -374,6 +374,7 @@ function signalWord(quality) {
 function roomKeyState(id, voice = {}) {
   if (id === "mic" && voice.afk) return { down: true, icon: "mic-off", label: t("ui.muted-while-afk"), word: t("ui.dock.afk") };
   if (id === "deafen" && voice.afk) return { down: true, icon: "headphone-off", label: t("ui.deafened-while-afk") };
+  if (id === "camera" && voice.afk) return { down: false, off: true, on: false, icon: "video-off", label: t("ui.camera-off-while-afk") };
   if (id === "mic" && voice.hand) {
     const word = voice.hand.raised ? t("ui.lower-hand") : t("ui.raise-hand");
     return { down: Boolean(voice.hand.raised), mode: "hand", icon: "hand", label: word, word };

@@ -6530,6 +6530,10 @@ function saveCallCorner(corner) {
 
 async function startCamera() {
   if (!state.voiceServer || cam.pipe) return;
+  if (myVoice().afk) {
+    toast(t("ui.camera-off-while-afk-join"));
+    return;
+  }
   if (state.voiceServer.call && !inDmCall()) return;
   let stream;
   try {
@@ -6676,6 +6680,12 @@ async function stopCamera() {
   }
   renderVoicePanel();
   if (state.currentServer) await refreshCurrentServer();
+}
+
+async function turnCameraOffForAfk() {
+  if (!state.cameraOn || !myVoice().afk) return;
+  await stopCamera();
+  toast(t("ui.camera-turned-off-for-afk"));
 }
 
 function callChannelHere() {
@@ -20903,7 +20913,7 @@ function renderVoicePanel() {
 
   $("vp-camera-icon").replaceChildren(svgIcon(state.cameraOn ? "camera" : "cameraOff", 18));
   $("vp-camera").classList.toggle("active", Boolean(state.cameraOn));
-  $("vp-camera").title = state.cameraOn ? t("ui.turn-off-camera-2") : t("ui.turn-on-camera");
+  $("vp-camera").title = myVoice().afk ? t("ui.camera-off-while-afk") : state.cameraOn ? t("ui.turn-off-camera-2") : t("ui.turn-on-camera");
   renderCamGrid();
 
   renderVoicePanelActivity();
@@ -26646,6 +26656,7 @@ async function toggleVoice(channel, back = false) {
     if (!leaving || !voiceRoom.left) toast(leaving ? t("ui.disconnected-from-voice") : back ? t("ui.back-in", { value: channelTextName(channel.name) }) : isStageChannel(channel) ? t("ui.joined-the-stage", { value: channelShownName(channel) }) : joinedVoiceWords(channelShownName(channel), isAfkRoom(channel)));
     if (leaving) playSound("leave");
     else playJoinCue(state.currentServer, [state.user.id]);
+    await turnCameraOffForAfk();
     renderShareButton();
     await selectServer(state.currentServer.id);
   } catch (e) {
@@ -29314,9 +29325,17 @@ function wireEvents() {
       renderChannels();
     });
     window.__TAURI__.event.listen("voice-filter-held", event => onVoiceFilterHeld(event.payload));
+    window.__TAURI__.event.listen("camera-off-afk", () => {
+      if (!state.cameraOn) return;
+      stopCameraTracks();
+      state.cameraOn = false;
+      toast(t("ui.camera-turned-off-for-afk"));
+      renderVoicePanel();
+    });
     window.__TAURI__.event.listen("voice-afk", event => {
       const { channel, afk } = event.payload || {};
       state.voiceAfk = channel ? { channel, afk: Boolean(afk) } : null;
+      turnCameraOffForAfk();
       renderUserPanel();
       renderVoicePanel();
       if (state.currentServer) renderChannels();
@@ -29464,6 +29483,7 @@ function wireEvents() {
         toast(t("ui.a-moderator-moved-you-to", { value: name || "another channel" }));
         state.voiceChannelId = channel;
         if (state.voiceServer && state.voiceServer.id === server && name) state.voiceServer.channelName = name;
+        turnCameraOffForAfk();
       }
       renderVoicePanel();
       if (state.currentServer && state.currentServer.id === server) await refreshCurrentServer();
@@ -29483,6 +29503,7 @@ function wireEvents() {
       const { server, channel, name } = event.payload || {};
       toast(t("ui.you-were-moved-to-afk-for-inactivity"));
       if (channel) state.voiceChannelId = channel;
+      turnCameraOffForAfk();
       if (name && state.voiceServer && state.voiceServer.id === server) state.voiceServer.channelName = name;
       renderVoicePanel();
       if (state.currentServer && state.currentServer.id === server) await refreshCurrentServer();

@@ -53,3 +53,15 @@ test("every way to toggle your mic or headset refuses while AFK and every key an
   assert.doesNotMatch(app, /setIcon\(\$\("(?:phone-voice|mute|deafen)-(?:mute|deafen|btn)"\), state\.voice\./);
   assert.match(app, /afkChannel: state\.currentServer\.afk_channel \|\| null/);
 });
+
+test("the camera turns off on reaching the AFK room by any road and can't be turned on there", () => {
+  assert.match(app, /async function startCamera\(\) \{\n  if \(!state\.voiceServer \|\| cam\.pipe\) return;\n  if \(myVoice\(\)\.afk\) \{/);
+  assert.match(app, /async function turnCameraOffForAfk\(\) \{\n  if \(!state\.cameraOn \|\| !myVoice\(\)\.afk\) return;\n  await stopCamera\(\);/);
+  for (const road of ['listen("voice-afk"', 'listen("afk-moved"', 'listen("voice-moved"']) {
+    const from = app.indexOf(road);
+    assert.ok(from > 0, road);
+    assert.ok(app.slice(from, app.indexOf("});", app.indexOf("turnCameraOffForAfk", from)) + 3).includes("turnCameraOffForAfk()"), road);
+  }
+  assert.match(app, /playJoinCue\(state\.currentServer, \[state\.user\.id\]\);\n    await turnCameraOffForAfk\(\);/);
+  assert.match(app, /listen\("camera-off-afk"/);
+});

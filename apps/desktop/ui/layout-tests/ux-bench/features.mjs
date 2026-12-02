@@ -333,6 +333,14 @@ export const FEATURES = [
     wide: [{ tap: AFK_ROOM }, { wait: 2500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Muted while AFK" }, { see: AFK_LOCKED }, { see: "Muted while AFK" }, { tap: "General" }, { wait: 2500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
   },
   {
+    id: "afk-camera-off",
+    prs: [694],
+    about: "Turn the camera on in General, join the AFK room and the camera turns itself off and can't be turned back on there",
+    start: "new-server",
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: AFK_ROOM }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { wait: 2500 }, { tap: "More" }, { tap: "Camera" }, { see: "You're AFK. Join another voice room to turn your camera on." }],
+    wide: [{ tap: "General" }, { wait: 2500 }, { tap: "Turn On Camera" }, { see: "Turn Off Camera" }, { tap: AFK_ROOM }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { see: "Camera is off while AFK" }, { tap: "Camera is off while AFK" }, { see: "You're AFK. Join another voice room to turn your camera on." }, { see: "Camera is off while AFK" }],
+  },
+  {
     id: "friend-rename",
     prs: [621],
     about: "A friend changes their name, and the new name shows in your messages",

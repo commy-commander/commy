@@ -2827,6 +2827,7 @@ async fn start_camera(
     }
     let profile = current_profile(&app)?;
     let channel = active_voice_channel(&app).ok_or("join a voice channel first")?;
+    app.servers.lock_or_recover().get(&sid).map_or(Ok(()), |state| view::afk::camera_allowed(state, channel))?;
     *app.camera.lock_or_recover() = Some(CameraSession::new(sid, channel));
     apply_and_broadcast(
         &app,
@@ -8071,6 +8072,21 @@ fn refresh_forced_voice(app: &App, handle: &tauri::AppHandle) {
     if was_afk != afk {
         let _ = handle.emit("voice-afk", afk_payload(session, afk));
     }
+    if afk && app.camera.lock_or_recover().is_some() {
+        let handle = handle.clone();
+        account_session::spawn(async move { stop_camera_for_afk(&handle).await });
+    }
+}
+
+async fn stop_camera_for_afk(handle: &tauri::AppHandle) {
+    let app = handle.state::<App>();
+    let Some(session) = app.camera.lock_or_recover().take() else { return };
+    let Ok(profile) = current_profile(&app) else { return };
+    let off = ServerEvent::CameraState { user: profile.id, channel: session.channel, active: false };
+    if let Err(e) = apply_and_broadcast(&app, handle, session.server, off).await {
+        tracing::warn!("turning the camera off for AFK: {e}");
+    }
+    let _ = handle.emit("camera-off-afk", ());
 }
 
 fn afk_payload(session: Option<(ServerId, ChannelId)>, afk: bool) -> serde_json::Value {
