@@ -12,6 +12,7 @@ const STUDIO_HOME_WORDS = { "Server Rules": "Rules", "Text Channels": "Text chan
 
 const studioPhone = {
   tab: "home",
+  watchRoom: { full: false, mini: false, sheet: false },
   lastServer: null,
   centres: [],
   centre: 0,
@@ -725,6 +726,7 @@ function syncPhoneTab() {
   paintChatHeader();
   syncRoomMode();
   syncStreamFull();
+  syncPhoneWatchRoom();
 }
 
 const HELD_COPY_ROOM = 23;
@@ -1848,7 +1850,6 @@ function watchStudioPhone() {
     placeActivityPanel();
     syncPhoneWatching();
   });
-  $("activity-panel").addEventListener("pointerdown", showPhoneWatchTools, { capture: true, passive: true });
   watch(document.documentElement, { attributes: true, attributeFilter: ["data-fit"] }, () => setTimeout(placeActivityPanel));
   watch($("video-label"), { childList: true, characterData: true, subtree: true }, paintWatch);
   watch($("messages"), { childList: true }, paintWatch);
@@ -2804,32 +2805,49 @@ function syncPhoneWatching() {
   const on = phoneWatching() && (studioSlim() || root.classList.contains("phone-watching"));
   if (root.classList.contains("phone-watching") !== on) root.classList.toggle("phone-watching", on);
   syncPhoneWatchSide(on && phoneSideways() && phoneWatchingTogether());
+  syncPhoneWatchTurned(on && !phoneSideways() && phoneWatchingTogether() && watchUi.turned);
+  syncPhoneWatchRoom();
   if (on && phoneSideways() && studioSlim() && phoneWatchingStream() && phonePane() === "chat" && !$("app").classList.contains("pt-stream-full")) {
     $("app").classList.add("pt-stream-full");
     syncStreamFull();
   }
 }
 
-const PHONE_WATCH_TOOLS_MS = 3500;
-let phoneWatchToolsTimer = 0;
-
 function syncPhoneWatchSide(side) {
   const panel = $("activity-panel");
-  if (panel.classList.contains("pt-watch-side") === side) return;
-  panel.classList.toggle("pt-watch-side", side);
-  if (side) showPhoneWatchTools();
-  else {
-    clearTimeout(phoneWatchToolsTimer);
-    panel.classList.remove("pt-watch-tools");
-  }
+  if (panel.classList.contains("pt-watch-side") !== side) panel.classList.toggle("pt-watch-side", side);
+  if (side) dropWatchTurn();
 }
 
-function showPhoneWatchTools() {
+function syncPhoneWatchTurned(turned) {
   const panel = $("activity-panel");
-  if (!panel.classList.contains("pt-watch-side")) return;
-  panel.classList.add("pt-watch-tools");
-  clearTimeout(phoneWatchToolsTimer);
-  phoneWatchToolsTimer = setTimeout(() => panel.classList.remove("pt-watch-tools"), PHONE_WATCH_TOOLS_MS);
+  if (panel.classList.contains("pt-watch-turned") !== turned) panel.classList.toggle("pt-watch-turned", turned);
+}
+
+function phoneWatchRoomNow() {
+  const panel = $("activity-panel");
+  const docks = studioSlim() && panel.classList.contains("watch-view") && !panel.classList.contains("hidden");
+  const mini = panel.classList.contains("mini");
+  return { full: docks && !mini, mini: docks && mini, sheet: $("app").classList.contains("pt-voice-open") };
+}
+
+function syncPhoneWatchRoom() {
+  const panel = $("activity-panel");
+  const now = phoneWatchRoomNow();
+  const step = watchRoomStep(studioPhone.watchRoom, now);
+  studioPhone.watchRoom = now;
+  const wide = panel.classList.contains("pt-watch-side") || panel.classList.contains("pt-watch-turned");
+  $("app").classList.toggle("pt-watch-docked", now.full && now.sheet && !wide);
+  if (step === "open-room") openWatchRoomSheet();
+  else if (step === "close-room") closeSheets();
+  else if (step === "shrink") toggleActivityPanel(false);
+  else if (step === "expand") toggleActivityPanel(true);
+}
+
+function openWatchRoomSheet() {
+  if (!state.voiceChannelId) return;
+  if (phonePane() === "list") openSheet("pt-voice-open");
+  else backToRoom();
 }
 
 function phoneSideways() {

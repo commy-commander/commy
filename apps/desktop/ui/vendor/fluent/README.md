@@ -4,7 +4,7 @@ The app draws its icons from Microsoft's Fluent UI System Icons. Each icon is ke
 
 | File | Source | SHA-256 |
 | --- | --- | --- |
-| `icons.js` | npm `@fluentui/svg-icons@1.1.300`, 24 px, weights `regular` and `filled` | `ce25df7fcb4e951b46896e1349470f74d56eb5ed8582c9e76e58df550033b4f6` |
+| `icons.js` | npm `@fluentui/svg-icons@1.1.300`, 24 px, weights `regular` and `filled` | `405dcc66d9c7c8e34b20415f07cf5d2051d3ad9770b9e9ecc5f32b1911debfbf` |
 
 Licensed under the MIT License (`LICENSE`).
 

@@ -1,0 +1,132 @@
+const WATCH_SKIP_SECS = 10;
+const WATCH_TOOLS_REST_MS = 3500;
+const WATCH_START_FULL_KEY = "commy.watch.start-full";
+const WATCH_SHEET_PAGES = ["main", "quality", "audio", "captions"];
+
+function watchClock(seconds) {
+  const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = String(whole % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}` : `${minutes}:${secs}`;
+}
+
+function watchLength(duration) {
+  return Number.isFinite(duration) && duration > 0 ? duration : 0;
+}
+
+function watchTimeLine(position, duration) {
+  const length = watchLength(duration);
+  return length ? `${watchClock(Math.min(position, length))} / ${watchClock(length)}` : watchClock(position);
+}
+
+function watchShare(position, duration) {
+  const length = watchLength(duration);
+  if (!length || !Number.isFinite(position)) return 0;
+  return Math.min(1, Math.max(0, position / length));
+}
+
+function watchBufferedShare(ranges, position, duration) {
+  const length = watchLength(duration);
+  if (!length) return 0;
+  const around = (ranges || []).find(([start, end]) => position >= start - 0.5 && position <= end + 0.5);
+  return around ? watchShare(Math.max(around[1], position), length) : watchShare(position, length);
+}
+
+function watchSkipTarget(position, step, duration) {
+  const length = watchLength(duration);
+  const next = Math.max(0, (Number.isFinite(position) ? position : 0) + step);
+  return length ? Math.min(next, Math.max(0, length - 0.25)) : next;
+}
+
+function watchScrubShare(point, box, turned) {
+  const along = turned ? (point.y - box.top) / (box.height || 1) : (point.x - box.left) / (box.width || 1);
+  return Math.min(1, Math.max(0, along));
+}
+
+function watchScrubTarget(share, duration) {
+  const length = watchLength(duration);
+  return length ? Math.min(Math.max(0, length - 0.25), Math.max(0, share) * length) : 0;
+}
+
+function watchKeyStep(key) {
+  if (key === "ArrowLeft") return -WATCH_SKIP_SECS;
+  if (key === "ArrowRight") return WATCH_SKIP_SECS;
+  return 0;
+}
+
+function watchToolsStay({ playing, scrubbing, sheet }) {
+  return !playing || Boolean(scrubbing) || Boolean(sheet);
+}
+
+function watchPlayerDraws(kind, sourceKind) {
+  return kind === "watch" && Boolean(sourceKind) && sourceKind !== "youtube";
+}
+
+function watchSourceWord(sourceKind) {
+  if (sourceKind === "plex") return t("ui.plex");
+  if (sourceKind === "youtube") return t("ui.youtube");
+  if (sourceKind === "attachment") return t("ui.watch.file");
+  if (sourceKind === "link") return t("ui.watch.link");
+  return "";
+}
+
+function watchersLine(count, listening) {
+  if (listening) return count === 1 ? t("ui.watch.listening.one") : t("ui.watch.listening.many", { count });
+  return count === 1 ? t("ui.watch.watching.one") : t("ui.watch.watching.many", { count });
+}
+
+function watchPlayWord(playing) {
+  return playing ? t("ui.watch.pause-for-everyone") : t("ui.watch.play-for-everyone");
+}
+
+function watchStartsFull(stored) {
+  return stored === "on";
+}
+
+function watchRoomStep(was, now) {
+  if (now.full && !was.full && !now.sheet) return "open-room";
+  if (!now.full && was.full && now.mini && now.sheet) return "close-room";
+  if (!now.sheet && was.sheet && now.full && was.full) return "shrink";
+  if (now.sheet && !was.sheet && now.mini && was.mini) return "expand";
+  return "stay";
+}
+
+function watchPickedTrack(tracks) {
+  return (tracks || []).find(track => track.picked) || null;
+}
+
+function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, subtitles = 0, audioTracks = 0 }) {
+  const mine = [];
+  if (plex) mine.push("quality");
+  if (plex && subtitles > 0) mine.push("captions");
+  if (plex && audioTracks > 1) mine.push("audio");
+  if (!phone && !youtube) mine.push("volume");
+  mine.push("duck");
+  if (phone && drawn) mine.push("start-full");
+  if (canPip) mine.push("pip");
+  const shared = plex && pinned && joined ? ["autoplay"] : [];
+  return { mine, shared };
+}
+
+function watchMoreRows({ joined, starter, pinned, mayEnd, youtube, drawn, canPip, canFull, headShown }) {
+  const rows = [];
+  if (!drawn) rows.push("settings");
+  if (!drawn && canFull) rows.push("full");
+  if (youtube) rows.push("open-youtube");
+  if (drawn && canPip) rows.push("pip");
+  const ending = [];
+  if (!headShown && joined && !pinned && !starter) ending.push("leave");
+  if (!headShown && mayEnd) ending.push("end");
+  if (rows.length && ending.length) rows.push("sep");
+  return [...rows, ...ending];
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES,
+    watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
+    watchToolsStay, watchPlayerDraws, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
+    watchPickedTrack, watchSheetRows, watchMoreRows,
+  };
+}

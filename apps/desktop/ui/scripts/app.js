@@ -8492,7 +8492,7 @@ function closeContextMenus() {
 function closeFloating(except) {
   if (except !== "profile-pop") closeDurations();
   if (except !== "conn-pop" && connTimer) closeConnPop();
-  for (const id of ["profile-pop", "avatar-menu", "banner-menu", "server-avatar-menu", "emoji-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "soundboard-pop", "member-menu", "room-member-menu", "stream-menu", "vp-more-menu", "msg-menu", "remind-pop", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "fp-menu", "composer-menu", "text-style-pop", "game-pop"]) {
+  for (const id of ["profile-pop", "avatar-menu", "banner-menu", "server-avatar-menu", "emoji-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "soundboard-pop", "member-menu", "room-member-menu", "watch-menu", "vp-more-menu", "msg-menu", "remind-pop", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "fp-menu", "composer-menu", "text-style-pop", "game-pop"]) {
     if (id !== except) $(id).classList.add("hidden");
   }
   if (except !== "channel-notify-menu") closeChannelNotifyMenu();
@@ -21551,13 +21551,7 @@ function leaveActivityFull() {
 }
 
 function paintActivityFull() {
-  const on = activityFullOn();
-  const btn = $("activity-full");
-  const word = on ? t("ui.leave-full-screen") : t("ui.full-screen");
-  btn.replaceChildren(svgIcon(on ? "collapse" : "fullscreen", 16));
-  btn.title = word;
-  btn.setAttribute("aria-label", word);
-  btn.setAttribute("aria-pressed", String(on));
+  paintWatchFull();
   if (voiceRoom.open) fitVoiceRoomDock();
 }
 
@@ -21731,8 +21725,7 @@ function renderActivityPanel() {
   panel.classList.toggle("hidden", !shown && !mini);
   panel.classList.toggle("mini", mini);
   panel.classList.toggle("idle", idle);
-  $("activity-expand").classList.toggle("hidden", !mini);
-  $("activity-full").classList.toggle("hidden", mini || !activityFullFits());
+  panel.classList.toggle("watch-view", idle ? voicePinned() !== "listen" : Boolean(run) && run.kind === "watch");
   if (!shown && activityFullOn()) leaveActivityFull();
   if (!shown && !mini) return;
   $("activity-idle").classList.toggle("hidden", !idle);
@@ -22056,21 +22049,18 @@ function renderActivityWatch(run, me) {
   paintWatchTitle(youtube && activityUi.yt.title ? activityUi.yt.title : watchTitle(run.activity));
   $("activity-video").classList.toggle("hidden", youtube);
   $("activity-youtube").classList.toggle("hidden", !youtube);
-  $("activity-watch-open").classList.toggle("hidden", !youtube);
   $("activity-queue").classList.remove("hidden");
   renderActivityAutoplay(run, me, kind);
   renderActivityQueue(run, me);
   if (youtube) renderActivityYouTube(run, me);
-  else if (kind === "plex") {
-    $("activity-video").controls = isParticipant(run, me);
-    loadPlexVideo(run, watchPlex(run.activity));
-  } else {
+  else if (kind === "plex") loadPlexVideo(run, watchPlex(run.activity));
+  else {
     const blocked = kind === "link" && inBrowserApp();
-    $("activity-video").controls = isParticipant(run, me);
     if (!blocked) loadActivityVideo(run);
     showActivityScreenNote(blocked ? webDirectNote(run.kind === "listen") : "", false);
   }
   renderActivitySyncLabel(run);
+  renderWatchRoom(run, me);
 }
 
 function renderActivityAutoplay(run, me, kind) {
@@ -22219,14 +22209,16 @@ function queueRow(run, item, me) {
     thumb.appendChild(svgIcon("movie", 16));
   }
   const text = el("span", "activity-queue-text");
-  text.append(el("span", "activity-queue-name", queueItemLabel(item)), el("span", "activity-queue-by", t("ui.added-by", { value: activityMemberName(item.by) })));
+  const from = watchSourceWord(Object.keys(item.source || {})[0]);
+  const by = t("ui.added-by", { value: activityMemberName(item.by) });
+  text.append(el("span", "activity-queue-name", queueItemLabel(item)), el("span", "activity-queue-by", from ? `${from} \u00B7 ${by}` : by));
   row.append(thumb, text);
   if (mayRemoveQueued(run, item, me)) {
     const remove = el("button", "icon-btn activity-queue-remove");
     remove.type = "button";
     remove.title = t("ui.remove-from-queue");
     remove.setAttribute("aria-label", t("ui.remove-from-queue"));
-    remove.appendChild(svgIcon("close", 14));
+    remove.appendChild(svgIcon("close", 18));
     remove.onclick = () => changeQueue(queueRemoveChange(item.slot));
     row.appendChild(remove);
   }
@@ -22246,14 +22238,9 @@ function renderActivityQueue(run, me) {
   plex.disabled = !joined;
   const skip = $("activity-queue-skip");
   skip.disabled = !items.length || !maySkipQueued(run, activityUi.queue, me);
-  skip.classList.toggle("hidden", !items.length);
+  $("activity-queue-count").textContent = items.length ? String(items.length) : "";
   $("activity-queue-list").replaceChildren(...items.map(item => queueRow(run, item, me)));
   $("activity-queue-empty").classList.toggle("hidden", items.length > 0);
-  const duck = $("activity-duck");
-  duck.replaceChildren(svgIcon("speaker", 16));
-  duck.classList.toggle("on", activityUi.duck.on);
-  duck.setAttribute("aria-pressed", String(activityUi.duck.on));
-  setIcon($("activity-expand"), "expand", 16);
 }
 
 function showActivityScreenNote(text, asking, ask = "youtube") {
@@ -22403,7 +22390,7 @@ function untapWatchSound() {
 }
 
 function showPlexState(view) {
-  paintStreamKey();
+  paintWatchStream();
   if (view.needsSignIn) return showActivityScreenNote(t("ui.sign-in-with-plex-to-watch"), true, "plex");
   showActivityScreenNote(view.error || "", false, "retry");
 }
@@ -22488,53 +22475,6 @@ function resumeAfterPicker() {
   syncActivityVideo();
 }
 
-function watchStreamMenuClose() {
-  new MutationObserver(() => {
-    const hold = activityUi.pickerHold;
-    if (!hold || hold.reloading || !$("stream-menu").classList.contains("hidden")) return;
-    resumeAfterPicker();
-  }).observe($("stream-menu"), { attributes: true, attributeFilter: ["class"] });
-}
-
-function openStreamMenu() {
-  const menu = $("stream-menu");
-  if (!menu.classList.contains("hidden")) return closeFloating();
-  closeFloating();
-  holdForPicker();
-  const view = activityUi.plex;
-  menu.replaceChildren(el("div", "ctx-title", t("ui.quality")));
-  const { item, sep } = contextMenuBuilder(menu);
-  const picked = plexQuality().id;
-  for (const quality of PLEX_QUALITIES) item(plexQualityLabel(quality), () => quality.id === picked || choosePlexQuality(quality.id), "ctx-check" + (quality.id === picked ? " checked" : ""));
-  if (view.audio.length > 1) {
-    sep();
-    menu.appendChild(el("div", "ctx-title", t("ui.audio-track")));
-    for (const track of view.audio) item(track.label, () => track.picked || reloadPlexVideo({ audio: track.id }), "ctx-check" + (track.picked ? " checked" : ""));
-  }
-  if (view.subtitles.length) {
-    sep();
-    menu.appendChild(el("div", "ctx-title", t("ui.subtitles")));
-    const none = !view.subtitles.some(track => track.picked);
-    item(t("ui.off"), () => none || reloadPlexVideo({ subtitle: 0 }), "ctx-check" + (none ? " checked" : ""));
-    for (const track of view.subtitles) item(track.label, () => track.picked || reloadPlexVideo({ subtitle: track.id }), "ctx-check" + (track.picked ? " checked" : ""));
-  }
-  if (view.video) {
-    sep();
-    menu.appendChild(el("div", "ctx-title", t("ui.source-video", { video: view.video })));
-  }
-  if (view.codecs) menu.appendChild(el("div", "ctx-title", t("ui.player-got", { codecs: view.codecs })));
-  if (view.problem) menu.appendChild(el("div", "ctx-title", t("ui.last-player-problem", { problem: view.problem })));
-  const spot = $("activity-stream").getBoundingClientRect();
-  placeMenuAt(menu, spot.right, spot.top, spot.top);
-}
-
-function paintStreamKey() {
-  const view = activityUi.plex;
-  const key = $("activity-stream");
-  key.classList.toggle("hidden", !view.key || Boolean(view.needsSignIn));
-  if (!key.firstChild) key.appendChild(svgIcon("gear", 16));
-}
-
 async function loadPlexVideo(run, plex, picks = {}) {
   if (!plex) return;
   const key = plexRunKey(run, plex);
@@ -22606,7 +22546,7 @@ function releasePlexStream() {
   untapWatchSound();
   stopPlexSession(view.server, view.session);
   activityUi.plex = freshPlexView();
-  paintStreamKey();
+  paintWatchStream();
 }
 
 function stopAllPlexStreams() {
@@ -23904,10 +23844,6 @@ function initActivityUi() {
       toast(e.message || String(e));
     }
   };
-  $("activity-watch-open").onclick = () => {
-    const video = activityUi.run && watchYouTubeId(activityUi.run.activity);
-    if (video) invoke("open_url", { url: youtubeWatchUrl(video) }).catch(err => toast(String(err)));
-  };
   window.addEventListener("message", onYouTubeMessage);
   $("activity-youtube-allow").onclick = allowYouTubeForRun;
   $("activity-plex-sign-in").onclick = signInToWatchPlex;
@@ -23967,14 +23903,11 @@ function initActivityUi() {
   };
   $("activity-end").onclick = endActivity;
   $("activity-close").onclick = () => toggleActivityPanel(false);
-  $("activity-full").onclick = () => (activityFullOn() ? leaveActivityFull() : enterActivityFull());
   document.addEventListener("fullscreenchange", onActivityFullscreenChange);
   document.addEventListener("pointermove", onActivityFullPointer, { passive: true });
   paintActivityFull();
   $("activity-expand").onclick = () => toggleActivityPanel(true);
-  $("activity-duck").onclick = toggleActivityDuck;
-  $("activity-stream").onclick = openStreamMenu;
-  watchStreamMenuClose();
+  wireWatchRoom();
   $("activity-queue-add").onclick = addToActivityQueue;
   $("activity-queue-plex").onclick = openPlexQueuePicker;
   $("activity-queue-input").addEventListener("keydown", event => {
@@ -23999,6 +23932,7 @@ function initActivityUi() {
 }
 
 function wireActivityVideo(video) {
+  wireWatchVideo(video);
   for (const name of ["play", "pause", "seeking", "seeked"]) video.addEventListener(name, onActivityVideoChange);
   video.addEventListener("waiting", () => {
     activityUi.videoWaiting = true;
@@ -28642,12 +28576,12 @@ function wireEvents() {
     applyAvatar("none");
   };
   document.addEventListener("mousedown", e => {
-    const open = ["emoji-pop", "avatar-menu", "banner-menu", "server-avatar-menu", "profile-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "msg-menu", "remind-pop", "member-menu", "room-member-menu", "stream-menu", "pp-durations", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "conn-pop", "fp-menu", "pins-pop", "threads-pop", "composer-menu", "search-pop"].map($).filter(n => !n.classList.contains("hidden"));
+    const open = ["emoji-pop", "avatar-menu", "banner-menu", "server-avatar-menu", "profile-pop", "server-menu", "folder-menu", "channel-menu", "channel-notify-menu", "msg-menu", "remind-pop", "member-menu", "room-member-menu", "watch-menu", "pp-durations", "member-card", "invite-menu", "audio-pop", "video-pop", "voice-pop", "conn-pop", "fp-menu", "pins-pop", "threads-pop", "composer-menu", "search-pop"].map($).filter(n => !n.classList.contains("hidden"));
     closeMenuOutside("game-pop", e.target, ".game-link");
     closeMenuOutside("vp-more-menu", e.target, "#vp-more");
     if (!open.length) return;
     closeMenuOutside("fp-menu", e.target, ".mc-more, .fp-more");
-    if (open.some(n => n.contains(e.target)) || e.target.closest("#user-chip, #activity-stream, .caret-btn, .vp-status, #vp-conn-meta, #pins-btn, #threads-btn, #notify-btn, #attach-btn, #search-box")) return;
+    if (open.some(n => n.contains(e.target)) || e.target.closest("#user-chip, #watch-more, .caret-btn, .vp-status, #vp-conn-meta, #pins-btn, #threads-btn, #notify-btn, #attach-btn, #search-box")) return;
     if (e.target.closest("#emoji-pop, #mention-pop, #gif-picker")) return;
     closeFloating();
   });

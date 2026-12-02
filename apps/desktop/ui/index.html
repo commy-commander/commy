@@ -51,6 +51,7 @@
   <link rel="stylesheet" id="studio-tablet" href="styles/tablet.css" media="not all" />
   <link rel="stylesheet" id="studio-tonal" href="styles/studio-tonal.css" media="not all" />
   <link rel="stylesheet" id="studio-tonal-phone" href="styles/studio-tonal-phone.css" media="not all" />
+  <link rel="stylesheet" id="studio-watch" href="styles/studio-watch.css" media="not all" />
   <link rel="stylesheet" id="studio-contrast" href="styles/studio-contrast.css" media="not all" />
 </head>
 <body>
@@ -396,9 +397,36 @@
             <button class="btn-primary" id="activity-idle-pick" type="button" data-i18n="ui.browse-plex">Browse Plex</button>
           </div>
           <div class="activity-watch hidden" id="activity-watch">
-            <div class="activity-screen">
-              <video id="activity-video" controls playsinline preload="metadata"></video>
+            <div class="watch-strip hidden" id="watch-strip">
+              <button class="wt-key" id="watch-strip-shrink" type="button" aria-label="Shrink the player" data-i18n-aria-label="ui.watch.shrink-the-player"><i data-i="chevron-down"></i></button>
+              <button class="wt-key" id="watch-strip-settings" type="button" aria-haspopup="dialog" aria-label="Playback settings" data-i18n-aria-label="ui.watch.playback-settings"><i data-i="settings"></i></button>
+            </div>
+            <div class="activity-screen" id="activity-screen">
+              <video id="activity-video" playsinline preload="metadata"></video>
               <div class="activity-youtube hidden" id="activity-youtube"></div>
+              <div class="watch-thin" id="watch-thin" aria-hidden="true"><i></i></div>
+              <div class="watch-tools hidden" id="watch-tools">
+                <div class="wt-row wt-top">
+                  <button class="wt-key" id="watch-shrink" type="button" aria-label="Shrink the player" data-i18n-aria-label="ui.watch.shrink-the-player"><i data-i="chevron-down"></i></button>
+                  <span class="wt-name" id="watch-tools-title"></span>
+                  <button class="wt-key" id="watch-captions" type="button" aria-haspopup="dialog" aria-label="Captions" data-i18n-aria-label="ui.watch.captions"><i data-i="captions"></i></button>
+                  <button class="wt-key" id="watch-settings" type="button" aria-haspopup="dialog" aria-label="Playback settings" data-i18n-aria-label="ui.watch.playback-settings"><i data-i="settings"></i></button>
+                </div>
+                <div class="wt-mid">
+                  <button class="wt-key mid" id="watch-back" type="button" aria-label="Back 10 seconds" data-i18n-aria-label="ui.watch.back-10-seconds"><i data-i="rewind"></i></button>
+                  <button class="wt-key big" id="watch-play" type="button" aria-label="Play for everyone" data-i18n-aria-label="ui.watch.play-for-everyone"><i data-i="play"></i></button>
+                  <button class="wt-key mid" id="watch-forward" type="button" aria-label="Forward 10 seconds" data-i18n-aria-label="ui.watch.forward-10-seconds"><i data-i="fast-forward"></i></button>
+                </div>
+                <div class="wt-row wt-low">
+                  <span class="wt-time" id="watch-time"></span>
+                  <span class="wt-tag" id="watch-everyone" data-i18n="ui.watch.for-everyone">For everyone</span>
+                  <span class="wt-gap"></span>
+                  <button class="wt-key wt-mic" id="watch-mic" type="button" data-room-key="mic" aria-label="Mute" data-i18n-aria-label="ui.mute"><i data-i="mic"></i></button>
+                  <button class="wt-key wt-desk" id="watch-pip" type="button" aria-label="Picture in picture" data-i18n-aria-label="ui.watch.picture-in-picture"><i data-i="picture-in-picture-2"></i></button>
+                  <button class="wt-key" id="activity-full" type="button" aria-label="Full screen" data-i18n-aria-label="ui.full-screen"><i data-i="maximize-2"></i></button>
+                </div>
+                <div class="wt-bar" id="watch-scrub" role="slider" tabindex="0" aria-label="Seek for everyone" data-i18n-aria-label="ui.watch.seek-for-everyone" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><u></u><i></i><b></b></div>
+              </div>
               <div class="activity-screen-note hidden" id="activity-screen-note">
                 <span id="activity-screen-note-text"></span>
                 <button class="btn-primary btn-small hidden" id="activity-youtube-allow" data-i18n="ui.load-youtube-player">Load YouTube player</button>
@@ -418,26 +446,51 @@
                 </span>
               </div>
             </div>
-            <div class="activity-watch-line">
-              <span class="activity-watch-title" id="activity-watch-title"></span>
-              <button class="btn-link activity-watch-open hidden" id="activity-watch-open" data-i18n="ui.open-on-youtube">Open on YouTube</button>
-              <span class="activity-sync" id="activity-sync"></span>
-              <button class="vp-pill activity-autoplay hidden" id="activity-autoplay" type="button" aria-pressed="true" title="When an episode ends, the next one starts for everyone here" data-i18n-title="ui.when-an-episode-ends-the-next-one-starts" data-i18n="ui.auto-play">Auto-play</button>
-              <button class="icon-btn activity-stream hidden" id="activity-stream" type="button" title="Stream settings" data-i18n-title="ui.stream-settings" aria-label="Stream settings" data-i18n-aria-label="ui.stream-settings" aria-haspopup="menu"></button>
-              <button class="icon-btn activity-duck" id="activity-duck" type="button" aria-pressed="true" title="Turn the video down while people talk" data-i18n-title="ui.turn-the-video-down-while-people-talk" aria-label="Turn the video down while people talk" data-i18n-aria-label="ui.turn-the-video-down-while-people-talk"></button>
-              <button class="icon-btn activity-full" id="activity-full" type="button" title="Full screen" data-i18n-title="ui.full-screen" aria-label="Full screen" data-i18n-aria-label="ui.full-screen"></button>
-              <button class="icon-btn activity-expand hidden" id="activity-expand" type="button" title="Show the full player" data-i18n-title="ui.show-the-full-player" aria-label="Show the full player" data-i18n-aria-label="ui.show-the-full-player"></button>
+            <div class="watch-mini" id="watch-mini">
+              <span class="watch-mini-text">
+                <span class="watch-mini-title" id="watch-mini-title"></span>
+                <span class="watch-mini-sub" id="watch-mini-sub"></span>
+              </span>
+              <button class="wr-key" id="watch-mini-play" type="button" aria-label="Play for everyone" data-i18n-aria-label="ui.watch.play-for-everyone"><i data-i="play"></i></button>
+              <button class="wr-key ghost" id="activity-expand" type="button" aria-label="Show the full player" data-i18n-aria-label="ui.show-the-full-player"><i data-i="chevron-up"></i></button>
             </div>
-            <div class="activity-queue" id="activity-queue">
-              <div class="activity-queue-head">
-                <span class="activity-queue-title" data-i18n="ui.up-next">Up next</span>
-                <input id="activity-queue-input" type="text" placeholder="Add a YouTube link to the queue" data-i18n-placeholder="ui.add-a-youtube-link-to-the-queue" spellcheck="false" autocomplete="off" />
-                <button class="btn-primary btn-small" id="activity-queue-add" type="button" data-i18n="ui.add">Add</button>
-                <button class="vp-pill hidden" id="activity-queue-plex" type="button" data-i18n="ui.from-plex">From Plex</button>
-                <button class="vp-pill" id="activity-queue-skip" type="button" data-i18n="ui.skip">Skip</button>
+            <div class="watch-below" id="watch-below">
+              <div class="watch-about">
+                <h2 class="watch-title" id="activity-watch-title"></h2>
+                <div class="watch-sub"><span class="watch-sub-text" id="watch-sub"></span><span class="wr-tag hidden" id="watch-source"></span></div>
               </div>
-              <ol class="activity-queue-list" id="activity-queue-list"></ol>
-              <div class="activity-queue-empty" id="activity-queue-empty" data-i18n="ui.queue-empty-hint">Add a link and it plays when this one ends.</div>
+              <div class="watch-people">
+                <span class="watch-faces" id="watch-faces"></span>
+                <span class="watch-count" id="watch-count"></span>
+                <span class="activity-sync" id="activity-sync" role="status"></span>
+              </div>
+              <div class="watch-actions">
+                <button class="wr-pill lead hidden" id="watch-join" type="button" data-i18n="ui.join">Join</button>
+                <button class="wr-pill lead" id="watch-add" type="button" aria-expanded="false" aria-controls="watch-adder"><i data-i="plus"></i><span data-i18n="ui.add">Add</span></button>
+                <button class="wr-pill" id="activity-queue-skip" type="button"><i data-i="skip-forward"></i><span data-i18n="ui.skip">Skip</span></button>
+                <button class="wr-pill activity-autoplay hidden" id="activity-autoplay" type="button" aria-pressed="true" title="When an episode ends, the next one starts for everyone here" data-i18n-title="ui.when-an-episode-ends-the-next-one-starts"><i data-i="check"></i><span data-i18n="ui.auto-play">Auto-play</span></button>
+                <button class="wr-key" id="watch-more" type="button" aria-haspopup="menu" aria-label="More" data-i18n-aria-label="ui.more"><i data-i="ellipsis"></i></button>
+              </div>
+              <div class="watch-adder" id="watch-adder">
+                <input id="activity-queue-input" type="text" placeholder="Add a YouTube link to the queue" data-i18n-placeholder="ui.add-a-youtube-link-to-the-queue" spellcheck="false" autocomplete="off" />
+                <button class="wr-pill lead" id="activity-queue-add" type="button" data-i18n="ui.add">Add</button>
+                <button class="wr-pill hidden" id="activity-queue-plex" type="button" data-i18n="ui.from-plex">From Plex</button>
+              </div>
+              <div class="activity-queue" id="activity-queue">
+                <h3 class="activity-queue-title"><span data-i18n="ui.up-next">Up next</span><span class="activity-queue-count" id="activity-queue-count"></span></h3>
+                <ol class="activity-queue-list" id="activity-queue-list"></ol>
+                <div class="activity-queue-empty" id="activity-queue-empty" data-i18n="ui.queue-empty-hint">Add a link and it plays when this one ends.</div>
+              </div>
+            </div>
+            <div class="watch-sheet hidden" id="watch-sheet" role="dialog" aria-modal="false" aria-labelledby="watch-sheet-title">
+              <div class="watch-sheet-card" id="watch-sheet-card">
+                <div class="watch-sheet-head">
+                  <button class="wr-key ghost hidden" id="watch-sheet-back" type="button" aria-label="Back" data-i18n-aria-label="ui.back"><i data-i="chevron-left"></i></button>
+                  <h3 class="watch-sheet-title" id="watch-sheet-title" data-i18n="ui.watch.playback">Playback</h3>
+                  <button class="wr-key ghost" id="watch-sheet-close" type="button" aria-label="Close" data-i18n-aria-label="settings.close"><i data-i="x"></i></button>
+                </div>
+                <div class="watch-sheet-rows" id="watch-sheet-rows"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -4097,7 +4150,7 @@
   </div>
 
   <div class="pop-menu ctx-menu hidden" id="member-menu" role="menu"></div>
-  <div class="pop-menu ctx-menu hidden" id="stream-menu" role="menu"></div>
+  <div class="pop-menu ctx-menu hidden" id="watch-menu" role="menu"></div>
   <div class="pop-menu ctx-menu hidden" id="room-member-menu" role="menu"></div>
   <div class="pop-menu ctx-menu vp-more-menu hidden" id="vp-more-menu" role="menu"></div>
   <div class="pop-menu ctx-menu hidden" id="msg-menu" role="menu"></div>
@@ -4329,6 +4382,8 @@
   <script src="scripts/activities.js"></script>
   <script src="scripts/activity-queue.js"></script>
   <script src="scripts/activity-channels.js"></script>
+  <script src="scripts/watch-player.js"></script>
+  <script src="scripts/watch-room.js"></script>
   <script src="scripts/read-state.js"></script>
   <script src="scripts/channel-access.js"></script>
   <script src="scripts/sensitive.js"></script>
