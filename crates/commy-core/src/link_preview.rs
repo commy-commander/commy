@@ -1,6 +1,8 @@
 use crate::message::Attachment;
 use serde::{Deserialize, Serialize};
 
+pub mod reddit;
+
 pub const LINK_PREVIEW_MIME: &str = "application/vnd.commy.link-preview+json";
 pub const MAX_TITLE_CHARS: usize = 120;
 pub const MAX_DESCRIPTION_CHARS: usize = 220;

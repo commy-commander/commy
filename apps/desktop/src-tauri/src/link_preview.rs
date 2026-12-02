@@ -1,4 +1,5 @@
 use crate::lock_or_recover::LockOrRecover;
+use commy_core::link_preview::reddit::{is_reddit_host, reddit_post, reddit_preview, RedditPost, REDDIT_OEMBED};
 use commy_core::link_preview::{read_page_meta, LinkPreview, PreviewImage};
 use image::{DynamicImage, ImageFormat};
 use reqwest::header::{ACCEPT, LOCATION};
@@ -80,6 +81,9 @@ pub async fn prepare_link_preview(url: String) -> Result<DraftPreview, String> {
 
 async fn build(raw: &str) -> Result<Prepared, String> {
     let url = Url::parse(raw).map_err(|_| "not a link".to_string())?;
+    if url.host_str().is_some_and(is_reddit_host) {
+        return build_reddit(raw, &url).await;
+    }
     let page = fetch(&url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES).await?;
     if !is_web_page(&page.content_type) {
         return Err("that link is not a web page".into());
@@ -101,6 +105,24 @@ async fn build(raw: &str) -> Result<Prepared, String> {
     .ok_or_else(|| "that page has nothing to preview".to_string())?;
     let picture = picture.filter(|_| preview.image.is_some()).map(|t| t.bytes);
     Ok(Prepared { preview, picture })
+}
+
+async fn build_reddit(raw: &str, url: &Url) -> Result<Prepared, String> {
+    let post = match reddit_post_at(url) {
+        Some(post) => post,
+        None => {
+            let page = fetch(url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES).await?;
+            reddit_post_at(&page.url).ok_or_else(|| "only Reddit posts get previews".to_string())?
+        }
+    };
+    let oembed = Url::parse_with_params(REDDIT_OEMBED, &[("url", post.link.as_str())]).map_err(|e| e.to_string())?;
+    let answer = fetch(&oembed, "application/json", MAX_PAGE_BYTES).await?;
+    let preview = reddit_preview(raw, &post, &String::from_utf8_lossy(&answer.body)).ok_or_else(|| "Reddit sent nothing to preview".to_string())?;
+    Ok(Prepared { preview, picture: None })
+}
+
+fn reddit_post_at(url: &Url) -> Option<RedditPost> {
+    reddit_post(url.host_str()?, url.path())
 }
 
 fn is_web_page(content_type: &str) -> bool {
