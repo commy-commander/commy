@@ -201,11 +201,14 @@ pub fn own_transcodes(body: &str, client_id: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn timeline(device: &Device, base: &str, token: &str, item: &Item, state: PlayState, position_ms: u64) -> Request {
+pub fn timeline(device: &Device, base: &str, token: &str, item: &Item, state: PlayState, position_ms: u64, session: Option<&str>) -> Request {
     let key = format!("/library/metadata/{}", item.rating_key);
     let time = position_ms.to_string();
     let duration = item.duration.unwrap_or(0).to_string();
-    let pairs = [("ratingKey", item.rating_key.as_str()), ("key", key.as_str()), ("state", state.name()), ("time", time.as_str()), ("duration", duration.as_str())];
+    let mut pairs = vec![("ratingKey", item.rating_key.as_str()), ("key", key.as_str()), ("state", state.name()), ("time", time.as_str()), ("duration", duration.as_str())];
+    if let Some(session) = session {
+        pairs.push(("X-Plex-Session-Identifier", session));
+    }
     device.get(at(base, &format!("/:/timeline?{}", query(&pairs))), Some(token))
 }
 
@@ -329,8 +332,10 @@ mod tests {
     #[test]
     fn progress_and_stops_are_reported_to_the_viewers_own_server() {
         let item = film("mp4", "h264", "aac", 4000);
-        let report = timeline(&sample(), BASE, "t", &item, PlayState::Paused, 61_000);
+        let report = timeline(&sample(), BASE, "t", &item, PlayState::Paused, 61_000, None);
         assert_eq!(report.url, "https://a.plex.direct:32400/:/timeline?ratingKey=4512&key=%2Flibrary%2Fmetadata%2F4512&state=paused&time=61000&duration=6120000");
+        let linked = timeline(&sample(), BASE, "t", &item, PlayState::Playing, 2_000, Some("c0ffee001111222233334444"));
+        assert!(linked.url.ends_with("&state=playing&time=2000&duration=6120000&X-Plex-Session-Identifier=c0ffee001111222233334444"), "the report names the conversion it belongs to");
         assert!(stop_transcode(&sample(), BASE, "t", "s1").url.ends_with("/video/:/transcode/universal/stop?session=s1"));
     }
 

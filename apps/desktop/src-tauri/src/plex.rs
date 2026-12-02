@@ -17,6 +17,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 const BROWSE_TIMEOUT: Duration = Duration::from_secs(30);
 const EXIT_WAIT: Duration = Duration::from_secs(2);
+const STOP_POLL: Duration = Duration::from_millis(50);
 pub const SCHEME: &str = "commy-plex";
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(30);
 const PART_CHUNK: u64 = 4 * 1024 * 1024;
@@ -45,6 +46,39 @@ fn reached() -> &'static Mutex<HashMap<String, Reached>> {
 fn live() -> &'static Mutex<HashMap<String, String>> {
     static LIVE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     LIVE.get_or_init(Default::default)
+}
+
+fn stopping() -> &'static Mutex<HashMap<String, usize>> {
+    static STOPPING: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
+    STOPPING.get_or_init(Default::default)
+}
+
+struct Stopping(String);
+
+impl Stopping {
+    fn begin(session: &str) -> Self {
+        *stopping().lock_or_recover().entry(session.to_string()).or_default() += 1;
+        Stopping(session.to_string())
+    }
+}
+
+impl Drop for Stopping {
+    fn drop(&mut self) {
+        let mut all = stopping().lock_or_recover();
+        if let Some(count) = all.get_mut(&self.0) {
+            *count -= 1;
+            if *count == 0 {
+                all.remove(&self.0);
+            }
+        }
+    }
+}
+
+async fn stops_landed(session: &str) {
+    let until = tokio::time::Instant::now() + REQUEST_TIMEOUT;
+    while stopping().lock_or_recover().contains_key(session) && tokio::time::Instant::now() < until {
+        tokio::time::sleep(STOP_POLL).await;
+    }
 }
 
 fn data_dir(app: &App) -> Result<PathBuf, String> {
@@ -376,6 +410,7 @@ async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, se
     };
     let path = proxied(server, &at, &url).ok_or_else(|| view::CANT_PLAY.to_string())?;
     if let Some(session) = &session {
+        stops_landed(session).await;
         live().lock_or_recover().insert(session.clone(), server.to_string());
     }
     Ok(view::play_view(path, session, &found))
@@ -464,16 +499,20 @@ pub async fn plex_report(
     item: String,
     state: String,
     position_ms: u64,
+    session: Option<String>,
 ) -> Result<(), String> {
+    let state = view::play_state(&state);
+    let _stopping = session.as_deref().filter(|_| state == plex::PlayState::Stopped).map(Stopping::begin);
     let dir = data_dir(&app)?;
     let device = device(&handle, &dir);
     let at = reach(&app.http, &device, &dir, &server).await?;
     let found = fetch_item(&app.http, &device, &at, &item).await?;
-    send(&app.http, plex::timeline(&device, &at.base, &at.token, &found, view::play_state(&state), position_ms), REQUEST_TIMEOUT).await.map(|_| ())
+    send(&app.http, plex::timeline(&device, &at.base, &at.token, &found, state, position_ms, session.as_deref()), REQUEST_TIMEOUT).await.map(|_| ())
 }
 
 #[tauri::command]
 pub async fn plex_stop(app: tauri::State<'_, App>, handle: tauri::AppHandle, server: String, session: String) -> Result<(), String> {
+    let _stopping = Stopping::begin(&session);
     live().lock_or_recover().remove(&session);
     let dir = data_dir(&app)?;
     let device = device(&handle, &dir);
@@ -506,6 +545,28 @@ pub fn stop_on_exit(handle: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restart_waits_until_the_stops_for_its_session_have_landed() {
+        let session = "c0ffee00restart0000000001";
+        let stop = Stopping::begin(session);
+        let report = Stopping::begin(session);
+        let waited = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            tauri::async_runtime::block_on(stops_landed(session));
+            started.elapsed()
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        drop(stop);
+        std::thread::sleep(Duration::from_millis(200));
+        drop(report);
+        let waited = waited.join().unwrap();
+        assert!(waited >= Duration::from_millis(400) && waited < REQUEST_TIMEOUT, "waited {waited:?}");
+        assert!(!stopping().lock_or_recover().contains_key(session));
+        let other = std::time::Instant::now();
+        tauri::async_runtime::block_on(stops_landed("c0ffee00nothingpending0001"));
+        assert!(other.elapsed() < STOP_POLL, "nothing pending, nothing to wait for");
+    }
 
     #[test]
     fn the_device_id_is_made_once_and_kept() {

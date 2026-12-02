@@ -21047,7 +21047,7 @@ const activityUi = {
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, episode: null };
+  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, codecs: null, problem: null, episode: null };
 }
 
 function freshPlexBrowse() {
@@ -22295,7 +22295,11 @@ async function attachPlexStream(video, stream, load) {
   if (Hls && Hls.isSupported()) {
     const hls = new Hls({ enableWorker: !inBrowserApp(), maxBufferLength: PLEX_BUFFER_AHEAD_SECS, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
     activityUi.plex.hls = hls;
+    hls.on(Hls.Events.BUFFER_CODECS, (_, data) => {
+      if (activityUi.plex.hls === hls) activityUi.plex.codecs = Object.values(data || {}).map(track => track && track.codec).filter(Boolean).join(", ") || null;
+    });
     hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data && activityUi.plex.hls === hls) activityUi.plex.problem = String(data.details || data.type || "");
       if (!data || !data.fatal) return;
       if (activityUi.plex.hls === hls) failPlexStream(load, plexRefusal(data));
       else hls.destroy();
@@ -22486,6 +22490,8 @@ function openStreamMenu() {
     sep();
     menu.appendChild(el("div", "ctx-title", t("ui.source-video", { video: view.video })));
   }
+  if (view.codecs) menu.appendChild(el("div", "ctx-title", t("ui.player-got", { codecs: view.codecs })));
+  if (view.problem) menu.appendChild(el("div", "ctx-title", t("ui.last-player-problem", { problem: view.problem })));
   const spot = $("activity-stream").getBoundingClientRect();
   placeMenuAt(menu, spot.right, spot.top, spot.top);
 }
@@ -22553,7 +22559,7 @@ function reportPlexProgress(force) {
   view.reportedAt = now;
   view.reported = true;
   const positionMs = Math.round((video.currentTime || 0) * 1000);
-  invoke("plex_report", { server: view.server, item: view.item, state: video.paused ? "paused" : "playing", positionMs }).catch(() => {});
+  invoke("plex_report", { server: view.server, item: view.item, state: video.paused ? "paused" : "playing", positionMs, session: view.session }).catch(() => {});
 }
 
 function releasePlexStream() {
@@ -22562,7 +22568,7 @@ function releasePlexStream() {
   const video = $("activity-video");
   if (view.reported && video) {
     const positionMs = Math.round((video.currentTime || 0) * 1000);
-    invoke("plex_report", { server: view.server, item: view.item, state: "stopped", positionMs }).catch(() => {});
+    invoke("plex_report", { server: view.server, item: view.item, state: "stopped", positionMs, session: view.session }).catch(() => {});
   }
   if (view.hls) view.hls.destroy();
   untapWatchSound();

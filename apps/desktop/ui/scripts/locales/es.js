@@ -2382,6 +2382,8 @@ const LOCALE_ES = {
   "ui.stream-volume-2": "Volumen de la transmisión {percent}%",
   "ui.streaming": "Transmitiendo {shareSource}",
   "ui.source-video": "Origen: {video}",
+  "ui.player-got": "El reproductor recibió: {codecs}",
+  "ui.last-player-problem": "Último problema del reproductor: {problem}",
   "ui.streaming-2": "Transmitiendo {sourceName}{value}",
   "ui.strikethrough": "Tachado",
   "ui.sunbeams": "Rayos de sol",

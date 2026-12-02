@@ -78,7 +78,7 @@ impl Session {
                 let device = self.plex_device();
                 let at = self.plex_reach(&device, &server).await?;
                 let found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, &item), REQUEST_WAIT_MS).await?)?;
-                self.plex_send(plex::timeline(&device, &at.base, &at.token, &found, state, args.position_ms.unwrap_or(0)), REQUEST_WAIT_MS).await?;
+                self.plex_send(plex::timeline(&device, &at.base, &at.token, &found, state, args.position_ms.unwrap_or(0), args.session.as_deref()), REQUEST_WAIT_MS).await?;
                 Ok(Value::Null)
             }
             "plex_stop" => {
