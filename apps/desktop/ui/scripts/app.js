@@ -22009,7 +22009,7 @@ function renderActivityWatch(run, me) {
   $("activity-video").classList.toggle("hidden", youtube);
   $("activity-youtube").classList.toggle("hidden", !youtube);
   $("activity-watch-open").classList.toggle("hidden", !youtube);
-  $("activity-queue").classList.toggle("hidden", kind === "plex");
+  $("activity-queue").classList.remove("hidden");
   renderActivityAutoplay(run, me, kind);
   renderActivityQueue(run, me);
   if (youtube) renderActivityYouTube(run, me);
