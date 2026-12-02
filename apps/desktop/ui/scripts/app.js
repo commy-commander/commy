@@ -5966,6 +5966,7 @@ function onMessageCreated(msg) {
     syncUnreadBadge();
     if (state.currentServer && state.currentServer.id === msg.server) renderChannels();
     else if (dmListShown() && isGroupServer(msg.server)) renderDmThreads();
+    hearWatchChat(msg);
   }
   const level = levelForChannel(prefs, msg.server, msg.channel, nowSecs());
   const way = alertWay({ level, presence: state.user?.presence, focusedOnIt, phoneInFront: phoneShowing(), at: Number(msg.at), frontSince: phoneFrontSince, isDm: false, mentioned, announcement });

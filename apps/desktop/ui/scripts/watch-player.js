@@ -2,6 +2,8 @@ const WATCH_SKIP_SECS = 10;
 const WATCH_TOOLS_REST_MS = 3500;
 const WATCH_START_FULL_KEY = "commy.watch.start-full";
 const WATCH_SHEET_PAGES = ["main", "quality", "audio", "captions"];
+const WATCH_CHAT_ROWS = 30;
+const WATCH_SIDE_TABS = ["chat", "queue"];
 
 function watchClock(seconds) {
   const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
@@ -92,6 +94,47 @@ function watchRoomStep(was, now) {
   return "stay";
 }
 
+function watchChatRows(messages, blocked, limit = WATCH_CHAT_ROWS) {
+  return (messages || []).filter(message => !blocked(message.author_id)).slice(-limit);
+}
+
+function watchHeardMessage(event) {
+  return {
+    channel: event.channel,
+    at: Number(event.at) || 0,
+    author_id: event.author,
+    author_name: event.author_name,
+    content: event.content || "",
+    created_at: new Date((Number(event.at) || 0) * 1000).toISOString(),
+    attachments: event.has_attachments ? [{}] : [],
+  };
+}
+
+function watchChatWithHeard(rows, heard, channelId) {
+  if (!heard || heard.channel !== channelId) return rows;
+  const caughtUp = rows.some(row => Date.parse(row.created_at) >= heard.at * 1000);
+  return caughtUp ? rows : [...rows, heard];
+}
+
+function watchChatWords(message, plain, attachmentWord) {
+  if (!message) return "";
+  const said = String(plain(message.content || "")).replace(/\s+/g, " ").trim();
+  return said || ((message.attachments || []).length ? attachmentWord : "");
+}
+
+function watchNewWord(count) {
+  if (!(count > 0)) return "";
+  return t("ui.watch.n-new", { count: count > 99 ? "99+" : String(count) });
+}
+
+function watchSideTabs(hasChat) {
+  return hasChat ? WATCH_SIDE_TABS : ["queue"];
+}
+
+function watchSideTab(picked, tabs) {
+  return tabs.includes(picked) ? picked : tabs[0];
+}
+
 function watchPickedTrack(tracks) {
   return (tracks || []).find(track => track.picked) || null;
 }
@@ -124,9 +167,9 @@ function watchMoreRows({ joined, starter, pinned, mayEnd, youtube, drawn, canPip
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES,
+    WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES, WATCH_CHAT_ROWS, WATCH_SIDE_TABS,
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
-    watchPickedTrack, watchSheetRows, watchMoreRows,
+    watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };
 }

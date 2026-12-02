@@ -1,4 +1,4 @@
-const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null };
+const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null, side: false, sideTab: "chat", heard: null };
 
 StudioIcons.paint(document.getElementById("activity-watch"));
 
@@ -261,6 +261,91 @@ function renderWatchRoom(run, me) {
   paintWatchPlayback();
   if (watchUi.sheet && watchUi.sheetRun !== run.id) closeWatchSheet();
   else if (watchUi.sheet) renderWatchSheet();
+  paintWatchChat();
+}
+
+function watchChatPlace() {
+  if (state.view === "dm") {
+    const dm = state.currentDm;
+    return dm ? { label: dm.name, unread: unread.dms.get(dm.user) || 0 } : null;
+  }
+  const channel = state.currentChannel;
+  if (state.view !== "server" || !holdsMessages(channel) || isForumChannel(channel) || isDriveChannel(channel) || ageGated(channel)) return null;
+  return { label: `#${channelPlainName(channel)}`, unread: unread.channels.get(channel.id) || 0, channel: channel.id };
+}
+
+function hearWatchChat(event) {
+  if (!activityUi.run) return;
+  watchUi.heard = watchHeardMessage(event);
+  paintWatchChat();
+}
+
+function watchChatSaid(message) {
+  return watchChatWords(message, plainText, t("ui.sent-an-attachment-2"));
+}
+
+function watchChatRow(message) {
+  const row = el("li", "watch-side-row");
+  const who = el("div", "watch-side-who");
+  who.append(el("span", "watch-side-name", messageAuthorName(message)), el("span", "watch-side-time", formatTime(message.created_at)));
+  const said = el("div", "watch-side-said");
+  said.append(who, el("div", "watch-side-words", watchChatSaid(message)));
+  row.append(messageAvatar(message, "avatar watch-side-face"), said);
+  return row;
+}
+
+function paintWatchChat() {
+  const place = activityUi.run ? watchChatPlace() : null;
+  const rows = place ? watchChatWithHeard(watchChatRows(state.renderedMessages, isBlocked), watchUi.heard, place.channel) : [];
+  const last = rows[rows.length - 1] || null;
+  const fresh = watchNewWord(place ? place.unread : 0);
+  $("watch-chat").classList.toggle("hidden", !place);
+  $("watch-chat-room").textContent = place ? place.label : "";
+  $("watch-chat-new").textContent = fresh;
+  $("watch-chat-new").classList.toggle("hidden", !fresh);
+  $("watch-chat-line").textContent = last ? `${messageAuthorName(last)}: ${watchChatSaid(last)}` : t("ui.watch.no-messages-yet");
+  $("watch-chat-face").replaceChildren(last ? messageAvatar(last, "avatar watch-chat-avatar") : watchIcon("message-circle", 20));
+  $("watch-side-key").classList.toggle("fresh", Boolean(fresh));
+  paintWatchSide(place, rows);
+}
+
+function paintWatchSide(place, rows) {
+  const tab = watchSideTab(watchUi.sideTab, watchSideTabs(Boolean(place)));
+  const home = $("activity-watch");
+  home.classList.toggle("side-open", watchUi.side);
+  home.dataset.side = watchUi.side ? tab : "";
+  $("watch-side").classList.toggle("hidden", !watchUi.side);
+  $("watch-side-key").setAttribute("aria-pressed", String(watchUi.side));
+  $("watch-side-chat").classList.toggle("hidden", !place);
+  for (const id of WATCH_SIDE_TABS) $(`watch-side-${id}`).setAttribute("aria-selected", String(id === tab));
+  $("watch-side-count").textContent = activityUi.queue.items.length ? String(activityUi.queue.items.length) : "";
+  $("watch-side-talk").classList.toggle("hidden", tab !== "chat");
+  if (!watchUi.side || tab !== "chat") return;
+  const log = $("watch-side-log");
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.replaceChildren(...rows.map(watchChatRow));
+  $("watch-side-quiet").classList.toggle("hidden", rows.length > 0);
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+function toggleWatchSide(open = !watchUi.side) {
+  watchUi.side = open;
+  closeWatchSheet();
+  paintWatchChat();
+  if (open) $("watch-side-log").scrollTop = $("watch-side-log").scrollHeight;
+}
+
+function pickWatchSideTab(tab) {
+  watchUi.sideTab = tab;
+  paintWatchChat();
+}
+
+function openWatchChat() {
+  closeWatchSheet();
+  watchUi.side = false;
+  dropWatchTurn();
+  toggleActivityPanel(false);
+  if (watchOnPhone()) phoneShowChat();
 }
 
 function toggleWatchAdder() {
@@ -528,6 +613,15 @@ function wireWatchRoom() {
   $("watch-join").onclick = () => sendActivityInput("join");
   $("watch-add").onclick = toggleWatchAdder;
   $("watch-more").onclick = openWatchMore;
+  $("watch-chat").onclick = openWatchChat;
+  $("watch-side-key").onclick = () => toggleWatchSide();
+  $("watch-side-close").onclick = () => toggleWatchSide(false);
+  $("watch-side-chat").onclick = () => pickWatchSideTab("chat");
+  $("watch-side-queue").onclick = () => pickWatchSideTab("queue");
+  $("watch-side-reply").onclick = openWatchChat;
+  new MutationObserver(() => {
+    if (activityUi.run) paintWatchChat();
+  }).observe($("messages"), { childList: true });
   $("watch-sheet-close").onclick = closeWatchSheet;
   $("watch-sheet-back").onclick = () => openWatchSheet("main");
   $("watch-sheet").addEventListener("click", event => {

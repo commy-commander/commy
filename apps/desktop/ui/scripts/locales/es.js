@@ -3551,6 +3551,11 @@ const LOCALE_ES = {
   "ui.watch.listening.many": "{count} escuchando juntos",
   "ui.watch.leave-watch-together": "Salir de esta actividad",
   "ui.watch.end-for-everyone": "Terminar para todos",
+  "ui.watch.chat": "Chat",
+  "ui.watch.n-new": "{count} nuevos",
+  "ui.watch.no-messages-yet": "Aún no hay mensajes",
+  "ui.watch.chat-and-up-next": "Chat y A continuación",
+  "ui.watch.reply-in-chat": "Responder en el chat",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

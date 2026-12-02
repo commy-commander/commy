@@ -40,7 +40,7 @@ async function openWatchRoom(browser, url, layout) {
     await toggleVoice(room);
     await refreshCurrentServer();
     await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchLinkSource(link)));
-    document.querySelectorAll(".toast").forEach(node => node.remove());
+    document.getElementById("toast").classList.add("hidden");
   }, CLIP_URL);
   await page.waitForFunction(() => document.getElementById("activity-screen").classList.contains("drawn"));
   await settle(page, 600);
@@ -187,6 +187,87 @@ test("on desktop the player keys sit in one bar inside the video and step aside 
     await settle(page, 400);
     assert.deepEqual(await shownKeys(page, "#watch-tools"), []);
     assert.deepEqual((await shownKeys(page, "#watch-mini")).map(key => key.id), ["watch-mini-play", "activity-expand"]);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+const chatFacts = page => page.evaluate(() => ({
+  card: document.getElementById("watch-chat").getClientRects().length > 0,
+  room: document.getElementById("watch-chat-room").textContent,
+  line: document.getElementById("watch-chat-line").textContent,
+  fresh: document.getElementById("watch-chat-new").textContent,
+  pane: document.getElementById("app").dataset.pane,
+  panel: [...document.getElementById("activity-panel").classList],
+  side: document.getElementById("activity-watch").dataset.side || "",
+  sideShown: document.getElementById("watch-side").getClientRects().length > 0,
+  rows: document.querySelectorAll("#watch-side-log > li").length,
+  queueShown: document.getElementById("activity-queue").getClientRects().length > 0,
+}));
+
+test("on a phone a chat card under the video shows the open channel's last line and opens the chat with the small player", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatchRoom(browser, url, LAYOUTS.iphone);
+    const last = await page.evaluate(() => {
+      const message = state.renderedMessages[state.renderedMessages.length - 1];
+      return { channel: state.currentChannel.name, line: `${message.author_name}: ${plainText(message.content).replace(/\s+/g, " ").trim()}` };
+    });
+    const before = await chatFacts(page);
+    assert.deepEqual([before.card, before.room, before.line, before.fresh], [true, `#${last.channel}`, last.line, ""]);
+
+    await page.evaluate(() => {
+      onMessageCreated({ server: state.currentServer.id, channel: state.currentChannel.id, author: "m1", author_name: "ferris", content: "ok that **twist** though", at: Math.floor(Date.now() / 1000) + 60, has_attachments: false });
+      document.getElementById("toast").classList.add("hidden");
+    });
+    const heard = await chatFacts(page);
+    assert.deepEqual([heard.line, heard.fresh], ["ferris: ok that twist though", "1 new"]);
+
+    await page.locator("#watch-chat").tap();
+    await settle(page, 700);
+    const opened = await chatFacts(page);
+    assert.equal(opened.pane, "chat");
+    assert.ok(opened.panel.includes("mini"), opened.panel.join(" "));
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("in full screen on a phone a side panel holds the chat and Up next, and the video keys stay beside it", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatchRoom(browser, url, LAYOUTS.iphone);
+    await page.evaluate(() => {
+      toggleWatchFull();
+      showWatchTools(true);
+    });
+    await settle(page, 400);
+    assert.deepEqual((await shownKeys(page, "#watch-tools")).map(key => key.id), ["watch-shrink", "watch-settings", "watch-back", "watch-play", "watch-forward", "watch-side-key", "watch-mic", "activity-full"]);
+
+    await page.locator("#watch-side-key").tap();
+    await settle(page, 400);
+    const chat = await chatFacts(page);
+    assert.deepEqual([chat.side, chat.sideShown, chat.queueShown], ["chat", true, false]);
+    assert.ok(chat.rows > 0, "the side chat is empty");
+    const beside = await page.evaluate(() => {
+      const side = document.getElementById("watch-side").getBoundingClientRect();
+      const screen = document.getElementById("activity-screen").getBoundingClientRect();
+      return { overlap: Math.round(Math.min(side.bottom, screen.bottom) - Math.max(side.top, screen.top)), sideLong: Math.round(side.height), screenLong: Math.round(screen.height) };
+    });
+    assert.ok(beside.overlap <= 0, `the side panel covers ${beside.overlap}px of the video`);
+    assert.ok(beside.sideLong >= 300 && beside.screenLong >= 440, `side ${beside.sideLong}px, video ${beside.screenLong}px`);
+    await page.evaluate(() => showWatchTools(true));
+    for (const key of await shownKeys(page, "#watch-tools")) assert.ok(key.inScreen && key.onTop, `${key.id} is off the video or covered`);
+    for (const key of await shownKeys(page, "#watch-side")) assert.ok(key.height >= 44 && key.onTop, `${key.id} is ${key.width}x${key.height}`);
+
+    await page.locator("#watch-side-queue").tap();
+    await settle(page, 300);
+    const queue = await chatFacts(page);
+    assert.deepEqual([queue.side, queue.queueShown], ["queue", true]);
+
+    await page.locator("#watch-side-chat").tap();
+    await page.locator("#watch-side-reply").tap();
+    await settle(page, 700);
+    const replied = await chatFacts(page);
+    assert.equal(replied.pane, "chat");
+    assert.ok(replied.panel.includes("mini") && !replied.panel.includes("pt-watch-turned"), replied.panel.join(" "));
+    assert.equal(replied.sideShown, false);
     assert.deepEqual(page.uiErrors, []);
   });
 });

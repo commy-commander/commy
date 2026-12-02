@@ -421,6 +421,7 @@
                   <span class="wt-time" id="watch-time"></span>
                   <span class="wt-tag" id="watch-everyone" data-i18n="ui.watch.for-everyone">For everyone</span>
                   <span class="wt-gap"></span>
+                  <button class="wt-key wt-side-key" id="watch-side-key" type="button" aria-pressed="false" aria-controls="watch-side" aria-label="Chat and Up next" data-i18n-aria-label="ui.watch.chat-and-up-next"><i data-i="messages-square"></i></button>
                   <button class="wt-key wt-mic" id="watch-mic" type="button" data-room-key="mic" aria-label="Mute" data-i18n-aria-label="ui.mute"><i data-i="mic"></i></button>
                   <button class="wt-key wt-desk" id="watch-pip" type="button" aria-label="Picture in picture" data-i18n-aria-label="ui.watch.picture-in-picture"><i data-i="picture-in-picture-2"></i></button>
                   <button class="wt-key" id="activity-full" type="button" aria-label="Full screen" data-i18n-aria-label="ui.full-screen"><i data-i="maximize-2"></i></button>
@@ -476,12 +477,34 @@
                 <button class="wr-pill lead" id="activity-queue-add" type="button" data-i18n="ui.add">Add</button>
                 <button class="wr-pill hidden" id="activity-queue-plex" type="button" data-i18n="ui.from-plex">From Plex</button>
               </div>
+              <button class="watch-chat hidden" id="watch-chat" type="button">
+                <span class="watch-chat-face" id="watch-chat-face"></span>
+                <span class="watch-chat-text">
+                  <span class="watch-chat-head"><span class="watch-chat-title" data-i18n="ui.watch.chat">Chat</span><span class="watch-chat-room" id="watch-chat-room"></span><span class="watch-chat-new hidden" id="watch-chat-new"></span></span>
+                  <span class="watch-chat-line" id="watch-chat-line"></span>
+                </span>
+                <i data-i="chevron-right"></i>
+              </button>
               <div class="activity-queue" id="activity-queue">
                 <h3 class="activity-queue-title"><span data-i18n="ui.up-next">Up next</span><span class="activity-queue-count" id="activity-queue-count"></span></h3>
                 <ol class="activity-queue-list" id="activity-queue-list"></ol>
                 <div class="activity-queue-empty" id="activity-queue-empty" data-i18n="ui.queue-empty-hint">Add a link and it plays when this one ends.</div>
               </div>
             </div>
+            <aside class="watch-side hidden" id="watch-side">
+              <div class="watch-side-head">
+                <div class="watch-side-tabs" role="tablist">
+                  <button class="watch-side-tab" id="watch-side-chat" type="button" role="tab" aria-selected="true" data-i18n="ui.watch.chat">Chat</button>
+                  <button class="watch-side-tab" id="watch-side-queue" type="button" role="tab" aria-selected="false"><span data-i18n="ui.up-next">Up next</span><span class="watch-side-count" id="watch-side-count"></span></button>
+                </div>
+                <button class="wr-key ghost" id="watch-side-close" type="button" aria-label="Close" data-i18n-aria-label="settings.close"><i data-i="x"></i></button>
+              </div>
+              <div class="watch-side-talk" id="watch-side-talk">
+                <ol class="watch-side-log" id="watch-side-log"></ol>
+                <div class="watch-side-quiet hidden" id="watch-side-quiet" data-i18n="ui.watch.no-messages-yet">No messages yet</div>
+                <div class="watch-side-foot"><button class="wr-pill lead" id="watch-side-reply" type="button"><i data-i="reply"></i><span data-i18n="ui.watch.reply-in-chat">Reply in chat</span></button></div>
+              </div>
+            </aside>
             <div class="watch-sheet hidden" id="watch-sheet" role="dialog" aria-modal="false" aria-labelledby="watch-sheet-title">
               <div class="watch-sheet-card" id="watch-sheet-card">
                 <div class="watch-sheet-head">

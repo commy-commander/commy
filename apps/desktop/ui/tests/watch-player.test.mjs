@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
+  WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -141,4 +142,53 @@ test("every key on the video is big enough for a thumb and the action row keeps 
   const keys = [...actions.matchAll(/<button [^>]*id="([^"]+)"/g)].map(found => found[1]);
   assert.deepEqual(keys, ["watch-join", "watch-add", "activity-queue-skip", "activity-autoplay", "watch-more"]);
   assert.match(room, /\$\("watch-join"\)\.classList\.toggle\("hidden", joined\);\n  \$\("watch-add"\)\.classList\.toggle\("hidden", !joined\);/);
+});
+
+test("the chat card and side panel show the last lines of the open chat, without blocked people", () => {
+  const said = (id, author, secs) => ({ id, author_id: author, author_name: author, content: `line ${id}`, created_at: new Date(secs * 1000).toISOString(), attachments: [] });
+  const log = Array.from({ length: 40 }, (_, index) => said(index, index % 2 ? "wren" : "pest", 1000 + index));
+  const rows = watchChatRows(log, author => author === "pest");
+  assert.equal(WATCH_CHAT_ROWS, 30);
+  assert.equal(rows.length, 20);
+  assert.ok(rows.every(row => row.author_id === "wren"));
+  assert.equal(watchChatRows(log, () => false).length, 30);
+  assert.equal(watchChatRows(log, () => false).at(-1).id, 39);
+  assert.deepEqual(watchChatRows(null, () => false), []);
+});
+
+test("a message that just arrived shows before the log catches up, and only once after", () => {
+  const heard = watchHeardMessage({ channel: "c1", author: "m1", author_name: "wren", content: "ok that twist", at: 2000, has_attachments: false });
+  assert.deepEqual(heard, { channel: "c1", at: 2000, author_id: "m1", author_name: "wren", content: "ok that twist", created_at: "1970-01-01T00:33:20.000Z", attachments: [] });
+  assert.equal(watchHeardMessage({ channel: "c1", author: "m1", at: 2000, has_attachments: true }).attachments.length, 1);
+  const older = [{ author_id: "m2", content: "before", created_at: new Date(1990 * 1000).toISOString() }];
+  const caughtUp = [...older, { author_id: "m1", content: "ok that twist", created_at: new Date(2000 * 1000).toISOString() }];
+  assert.deepEqual(watchChatWithHeard(older, heard, "c1").map(row => row.content), ["before", "ok that twist"]);
+  assert.deepEqual(watchChatWithHeard(caughtUp, heard, "c1").map(row => row.content), ["before", "ok that twist"]);
+  assert.deepEqual(watchChatWithHeard(older, heard, "c2").map(row => row.content), ["before"]);
+  assert.deepEqual(watchChatWithHeard(older, null, "c1"), older);
+});
+
+test("the chat line is plain words on one line, or says a file was sent", () => {
+  const plain = text => text.replace(/\*/g, "");
+  assert.equal(watchChatWords({ content: "**big**\n  news" }, plain, "sent an attachment"), "big news");
+  assert.equal(watchChatWords({ content: "", attachments: [{}] }, plain, "sent an attachment"), "sent an attachment");
+  assert.equal(watchChatWords({ content: "" }, plain, "sent an attachment"), "");
+  assert.equal(watchChatWords(null, plain, "sent an attachment"), "");
+  globalThis.t = (key, vars) => `${key}:${vars.count}`;
+  assert.equal(watchNewWord(0), "");
+  assert.equal(watchNewWord(undefined), "");
+  assert.equal(watchNewWord(3), "ui.watch.n-new:3");
+  assert.equal(watchNewWord(250), "ui.watch.n-new:99+");
+  delete globalThis.t;
+});
+
+test("the side panel offers Chat only when a chat is open behind the player", () => {
+  assert.deepEqual(WATCH_SIDE_TABS, ["chat", "queue"]);
+  assert.deepEqual(watchSideTabs(true), ["chat", "queue"]);
+  assert.deepEqual(watchSideTabs(false), ["queue"]);
+  assert.equal(watchSideTab("chat", ["chat", "queue"]), "chat");
+  assert.equal(watchSideTab("queue", ["chat", "queue"]), "queue");
+  assert.equal(watchSideTab("chat", ["queue"]), "queue");
+  assert.match(room, /if \(state\.view !== "server" \|\| !holdsMessages\(channel\) \|\| isForumChannel\(channel\) \|\| isDriveChannel\(channel\) \|\| ageGated\(channel\)\) return null;/);
+  assert.match(css, /\.activity-watch\.side-open \.activity-screen \{ width: auto; margin-right: var\(--watch-side\); \}/);
 });

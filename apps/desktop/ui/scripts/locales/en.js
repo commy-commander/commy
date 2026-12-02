@@ -3551,6 +3551,11 @@ const LOCALE_EN = {
   "ui.watch.listening.many": "{count} listening together",
   "ui.watch.leave-watch-together": "Leave this activity",
   "ui.watch.end-for-everyone": "End for everyone",
+  "ui.watch.chat": "Chat",
+  "ui.watch.n-new": "{count} new",
+  "ui.watch.no-messages-yet": "No messages yet",
+  "ui.watch.chat-and-up-next": "Chat and Up next",
+  "ui.watch.reply-in-chat": "Reply in chat",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);
