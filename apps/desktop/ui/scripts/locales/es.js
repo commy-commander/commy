@@ -3262,7 +3262,7 @@ const LOCALE_ES = {
   "ui.loading-from-plex": "Cargando desde Plex",
   "ui.no-plex-servers-on-this-account": "Esta cuenta de Plex aún no tiene servidores.",
   "ui.nothing-here-yet": "Aún no hay nada aquí.",
-  "ui.sign-in-with-plex-to-watch": "Inicia sesión con Plex para verlo. Se reproduce desde el servidor de Plex del anfitrión, así que tu cuenta de Plex necesita acceso.",
+  "ui.sign-in-with-plex-to-watch": "Inicia sesión con Plex para verlo. La página de inicio de sesión de Plex se abre en tu navegador y luego vuelves aquí. Se reproduce desde el servidor Plex del anfitrión, así que tu cuenta de Plex necesita acceso a él.",
   "ui.join-to-watch-it-plays-from-plex": "Únete para verlo. Se reproduce desde el servidor de Plex del anfitrión con tu propia cuenta de Plex.",
   "ui.plex-sign-in-timed-out": "Se agotó el tiempo para iniciar sesión en Plex. Inténtalo de nuevo.",
   "ui.this-device-cant-play-that-stream": "Este dispositivo no puede reproducir esa transmisión.",
@@ -3520,6 +3520,9 @@ const LOCALE_ES = {
   "ui.play-songs-from-youtube-or-an-attached": "Pon canciones de YouTube o de un archivo adjunto. Cualquiera aquí puede añadir a la cola.",
   "ui.direct-song-links-play-in-the-commy-desktop": "Los enlaces directos a canciones se reproducen en la app de escritorio de Commy. Aquí funcionan los enlaces de YouTube y las canciones adjuntas.",
   "ui.a-youtube-link-to-a-song": "Un enlace de YouTube a una canción",
+  "ui.paused-by": "Pausado por {value}",
+  "ui.still-loading-the-video-is-arriving-slowly": "Sigue cargando. El vídeo está llegando despacio.",
+  "ui.plex-sign-in-opens-in-your-browser": "Abriendo la página de inicio de sesión de Plex en tu navegador. Inicia sesión allí y luego vuelve a Commy.",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

@@ -3262,7 +3262,7 @@ const LOCALE_EN = {
   "ui.loading-from-plex": "Loading from Plex",
   "ui.no-plex-servers-on-this-account": "This Plex account has no servers yet.",
   "ui.nothing-here-yet": "Nothing here yet.",
-  "ui.sign-in-with-plex-to-watch": "Sign in with Plex to watch. It plays from the host's Plex server, so your Plex account needs access to it.",
+  "ui.sign-in-with-plex-to-watch": "Sign in with Plex to watch. Plex's sign-in page opens in your browser, and then you come back here. It plays from the host's Plex server, so your Plex account needs access to it.",
   "ui.join-to-watch-it-plays-from-plex": "Join to watch. It plays from the host's Plex server with your own Plex sign-in.",
   "ui.plex-sign-in-timed-out": "Plex sign-in timed out. Try again.",
   "ui.this-device-cant-play-that-stream": "This device can't play that stream.",
@@ -3520,6 +3520,9 @@ const LOCALE_EN = {
   "ui.play-songs-from-youtube-or-an-attached": "Play songs from YouTube or an attached file. Anyone here can add to the queue.",
   "ui.direct-song-links-play-in-the-commy-desktop": "Direct song links play in the Commy desktop app. YouTube links and attached songs work here.",
   "ui.a-youtube-link-to-a-song": "A YouTube link to a song",
+  "ui.paused-by": "Paused by {value}",
+  "ui.still-loading-the-video-is-arriving-slowly": "Still loading. The video is arriving slowly.",
+  "ui.plex-sign-in-opens-in-your-browser": "Opening Plex's sign-in page in your browser. Sign in there, then come back to Commy.",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

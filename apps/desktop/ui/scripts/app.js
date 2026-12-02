@@ -20988,6 +20988,8 @@ const ACTIVITY_DUCK_KEY = "commy.activity-duck";
 const PLEX_REPORT_MS = 10000;
 const PLEX_BUFFER_AHEAD_SECS = 60;
 const WATCH_STALL_HOLD_MS = 1500;
+const WATCH_SPINNER_MS = 600;
+const WATCH_SLOW_LOAD_MS = 12000;
 const PLEX_BUFFER_BEHIND_SECS = 30;
 const PLEX_SIGN_IN_POLL_MS = 2000;
 const PLEX_SIGN_IN_TRIES = 150;
@@ -21017,6 +21019,9 @@ const activityUi = {
   syncSeeking: false,
   stallTimer: 0,
   heldForBuffer: false,
+  loadingTimers: [],
+  playbackBy: null,
+  pickerHold: null,
   settling: 0,
   yt: freshYouTubeView(),
   youtubeAllowedRun: null,
@@ -21282,7 +21287,10 @@ function onActivityInput(payload) {
     sendActivityInput(syncInput(run, Date.now()), false);
     if (activityUi.queue.items.length) sendQueueLineup();
   }
-  if (payload.input && payload.input.playback) syncActivityVideo(true);
+  if (payload.input && payload.input.playback) {
+    activityUi.playbackBy = payload.by;
+    syncActivityVideo(true);
+  }
   if (payload.input && payload.input.sync && runPlaysMedia(run)) syncActivityVideo(true);
   if (run.trivia && run.starter === activityMe()) triviaHostHeard(payload.input);
   renderActivityUi();
@@ -21298,6 +21306,7 @@ async function sendActivityInput(input, applyLocally = true) {
       if (result.reason) toast(result.reason);
       return;
     }
+    if (inputKind(input) === "playback") activityUi.playbackBy = activityMe();
     renderActivityUi();
   }
   const seq = ++activityUi.seq;
@@ -22401,6 +22410,7 @@ function reloadPlexVideo(picks) {
   const run = activityUi.run;
   const plex = run && watchPlex(run.activity);
   if (!plex) return;
+  if (activityUi.pickerHold) activityUi.pickerHold.reloading = true;
   releasePlexStream();
   loadPlexVideo(run, plex, picks);
 }
@@ -22414,10 +22424,47 @@ function choosePlexQuality(id) {
   reloadPlexVideo({});
 }
 
+function holdForPicker() {
+  const run = activityUi.run;
+  const video = $("activity-video");
+  if (!runPlaysMedia(run) || !run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
+  activityUi.pickerHold = { run: run.id, reloading: false };
+  sendActivityInput({ playback: { playing: false, position: video.currentTime, at: Date.now() } });
+  syncActivityVideo();
+}
+
+function resumeAfterPicker() {
+  const hold = activityUi.pickerHold;
+  const run = activityUi.run;
+  const video = $("activity-video");
+  if (!hold || !run || hold.run !== run.id) {
+    activityUi.pickerHold = null;
+    return;
+  }
+  if (run.playback.playing) {
+    activityUi.pickerHold = null;
+    return;
+  }
+  if (!activityVideoLoaded(video) || video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+  if (watchNeedsSeek(video.currentTime, run.playback.position || 0)) return;
+  activityUi.pickerHold = null;
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  syncActivityVideo();
+}
+
+function watchStreamMenuClose() {
+  new MutationObserver(() => {
+    const hold = activityUi.pickerHold;
+    if (!hold || hold.reloading || !$("stream-menu").classList.contains("hidden")) return;
+    resumeAfterPicker();
+  }).observe($("stream-menu"), { attributes: true, attributeFilter: ["class"] });
+}
+
 function openStreamMenu() {
   const menu = $("stream-menu");
   if (!menu.classList.contains("hidden")) return closeFloating();
   closeFloating();
+  holdForPicker();
   const view = activityUi.plex;
   menu.replaceChildren(el("div", "ctx-title", t("ui.quality")));
   const { item, sep } = contextMenuBuilder(menu);
@@ -22540,6 +22587,7 @@ async function signInWithPlex() {
   const mine = () => activityUi.plexBrowse.signingIn === attempt;
   const tab = inBrowserApp() ? window.open("about:blank", "_blank") : null;
   renderPlexPicker();
+  toast(t("ui.plex-sign-in-opens-in-your-browser"));
   try {
     const start = await invoke("plex_sign_in");
     if (!mine()) return false;
@@ -23276,6 +23324,17 @@ function syncActivityYouTube() {
 
 function renderActivitySyncLabel(run) {
   const label = $("activity-sync");
+  const by = activityUi.playbackBy;
+  if (runPlaysMedia(run) && !run.playback.playing && by && by !== activityMe() && isParticipant(run, activityMe())) {
+    label.textContent = t("ui.paused-by", { value: activityMemberName(by) });
+    label.className = "activity-sync";
+    return;
+  }
+  if (activityUi.videoWaiting && watchSourceKind(run.activity) !== "youtube" && isParticipant(run, activityMe())) {
+    label.textContent = t("ui.loading-video");
+    label.className = "activity-sync catching";
+    return;
+  }
   if (watchSourceKind(run.activity) === "youtube") {
     const yt = activityUi.yt;
     const joined = isParticipant(run, activityMe());
@@ -23350,7 +23409,29 @@ function releaseActivityVideo() {
   activityUi.videoJumpAt = 0;
   activityUi.syncSeeking = false;
   activityUi.heldForBuffer = false;
+  activityUi.playbackBy = null;
+  activityUi.pickerHold = null;
   clearTimeout(activityUi.stallTimer);
+  showVideoLoading(false);
+}
+
+function showVideoLoading(on) {
+  for (const timer of activityUi.loadingTimers) clearTimeout(timer);
+  activityUi.loadingTimers = [];
+  const wait = $("activity-video-wait");
+  const text = $("activity-video-wait-text");
+  if (!on) {
+    wait.classList.add("hidden");
+    text.textContent = t("ui.loading-video");
+    return;
+  }
+  activityUi.loadingTimers = [
+    setTimeout(() => {
+      text.textContent = t("ui.loading-video");
+      wait.classList.remove("hidden");
+    }, WATCH_SPINNER_MS),
+    setTimeout(() => { text.textContent = t("ui.still-loading-the-video-is-arriving-slowly"); }, WATCH_SLOW_LOAD_MS),
+  ];
 }
 
 function syncActivityVideo(follow = false) {
@@ -23845,6 +23926,7 @@ function initActivityUi() {
   $("activity-expand").onclick = () => toggleActivityPanel(true);
   $("activity-duck").onclick = toggleActivityDuck;
   $("activity-stream").onclick = openStreamMenu;
+  watchStreamMenuClose();
   $("activity-queue-add").onclick = addToActivityQueue;
   $("activity-queue-input").addEventListener("keydown", event => {
     if (event.key === "Enter") addToActivityQueue();
@@ -23873,10 +23955,18 @@ function wireActivityVideo(video) {
     activityUi.videoWaiting = true;
     clearTimeout(activityUi.stallTimer);
     activityUi.stallTimer = setTimeout(holdForBuffering, WATCH_STALL_HOLD_MS);
+    showVideoLoading(true);
+    if (activityUi.run) renderActivitySyncLabel(activityUi.run);
+  });
+  video.addEventListener("seeked", () => {
+    if (activityUi.pickerHold && activityUi.pickerHold.reloading) resumeAfterPicker();
   });
   for (const name of ["playing", "canplay"]) video.addEventListener(name, () => {
     activityUi.videoWaiting = false;
     clearTimeout(activityUi.stallTimer);
+    showVideoLoading(false);
+    if (activityUi.run) renderActivitySyncLabel(activityUi.run);
+    if (activityUi.pickerHold && activityUi.pickerHold.reloading) resumeAfterPicker();
     if (activityUi.heldForBuffer) resumeAfterBuffering();
   });
   video.addEventListener("loadedmetadata", () => {
