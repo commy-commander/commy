@@ -409,9 +409,12 @@ function buildChatHeader() {
   const chip = studioNode("button", "key tap pt-room-chip", '<i data-i="bars"></i><span id="pt-room-chip-name"></span>');
   chip.id = "pt-room-chip";
   chip.type = "button";
+  const call = studioNode("button", "key sq tap pt-call-key hidden", '<i data-i="phone"></i>');
+  call.id = "pt-call-key";
+  call.type = "button";
   $("channel-name").after(studioNode("span", "pt-chev", '<i data-i="chevron-down"></i>'));
   $("phone-back").appendChild(studioNode("span", "pt-back-i", '<i data-i="chevron-left"></i>'));
-  header.append(sub, title, chip);
+  header.append(sub, title, chip, call);
   const banner = el("div", "pt-chat-ban");
   banner.id = "pt-chat-ban";
   document.querySelector(".main").appendChild(banner);
@@ -1833,6 +1836,7 @@ function watchStudioPhone() {
   new ResizeObserver(markCardCut).observe(cardBody);
   cardBody.addEventListener("scroll", markCardCut, { passive: true });
   watch($("chat-presence"), { attributes: true, attributeFilter: ["class", "title"] }, paintChatHeader);
+  watch($("dm-call-btn"), { attributes: true, attributeFilter: ["class", "title"] }, paintChatHeader);
   watch($("channel-list"), { childList: true }, () => {
     if (studioPhone.rowOpen && !studioPhone.rowOpen.row.isConnected) studioPhone.rowOpen = null;
     decorateRooms();
@@ -1894,6 +1898,17 @@ function paintChatHeader() {
   const inVoice = !$("phone-voice").classList.contains("hidden");
   $("pt-room-chip").classList.toggle("hidden", !inVoice);
   if ($("pt-room-chip-name").textContent !== name) $("pt-room-chip-name").textContent = name;
+  paintCallKey(inVoice);
+}
+
+function paintCallKey(inVoice) {
+  const source = $("dm-call-btn");
+  const key = $("pt-call-key");
+  key.classList.toggle("hidden", inVoice || source.classList.contains("hidden"));
+  if (key.title !== source.title) {
+    key.title = source.title;
+    key.setAttribute("aria-label", source.title);
+  }
 }
 
 function backToRoom() {
@@ -1904,6 +1919,7 @@ function backToRoom() {
 function wireChatHeader() {
   $("pt-chat-title").onclick = () => openSheet("pt-chat-menu");
   $("pt-room-chip").onclick = backToRoom;
+  $("pt-call-key").onclick = () => $("dm-call-btn").click();
   document.querySelector(".chat-header .header-actions").addEventListener("click", e => {
     if (!$("app").classList.contains("pt-chat-menu") || !e.target.closest("button")) return;
     dropSheets();
