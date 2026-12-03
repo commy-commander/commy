@@ -3568,6 +3568,20 @@ const LOCALE_ES = {
   "ui.watch.carries-on.one": "Continúa solo en 1 segundo",
   "ui.watch.carries-on.many": "Continúa solo en {count} segundos",
   "ui.watch.the-others-are-waiting-for-your-video": "Los demás están esperando a tu vídeo",
+  "ui.file-backup-for-server": "Copia de seguridad de archivos de {name}",
+  "ui.file-backup-tour-blank-title": "Las imágenes pueden quedarse en blanco en servidores pequeños",
+  "ui.file-backup-tour-blank-body": "Los archivos se cargan desde los dispositivos de los miembros que los tienen. Con pocos miembros, todos pueden estar desconectados a la vez, y entonces nadie puede ver la imagen.",
+  "ui.file-backup-tour-blank-alt": "Una imagen en un canal muestra Imagen no disponible mientras todos los miembros están desconectados.",
+  "ui.file-backup-tour-backed-up-title": "La copia de seguridad las mantiene visibles",
+  "ui.file-backup-tour-backed-up-body": "Conecta tu propia cuenta de Cloudflare y Commy guarda allí una copia cifrada de cada archivo nuevo, para que las imágenes carguen aunque todos estén desconectados. Solo los miembros pueden abrirlas, ni Cloudflare ni Commy.",
+  "ui.file-backup-tour-backed-up-alt": "La misma imagen carga desde la copia mientras todos los miembros están desconectados.",
+  "ui.file-backup-tour-turn-on-title": "Actívala en Ajustes del servidor",
+  "ui.file-backup-tour-turn-on-body": "Abre Copia de seguridad de archivos, sigue la guía de configuración, pega la dirección de tu worker y tu código de configuración y elige Guardar. Cloudflare no cobra los primeros 10 GB.",
+  "ui.file-backup-tour-turn-on-alt": "En Ajustes del servidor, Copia de seguridad de archivos, se rellenan la dirección del worker y el código de configuración, y Guardar activa la copia.",
+  "ui.read-the-file-backup-setup-guide": "Leer la guía de configuración",
+  "ui.don-t-show-this-again": "No volver a mostrar",
+  "ui.see-how-it-works": "Ver cómo funciona",
+  "ui.step-n-of-total": "Paso {n} de {total}",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

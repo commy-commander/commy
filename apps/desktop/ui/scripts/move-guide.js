@@ -4,6 +4,7 @@ const HELP_PAGES = {
   moving: "moving-your-account",
   syncServers: "sync-servers",
   choosing: "choosing-a-server",
+  fileBackup: "cloudflare-storage#set-it-up",
 };
 
 function helpUrl(page) {

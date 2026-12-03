@@ -3568,6 +3568,20 @@ const LOCALE_EN = {
   "ui.watch.carries-on.one": "Carries on by itself in 1 second",
   "ui.watch.carries-on.many": "Carries on by itself in {count} seconds",
   "ui.watch.the-others-are-waiting-for-your-video": "The others are waiting for your video",
+  "ui.file-backup-for-server": "File Backup for {name}",
+  "ui.file-backup-tour-blank-title": "Pictures can go blank in small servers",
+  "ui.file-backup-tour-blank-body": "Files load from the devices of members who have them. With only a few members, everyone can be offline at once, and then nobody can see the picture.",
+  "ui.file-backup-tour-blank-alt": "A picture in a channel shows Image unavailable while every member is offline.",
+  "ui.file-backup-tour-backed-up-title": "File Backup keeps them loading",
+  "ui.file-backup-tour-backed-up-body": "Connect your own Cloudflare account and Commy keeps a locked copy of each new file there, so pictures load even when everyone is offline. Only members can open them, not Cloudflare or Commy.",
+  "ui.file-backup-tour-backed-up-alt": "The same picture loads from the backup while every member is offline.",
+  "ui.file-backup-tour-turn-on-title": "Turn it on in Server Settings",
+  "ui.file-backup-tour-turn-on-body": "Open File Backup, follow the setup guide, then paste your worker address and setup code and choose Save. Cloudflare doesn't charge for the first 10 GB.",
+  "ui.file-backup-tour-turn-on-alt": "Server Settings, File Backup, a worker address and setup code are filled in and Save turns backup on.",
+  "ui.read-the-file-backup-setup-guide": "Read the setup guide",
+  "ui.don-t-show-this-again": "Don't show this again",
+  "ui.see-how-it-works": "See how it works",
+  "ui.step-n-of-total": "Step {n} of {total}",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

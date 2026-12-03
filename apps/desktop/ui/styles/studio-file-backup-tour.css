@@ -1,0 +1,128 @@
+#modal-file-backup-tour {
+  position: relative;
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  gap: 12px;
+}
+
+.file-backup-tour-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.file-backup-tour-eyebrow svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.file-backup-tour-eyebrow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-backup-tour-picture {
+  aspect-ratio: 1015 / 620;
+  max-height: min(50vh, 440px);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg-darkest);
+  overflow: hidden;
+}
+
+.file-backup-tour-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.file-backup-tour-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.file-backup-tour-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  transition: width var(--t-hover) var(--ease-out), background var(--t-hover) ease;
+}
+
+.file-backup-tour-dots i.on {
+  width: 18px;
+  background: var(--text-normal);
+}
+
+#modal-file-backup-tour h2 {
+  margin-top: 2px;
+}
+
+#modal-file-backup-tour .move-guide-learn {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#modal-file-backup-tour .move-guide-learn:hover {
+  text-decoration: underline;
+}
+
+.file-backup-tour-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.file-backup-tour-never {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.file-backup-tour-open {
+  align-self: flex-start;
+  color: var(--link);
+  font-weight: 600;
+  margin: -4px 0 4px;
+}
+
+html.mobile-app #modal-file-backup-tour .file-backup-tour-picture {
+  max-height: none;
+}
+
+html.mobile-app .file-backup-tour-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+html.mobile-app .file-backup-tour-never {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+  min-height: var(--tap-min);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-backup-tour-dots i {
+    transition: none;
+  }
+}

@@ -2981,6 +2981,7 @@ function placeModalClose(modal) {
 
 function hideModals() {
   answerStreamDeckPairing(false);
+  settleFileBackupTour();
   stopSoundPreview();
   settleAvatarCrop(null);
   $("modal-backdrop").classList.add("hidden");
@@ -5788,6 +5789,7 @@ function applySyncedPrefs(set) {
   const values = syncedValues(set);
   adoptSyncedRail(values);
   if (absorbPinMarks(values)) syncPinButton();
+  absorbFileBackupTourPref(values);
   saveNotifyPrefs(prefsWithPieces(notifyPrefs(), values), { fromSync: true });
   syncNotifyButton();
   $("notify-level").value = notifyPrefs().level;
@@ -25251,6 +25253,7 @@ async function selectServer(serverId) {
   await selectChannel(firstText || null);
   if (state.currentServer.group) paintGroupHeader();
   noteSyncHostRelease(serverId);
+  offerFileBackupTour(state.currentServer);
 }
 
 let syncHostNotice = null;
@@ -32805,7 +32808,9 @@ async function continueBoot() {
   if (target) await openNotificationTarget(target);
   const call = await invoke("get_dm_call").catch(() => null);
   if (call) onDmCall(call);
-  if (!(await takePendingInviteLink()) && !(await showMovedInIfDue()) && !showPrivacyNoticeIfDue()) await offerTrayPrompt();
+  const quiet = !(await takePendingInviteLink()) && !(await showMovedInIfDue()) && !showPrivacyNoticeIfDue() && !(await offerTrayPrompt());
+  fileBackupTour.ready = true;
+  if (quiet) offerFileBackupTour(state.currentServer);
 }
 
 function showPrivacyNoticeIfDue() {
@@ -32817,6 +32822,87 @@ function showPrivacyNoticeIfDue() {
 }
 
 $("privacy-notice-done").onclick = hideModals;
+
+const fileBackupTour = { ready: false, open: false, step: 0, server: null, reopened: false, offered: new Set() };
+
+function fileBackupTourBusy() {
+  return !$("modal-backdrop").classList.contains("hidden") || !$("server-settings").classList.contains("hidden") || Boolean(state.voiceChannelId || state.call);
+}
+
+function fileBackupTourAllowedHere() {
+  return IS_TAURI || new URLSearchParams(location.search).has("fileBackupTour");
+}
+
+function offerFileBackupTour(server) {
+  if (!fileBackupTourAllowedHere() || !fileBackupTour.ready || !server || fileBackupTour.offered.has(server.id) || fileBackupTourBusy()) return false;
+  if (!fileBackupTourDue(server, fileBackupTourMemory(localStorage), Date.now())) return false;
+  fileBackupTour.offered.add(server.id);
+  openFileBackupTour(server, { reopened: false });
+  return true;
+}
+
+function openFileBackupTour(server, { reopened }) {
+  Object.assign(fileBackupTour, { open: true, step: 0, server, reopened });
+  $("file-backup-tour-server").textContent = t("ui.file-backup-for-server", { name: shownServerName(server) });
+  $("file-backup-tour-never").checked = fileBackupTourMemory(localStorage).never;
+  paintFileBackupTour();
+  showModal("modal-file-backup-tour");
+}
+
+function paintFileBackupTour() {
+  const step = fileBackupTourStep(fileBackupTour.step);
+  $("file-backup-tour-picture").src = step.picture;
+  $("file-backup-tour-picture").alt = t(step.alt);
+  $("file-backup-tour-title").textContent = t(step.title);
+  $("file-backup-tour-body").textContent = t(step.body);
+  const dots = $("file-backup-tour-dots");
+  dots.replaceChildren(...Array.from({ length: step.count }, (_, i) => el("i", i === step.index ? "on" : "")));
+  dots.setAttribute("aria-label", t("ui.step-n-of-total", { n: step.index + 1, total: step.count }));
+  $("file-backup-tour-back").textContent = step.first ? t("ui.not-now") : t("ui.back");
+  $("file-backup-tour-next").textContent = step.last ? t("ui.set-it-up") : t("ui.next");
+}
+
+function settleFileBackupTour() {
+  if (!fileBackupTour.open) return;
+  fileBackupTour.open = false;
+  const before = fileBackupTourMemory(localStorage);
+  const after = afterFileBackupTour(before, fileBackupTour.server && fileBackupTour.server.id, {
+    neverAgain: $("file-backup-tour-never").checked,
+    now: Date.now(),
+    reopened: fileBackupTour.reopened,
+  });
+  saveFileBackupTourMemory(localStorage, after);
+  const change = fileBackupTourPrefChange(before, after);
+  if (change) invoke("sync_prefs_set", { changes: change }).catch(() => {});
+}
+
+function absorbFileBackupTourPref(values) {
+  const next = fileBackupTourFromPrefs(fileBackupTourMemory(localStorage), values);
+  if (next) saveFileBackupTourMemory(localStorage, next);
+}
+
+$("file-backup-tour-back").onclick = () => {
+  if (fileBackupTour.step === 0) return hideModals();
+  fileBackupTour.step -= 1;
+  paintFileBackupTour();
+};
+
+$("file-backup-tour-next").onclick = () => {
+  if (!fileBackupTourStep(fileBackupTour.step).last) {
+    fileBackupTour.step += 1;
+    paintFileBackupTour();
+    return;
+  }
+  const server = fileBackupTour.server;
+  hideModals();
+  if (server && state.currentServer && state.currentServer.id === server.id) openServerSettings("file-storage");
+};
+
+$("file-backup-tour-guide").onclick = () => openHelp(FILE_BACKUP_TOUR.guidePage);
+
+$("file-backup-tour-open").onclick = () => {
+  if (state.currentServer) openFileBackupTour(state.currentServer, { reopened: true });
+};
 $("privacy-notice-read").onclick = () => {
   invoke("open_url", { url: PRIVACY_NOTICE.url }).catch(err => toast(String(err)));
 };
@@ -32835,13 +32921,14 @@ async function profileFromAccount() {
 async function offerTrayPrompt() {
   let due = false;
   try { due = await invoke("tray_prompt_due"); } catch {}
-  if (!due) return;
+  if (!due) return false;
   let canStart = true;
   try { canStart = await invoke("autostart_allowed"); } catch {}
   $("tray-autostart").closest(".tray-opt").classList.toggle("hidden", !canStart);
   $("tray-autostart").checked = canStart;
   $("tray-close").checked = true;
   showModal("modal-tray");
+  return true;
 }
 
 $("tray-done").addEventListener("click", async () => {

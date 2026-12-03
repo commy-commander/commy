@@ -52,6 +52,7 @@
   <link rel="stylesheet" id="studio-tonal" href="styles/studio-tonal.css" media="not all" />
   <link rel="stylesheet" id="studio-tonal-phone" href="styles/studio-tonal-phone.css" media="not all" />
   <link rel="stylesheet" id="studio-watch" href="styles/studio-watch.css" media="not all" />
+  <link rel="stylesheet" id="studio-file-backup-tour" href="styles/studio-file-backup-tour.css" media="not all" />
   <link rel="stylesheet" id="studio-contrast" href="styles/studio-contrast.css" media="not all" />
 </head>
 <body>
@@ -1322,6 +1323,20 @@
       <button class="btn-link move-guide-learn" id="privacy-notice-read" data-i18n="ui.read-the-privacy-policy">Read the Privacy Policy</button>
       <div class="modal-actions">
         <button class="btn-primary" id="privacy-notice-done" data-i18n="ui.got-it">Got It</button>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="modal-file-backup-tour" aria-labelledby="file-backup-tour-title">
+      <div class="file-backup-tour-eyebrow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/></svg><span id="file-backup-tour-server"></span></div>
+      <div class="file-backup-tour-picture"><img id="file-backup-tour-picture" alt="" /></div>
+      <div class="file-backup-tour-dots" id="file-backup-tour-dots" role="img"></div>
+      <h2 id="file-backup-tour-title"></h2>
+      <p id="file-backup-tour-body"></p>
+      <button class="btn-link move-guide-learn" type="button" id="file-backup-tour-guide" data-i18n="ui.read-the-file-backup-setup-guide">Read the setup guide</button>
+      <div class="file-backup-tour-foot">
+        <label class="file-backup-tour-never"><input type="checkbox" id="file-backup-tour-never" /> <span data-i18n="ui.don-t-show-this-again">Don't show this again</span></label>
+        <button class="btn-secondary" type="button" id="file-backup-tour-back"></button>
+        <button class="btn-primary" type="button" id="file-backup-tour-next"></button>
       </div>
     </div>
 
@@ -4003,6 +4018,7 @@
               </div>
             </div>
             <p class="integration-lead" data-i18n="ui.files-load-from-the-devices-of-members">Files load from the devices of members who have them, so in a small server a picture can stay blank while they're all offline. Connect your own Cloudflare account and Commy keeps a backup there, so files load even then.</p>
+            <button class="btn-link file-backup-tour-open" type="button" id="file-backup-tour-open" data-i18n="ui.see-how-it-works">See how it works</button>
             <ul class="integration-points">
               <li><strong data-i18n="ui.private">Private.</strong> <span data-i18n="ui.backups-are-encrypted-only-members-can">Backups are encrypted. Only members can open them, not Cloudflare or Commy.</span></li>
               <li><strong data-i18n="ui.usually-free">Usually free.</strong> <span data-i18n="ui.cloudflare-doesn-t-charge-for-the-first">Cloudflare doesn't charge for the first 10 GB, which covers most small servers. Above that, you pay Cloudflare, not Commy.</span></li>
@@ -4333,6 +4349,7 @@
   <script src="scripts/server-listing.js"></script>
   <script src="scripts/move-guide.js"></script>
   <script src="scripts/privacy-notice.js"></script>
+  <script src="scripts/file-backup-tour.js"></script>
   <script src="scripts/overlay-view.js"></script>
   <script src="scripts/studio-discover.js"></script>
   <script src="scripts/studio-start.js"></script>
