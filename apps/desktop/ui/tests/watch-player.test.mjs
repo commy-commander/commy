@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url);
 const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
-  WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
+  WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
+  WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
 
@@ -227,4 +228,26 @@ test("the video says who paused, who the room is waiting for and for how much lo
   assert.deepEqual(watchRoomStatus({ ...room, held: true, now: 1000 + 10000 + WATCH_HOLD_GRACE_MS }), { kind: "paused", by: "wren" }, "a wait that never ended reads as a plain pause");
   assert.equal(watchHoldSecondsLeft(0, 9001, 10000), 1);
   assert.equal(watchHoldSecondsLeft(0, 0, 10000), 10);
+});
+
+test("the playback report says whether a pause or a play was asked for by the app", () => {
+  assert.equal(watchEventNote("pause", true), "asked");
+  assert.equal(watchEventNote("pause", false), "unasked", "the phone paused the video by itself");
+  assert.equal(watchEventNote("play", false), "unasked");
+  assert.equal(watchEventNote("waiting", false), "");
+  assert.equal(watchEventNote("seeked", true), "");
+  assert.match(read("../scripts/app.js"), /video\.addEventListener\(name, \(\) => noteWatch\(name, watchEventNote\(name, performance\.now\(\) < activityUi\.settling\)\)\)/);
+});
+
+test("a pause that comes from the phone's sound being interrupted is told apart and counted", () => {
+  assert.equal(watchSoundInterrupted("interrupted", ""), true);
+  assert.equal(watchSoundInterrupted("active", "interrupted"), true);
+  assert.equal(watchSoundInterrupted("active", "running"), false);
+  assert.equal(watchSoundInterrupted("", ""), false);
+  assert.equal(watchSoundInterrupted("inactive", "suspended"), false);
+  const first = watchRecentInterrupts([], 1000);
+  assert.deepEqual(first, [1000]);
+  const later = watchRecentInterrupts([1000, 5000], 1000 + WATCH_INTERRUPT_WINDOW_MS);
+  assert.deepEqual(later, [5000, 1000 + WATCH_INTERRUPT_WINDOW_MS], "old interruptions stop counting");
+  assert.equal(watchRecentInterrupts([1, 2, 3], 4).length > WATCH_INTERRUPT_MAX, true, "a fourth in a row is past the limit");
 });

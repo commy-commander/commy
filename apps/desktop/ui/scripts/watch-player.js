@@ -5,6 +5,9 @@ const WATCH_SHEET_PAGES = ["main", "quality", "audio", "captions"];
 const WATCH_CHAT_ROWS = 30;
 const WATCH_SIDE_TABS = ["chat", "queue"];
 const WATCH_TRACE_ROWS = 240;
+const WATCH_INTERRUPT_CHECK_MS = 300;
+const WATCH_INTERRUPT_WINDOW_MS = 30000;
+const WATCH_INTERRUPT_MAX = 3;
 const WATCH_HOLD_GRACE_MS = 3000;
 
 function watchClock(seconds) {
@@ -145,6 +148,19 @@ function watchTraceAdd(rows, row, limit = WATCH_TRACE_ROWS) {
   return [...rows, row].slice(-limit);
 }
 
+function watchSoundInterrupted(sessionState, soundState) {
+  return sessionState === "interrupted" || soundState === "interrupted";
+}
+
+function watchRecentInterrupts(times, now) {
+  return [...times.filter(at => now - at < WATCH_INTERRUPT_WINDOW_MS), now];
+}
+
+function watchEventNote(name, asked) {
+  if (name !== "pause" && name !== "play") return "";
+  return asked ? "asked" : "unasked";
+}
+
 function watchTraceRange([start, end]) {
   return `${start.toFixed(1)}-${end.toFixed(1)}`;
 }
@@ -211,7 +227,8 @@ if (typeof module !== "undefined" && module.exports) {
     WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES, WATCH_CHAT_ROWS, WATCH_SIDE_TABS,
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
-    WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
+    WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
+    WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };
 }

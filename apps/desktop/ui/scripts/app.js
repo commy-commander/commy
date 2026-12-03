@@ -21024,6 +21024,7 @@ const activityUi = {
   stall: null,
   seen: null,
   trace: [],
+  interrupts: [],
   loadingTimers: [],
   playbackBy: null,
   playbackHeardAt: 0,
@@ -22378,6 +22379,8 @@ async function tapWatchSound(video) {
   let context = null;
   try {
     context = new AudioContext({ sampleRate: WATCH_SOUND_RATE });
+    const tapped = context;
+    tapped.addEventListener("statechange", () => noteWatch("sound-state", tapped.state));
     await context.audioWorklet.addModule(WATCH_SOUND_WORKLET);
     await Promise.race([context.resume(), waitMs(WATCH_SOUND_RESUME_MS)]);
     if (context.state !== "running" || activityUi.sound || !watchSoundWanted(video)) {
@@ -23420,6 +23423,7 @@ function releaseActivityVideo() {
   activityUi.syncSeeking = false;
   activityUi.stall = null;
   activityUi.seen = null;
+  activityUi.interrupts = [];
   activityUi.playbackBy = null;
   activityUi.playbackHeardAt = 0;
   activityUi.pickerHold = null;
@@ -23654,8 +23658,27 @@ function watchReport() {
     `problem ${view.problem || "none"}`,
     `chunks ${view.chunks} added ${view.added}`,
     `sound ${watchSoundWord()}`,
+    `audio session ${watchAudioSessionWord()}`,
+    `page ${document.visibilityState}`,
   ];
   return watchTraceText(activityUi.trace, facts);
+}
+
+function watchAudioSessionWord() {
+  const session = navigator.audioSession;
+  return session ? `${session.type} ${session.state}` : "none";
+}
+
+function noteWatchSurroundings() {
+  const session = navigator.audioSession;
+  if (session && typeof session.addEventListener === "function") {
+    session.addEventListener("statechange", () => {
+      if (activityUi.run) noteWatch("audio-session", session.state);
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (activityUi.run) noteWatch("page", document.visibilityState);
+  });
 }
 
 function copyWatchReport() {
@@ -23693,8 +23716,39 @@ function onActivityVideoChange(event) {
   const video = $("activity-video");
   if (!runPlaysMedia(run) || performance.now() < activityUi.settling) return;
   if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
+  if (kind === "pause" && !video.ended && watchHearsInterruptions()) {
+    setTimeout(() => sharePauseUnlessInterrupted(video), WATCH_INTERRUPT_CHECK_MS);
+    return;
+  }
+  shareVideoPlayback(run, video);
+}
+
+function shareVideoPlayback(run, video) {
   if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
   sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: Date.now() } });
+}
+
+function watchHearsInterruptions() {
+  return Boolean(navigator.audioSession || activityUi.sound);
+}
+
+function watchSoundIsInterrupted() {
+  const session = navigator.audioSession;
+  return watchSoundInterrupted(session ? session.state : "", activityUi.sound ? activityUi.sound.context.state : "");
+}
+
+function sharePauseUnlessInterrupted(video) {
+  const run = activityUi.run;
+  if (!runPlaysMedia(run) || video !== $("activity-video") || !video.paused || !run.playback.playing) return;
+  if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
+  if (watchSoundIsInterrupted()) {
+    activityUi.interrupts = watchRecentInterrupts(activityUi.interrupts, Date.now());
+    if (activityUi.interrupts.length <= WATCH_INTERRUPT_MAX) {
+      noteWatch("interrupted", activityUi.interrupts.length);
+      return;
+    }
+  }
+  shareVideoPlayback(run, video);
 }
 
 function openActivityPicker() {
@@ -24132,12 +24186,13 @@ function initActivityUi() {
     checkWatchStall();
     paintWatchStatus();
   }, WATCH_STALL_CHECK_MS);
+  noteWatchSurroundings();
 }
 
 function wireActivityVideo(video) {
   wireWatchVideo(video);
   for (const name of ["play", "pause", "seeking", "seeked"]) video.addEventListener(name, onActivityVideoChange);
-  for (const name of WATCH_TRACED_EVENTS) video.addEventListener(name, () => noteWatch(name));
+  for (const name of WATCH_TRACED_EVENTS) video.addEventListener(name, () => noteWatch(name, watchEventNote(name, performance.now() < activityUi.settling)));
   video.addEventListener("waiting", () => noteWatchStall(video, "waiting"));
   video.addEventListener("seeked", () => {
     if (activityUi.stall) activityUi.stall.from = video.currentTime;

@@ -202,3 +202,37 @@ test("the video names who paused, and who the room is waiting for with the secon
     assert.deepEqual(page.uiErrors, []);
   });
 });
+
+const pauseByItself = page => page.evaluate(() => {
+  activityUi.settling = 0;
+  document.getElementById("activity-video").pause();
+});
+
+test("a phone whose sound is interrupted pauses only its own video, and a pause without that still pauses the room", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatch(browser, url, { gap: 0, pieces: 6 });
+    await page.evaluate(() => {
+      window.watchStallSession = { type: "auto", state: "interrupted", addEventListener() {} };
+      Object.defineProperty(navigator, "audioSession", { configurable: true, get: () => window.watchStallSession });
+      toggleWatchPlay();
+    });
+    await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 0.3);
+    await settle(page, 500);
+    await pauseByItself(page);
+    await settle(page, 700);
+    const spared = await player(page);
+    assert.equal(spared.playing, true, "the room keeps playing");
+    assert.equal(await page.evaluate(() => activityUi.trace.some(row => row.name === "interrupted")), true, "the report notes the interruption");
+    await page.waitForFunction(() => !document.getElementById("activity-video").paused, null, { timeout: 5000 });
+    assert.equal((await player(page)).playing, true, "the video joins back in by itself");
+
+    await page.evaluate(() => { window.watchStallSession.state = "active"; });
+    await settle(page, 500);
+    await pauseByItself(page);
+    await settle(page, 700);
+    const paused = await player(page);
+    assert.equal(paused.playing, false, "an ordinary pause is still for everyone");
+    assert.equal(paused.paused, true);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
