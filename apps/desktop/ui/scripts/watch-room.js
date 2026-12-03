@@ -199,6 +199,7 @@ function paintWatchWaitNote(status) {
   const holding = Boolean(status) && status.kind === "holding";
   const words = holding ? `${t("ui.watch.the-others-are-waiting-for-your-video")}\n${watchCarriesOnWord(status.left)}` : $("activity-watch-title").textContent;
   setWatchWords($("activity-video-wait-sub"), words);
+  if (holding) $("activity-video-wait").classList.remove("hidden");
 }
 
 function paintWatchStatus(status = watchStatusNow()) {

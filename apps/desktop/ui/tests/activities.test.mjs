@@ -11,7 +11,7 @@ const {
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
   watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
-  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
   PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
@@ -582,4 +582,23 @@ test("a pause sent while waiting for a slow viewer is marked on the message olde
   assert.equal(applyActivityInput(run, { playback: hold }, "m1", 1).ok, true);
   assert.equal(watchHeld(run.playback), true);
   assert.equal(syncInput(run, 7000).sync.at, -5000);
+});
+
+test("a wait for a quality or subtitle change ends by itself, and a viewer who was let go does not stop the room again right away", () => {
+  const hold = { at: 1000 };
+  const waiting = watchHoldInput(12, 1000);
+  assert.equal(watchPickerStep(null, waiting, 5000), "none");
+  assert.equal(watchPickerStep(hold, waiting, 1000 + WATCH_HOLD_MAX_MS - 1), "none");
+  assert.equal(watchPickerStep(hold, waiting, 1000 + WATCH_HOLD_MAX_MS), "release");
+  assert.equal(watchPickerStep(hold, { playing: true, position: 12, at: 2000 }, 3000), "over", "someone pressed play");
+  assert.equal(watchPickerStep(hold, { playing: false, position: 12, at: 2000 }, 3000), "over", "someone paused on purpose");
+  assert.equal(watchHoldRests(0, 5000), false);
+  assert.equal(watchHoldRests(5000, 5000 + WATCH_HOLD_REST_MS - 1), true);
+  assert.equal(watchHoldRests(5000, 5000 + WATCH_HOLD_REST_MS), false);
+  const stall = { at: 50000, from: 3 };
+  const stopped = { time: 3, paused: false, seeking: false };
+  const room = { playing: true, now: 50000 + WATCH_STALL_HOLD_MS };
+  assert.equal(watchStallStep(stall, stopped, room), "hold");
+  assert.equal(watchStallStep(stall, stopped, { ...room, letGoAt: room.now - 1000 }), "none", "the room was let go a second ago");
+  assert.equal(watchStallStep(stall, stopped, { ...room, letGoAt: room.now - WATCH_HOLD_REST_MS }), "hold");
 });

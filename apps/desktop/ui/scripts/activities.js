@@ -20,6 +20,7 @@ const WATCH_BUFFER_EDGE_SECS = 0.5;
 const WATCH_JUMP_SECS = 5;
 const WATCH_STALL_HOLD_MS = 1500;
 const WATCH_HOLD_MAX_MS = 10000;
+const WATCH_HOLD_REST_MS = 30000;
 const WATCH_STUCK_JUMP_MS = 10000;
 const WATCH_SILENT_STALL_MS = 2000;
 const WATCH_PROGRESS_SECS = 0.25;
@@ -576,8 +577,18 @@ function watchStallStep(stall, video, view) {
   if (!stall) return "none";
   if (watchMovedOn(stall, video)) return stall.heldAt ? "resume" : "clear";
   if (stall.heldAt) return view.now - stall.heldAt >= WATCH_HOLD_MAX_MS ? "release" : "none";
-  if (stall.released || !view.playing || video.paused) return "none";
+  if (stall.released || !view.playing || video.paused || watchHoldRests(view.letGoAt, view.now)) return "none";
   return view.now - stall.at >= WATCH_STALL_HOLD_MS ? "hold" : "none";
+}
+
+function watchHoldRests(letGoAt, now) {
+  return Boolean(letGoAt) && now - letGoAt < WATCH_HOLD_REST_MS;
+}
+
+function watchPickerStep(hold, playback, now) {
+  if (!hold) return "none";
+  if (!watchHeld(playback)) return "over";
+  return now - hold.at >= WATCH_HOLD_MAX_MS ? "release" : "none";
 }
 
 function watchUnstick(stall, video, view) {
@@ -667,6 +678,6 @@ if (typeof module !== "undefined" && module.exports) {
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
     newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
     watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
-    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };
 }

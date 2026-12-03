@@ -33,23 +33,27 @@ async function openWatch(browser, url, { gap, pieces }) {
   const page = await openLayout(browser, url, LAYOUTS.iphone, "moviechannel");
   await recordClip(page, CLIP_SECS);
   await page.evaluate(async ({ gap, pieces, type }) => {
-    const source = new MediaSource();
-    window.watchStallSource = source;
-    window.watchStallReady = new Promise(resolve => source.addEventListener("sourceopen", async () => {
-      const buffer = source.addSourceBuffer(type);
-      window.watchStallAdd = async offset => {
-        buffer.timestampOffset = offset;
-        buffer.appendBuffer(window.watchStallClip);
-        await new Promise(done => buffer.addEventListener("updateend", done, { once: true }));
-        return buffer.buffered.end(buffer.buffered.length - 1);
-      };
-      window.watchStallGapAt = await window.watchStallAdd(0);
-      let end = window.watchStallGapAt + gap;
-      for (let piece = 1; piece < pieces; piece++) end = await window.watchStallAdd(end);
-      resolve();
-    }, { once: true }));
+    window.watchStallStream = ({ gap, pieces }) => {
+      const source = new MediaSource();
+      const ready = new Promise(resolve => source.addEventListener("sourceopen", async () => {
+        const buffer = source.addSourceBuffer(type);
+        window.watchStallAdd = async offset => {
+          buffer.timestampOffset = offset;
+          buffer.appendBuffer(window.watchStallClip);
+          await new Promise(done => buffer.addEventListener("updateend", done, { once: true }));
+          return buffer.buffered.end(buffer.buffered.length - 1);
+        };
+        window.watchStallGapAt = await window.watchStallAdd(0);
+        let end = window.watchStallGapAt + gap;
+        for (let piece = 1; piece < pieces; piece++) end = await window.watchStallAdd(end);
+        resolve();
+      }, { once: true }));
+      return { ready, stream: { path: URL.createObjectURL(source), hls: false, session: "stall-test", audio: [], subtitles: [], video: "test clip" } };
+    };
+    const first = window.watchStallStream({ gap, pieces });
+    window.watchStallReady = first.ready;
     mock.plexSignedIn = true;
-    mock.plexStream = { path: URL.createObjectURL(source), hls: false, session: "stall-test", audio: [], subtitles: [], video: "test clip" };
+    mock.plexStream = first.stream;
     const home = Object.values(mock.servers).find(server => (server.channels || []).some(channel => channel.name === "Movie Night"));
     home.needs_rules = false;
     home.channels.find(channel => channel.name === "Movie Night").activity_channel = { kind: "watch", plex: null, autoplay_off: false };
@@ -233,6 +237,40 @@ test("a phone whose sound is interrupted pauses only its own video, and a pause 
     const paused = await player(page);
     assert.equal(paused.playing, false, "an ordinary pause is still for everyone");
     assert.equal(paused.paused, true);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("changing quality waits for the new stream, tells the viewer, and carries on by itself if it never loads", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatch(browser, url, { gap: 0, pieces: 8 });
+    await page.evaluate(() => toggleWatchPlay());
+    await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 1.6);
+
+    const during = await page.evaluate(() => {
+      mock.plexStream = window.watchStallStream({ gap: 0, pieces: 8 }).stream;
+      pickWatchStream({}, null);
+      return { playing: activityUi.run.playback.playing, marked: watchHeld(activityUi.run.playback), at: activityUi.run.playback.position };
+    });
+    assert.equal(during.playing, false, "the room waits while the stream changes");
+    assert.equal(during.marked, true, "the pause says it is a wait");
+    await page.waitForFunction(() => activityUi.run.playback.playing, null, { timeout: 8000 });
+    await settle(page, 1000);
+    const after = await player(page);
+    assert.equal(after.paused, false, "the new stream plays");
+    assert.ok(after.time >= during.at - 0.2, `it picks up where the room waited, at ${after.time} from ${during.at}`);
+
+    await page.evaluate(() => {
+      mock.plexStream = { path: URL.createObjectURL(new MediaSource()), hls: false, session: "stall-test", audio: [], subtitles: [], video: "test clip" };
+      pickWatchStream({}, null);
+    });
+    await settle(page, 1500);
+    const stuck = await page.evaluate(() => ({ playing: activityUi.run.playback.playing, sub: document.getElementById("activity-video-wait-sub").textContent, loading: !document.getElementById("activity-video-wait").classList.contains("hidden") }));
+    assert.equal(stuck.playing, false);
+    assert.equal(stuck.loading, true, "the viewer sees it is loading");
+    assert.match(stuck.sub, /^The others are waiting for your video\nCarries on by itself in \d+ seconds?$/);
+    await page.waitForFunction(() => activityUi.run.playback.playing, null, { timeout: 12000 });
+    assert.equal(await page.evaluate(() => document.getElementById("activity-video-wait-text").textContent), "Still loading here, so everyone else carried on");
     assert.deepEqual(page.uiErrors, []);
   });
 });

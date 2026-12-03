@@ -21025,6 +21025,7 @@ const activityUi = {
   seen: null,
   trace: [],
   interrupts: [],
+  letGoAt: 0,
   loadingTimers: [],
   playbackBy: null,
   playbackHeardAt: 0,
@@ -22480,9 +22481,29 @@ function holdForPicker() {
   const run = activityUi.run;
   const video = $("activity-video");
   if (!runPlaysMedia(run) || !run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
-  activityUi.pickerHold = { run: run.id, reloading: false };
-  sendActivityInput({ playback: { playing: false, position: video.currentTime, at: Date.now() } });
+  activityUi.pickerHold = { run: run.id, reloading: false, at: Date.now() };
+  noteWatch("hold", "picker");
+  sendActivityInput({ playback: watchHoldInput(video.currentTime, Date.now()) });
   syncActivityVideo();
+}
+
+function checkPickerHold() {
+  const hold = activityUi.pickerHold;
+  const run = activityUi.run;
+  if (!hold) return;
+  if (!runPlaysMedia(run) || hold.run !== run.id) {
+    activityUi.pickerHold = null;
+    return;
+  }
+  const step = watchPickerStep(hold, run.playback, Date.now());
+  if (step === "none") return;
+  activityUi.pickerHold = null;
+  if (step === "over" || !isParticipant(run, activityMe())) return;
+  activityUi.letGoAt = Date.now();
+  noteWatch("let-go", "picker");
+  showOthersCarriedOn();
+  sendActivityInput({ playback: { playing: true, position: run.playback.position || 0, at: Date.now() } });
+  syncActivityVideo(true);
 }
 
 function resumeAfterPicker() {
@@ -23424,6 +23445,7 @@ function releaseActivityVideo() {
   activityUi.stall = null;
   activityUi.seen = null;
   activityUi.interrupts = [];
+  activityUi.letGoAt = 0;
   activityUi.playbackBy = null;
   activityUi.playbackHeardAt = 0;
   activityUi.pickerHold = null;
@@ -23554,14 +23576,19 @@ function releaseBufferHold() {
   if (!stall) return;
   stall.heldAt = 0;
   stall.released = true;
+  activityUi.letGoAt = Date.now();
   noteWatch("let-go");
+  showOthersCarriedOn();
+  if (!watchStallApplies() || run.playback.playing) return;
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  syncActivityVideo();
+}
+
+function showOthersCarriedOn() {
   for (const timer of activityUi.loadingTimers) clearTimeout(timer);
   activityUi.loadingTimers = [];
   $("activity-video-wait-text").textContent = t("ui.watch.still-loading-the-others-carried-on");
   $("activity-video-wait").classList.remove("hidden");
-  if (!watchStallApplies() || run.playback.playing) return;
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
-  syncActivityVideo();
 }
 
 function settleBufferHold() {
@@ -23581,7 +23608,7 @@ function checkWatchStall() {
   }
   const now = Date.now();
   const facts = { time: video.currentTime, paused: video.paused, seeking: video.seeking, ended: video.ended };
-  const room = { playing: Boolean(activityUi.run.playback.playing), now };
+  const room = { playing: Boolean(activityUi.run.playback.playing), now, letGoAt: activityUi.letGoAt };
   if (!activityUi.stall) {
     if (watchSilentStall(activityUi.seen, facts, room)) noteWatchStall(video, "quiet");
     else if (!activityUi.seen || activityUi.seen.time !== facts.time || !room.playing || facts.paused || facts.seeking) activityUi.seen = { time: facts.time, at: now };
@@ -24184,6 +24211,7 @@ function initActivityUi() {
   }, ACTIVITY_DRIFT_CHECK_MS);
   setInterval(() => {
     checkWatchStall();
+    checkPickerHold();
     paintWatchStatus();
   }, WATCH_STALL_CHECK_MS);
   noteWatchSurroundings();
