@@ -1094,13 +1094,6 @@ html[data-look="studio"]:not([data-fit="slim"]) .vp-voice .split-btn .icon-btn.d
   box-shadow: var(--k-mute-shadow);
   color: var(--text-muted);
 }
-html[data-look="studio"]:not([data-fit="slim"]) .vp-voice .split-btn #vp-camera:not(.active) {
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-  color: var(--text-faint);
-}
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-game-share { order: 1; }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-actions {
   position: relative;
@@ -1273,6 +1266,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .header-actions .icon-btn.active
 html[data-look="studio"]:not([data-fit="slim"]) .channel.active:not(.connected) svg.ai .i-on { display: inline; }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-invite svg.ai .i-rest { display: inline; }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-invite svg.ai .i-on { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-share:not(.active) svg.ai .i-rest { display: inline; }
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-share:not(.active) svg.ai .i-on { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .members .avatar-border,
 html[data-look="studio"]:not([data-fit="slim"]) .voice-user .avatar-border { display: none; }
 html[data-look="studio"] .studio-star { display: none; }
