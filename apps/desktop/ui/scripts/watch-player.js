@@ -67,7 +67,11 @@ function watchToolsStay({ playing, scrubbing, sheet }) {
 }
 
 function watchPlayerDraws(kind, sourceKind) {
-  return kind === "watch" && Boolean(sourceKind) && sourceKind !== "youtube";
+  return (kind === "watch" || kind === "listen") && Boolean(sourceKind) && sourceKind !== "youtube";
+}
+
+function watchShowsPicture(kind, sourceKind) {
+  return kind === "watch" || sourceKind === "youtube";
 }
 
 function watchSourceWord(sourceKind) {
@@ -195,14 +199,14 @@ function watchRoomStatus({ joined, playing, held, by, me, since, now, holdMs }) 
   return by === me ? null : { kind: "paused", by };
 }
 
-function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, subtitles = 0, audioTracks = 0 }) {
+function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, pictured = true, subtitles = 0, audioTracks = 0 }) {
   const mine = [];
   if (plex) mine.push("quality");
   if (plex && subtitles > 0) mine.push("captions");
   if (plex && audioTracks > 1) mine.push("audio");
   if (!phone && !youtube) mine.push("volume");
   mine.push("duck");
-  if (phone && drawn) mine.push("start-full");
+  if (phone && drawn && pictured) mine.push("start-full");
   if (canPip) mine.push("pip");
   if (drawn) mine.push("report");
   const shared = plex && pinned && joined ? ["autoplay"] : [];
@@ -226,7 +230,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES, WATCH_CHAT_ROWS, WATCH_SIDE_TABS,
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
-    watchToolsStay, watchPlayerDraws, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
+    watchToolsStay, watchPlayerDraws, watchShowsPicture, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
     WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
     WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,

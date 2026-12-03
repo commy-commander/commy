@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
-  watchKeyStep, watchToolsStay, watchPlayerDraws, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
+  watchKeyStep, watchToolsStay, watchPlayerDraws, watchShowsPicture, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
   WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
   WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
@@ -73,12 +73,15 @@ test("the controls stay up while paused, scrubbing or picking a setting", () => 
   assert.equal(watchToolsStay({ playing: true }), false);
 });
 
-test("only videos the app plays itself get the drawn controls", () => {
+test("only media the app plays itself gets the drawn controls", () => {
   assert.equal(watchPlayerDraws("watch", "plex"), true);
   assert.equal(watchPlayerDraws("watch", "link"), true);
   assert.equal(watchPlayerDraws("watch", "attachment"), true);
   assert.equal(watchPlayerDraws("watch", "youtube"), false);
-  assert.equal(watchPlayerDraws("listen", "link"), false);
+  assert.equal(watchPlayerDraws("listen", "link"), true);
+  assert.equal(watchPlayerDraws("listen", "attachment"), true);
+  assert.equal(watchPlayerDraws("listen", "youtube"), false);
+  assert.equal(watchPlayerDraws("trivia", "link"), false);
   assert.equal(watchPlayerDraws("watch", ""), false);
   assert.match(room, /video\.controls = !drawn && joined;/);
   assert.doesNotMatch(page, /<video id="activity-video"[^>]*\scontrols/);
@@ -121,6 +124,7 @@ test("playback settings list what this video and this screen can do", () => {
   assert.deepEqual(watchSheetRows({ plex: true, joined: true, pinned: false, phone: false, drawn: true, subtitles: 0, audioTracks: 1 }), { mine: ["quality", "volume", "duck", "report"], shared: [] });
   assert.deepEqual(watchSheetRows({ youtube: true, phone: false }), { mine: ["duck"], shared: [] });
   assert.deepEqual(watchSheetRows({ phone: true, drawn: true }), { mine: ["duck", "start-full", "report"], shared: [] });
+  assert.deepEqual(watchSheetRows({ phone: true, drawn: true, pictured: false }), { mine: ["duck", "report"], shared: [] });
   assert.deepEqual(watchPickedTrack([{ id: 1 }, { id: 2, picked: true }]), { id: 2, picked: true });
   assert.equal(watchPickedTrack([{ id: 1 }]), null);
   assert.equal(watchPickedTrack(null), null);
@@ -250,4 +254,40 @@ test("a pause that comes from the phone's sound being interrupted is told apart 
   const later = watchRecentInterrupts([1000, 5000], 1000 + WATCH_INTERRUPT_WINDOW_MS);
   assert.deepEqual(later, [5000, 1000 + WATCH_INTERRUPT_WINDOW_MS], "old interruptions stop counting");
   assert.equal(watchRecentInterrupts([1, 2, 3], 4).length > WATCH_INTERRUPT_MAX, true, "a fourth in a row is past the limit");
+});
+
+test("Listen together plays links and files without a picture, and a YouTube player stays in view", () => {
+  assert.equal(watchShowsPicture("watch", "link"), true);
+  assert.equal(watchShowsPicture("watch", "plex"), true);
+  assert.equal(watchShowsPicture("listen", "link"), false);
+  assert.equal(watchShowsPicture("listen", "attachment"), false);
+  assert.equal(watchShowsPicture("listen", "youtube"), true);
+  assert.match(room, /function watchPictured\(run = activityUi\.run\) \{\n  return Boolean\(run\) && watchShowsPicture\(run\.kind, watchSourceKind\(run\.activity\)\);\n\}/);
+  assert.match(room, /\$\("activity-watch"\)\.classList\.toggle\("audio-only", !pictured\);/);
+  assert.match(room, /if \(full && !watchUi\.wasFull && drawn && pictured && watchOnPhone\(\) && watchStartFull\(\)\) watchUi\.turned = true;/);
+  assert.match(room, /if \(!video \|\| !watchPictured\(\) \|\| !activityVideoLoaded\(video\) \|\| !video\.videoWidth\) return false;/);
+  assert.doesNotMatch(read("../scripts/app.js"), /classList\.toggle\("audio-only"/);
+  const audio = 'html[data-look="studio"] .activity-watch.audio-only';
+  assert.ok(css.includes(`${audio} .activity-screen > video { visibility: hidden; }`));
+  assert.ok(css.includes(`${audio} .activity-screen.drawn .watch-tools { opacity: 1; visibility: visible; }`));
+  assert.ok(css.includes(`${audio} :is(#watch-captions, #watch-pip, #activity-full, #watch-side-key, #watch-mic) { display: none; }`));
+  assert.ok(css.includes('html[data-look="studio"] .activity-panel.mini .activity-watch.audio-only .activity-screen { flex: 0 0 3px; height: 3px; min-height: 0; }'));
+  assert.doesNotMatch(css, /audio-only[^{]*#activity-youtube/);
+});
+
+test("the add box asks for a link in words that fit it, beside Up next or on its own row", () => {
+  assert.match(page, /<input id="activity-queue-input" type="text" placeholder="Paste a YouTube link" data-i18n-placeholder="ui\.watch\.paste-a-youtube-link"/);
+  assert.match(read("../scripts/app.js"), /const ask = run\.kind === "listen" \? t\("ui\.watch\.paste-a-youtube-or-song-link"\) : t\("ui\.watch\.paste-a-youtube-link"\);/);
+  assert.ok(css.includes('html[data-look="studio"] .watch-adder { grid-column: 1 / -1; grid-row: 2; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: min(100% - 132px, 560px); min-width: 0; }'));
+  assert.ok(css.includes('html[data-look="studio"][data-fit="slim"] .watch-adder { display: none; flex-wrap: wrap; justify-content: flex-start; justify-self: stretch; width: auto; }'));
+  assert.ok(css.includes('html[data-look="studio"]:not([data-fit="slim"]) .activity-panel:not(.mini) .activity-watch { container: watch / inline-size; }'));
+});
+
+test("a channel's activity tag never shows half a word in the desktop channel list", () => {
+  const studio = read("../styles/studio.css");
+  const pill = 'html[data-look="studio"]:not([data-fit="slim"]) .voice-channel';
+  assert.ok(studio.includes(`${pill} .voice-activity-pill { flex: none; }`));
+  assert.ok(studio.includes(`${pill}.activity-channel .voice-activity-pill { justify-content: center; width: 22px; padding: 0; }`));
+  assert.ok(studio.includes(`${pill}.activity-channel .voice-activity-pill > span { display: none; }`));
+  assert.doesNotMatch(studio, /voice-activity-pill \{[^}]*overflow: hidden/);
 });

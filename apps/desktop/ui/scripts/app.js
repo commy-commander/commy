@@ -22430,7 +22430,7 @@ function renderActivityQueue(run, me) {
   const joined = isParticipant(run, me);
   const items = activityUi.queue.items;
   const field = $("activity-queue-input");
-  const ask = run.kind === "listen" ? t("ui.add-a-song-link-to-the-queue") : t("ui.add-a-youtube-link-to-the-queue");
+  const ask = run.kind === "listen" ? t("ui.watch.paste-a-youtube-or-song-link") : t("ui.watch.paste-a-youtube-link");
   if (field.placeholder !== ask) field.placeholder = ask;
   field.disabled = !joined;
   $("activity-queue-add").disabled = !joined;
@@ -24417,10 +24417,7 @@ function wireActivityVideo(video) {
     if (activityUi.pickerHold && activityUi.pickerHold.reloading) resumeAfterPicker();
     clearWatchStall();
   });
-  video.addEventListener("loadedmetadata", () => {
-    $("activity-watch").classList.toggle("audio-only", !video.videoWidth);
-    syncActivityVideo(true);
-  });
+  video.addEventListener("loadedmetadata", () => syncActivityVideo(true));
   video.addEventListener("ended", () => {
     activityUi.videoEndedAt = Date.now();
     onActivityWatchEnded();

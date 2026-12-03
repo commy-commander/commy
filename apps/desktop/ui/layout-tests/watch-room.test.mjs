@@ -26,22 +26,22 @@ async function recordClip(page) {
   });
 }
 
-async function openWatchRoom(browser, url, layout) {
+async function openWatchRoom(browser, url, layout, kind = "watch") {
   const page = await openLayout(browser, url, layout, "moviechannel");
   const clip = Buffer.from(await recordClip(page), "base64");
   await page.route("https://media.example/**", route => route.fulfill({ status: 200, contentType: "video/webm", body: clip }));
-  await page.evaluate(async link => {
+  await page.evaluate(async ({ link, kind }) => {
     const home = Object.values(mock.servers).find(server => (server.channels || []).some(channel => channel.name === "Movie Night"));
     home.needs_rules = false;
-    home.channels.find(channel => channel.name === "Movie Night").activity_channel = { kind: "watch", plex: null, autoplay_off: false };
+    home.channels.find(channel => channel.name === "Movie Night").activity_channel = { kind, plex: null, autoplay_off: false };
     await selectServer(home.id);
     const room = state.currentServer.channels.find(channel => channel.name === "Movie Night");
     await selectChannel(room);
     await toggleVoice(room);
     await refreshCurrentServer();
-    await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchLinkSource(link)));
+    await startActivity(makeActivity(kind, activityMe(), Date.now(), crypto.randomUUID(), watchLinkSource(link)));
     document.getElementById("toast").classList.add("hidden");
-  }, CLIP_URL);
+  }, { link: CLIP_URL, kind });
   await page.waitForFunction(() => document.getElementById("activity-screen").classList.contains("drawn"));
   await settle(page, 600);
   return page;
@@ -268,6 +268,99 @@ test("in full screen on a phone a side panel holds the chat and Up next, and the
     assert.equal(replied.pane, "chat");
     assert.ok(replied.panel.includes("mini") && !replied.panel.includes("pt-watch-turned"), replied.panel.join(" "));
     assert.equal(replied.sideShown, false);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+const listenFacts = page => page.evaluate(() => {
+  const screen = document.getElementById("activity-screen").getBoundingClientRect();
+  const video = document.getElementById("activity-video");
+  const field = document.getElementById("activity-queue-input");
+  return {
+    room: [...document.getElementById("activity-watch").classList],
+    screenHeight: Math.round(screen.height),
+    pictureShown: getComputedStyle(video).visibility !== "hidden",
+    nativeKeys: video.controls,
+    toolsShown: getComputedStyle(document.getElementById("watch-tools")).visibility === "visible",
+    hint: field.placeholder,
+    hintCut: field.getClientRects().length > 0 && field.scrollWidth > field.clientWidth,
+    spill: document.documentElement.scrollWidth - innerWidth,
+  };
+});
+
+for (const [name, layout, keys] of [["desktop", LAYOUTS.desktop, ["watch-back", "watch-forward", "watch-play", "watch-settings"]], ["a phone", LAYOUTS.iphone, ["watch-back", "watch-forward", "watch-play", "watch-settings"]]]) {
+  test(`on ${name} Listen together plays a link with no picture, its own keys always in view and a one-line small player`, async () => {
+    await withBrowser(async (browser, url) => {
+      const page = await openWatchRoom(browser, url, layout, "listen");
+      const open = await listenFacts(page);
+      assert.ok(open.room.includes("listening") && open.room.includes("audio-only"), open.room.join(" "));
+      assert.equal(open.pictureShown, false);
+      assert.equal(open.nativeKeys, false);
+      assert.equal(open.toolsShown, true);
+      assert.equal(open.hint, "Paste a YouTube or song link");
+      assert.equal(open.hintCut, false);
+      assert.ok(open.spill <= 0, `the page spills ${open.spill}px sideways`);
+      const shown = await shownKeys(page, "#watch-tools");
+      assert.deepEqual(shown.map(key => key.id).sort(), keys);
+      for (const key of shown) assert.ok(key.inScreen && key.onTop && key.width >= 44, `${key.id} is ${key.width}x${key.height}, inside ${key.inScreen}, on top ${key.onTop}`);
+
+      await page.locator("#watch-play").click();
+      await page.waitForFunction(() => !document.getElementById("activity-video").paused);
+      await page.evaluate(() => document.getElementById("activity-screen").classList.remove("tools"));
+      await settle(page, 400);
+      assert.equal((await listenFacts(page)).toolsShown, true);
+
+      await page.evaluate(() => toggleActivityPanel(false));
+      await settle(page, 400);
+      const small = await listenFacts(page);
+      assert.ok(small.screenHeight <= 4, `the small player keeps a ${small.screenHeight}px screen`);
+      assert.deepEqual((await shownKeys(page, "#watch-mini")).map(key => key.id), ["watch-mini-play", "activity-expand"]);
+      assert.deepEqual(page.uiErrors, []);
+    });
+  });
+}
+
+test("in the desktop channel list a pinned activity channel keeps its whole name beside a round activity tag", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openLayout(browser, url, LAYOUTS.desktop, "moviechannel");
+    const rows = await page.evaluate(async () => {
+      const home = Object.values(mock.servers).find(server => (server.channels || []).some(channel => channel.name === "Movie Night"));
+      home.needs_rules = false;
+      const pinned = home.channels.find(channel => channel.name === "Movie Night");
+      pinned.name = "Listen Together";
+      pinned.activity_channel = { kind: "listen", plex: null, autoplay_off: false };
+      await selectServer(home.id);
+      await toggleVoice(state.currentServer.channels.find(channel => channel.name === "Listen Together"));
+      await refreshCurrentServer();
+      await startActivity(makeActivity("listen", activityMe(), Date.now(), crypto.randomUUID(), watchLinkSource("https://media.example/song.mp3")));
+      await refreshCurrentServer();
+      return [...document.querySelectorAll(".voice-channel")].filter(row => row.querySelector(".voice-activity-pill")).map(row => {
+        const label = row.querySelector(".channel-label");
+        const pill = row.querySelector(".voice-activity-pill");
+        const word = pill.querySelector("span");
+        return { name: label.textContent, nameCut: label.scrollWidth > label.clientWidth, pinned: row.classList.contains("activity-channel"), pillWidth: Math.round(pill.getBoundingClientRect().width), wordShown: word.getClientRects().length > 0, wordCut: pill.scrollWidth > pill.clientWidth, hint: pill.title };
+      });
+    });
+    const pinned = rows.find(row => row.pinned);
+    assert.deepEqual(pinned, { name: "Listen Together", nameCut: false, pinned: true, pillWidth: 22, wordShown: false, wordCut: false, hint: "song.mp3" });
+    for (const row of rows.filter(row => !row.pinned)) assert.ok(row.wordShown && !row.wordCut, `${row.name} cuts its activity tag`);
+    assert.ok(rows.some(row => !row.pinned));
+  });
+});
+
+test("on desktop the add box shows its whole hint beside Up next", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatchRoom(browser, url, LAYOUTS.desktop);
+    const box = await page.evaluate(() => {
+      const field = document.getElementById("activity-queue-input");
+      const title = document.querySelector(".activity-queue-title").getBoundingClientRect();
+      const place = field.getBoundingClientRect();
+      return { hint: field.placeholder, cut: field.scrollWidth > field.clientWidth, width: Math.round(place.width), besideTitle: place.top < title.bottom && place.bottom > title.top && place.left > title.left + 80 };
+    });
+    assert.equal(box.hint, "Paste a YouTube link");
+    assert.equal(box.cut, false);
+    assert.ok(box.width >= 280, `the add box is ${box.width}px wide`);
+    assert.equal(box.besideTitle, true);
     assert.deepEqual(page.uiErrors, []);
   });
 });

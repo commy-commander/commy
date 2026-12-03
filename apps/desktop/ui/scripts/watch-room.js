@@ -14,6 +14,10 @@ function watchDrawn(run = activityUi.run) {
   return Boolean(run) && watchPlayerDraws(run.kind, watchSourceKind(run.activity)) && isParticipant(run, activityMe());
 }
 
+function watchPictured(run = activityUi.run) {
+  return Boolean(run) && watchShowsPicture(run.kind, watchSourceKind(run.activity));
+}
+
 function watchIcon(name, size) {
   return studioIconNode(name, size, true);
 }
@@ -32,7 +36,7 @@ function setWatchIcon(key, name) {
 
 function watchPipOffered() {
   const video = watchVideo();
-  if (!video || !activityVideoLoaded(video) || !video.videoWidth) return false;
+  if (!video || !watchPictured() || !activityVideoLoaded(video) || !video.videoWidth) return false;
   if (typeof video.webkitSupportsPresentationMode === "function") return video.webkitSupportsPresentationMode("picture-in-picture");
   return Boolean(document.pictureInPictureEnabled) && typeof video.requestPictureInPicture === "function";
 }
@@ -260,11 +264,13 @@ function renderWatchRoom(run, me) {
   const joined = isParticipant(run, me);
   const drawn = watchDrawn(run);
   const listening = run.kind === "listen";
+  const pictured = watchPictured(run);
   const panel = $("activity-panel");
   const full = !panel.classList.contains("mini") && !panel.classList.contains("hidden");
-  if (full && !watchUi.wasFull && drawn && watchOnPhone() && watchStartFull()) watchUi.turned = true;
-  if (!full || !drawn) watchUi.turned = false;
+  if (full && !watchUi.wasFull && drawn && pictured && watchOnPhone() && watchStartFull()) watchUi.turned = true;
+  if (!full || !drawn || !pictured) watchUi.turned = false;
   watchUi.wasFull = full && drawn;
+  $("activity-watch").classList.toggle("audio-only", !pictured);
   const video = watchVideo();
   if (kind !== "youtube") video.controls = !drawn && joined;
   $("activity-screen").classList.toggle("drawn", drawn);
@@ -452,6 +458,7 @@ function watchSheetMain(run) {
     phone: watchOnPhone(),
     drawn: watchDrawn(run),
     youtube: kind === "youtube",
+    pictured: watchPictured(run),
     subtitles: view.subtitles.length,
     audioTracks: view.audio.length,
   });
@@ -460,7 +467,7 @@ function watchSheetMain(run) {
     captions: () => watchSheetRow({ icon: "captions", label: t("ui.watch.captions"), value: (watchPickedTrack(view.subtitles) || { label: t("ui.off") }).label, onClick: () => openWatchSheet("captions") }),
     audio: () => watchSheetRow({ icon: "audio-lines", label: t("ui.audio-track"), value: (watchPickedTrack(view.audio) || view.audio[0]).label, onClick: () => openWatchSheet("audio") }),
     volume: watchVolumeRow,
-    duck: () => watchSheetRow({ icon: "volume-1", label: t("ui.watch.quieter-video-when-people-talk"), toggled: activityUi.duck.on, onClick: toggleActivityDuck }),
+    duck: () => watchSheetRow({ icon: "volume-1", label: t(run.kind === "listen" ? "ui.watch.quieter-music-when-people-talk" : "ui.watch.quieter-video-when-people-talk"), toggled: activityUi.duck.on, onClick: toggleActivityDuck }),
     "start-full": () => watchSheetRow({ icon: "maximize-2", label: t("ui.watch.start-in-full-screen"), toggled: watchStartFull(), onClick: toggleWatchStartFull }),
     pip: () => watchSheetRow({ icon: "picture-in-picture-2", label: t("ui.watch.picture-in-picture"), onClick: pipFromWatchSheet }),
     report: () => watchSheetRow({ icon: "copy", label: t("ui.watch.copy-playback-report"), onClick: copyWatchReport }),
