@@ -23,8 +23,17 @@ export function describe(step, names) {
   if (step.tapAny) return `tap ${step.about || step.tapAny}`;
   if (step.plexSignIn) return "sign in on the Plex page that opened";
   if (step.plays) return "the video plays";
+  if (step.listen) return "start listening for toasts, notifications and sounds";
+  if (step.quiet) return `${step.of ? `no "${fill(step.of, names)}" toast, notification or sound` : "no toast, notification or sound"} for ${Math.round(step.quiet / 1000)} s`;
+  if (step.noUnread) return `no unread mark on "${fill(step.noUnread, names)}"`;
+  if (step.unread) return `"${fill(step.unread, names)}" shows as unread`;
+  if (step.signIn) return "sign in with the bench account";
+  if (step.scrollBack) return "scroll far back in the channel's history";
+  if (step.offline) return "close the app";
+  if (step.online) return "open the app again";
   if (step.gone) return `"${fill(step.gone, names)}" goes away`;
   if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick ${step.file === "song" ? "a song" : step.file === "gif" ? "a moving GIF" : "a picture"}`;
+  if (step.tap && step.accept) return `tap "${fill(step.tap, names)}" and say yes`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
   if (step.hold) return `press and hold "${fill(step.hold, names)}"`;
   if (step.type) return `type "${fill(step.type, names)}"`;
@@ -100,6 +109,104 @@ export function songWav(seconds = 3, rate = 8000) {
   return wav;
 }
 
+export function signInAccount(env = process.env) {
+  return env.BENCH_SIGNIN_EMAIL && env.BENCH_SIGNIN_PASSWORD ? { email: env.BENCH_SIGNIN_EMAIL, password: env.BENCH_SIGNIN_PASSWORD } : null;
+}
+
+export async function watchAlerts(page) {
+  const install = () => {
+    if (window.__uxAlerts) return;
+    window.__uxAlerts = [];
+    const note = what => {
+      if (window.__uxAlerts[window.__uxAlerts.length - 1] !== what) window.__uxAlerts.push(what);
+    };
+    const Real = window.Notification;
+    if (Real) {
+      const Fake = function (title, options) {
+        note(`notification: ${title}`);
+        return new Real(title, options);
+      };
+      Fake.prototype = Real.prototype;
+      Object.defineProperty(Fake, "permission", { get: () => Real.permission });
+      Fake.requestPermission = (...args) => Real.requestPermission(...args);
+      window.Notification = Fake;
+    }
+    if (window.ServiceWorkerRegistration) {
+      const show = ServiceWorkerRegistration.prototype.showNotification;
+      ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
+        note(`notification: ${title}`);
+        return show.call(this, title, options);
+      };
+    }
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      note(`sound: ${String(this.currentSrc || this.src || "").split("/").pop().slice(0, 60)}`);
+      return play.call(this);
+    };
+    const watch = () => {
+      const node = document.getElementById("toast");
+      if (!node) return setTimeout(watch, 500);
+      new MutationObserver(() => {
+        const text = node.textContent.replace(/\s+/g, " ").trim();
+        if (!node.classList.contains("hidden") && text) note(`toast: ${text.slice(0, 120)}`);
+      }).observe(node, { attributes: true, childList: true, subtree: true, characterData: true });
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch);
+    else watch();
+  };
+  await page.addInitScript(install);
+  await page.evaluate(install).catch(() => {});
+}
+
+export function alertsMatching(alerts, of) {
+  if (!of) return alerts;
+  const want = of.toLowerCase();
+  return alerts.filter(alert => alert.toLowerCase().includes(want));
+}
+
+async function unreadMarks(page, name) {
+  return page.evaluate(want => {
+    const shown = node => node.getClientRects().length && !node.closest(".hidden, [aria-hidden=true], [inert]");
+    const marks = [...document.querySelectorAll(".unread, [class*=badge], [class*=unread]")].filter(node => shown(node) && (node.classList.contains("unread") || /\d/.test(node.textContent)));
+    const hits = [];
+    for (const mark of marks) {
+      for (let at = mark, up = 0; at && up < 5; at = at.parentElement, up++) {
+        const text = (at.textContent || "").replace(/\s+/g, " ").trim();
+        if (text.length > 200) break;
+        const label = `${at.getAttribute("aria-label") || ""} ${at.getAttribute("title") || ""} ${text}`;
+        if (label.includes(want)) {
+          hits.push(label.trim().slice(0, 100));
+          break;
+        }
+      }
+    }
+    return [...new Set(hits)];
+  }, name);
+}
+
+async function signInHere(page) {
+  const who = signInAccount();
+  if (!who) return "no-account";
+  const email = page.locator("#signin-email");
+  try {
+    await email.waitFor({ state: "visible", timeout: 30000 });
+  } catch {
+    return "no-sign-in-form";
+  }
+  await email.fill(who.email);
+  await page.locator("#signin-password").fill(who.password);
+  await page.locator("#signin-submit").click();
+  try {
+    await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && !document.querySelector("#modal-signin:not(.hidden)"), null, { timeout: 180000 });
+  } catch {
+    return (await page.locator("#signin-check").isVisible().catch(() => false)) ? "needs-code" : "not-signed-in";
+  }
+  await page.waitForTimeout(1500);
+  const notice = page.locator("#privacy-notice-done");
+  if (await notice.isVisible().catch(() => false)) await notice.click().catch(() => {});
+  return null;
+}
+
 async function answerInMock(page) {
   await page.evaluate(() => {
     if (state.call) onDmCall({ ...state.call, state: "active", seconds: 0, partner_camera: true });
@@ -172,6 +279,16 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
     if (step.on) {
       const partner = partners[step.on];
       if (!partner) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [], shot: await screenshotOf(page) };
+      if (step.offline) {
+        if (partner.page) await partner.page.context().close().catch(() => {});
+        partner.page = null;
+        continue;
+      }
+      if (step.online || !partner.page) {
+        if (!partner.open) return { ok: false, index, step: what, kind: "needs-partner", onScreen: [], shot: await screenshotOf(page) };
+        partner.page = await partner.open();
+        if (step.online) continue;
+      }
       const { on, ...rest } = step;
       const done = await walk(partner.page, partner.layout, [rest], names, { answer, shots });
       if (!done.ok) return { ...done, index, step: what, partner: on, onScreen: done.onScreen || [] };
@@ -186,6 +303,41 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
     if (step.plexSignIn) {
       const trouble = await signInOnPlexPage(page.context(), plexAccount());
       if (trouble) return { ok: false, index, step: what, kind: "plex-sign-in", onScreen: [trouble], shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.listen) {
+      await page.evaluate(() => { window.__uxAlerts = []; });
+      continue;
+    }
+    if (step.quiet) {
+      await page.waitForTimeout(step.quiet);
+      const heard = alertsMatching(await page.evaluate(() => window.__uxAlerts || []), step.of ? fill(step.of, names) : null);
+      if (heard.length) return { ok: false, index, step: what, kind: "not-quiet", onScreen: heard.slice(0, 12), shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.noUnread) {
+      const marks = await unreadMarks(page, fill(step.noUnread, names));
+      if (marks.length) return { ok: false, index, step: what, kind: "unread-shown", onScreen: marks, shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.unread) {
+      const until = Date.now() + (step.within || 1200);
+      while (!(await unreadMarks(page, fill(step.unread, names))).length) {
+        if (Date.now() > until) return { ok: false, index, step: what, kind: "not-unread", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+        await page.waitForTimeout(2000);
+      }
+      continue;
+    }
+    if (step.signIn) {
+      const trouble = await signInHere(page);
+      if (trouble) return { ok: false, index, step: what, kind: trouble, onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.scrollBack) {
+      for (let n = 0; n < step.scrollBack; n++) {
+        await page.evaluate(() => { const list = document.getElementById("messages"); if (list) list.scrollTop = 0; });
+        await page.waitForTimeout(1200);
+      }
       continue;
     }
     if (step.plays) {
@@ -269,6 +421,7 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       await note(page, layout, what, problems, false);
       continue;
     }
+    if (step.accept) page.once("dialog", dialog => dialog.accept().catch(() => {}));
     const chooser = step.file ? page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null) : null;
     let field, found;
     try {

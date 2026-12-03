@@ -56,6 +56,14 @@ const PLEX_ON_TWIN = room => [{ on: "twin", tap: "{server}", within: SYNC }, { o
 const PLEX_DISCONNECT = [{ tap: "Settings" }, { tap: "Privacy & Safety" }, { tap: "Disconnect" }, { see: "Plex is disconnected from this device" }, { press: "Escape" }];
 const FRIEND_JOINS = room => [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: room, within: SYNC }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", tap: "Sign in with Plex", within: 15000 }, { on: "friend", plexSignIn: true }, { on: "friend", plays: true, within: 90000 }];
 
+const SETTLE = 120000;
+const PHONE_SHARED = [{ tap: "{current}" }, { tap: "{shared}", within: SYNC }];
+const PHONE_SIGN_IN_AGAIN = [{ tap: "You" }, { tap: "Sign out", accept: true }, { signIn: true }];
+const FRESH_SIGN_IN = [{ on: "fresh", offline: true }, { on: "fresh", online: true }, { on: "fresh", signIn: true }];
+const STILL_FRIENDS = where => [{ on: where, tap: "Direct Messages" }, { on: where, tap: "{friend}", within: SYNC }, { on: where, gone: "Accept friend request" }];
+const NO_REQUEST_ALERTS = [{ on: "twin", listen: true }, ...PHONE_SIGN_IN_AGAIN, ...FRESH_SIGN_IN, { quiet: SETTLE }, { on: "fresh", quiet: 1000 }, { on: "twin", quiet: 1000 }, { on: "friend", quiet: 1000, of: "now friends" }, { tap: "Messages" }, { tap: "{friend}", within: SYNC }, { gone: "Accept friend request" }, ...STILL_FRIENDS("twin"), ...STILL_FRIENDS("fresh")];
+const FRIEND_POSTS = text => [{ on: "friend", tap: "Message #general" }, { on: "friend", type: text }, { on: "friend", press: "Enter" }, { on: "friend", see: text, within: 15000 }];
+
 export const FEATURES = [
   {
     id: "activity-channel",
@@ -232,6 +240,30 @@ export const FEATURES = [
     start: "new-server",
     phone: [...PHONE_SETTINGS, { tap: "Overview" }, { tap: "Add a game and press Enter" }, { type: "Final Fantasy XII: The Zodiac Age" }, { press: "Enter" }, { see: "Final Fantasy XII: The Zodiac Age" }],
     wide: [{ tap: "Server Settings" }, { tap: "Add a game and press Enter" }, { type: "Final Fantasy XII: The Zodiac Age" }, { press: "Enter" }, { see: "Final Fantasy XII: The Zodiac Age" }],
+  },
+  {
+    id: "handled-friend-request",
+    prs: [725],
+    about: "After the friend accepts on the other device, signing in again on the phone and in a fresh web session (twice) brings back no friend request toast, notification or sound, the friend stays a friend everywhere after 2 minutes, and the friend gets no second \"now friends\" toast",
+    needs: ["twin", "friend", "shared", "fresh"],
+    only: ["phone"],
+    phone: [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "Show Members" }, { on: "friend", tap: "{me}", within: SYNC }, { on: "friend", tap: "Friends", accept: true, optional: true }, { on: "friend", tap: "Add Friend", within: SYNC }, { on: "friend", tap: "Send Request" }, { on: "friend", press: "Escape" }, ...STILL_FRIENDS("twin").slice(0, 2), { on: "twin", tap: "Accept friend request", within: SYNC }, { on: "twin", gone: "Accept friend request", within: SYNC }, { on: "friend", wait: 20000 }, { on: "friend", listen: true }, ...NO_REQUEST_ALERTS, ...NO_REQUEST_ALERTS],
+  },
+  {
+    id: "handled-unread",
+    prs: [725],
+    about: "With the other device closed, the friend posts 3 messages and they are read on the phone; the other device and a fresh web session then show no unread mark on the channel or server and no caught-up notification after 2 minutes, while a 4th message does show as unread",
+    needs: ["twin", "friend", "shared", "fresh"],
+    only: ["phone"],
+    phone: [{ on: "twin", offline: true }, { on: "friend", tap: "{shared}" }, { on: "friend", tap: "general" }, ...FRIEND_POSTS("Read on the phone {stamp} 1"), ...FRIEND_POSTS("Read on the phone {stamp} 2"), ...FRIEND_POSTS("Read on the phone {stamp} 3"), ...PHONE_SHARED, { tap: "general" }, { see: "Read on the phone {stamp} 3", within: SYNC }, { wait: 5000 }, { on: "twin", online: true }, ...FRESH_SIGN_IN, { on: "twin", quiet: SETTLE, of: "notification" }, { on: "fresh", quiet: 1000, of: "notification" }, { on: "twin", noUnread: "{shared}" }, { on: "twin", noUnread: "general" }, { on: "fresh", noUnread: "{shared}" }, { on: "fresh", noUnread: "general" }, { tap: "Back", optional: true }, { tap: "Home", optional: true }, { on: "twin", tap: "Direct Messages" }, { on: "fresh", tap: "Direct Messages" }, ...FRIEND_POSTS("Not read yet {stamp} 4"), { on: "twin", unread: "{shared}", within: SYNC }, { on: "fresh", unread: "{shared}", within: SYNC }],
+  },
+  {
+    id: "handled-scroll-back",
+    prs: [725],
+    about: "Scrolling far back in a channel's history on the other device shows no unread mark for that channel or server",
+    needs: ["twin", "shared"],
+    only: ["phone"],
+    phone: [{ on: "twin", tap: "{shared}" }, { on: "twin", tap: "general" }, { on: "twin", wait: 3000 }, { on: "twin", scrollBack: 15 }, { on: "twin", noUnread: "general" }, { on: "twin", noUnread: "{shared}" }],
   },
   {
     id: "plex-sort-filter",

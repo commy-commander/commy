@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { serveUi } from "./serve.mjs";
 import { FEATURES, runsOn } from "./ux-bench/features.mjs";
 import { LAYOUTS, openOn } from "./ux-bench/layouts.mjs";
-import { mockNames, walk } from "./ux-bench/reach.mjs";
+import { alertsMatching, mockNames, signInAccount, walk, watchAlerts } from "./ux-bench/reach.mjs";
 
 let ui;
 let browser;
@@ -74,4 +74,49 @@ test("a name can be looked for inside one part of the screen, and in a field's t
   const typed = await walk(page, LAYOUTS.desktop, [{ tap: "Profile" }, { tap: "About Me" }, { type: "Reach field text" }, { see: "Reach field text" }], names);
   assert.equal(typed.ok, true);
   await page.context().close();
+});
+
+test("a quiet check fails on any toast, notification or sound since it started listening, or only on the ones it names", async () => {
+  const page = await openOn(browser, ui.url, LAYOUTS.desktop);
+  await watchAlerts(page);
+  const names = await mockNames(page, "Reach Test");
+  assert.equal((await walk(page, LAYOUTS.desktop, [{ listen: true }, { quiet: 300 }], names)).ok, true);
+  await page.evaluate(() => { toast("Nova sent you a friend request"); new Notification("Nova wants to be friends"); });
+  const loud = await walk(page, LAYOUTS.desktop, [{ quiet: 300 }], names);
+  assert.equal(loud.kind, "not-quiet");
+  assert.deepEqual([...loud.onScreen].sort(), ["notification: Nova wants to be friends", "toast: Nova sent you a friend request"]);
+  assert.equal((await walk(page, LAYOUTS.desktop, [{ quiet: 300, of: "now friends" }], names)).ok, true);
+  assert.equal((await walk(page, LAYOUTS.desktop, [{ listen: true }, { quiet: 300 }], names)).ok, true);
+  assert.deepEqual(alertsMatching(["toast: You and Nova are now friends", "sound: r1.ogg"], "Now Friends"), ["toast: You and Nova are now friends"]);
+  await page.context().close();
+});
+
+test("unread checks find the unread mark on a server and pass where there is none", async () => {
+  const page = await openOn(browser, ui.url, LAYOUTS.desktop);
+  const names = await mockNames(page, "Reach Test");
+  const unreadServer = await page.evaluate(() => state.servers.find(s => serverUnreadCount(s.id) > 0)?.name);
+  assert.ok(unreadServer);
+  assert.equal((await walk(page, LAYOUTS.desktop, [{ unread: unreadServer, within: 3000 }], names)).ok, true);
+  const shown = await walk(page, LAYOUTS.desktop, [{ noUnread: unreadServer }], names);
+  assert.equal(shown.kind, "unread-shown");
+  assert.equal((await walk(page, LAYOUTS.desktop, [{ noUnread: "Reach Test" }, { scrollBack: 2 }], names)).ok, true);
+  await page.context().close();
+});
+
+test("signing in again uses the bench account from the environment, and a device can be closed and opened again", async () => {
+  assert.equal(signInAccount({}), null);
+  assert.deepEqual(signInAccount({ BENCH_SIGNIN_EMAIL: "x@example.test", BENCH_SIGNIN_PASSWORD: "pw" }), { email: "x@example.test", password: "pw" });
+  const main = await openOn(browser, ui.url, LAYOUTS.iphone);
+  const names = await mockNames(main, "Reach Test");
+  let opened = 0;
+  const twin = { page: null, layout: LAYOUTS.desktop, open: async () => { opened++; return openOn(browser, ui.url, LAYOUTS.desktop); } };
+  const done = await walk(main, LAYOUTS.iphone, [{ on: "twin", see: "Rust Hangout" }, { on: "twin", offline: true }, { on: "twin", online: true }, { on: "twin", see: "Rust Hangout" }], names, { partners: { twin } });
+  assert.equal(done.ok, true);
+  assert.equal(opened, 2);
+  await twin.page.context().close();
+  const saved = { email: process.env.BENCH_SIGNIN_EMAIL, password: process.env.BENCH_SIGNIN_PASSWORD };
+  delete process.env.BENCH_SIGNIN_EMAIL;
+  assert.equal((await walk(main, LAYOUTS.iphone, [{ signIn: true }], names)).kind, "no-account");
+  if (saved.email) process.env.BENCH_SIGNIN_EMAIL = saved.email;
+  await main.context().close();
 });

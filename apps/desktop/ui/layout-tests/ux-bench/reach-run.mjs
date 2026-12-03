@@ -1,15 +1,16 @@
 import { execSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BROWSER_CHANNEL, launchBrowser, launchProfile } from "../browser.mjs";
 import { serveUi } from "../serve.mjs";
 import { FEATURES, STARTS, featurePrsSince, runsOn, uncovered } from "./features.mjs";
 import { LAYOUTS, openOn, pickLayouts } from "./layouts.mjs";
 import { plexAccount } from "./plex.mjs";
-import { mockNames, reachFeature, walk } from "./reach.mjs";
+import { mockNames, reachFeature, signInAccount, walk, watchAlerts } from "./reach.mjs";
 
 function options(argv) {
-  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, help: false };
+  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, fresh: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") opts.help = true;
@@ -26,6 +27,7 @@ function options(argv) {
     else if (arg === "--shared") opts.shared = argv[++i];
     else if (arg === "--shared-voice") opts.sharedVoice = argv[++i];
     else if (arg === "--server") opts.server = argv[++i];
+    else if (arg === "--fresh") opts.fresh = true;
     else throw new Error(`unknown option ${arg}`);
   }
   return opts;
@@ -48,21 +50,47 @@ async function openReal(opts, layout, profile = opts.profile) {
   page.uxEngine = "chromium";
   page.uxCdp = null;
   await page.addInitScript(() => { window.__uxActivity = []; });
+  await context.grantPermissions(["notifications"], { origin: new URL(opts.url).origin }).catch(() => {});
+  await watchAlerts(page);
   await openApp(page, opts.url, layout);
+  return page;
+}
+
+async function openFresh(opts) {
+  const layout = LAYOUTS.desktop;
+  const context = await launchProfile(mkdtempSync(join(tmpdir(), "reach-fresh-")), { viewport: layout.viewport, locale: "en-US", args: MEDIA });
+  const page = context.pages()[0] || await context.newPage();
+  page.uxEngine = "chromium";
+  page.uxCdp = null;
+  await page.addInitScript(() => { window.__uxActivity = []; });
+  await context.grantPermissions(["notifications"], { origin: new URL(opts.url).origin }).catch(() => {});
+  await watchAlerts(page);
+  await page.goto(opts.url);
   return page;
 }
 
 async function openPartners(opts) {
   const partners = {};
   if (!opts.url) return partners;
-  if (opts.twinProfile) partners.twin = { page: await openReal(opts, LAYOUTS.desktop, opts.twinProfile), layout: LAYOUTS.desktop };
-  if (opts.friendProfile) partners.friend = { page: await openReal(opts, LAYOUTS.desktop, opts.friendProfile), layout: LAYOUTS.desktop };
+  if (opts.twinProfile) partners.twin = { page: await openReal(opts, LAYOUTS.desktop, opts.twinProfile), layout: LAYOUTS.desktop, open: () => openReal(opts, LAYOUTS.desktop, opts.twinProfile) };
+  if (opts.friendProfile) partners.friend = { page: await openReal(opts, LAYOUTS.desktop, opts.friendProfile), layout: LAYOUTS.desktop, open: () => openReal(opts, LAYOUTS.desktop, opts.friendProfile) };
+  if (opts.fresh && signInAccount()) partners.fresh = { page: null, layout: LAYOUTS.desktop, fresh: true, open: () => openFresh(opts) };
   return partners;
 }
 
 function haves(opts) {
-  return [!opts.url && "mock", opts.url && "web", opts.url && plexAccount() && "plex", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared"].filter(Boolean);
+  return [!opts.url && "mock", opts.url && "web", opts.url && plexAccount() && "plex", opts.url && opts.twinProfile && "twin", opts.url && opts.friendProfile && "friend", opts.url && opts.friendProfile && opts.shared && "shared", opts.url && opts.fresh && signInAccount() && "fresh"].filter(Boolean);
 }
+
+const KIND_TEXT = {
+  "not-quiet": "a toast, notification or sound came up (listed below)",
+  "unread-shown": "an unread mark showed (listed below)",
+  "not-unread": "no unread mark showed",
+  "no-account": "no bench account to sign in with (BENCH_SIGNIN_EMAIL, BENCH_SIGNIN_PASSWORD)",
+  "no-sign-in-form": "the sign-in form did not show",
+  "needs-code": "sign-in asked for a code",
+  "not-signed-in": "sign-in did not finish",
+};
 
 const escape = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -71,7 +99,7 @@ function report(rows, missing, manual, staging = []) {
   const troubled = rows.filter(row => row.ok && row.problems.length);
   const head = failed.length || troubled.length || missing.length ? `${failed.length} of ${rows.length} feature checks could not be used to the end, ${troubled.length} worked with something covered or overlapping` : `All ${rows.length} feature checks were used to the end with nothing covered`;
   const problemList = row => row.problems.length ? `<ul>${row.problems.map(item => `<li>${escape(item.what)} (after ${escape(item.at)})</li>`).join("")}</ul>` : "";
-  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : row.kind === "icon-broken" ? "an icon did not load or draw" : row.kind === "plex-sign-in" ? "Plex sign-in did not go through" : row.kind === "not-playing" ? "no video playing" : row.kind === "crashed" ? "the check itself crashed" : "not on screen"}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
+  const cards = failed.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}</h2><p>${escape(row.about)}</p><p><b>Stopped at step ${row.index + 1}:</b> ${escape(row.step)} (${KIND_TEXT[row.kind] || (row.kind === "nothing-to-tap" ? "nothing on screen with that name" : row.kind === "dead-tap" ? "the tap changed nothing" : row.kind === "needs-partner" ? "no second device or friend for this step" : row.kind === "still-shown" ? "still on screen" : row.kind === "icon-broken" ? "an icon did not load or draw" : row.kind === "plex-sign-in" ? "Plex sign-in did not go through" : row.kind === "not-playing" ? "no video playing" : row.kind === "crashed" ? "the check itself crashed" : "not on screen")}${row.partner ? `, picture from the ${row.partner === "twin" ? "other device" : row.partner === "fresh" ? "fresh web session" : "friend's device"}` : ""}), while ${escape(row.during)}.</p>${problemList(row)}<p class="names">On screen: ${escape((row.onScreen || []).join(" · "))}</p><img src="${escape(row.picture)}" alt=""></section>`).join("\n")
     + troubled.map(row => `<section><h2>${escape(row.feature)} on ${escape(row.layout)}: works, but something is covered</h2><p>${escape(row.about)}</p>${problemList(row)}<img src="${escape(row.picture)}" alt=""></section>`).join("\n");
   const table = rows.map(row => `<tr><td>${escape(row.feature)}</td><td>${escape(row.layout)}</td><td class="${row.ok && !row.problems.length ? "ok" : "bad"}">${!row.ok ? `stopped at ${escape(row.step)}` : row.problems.length ? `${row.problems.length} covered or overlapping` : "used to the end"}</td><td><a href="${escape(row.picture)}">last screen</a></td></tr>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feature reach</title><style>
@@ -92,7 +120,7 @@ ${staging.length ? `<section><h2>Run only against staging with a partner</h2><p>
 async function run() {
   const opts = options(process.argv.slice(2));
   if (opts.help) {
-    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL]");
+    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL] [--fresh, with BENCH_SIGNIN_EMAIL and BENCH_SIGNIN_PASSWORD for the --profile account]");
     return 0;
   }
   const out = resolve(opts.out);
@@ -115,8 +143,13 @@ async function run() {
         let result;
         try {
           page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
+          if (!opts.url) await watchAlerts(page);
           const names = opts.url ? { ...(await mockNames(page, real.server)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
-          for (const partner of Object.values(partners)) await openApp(partner.page, opts.url, partner.layout);
+          for (const partner of Object.values(partners)) {
+            if (partner.fresh) continue;
+            if (!partner.page) partner.page = await partner.open();
+            else await openApp(partner.page, opts.url, partner.layout);
+          }
           const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
           let shown = feature;
           if (opts.url && feature.start === "new-server" && real.made) {
@@ -136,10 +169,14 @@ async function run() {
         console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
         for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);
         if (page) await page.context().close().catch(() => {});
+        if (partners.fresh && partners.fresh.page) {
+          await partners.fresh.page.context().close().catch(() => {});
+          partners.fresh.page = null;
+        }
       }
     }
   } finally {
-    for (const partner of Object.values(partners)) await partner.page.context().close().catch(() => {});
+    for (const partner of Object.values(partners)) if (partner.page) await partner.page.context().close().catch(() => {});
     if (browser) await browser.close();
     if (ui) await ui.close();
   }
