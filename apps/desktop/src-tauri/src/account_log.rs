@@ -10,7 +10,7 @@ use commy_core::{IdentityKey, ServerId, UserId, UserProfile};
 use commy_net::entry_list::EntryList;
 use commy_net::sync_streams;
 use commy_sync::{AppendError, StreamId, SyncEvent};
-use commy_view::safety::RelationPiece;
+use commy_view::safety::{self, RelationPiece};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -669,8 +669,25 @@ fn seed_relations(app: &App) {
     flush_soon();
 }
 
+pub fn relation_changed_at(app: &App, user: UserId) -> Option<i64> {
+    with_state(app, |state| state.relations.get(&user).copied()).flatten()
+}
+
 pub fn note_relation(app: &App, user: UserId) {
-    queue(app, Record::Relations { set: BTreeMap::from([(user, relation_piece(app, user, now_ms()))]) });
+    let at = safety::next_relation_time(relation_changed_at(app, user), now_ms());
+    queue_relation(app, user, at);
+}
+
+pub fn note_relation_from_signal(app: &App, user: UserId, sent: chrono::DateTime<chrono::Utc>) {
+    let at = safety::relation_time_of_signal(sent, now_ms());
+    if relation_changed_at(app, user).is_some_and(|known| at <= known) {
+        return;
+    }
+    queue_relation(app, user, at);
+}
+
+fn queue_relation(app: &App, user: UserId, at: i64) {
+    queue(app, Record::Relations { set: BTreeMap::from([(user, relation_piece(app, user, at))]) });
 }
 
 fn seed(handle: &AppHandle) {

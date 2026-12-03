@@ -908,6 +908,8 @@ impl Client {
             "has_attachments": message.files().next().is_some(),
             "voice_message": commy_core::message::only_a_voice_message(&message.content, message.attachments.iter()),
             "tts": message.speaks_for(state.server.permissions_for(message.author)),
+            "id": message.id.to_string(),
+            "at_ms": message.created_at.timestamp_millis(),
         }))
     }
 

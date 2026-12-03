@@ -329,6 +329,30 @@ pub fn note_friend_signal(s: &mut SafetySettings, from: UserId, id: MessageId, a
     true
 }
 
+pub fn signal_predates_relation(relation_changed_at_ms: Option<i64>, sent: DateTime<Utc>) -> bool {
+    relation_changed_at_ms.is_some_and(|changed| sent.timestamp_millis() <= changed)
+}
+
+pub fn friend_signal_is_old_news(s: &SafetySettings, from: UserId, signal: FriendSignal, relation_changed_at_ms: Option<i64>, sent: DateTime<Utc>) -> bool {
+    let requests_crossed = signal == FriendSignal::Request && s.friend_out.contains(&from);
+    !requests_crossed && signal_predates_relation(relation_changed_at_ms, sent)
+}
+
+pub fn without_friend_alert(mut notice: serde_json::Value) -> serde_json::Value {
+    if let Some(fields) = notice.as_object_mut() {
+        fields.remove("signal");
+    }
+    notice
+}
+
+pub fn relation_time_of_signal(sent: DateTime<Utc>, now_ms: i64) -> i64 {
+    sent.timestamp_millis().min(now_ms)
+}
+
+pub fn next_relation_time(last_change_ms: Option<i64>, now_ms: i64) -> i64 {
+    last_change_ms.map_or(now_ms, |last| now_ms.max(last + 1))
+}
+
 pub fn apply_friend_signal(s: &mut SafetySettings, from: UserId, signal: FriendSignal, note: Option<&str>) -> Option<FriendSignal> {
     if s.is_blocked(from) {
         return None;
@@ -998,6 +1022,72 @@ mod tests {
         assert!(!note_friend_signal(&mut loaded, friend, accept, t0 + chrono::Duration::seconds(5)));
         let old: SafetySettings = serde_json::from_str("{}").unwrap();
         assert!(old.friend_signals.is_empty());
+    }
+
+    #[test]
+    fn a_request_sent_before_the_last_relation_change_is_old_news() {
+        let accepted_at = Utc::now();
+        let accepted_ms = accepted_at.timestamp_millis();
+        let request_sent = accepted_at - chrono::Duration::minutes(5);
+        assert!(signal_predates_relation(Some(accepted_ms), request_sent), "the accepted request replayed at sign-in");
+        assert!(signal_predates_relation(Some(accepted_ms), accepted_at), "the same instant counts as handled");
+        assert!(!signal_predates_relation(Some(accepted_ms), accepted_at + chrono::Duration::seconds(1)), "a new request after a removal");
+        assert!(!signal_predates_relation(None, request_sent), "nothing known about this person yet");
+    }
+
+    #[test]
+    fn requests_sent_to_each_other_at_once_still_make_friends() {
+        let partner = UserId::new();
+        let now = Utc::now();
+        let mut s = SafetySettings::default();
+        s.set_relation(partner, Relation::Outgoing, None);
+        let ours_noted = now.timestamp_millis();
+        let theirs_sent = now - chrono::Duration::milliseconds(200);
+        assert!(!friend_signal_is_old_news(&s, partner, FriendSignal::Request, Some(ours_noted), theirs_sent));
+        assert!(friend_signal_is_old_news(&s, partner, FriendSignal::Remove, Some(ours_noted), theirs_sent));
+        s.set_relation(partner, Relation::Friend, None);
+        assert!(friend_signal_is_old_news(&s, partner, FriendSignal::Request, Some(ours_noted), theirs_sent), "already friends: the old request is handled");
+    }
+
+    #[test]
+    fn a_replayed_signal_refreshes_the_list_without_alerting() {
+        let notice = serde_json::json!({ "user": "u", "name": "Sky", "signal": FriendSignal::Request, "note": null });
+        let quiet = without_friend_alert(notice);
+        assert_eq!(quiet, serde_json::json!({ "user": "u", "name": "Sky", "note": null }));
+        assert_eq!(without_friend_alert(serde_json::Value::Null), serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_signal_records_the_relation_at_its_own_time_never_in_the_future() {
+        let now = Utc::now();
+        let now_ms = now.timestamp_millis();
+        let old = now - chrono::Duration::days(3);
+        assert_eq!(relation_time_of_signal(old, now_ms), old.timestamp_millis());
+        assert_eq!(relation_time_of_signal(now + chrono::Duration::hours(1), now_ms), now_ms, "a sender clock running fast");
+    }
+
+    #[test]
+    fn a_local_change_always_lands_after_the_last_known_one() {
+        assert_eq!(next_relation_time(None, 1_000), 1_000);
+        assert_eq!(next_relation_time(Some(400), 1_000), 1_000);
+        assert_eq!(next_relation_time(Some(5_000), 1_000), 5_001, "another device stamped a later time");
+    }
+
+    #[test]
+    fn an_accepted_request_replayed_on_another_device_neither_reopens_nor_outlives_the_accept() {
+        let partner = UserId::new();
+        let request_sent = Utc::now() - chrono::Duration::minutes(30);
+        let accepted_ms = (request_sent + chrono::Duration::minutes(10)).timestamp_millis();
+        let mut phone = SafetySettings::default();
+        phone.set_relation(partner, Relation::Friend, None);
+        assert!(signal_predates_relation(Some(accepted_ms), request_sent));
+        let mut fresh_device = SafetySettings::default();
+        assert_eq!(apply_friend_signal(&mut fresh_device, partner, FriendSignal::Request, None), None);
+        assert_eq!(fresh_device.relation(partner), Relation::Incoming, "before the account log arrives");
+        let replay_stamp = relation_time_of_signal(request_sent, Utc::now().timestamp_millis());
+        assert!(replay_stamp < accepted_ms, "so the accept stays the newest relation everywhere");
+        assert!(fresh_device.set_relation(partner, Relation::Friend, None));
+        assert_eq!(fresh_device.relation(partner), phone.relation(partner));
     }
 
     #[test]

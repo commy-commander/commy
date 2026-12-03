@@ -92,6 +92,13 @@ function lineFor(line, channelId) {
   return line.mark || null;
 }
 
+function markCoversArrival(mark, arrival) {
+  if (!mark || !arrival) return false;
+  if (mark.id && arrival.id && String(mark.id) === String(arrival.id)) return true;
+  const at = Number(arrival.at_ms);
+  return Number.isFinite(at) && at > 0 && at <= (Number(mark.at) || 0);
+}
+
 function changedMarks(before, after) {
   const changed = {};
   for (const [channel, mark] of Object.entries(after || {})) {
@@ -102,5 +109,5 @@ function changedMarks(before, after) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { messageTime, latestMark, markBefore, newerMark, mergeReadMaps, markAdvances, firstAfterMark, newLineIndex, unreadAfter, lineFor, changedMarks };
+  module.exports = { messageTime, latestMark, markBefore, newerMark, mergeReadMaps, markAdvances, firstAfterMark, newLineIndex, unreadAfter, lineFor, changedMarks, markCoversArrival };
 }

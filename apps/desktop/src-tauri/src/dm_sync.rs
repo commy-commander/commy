@@ -664,6 +664,14 @@ fn on_event(handle: &AppHandle, event: SyncEvent) {
     }
 }
 
+fn quiet_payload(event: &str, payload: serde_json::Value) -> Option<serde_json::Value> {
+    match event {
+        "dm-received" => None,
+        "friends-changed" => Some(commy_view::safety::without_friend_alert(payload)),
+        _ => Some(payload),
+    }
+}
+
 pub(crate) struct Quiet(pub(crate) AppHandle);
 
 impl AppAccess for Quiet {
@@ -672,7 +680,7 @@ impl AppAccess for Quiet {
     }
 
     fn emit(&self, event: &str, payload: serde_json::Value) {
-        if event != "dm-received" {
+        if let Some(payload) = quiet_payload(event, payload) {
             self.0.emit(event, payload);
         }
     }
@@ -913,6 +921,14 @@ mod tests {
         let ringing = DmEntry::FromPartner(DmEnvelope::new(ring, UserProfile::new("partner")));
         assert_eq!(away_route(&ringing, now, now), Route::Ring);
         assert_eq!(away_route(&ringing, now - commy_view::dms::CALL_FRESH_MS - 1, now), Route::Skip);
+    }
+
+    #[test]
+    fn a_catch_up_replay_updates_lists_without_ringing_or_alerting() {
+        assert_eq!(quiet_payload("dm-received", serde_json::json!({ "from": "u" })), None);
+        let request = serde_json::json!({ "user": "u", "name": "Sky", "signal": "request" });
+        assert_eq!(quiet_payload("friends-changed", request), Some(serde_json::json!({ "user": "u", "name": "Sky" })));
+        assert_eq!(quiet_payload("dm-changed", serde_json::json!("u")), Some(serde_json::json!("u")));
     }
 
     #[test]

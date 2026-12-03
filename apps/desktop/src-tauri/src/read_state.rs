@@ -1,6 +1,8 @@
 use crate::lock_or_recover::LockOrRecover;
 use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use chrono::Utc;
 use commy_core::{ServerId, UserId};
@@ -30,14 +32,36 @@ fn local_path(app: &App) -> Option<std::path::PathBuf> {
     app.data_dir().map(|dir| dir.join(LOCAL_FILE))
 }
 
-fn local(app: &App) -> ReadState {
-    local_path(app).and_then(|path| entry_list::read(&path)).unwrap_or_default()
+static LOCAL: Mutex<Option<(PathBuf, ReadState)>> = Mutex::new(None);
+
+fn with_local<R>(app: &App, use_it: impl FnOnce(&mut ReadState, &Path) -> R) -> Option<R> {
+    let path = local_path(app)?;
+    let mut held = LOCAL.lock_or_recover();
+    if held.as_ref().is_none_or(|(loaded, _)| *loaded != path) {
+        *held = Some((path.clone(), entry_list::read(&path).unwrap_or_default()));
+    }
+    held.as_mut().map(|(_, state)| use_it(state, &path))
 }
 
-fn save_local(app: &App, state: &ReadState) {
-    if let Some(path) = local_path(app) {
-        entry_list::write(&path, state);
-    }
+fn local(app: &App) -> ReadState {
+    with_local(app, |state, _| state.clone()).unwrap_or_default()
+}
+
+pub fn marks(app: &App) -> ReadState {
+    local(app)
+}
+
+fn merge_in(app: &App, incoming: &ReadState) -> (ReadState, Vec<String>) {
+    with_local(app, |state, path| {
+        let merged = ReadState::merge(state, incoming);
+        let changed = merged.changed_from(state);
+        if !changed.is_empty() {
+            entry_list::write(path, &merged);
+            *state = merged.clone();
+        }
+        (merged, changed)
+    })
+    .unwrap_or_default()
 }
 
 fn view_of(app: &App, state: &ReadState, only: Option<&[String]>) -> ReadView {
@@ -72,13 +96,7 @@ pub fn absorb_remote(handle: &AppHandle, marks: BTreeMap<String, ReadMark>) {
 }
 
 fn absorb(app: &App, marks: BTreeMap<String, ReadMark>) -> (ReadState, Vec<String>) {
-    let before = local(app);
-    let merged = ReadState::merge(&before, &ReadState { channels: marks });
-    let changed = merged.changed_from(&before);
-    if !changed.is_empty() {
-        save_local(app, &merged);
-    }
-    (merged, changed)
+    merge_in(app, &ReadState { channels: marks })
 }
 
 #[tauri::command]
@@ -191,11 +209,8 @@ async fn sync(handle: &AppHandle) -> Result<(), String> {
             Some(data) => open_state(&key, data)?,
             None => ReadState::default(),
         };
-        let before = local(&app);
-        let merged = ReadState::merge(&before, &shared);
-        let changed = merged.changed_from(&before);
+        let (merged, changed) = merge_in(&app, &shared);
         if !changed.is_empty() {
-            save_local(&app, &merged);
             let _ = handle.emit("read-state-changed", view_of(&app, &merged, Some(&changed)));
         }
         if merged == shared && item.data.is_some() {
@@ -211,6 +226,7 @@ async fn sync(handle: &AppHandle) -> Result<(), String> {
 
 pub fn forget() {
     PUSH_PENDING.store(false, Ordering::SeqCst);
+    *LOCAL.lock_or_recover() = None;
 }
 
 #[cfg(test)]

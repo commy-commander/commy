@@ -385,6 +385,7 @@ pub struct Unread {
     blocked: HashSet<UserId>,
     silent: bool,
     keys: crate::channel_lock::KeyHolder,
+    reads: commy_view::reads::ReadState,
 }
 
 impl Unread {
@@ -396,6 +397,7 @@ impl Unread {
             blocked: app.safety.lock_or_recover().blocked.iter().copied().collect(),
             silent: app.awaits_snapshot(server),
             keys: crate::channel_lock::holder_of(app),
+            reads: crate::read_state::marks(app),
         }
     }
 
@@ -422,6 +424,7 @@ impl Unread {
             || Some(message.author) == self.me
             || self.blocked.contains(&message.author)
             || state.has_message(message.id)
+            || self.reads.already_read(message)
             || self.me.is_none_or(|me| !state.server.can_view(message.channel, me))
         {
             return false;
@@ -1975,6 +1978,24 @@ mod tests {
         AppStore(handle.clone()).apply(sid, vec![late], vec![]);
         let names: Vec<String> = handle.take_events().into_iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["server-event"], "redrawn, but nothing unread");
+    }
+
+    #[test]
+    fn messages_read_on_another_device_are_not_unread_when_they_arrive_here() {
+        let owner = Member::new("owner");
+        let friend = Member::new("friend");
+        let (mut state, channel) = server(&owner);
+        join(&mut state, &friend);
+        let read_elsewhere = friend.post(&state, channel, "seen on the phone");
+        let mut after = friend.post(&state, channel, "posted after");
+        after.created_at = read_elsewhere.created_at + chrono::Duration::seconds(30);
+        after.sign(state.server.id, &friend.identity);
+        let phone_mark = commy_view::reads::latest_mark(std::slice::from_ref(&read_elsewhere), 1).unwrap();
+        let reads = commy_view::reads::ReadState { channels: [(channel.to_string(), phone_mark)].into() };
+        let unread = Unread { me: Some(owner.id()), reads, ..Default::default() };
+        let (report, _, fresh) = apply_page(&mut state, &unread, vec![read_elsewhere, after.clone()], vec![]);
+        assert_eq!(report.applied.len(), 2, "both are stored");
+        assert_eq!(fresh, vec![Fresh::of(&after, &[])], "only the one past the read mark counts");
     }
 
     #[test]

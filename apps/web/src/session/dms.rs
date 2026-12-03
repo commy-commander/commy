@@ -124,8 +124,20 @@ impl Session {
         }
     }
 
+    fn relation_changed_at(&self, user: UserId) -> Option<i64> {
+        self.sync.borrow().as_ref().and_then(|live| live.book.relation_changed_at(user))
+    }
+
     fn note_relation(&self, user: UserId) {
-        let at = Utc::now().timestamp_millis();
+        let at = safety::next_relation_time(self.relation_changed_at(user), Utc::now().timestamp_millis());
+        self.note_relation_at(user, at);
+    }
+
+    fn note_relation_from_signal(&self, user: UserId, sent: chrono::DateTime<Utc>) {
+        self.note_relation_at(user, safety::relation_time_of_signal(sent, Utc::now().timestamp_millis()));
+    }
+
+    fn note_relation_at(&self, user: UserId, at: i64) {
         let noted = self.sync.borrow_mut().as_mut().is_some_and(|live| live.book.note_relation(user, at));
         if !noted {
             return;
@@ -234,10 +246,21 @@ impl Session {
         self.open_private_then(envelope, move |this, envelope| this.take_opened_dm(envelope, node, live_now));
     }
 
+    fn friend_signal_is_old_news(&self, envelope: &DmEnvelope) -> bool {
+        let Some(signal) = FriendSignal::decode(&envelope.message.content) else { return false };
+        let from = envelope.message.from;
+        let changed_at = self.relation_changed_at(from);
+        safety::friend_signal_is_old_news(&self.dms.borrow().safety, from, signal, changed_at, envelope.message.created_at)
+    }
+
     fn take_opened_dm(self: &Rc<Self>, envelope: DmEnvelope, node: [u8; 32], live_now: bool) {
         let Some((me, _)) = self.me_and_key() else { return };
+        if self.friend_signal_is_old_news(&envelope) {
+            return;
+        }
         let now = Utc::now();
-        let rings = dms::should_ring(live_now, envelope.message.created_at, now);
+        let sent = envelope.message.created_at;
+        let rings = dms::should_ring(live_now, sent, now);
         let at = if live_now { now.timestamp() } else { envelope.message.created_at.timestamp() };
         let received = {
             let client = self.client.borrow();
@@ -256,9 +279,9 @@ impl Session {
             Received::Changed(partner) => self.emit("dm-changed", json!(partner.to_string())),
             Received::Friends { notice, reply } => {
                 if let Some(partner) = notice["user"].as_str().and_then(|id| id.parse().ok()) {
-                    self.note_relation(partner);
+                    self.note_relation_from_signal(partner, sent);
                 }
-                self.emit("friends-changed", notice);
+                self.emit("friends-changed", if rings { notice } else { safety::without_friend_alert(notice) });
                 if let Some((to, signal)) = reply {
                     let this = self.clone();
                     spawn_local(async move {

@@ -241,6 +241,10 @@ impl Book {
         self.hosts.get(&server).cloned()
     }
 
+    pub fn relation_changed_at(&self, user: UserId) -> Option<i64> {
+        self.relations.get(&user).copied()
+    }
+
     pub fn note_relation(&mut self, user: UserId, at: i64) -> bool {
         if self.relations.get(&user).is_some_and(|seen| at <= *seen) {
             return false;

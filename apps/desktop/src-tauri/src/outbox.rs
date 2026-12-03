@@ -390,6 +390,11 @@ pub fn receive_dm<A: AppAccess>(access: &A, dm: IncomingDm) -> Received {
             tracing::debug!("dropped a friend request from {partner}");
             return Received::Dropped;
         }
+        let changed_at = crate::account_log::relation_changed_at(app, partner);
+        if safety::friend_signal_is_old_news(&app.safety.lock_or_recover(), partner, signal, changed_at, message.created_at) {
+            tracing::debug!("ignored a friend signal from {partner} older than our last change with them");
+            return Received::Dropped;
+        }
         let reply = {
             let mut safety = app.safety.lock_or_recover();
             safety::note_friend_signal(&mut safety, partner, message.id, message.created_at)
@@ -402,7 +407,7 @@ pub fn receive_dm<A: AppAccess>(access: &A, dm: IncomingDm) -> Received {
         app.dms.lock_or_recover().remember_contact(sender.clone());
         app.persist_dms();
         app.persist_safety();
-        crate::account_log::note_relation(app, partner);
+        crate::account_log::note_relation_from_signal(app, partner, message.created_at);
         let note = app.safety.lock_or_recover().friend_notes.get(&partner).cloned();
         access.emit(
             "friends-changed",

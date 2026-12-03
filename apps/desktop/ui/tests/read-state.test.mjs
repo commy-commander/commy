@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { latestMark, markBefore, newerMark, mergeReadMaps, markAdvances, firstAfterMark, newLineIndex, unreadAfter, lineFor, changedMarks } =
+const { latestMark, markBefore, newerMark, mergeReadMaps, markAdvances, firstAfterMark, newLineIndex, unreadAfter, lineFor, changedMarks, markCoversArrival } =
   require("../scripts/read-state.js");
 
 const T0 = Date.parse("2026-10-20T10:00:00Z");
@@ -102,4 +102,13 @@ test("a sync reports only the channels whose mark moved", () => {
   const after = { c1: { id: "a", at: 1, set: 1 }, c2: { id: "c", at: 3, set: 3 }, c3: { id: "d", at: 4, set: 4 } };
   assert.deepEqual(changedMarks(before, after), { c2: after.c2, c3: after.c3 });
   assert.deepEqual(changedMarks(before, before), {});
+});
+
+test("a message already read on another device does not count as unread when it arrives here", () => {
+  const mark = { id: "d", at: T0 + 15 * 60e3, set: 99 };
+  assert.equal(markCoversArrival(mark, { id: "d", at_ms: T0 + 15 * 60e3 }), true);
+  assert.equal(markCoversArrival(mark, { id: "b", at_ms: T0 + 5 * 60e3 }), true);
+  assert.equal(markCoversArrival(mark, { id: "e", at_ms: T0 + 20 * 60e3 }), false);
+  assert.equal(markCoversArrival(null, { id: "e", at_ms: T0 }), false);
+  assert.equal(markCoversArrival(mark, { id: "x" }), false, "an older build without a time still counts");
 });

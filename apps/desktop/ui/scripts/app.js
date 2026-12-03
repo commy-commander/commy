@@ -6141,7 +6141,8 @@ function onMessageCreated(msg) {
   const announcement = Boolean(msg.announcement);
   const prefs = notifyPrefs();
   const mentioned = typeof msg.mentioned === "boolean" ? mentionReaches(prefs, msg.server, msg) : messageMentionsMeIn(msg.server, msg.author, msg.content);
-  if (!focusedOnIt) {
+  const readElsewhere = markCoversArrival(readState.marks[msg.channel], msg);
+  if (!focusedOnIt && !readElsewhere) {
     unread.channels.set(msg.channel, (unread.channels.get(msg.channel) || 0) + 1);
     unread.channelServer.set(msg.channel, msg.server);
     if (mentioned) unread.mentions.add(msg.channel);
