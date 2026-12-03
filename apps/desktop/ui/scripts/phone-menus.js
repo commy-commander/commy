@@ -1,5 +1,6 @@
 const PHONE_MENU_ICONS = {
   "sm-read": "check-check",
+  "sm-landing": "house",
   "sm-notify": "bell",
   "sm-invite": "user-plus",
   "sm-pins": "pin",

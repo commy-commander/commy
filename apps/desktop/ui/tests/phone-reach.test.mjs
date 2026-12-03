@@ -102,7 +102,9 @@ test("fields tell the keyboard what its return key does and when to leave words 
 });
 
 test("nothing is picked up and dragged by a finger, and list sheets do not open the keyboard by themselves", () => {
-  assert.equal((app.match(/\.draggable = !touchOnly\(\);/g) || []).length, 4);
+  assert.equal((app.match(/\.draggable = !touchOnly\(\);/g) || []).length, 2);
+  assert.equal((app.match(/\.draggable = !railHeldByTouch\(\);/g) || []).length, 2);
+  assert.match(app, /function railHeldByTouch\(\) \{\n  return touchOnly\(\) \|\| /);
   assert.equal(/\.draggable = true;/.test(app), false);
   assert.match(code, /document\.addEventListener\("dragstart", e => e\.preventDefault\(\), true\);/);
   assert.match(rule(".touch-only :is(img, a, .channel, .server-icon, .folder-head, .channel-group)"), /-webkit-user-drag: none;/);

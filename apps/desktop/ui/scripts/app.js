@@ -1042,8 +1042,10 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "search_dms": return mockSearchDms(args);
     case "get_pins": return mockPinViews(args.channelId || null);
     case "saved_list": return mockSavedStore();
-    case "sync_prefs_load": return {};
-    case "sync_prefs_set": return null;
+    case "sync_prefs_load": return mock.syncedPrefs || {};
+    case "sync_prefs_set":
+      (mock.prefsSent = mock.prefsSent || []).push(args.changes);
+      return null;
     case "saved_set": {
       const store = mockSavedStore();
       store.saved = store.saved.filter(s => s.message !== args.entry.message);
@@ -3295,6 +3297,7 @@ document.addEventListener("contextmenu", e => {
 });
 
 const RAIL_KEY = "commy.railLayout";
+const LANDING_KEY = "commy.landingServer";
 
 function loadRailLayout() {
   try {
@@ -3305,66 +3308,58 @@ function loadRailLayout() {
   }
 }
 
-function saveRailLayout(layout) {
+function storeRailLayout(layout) {
   try { localStorage.setItem(RAIL_KEY, JSON.stringify(layout)); } catch {}
 }
 
-function normalizeRailLayout(layout, serverIds) {
-  const known = new Set(serverIds);
-  const seen = new Set();
-  const keep = id => known.has(id) && !seen.has(id) && seen.add(id);
-  const out = [];
-  for (const item of layout) {
-    if (item.type === "server" && keep(item.id)) out.push({ type: "server", id: item.id });
-    if (item.type === "folder") {
-      const servers = (item.servers || []).filter(keep);
-      if (servers.length > 1) out.push({ ...item, servers });
-      else if (servers.length === 1) out.push({ type: "server", id: servers[0] });
-    }
-  }
-  for (const id of serverIds) if (!seen.has(id)) out.push({ type: "server", id });
-  return out;
+function publishRailLayout(before, after) {
+  if (sameRailLayout(before, after)) return;
+  invoke("sync_prefs_set", { changes: { [RAIL_LAYOUT_PREF]: sharedRailLayout(after) } }).catch(() => {});
 }
 
-function removeFromLayout(layout, id) {
-  return layout
-    .filter(item => !(item.type === "server" && item.id === id))
-    .map(item => (item.type === "folder" ? { ...item, servers: item.servers.filter(s => s !== id) } : item));
+function saveRailLayout(layout) {
+  const before = loadRailLayout();
+  const after = keepAbsentServers(before, layout, railServerIds());
+  storeRailLayout(after);
+  publishRailLayout(before, after);
 }
 
-function applyRailDrop(layout, drag, target, zone) {
-  if (drag.id === target.id) return layout;
-  if (drag.kind === "folder") {
-    if (target.folder) return layout;
-    const folder = layout.find(i => i.type === "folder" && i.id === drag.id);
-    let rest = layout.filter(i => i !== folder);
-    const at = rest.findIndex(i => i.id === target.id);
-    if (!folder || at < 0) return layout;
-    rest.splice(zone === "after" ? at + 1 : at, 0, folder);
-    return rest;
-  }
-  let next = removeFromLayout(layout, drag.id);
-  if (target.folder) {
-    next = next.map(item => {
-      if (item.type !== "folder" || item.id !== target.folder) return item;
-      const servers = item.servers.slice();
-      const at = servers.indexOf(target.id);
-      servers.splice(zone === "after" ? at + 1 : Math.max(at, 0), 0, drag.id);
-      return { ...item, servers };
-    });
-  } else if (zone === "into") {
-    const at = next.findIndex(i => i.id === target.id);
-    if (at < 0) return layout;
-    const hit = next[at];
-    next[at] = hit.type === "folder"
-      ? { ...hit, servers: [...hit.servers, drag.id] }
-      : { type: "folder", id: `f${Date.now().toString(36)}`, name: "", open: false, servers: [hit.id, drag.id] };
-  } else {
-    const at = next.findIndex(i => i.id === target.id);
-    if (at < 0) return layout;
-    next.splice(zone === "after" ? at + 1 : at, 0, { type: "server", id: drag.id });
-  }
-  return normalizeRailLayout(next, railServers().map(s => s.id));
+function shownRailLayout() {
+  return normalizeRailLayout(loadRailLayout(), railServerIds());
+}
+
+function landingChoice() {
+  try { return localStorage.getItem(LANDING_KEY) || null; } catch { return null; }
+}
+
+function storeLanding(serverId) {
+  try {
+    if (serverId) localStorage.setItem(LANDING_KEY, serverId);
+    else localStorage.removeItem(LANDING_KEY);
+  } catch {}
+}
+
+function chooseLanding(serverId) {
+  storeLanding(serverId);
+  invoke("sync_prefs_set", { changes: { [LANDING_PREF]: serverId || null } }).catch(() => {});
+}
+
+function forgetRailServer(serverId) {
+  const before = loadRailLayout();
+  const after = removeFromLayout(before, serverId);
+  storeRailLayout(after);
+  publishRailLayout(before, after);
+  if (landingChoice() === serverId) chooseLanding(null);
+}
+
+function adoptSyncedRail(values) {
+  const has = key => Object.prototype.hasOwnProperty.call(values || {}, key);
+  if (has(RAIL_LAYOUT_PREF) && Array.isArray(values[RAIL_LAYOUT_PREF])) storeRailLayout(withOpenFolders(values[RAIL_LAYOUT_PREF], loadRailLayout()));
+  if (has(LANDING_PREF)) storeLanding(typeof values[LANDING_PREF] === "string" ? values[LANDING_PREF] : null);
+}
+
+function railPublishAtStart(synced) {
+  return railPrefsToPublish({ layout: loadRailLayout(), landing: landingChoice() }, syncedValues(synced), railServerIds());
 }
 
 let railDrag = null;
@@ -3381,19 +3376,176 @@ function makeRailDropTarget(node, target) {
     if (!railDrag || railDrag.id === target.id) return;
     e.preventDefault();
     const zone = dropZone(e, node, railDrag.kind === "server");
-    node.dataset.drop = zone;
+    if (node.dataset.drop !== zone) markRailDrop(node, zone);
   });
-  node.addEventListener("dragleave", () => delete node.dataset.drop);
+  node.addEventListener("dragleave", clearRailDropMarks);
   node.addEventListener("drop", e => {
     e.preventDefault();
     const zone = node.dataset.drop;
-    delete node.dataset.drop;
+    clearRailDropMarks();
     if (!railDrag || !zone) return;
-    const layout = applyRailDrop(normalizeRailLayout(loadRailLayout(), railServers().map(s => s.id)), railDrag, target, zone);
-    saveRailLayout(layout);
+    dropOnRail(railDrag, target, zone);
     railDrag = null;
-    renderServerRail();
   });
+}
+
+const RAIL_DROP_BAR_WIDTH = 4;
+const RAIL_GHOST_LIFT = 28;
+const RAIL_TOUCH_TILES = "#server-list .server-icon:not(.waiting), #server-list .folder-head";
+const RAIL_GHOST_LOOKS = ["background-color", "background-image", "background-size", "background-position", "border-radius", "color", "font-family", "font-size", "font-weight", "display", "align-items", "justify-content", "overflow"];
+
+function railHeldByTouch() {
+  return touchOnly() || document.body.classList.contains("mobile-app");
+}
+
+function railTouchTile(node) {
+  const tile = node && node.closest ? node.closest(RAIL_TOUCH_TILES) : null;
+  if (!tile) return null;
+  if (tile.classList.contains("folder-head")) return { node: tile, kind: "folder", id: tile.dataset.folderId, folder: null };
+  return { node: tile, kind: "server", id: tile.dataset.id, folder: tile.dataset.folder || null };
+}
+
+function nearestRailTile(x, y) {
+  let best = null;
+  for (const node of document.querySelectorAll(RAIL_TOUCH_TILES)) {
+    const rect = node.getBoundingClientRect();
+    if (!rect.width || y < rect.top || y > rect.bottom) continue;
+    const away = Math.abs(x - (rect.left + rect.width / 2));
+    if (away <= rect.width && (!best || away < best.away)) best = { node, away };
+  }
+  return best ? best.node : null;
+}
+
+function railDropSpot(x, y, drag) {
+  const target = railTouchTile(document.elementFromPoint(x, y)) || railTouchTile(nearestRailTile(x, y));
+  if (!target || !target.id || target.id === drag.id) return null;
+  if (drag.kind === "folder" && target.folder) return null;
+  return { target, zone: dropZoneAt(x, target.node.getBoundingClientRect(), drag.kind === "server") };
+}
+
+function railGhost(tile) {
+  const rect = tile.getBoundingClientRect();
+  const look = getComputedStyle(tile);
+  const ghost = tile.cloneNode(true);
+  ghost.removeAttribute("id");
+  delete ghost.dataset.drop;
+  for (const name of RAIL_GHOST_LOOKS) ghost.style.setProperty(name, look.getPropertyValue(name));
+  ghost.style.width = `${rect.width}px`;
+  ghost.style.height = `${rect.height}px`;
+  ghost.classList.add("rail-ghost");
+  ghost.setAttribute("aria-hidden", "true");
+  document.body.appendChild(ghost);
+  return { ghost, rect };
+}
+
+function scrollRailNear(x, y) {
+  const box = $("server-list").closest(".pt-servers-slot, .rail");
+  if (!box) return;
+  const rect = box.getBoundingClientRect();
+  const left = box.scrollWidth > box.clientWidth ? edgeScrollStep(x, rect.left, rect.width) : 0;
+  const top = box.scrollHeight > box.clientHeight ? edgeScrollStep(y, rect.top, rect.height) : 0;
+  if (left || top) box.scrollBy(left, top);
+}
+
+function clearRailDropMarks() {
+  for (const node of document.querySelectorAll("#server-list [data-drop]")) delete node.dataset.drop;
+  const bar = $("rail-drop-bar");
+  if (bar) bar.hidden = true;
+}
+
+function markRailDrop(node, zone) {
+  node.dataset.drop = zone;
+  let bar = $("rail-drop-bar");
+  if (!bar) {
+    bar = el("div", "rail-drop-bar");
+    bar.id = "rail-drop-bar";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bar);
+  }
+  bar.hidden = zone === "into";
+  if (bar.hidden) return;
+  const rect = node.getBoundingClientRect();
+  const gap = Math.max(4, Math.min(10, rect.width * 0.12));
+  bar.style.left = `${Math.round(zone === "before" ? rect.left - gap : rect.right + gap - RAIL_DROP_BAR_WIDTH)}px`;
+  bar.style.top = `${Math.round(rect.top)}px`;
+  bar.style.height = `${Math.round(rect.height)}px`;
+}
+
+function wireRailTouchDrag() {
+  let hold = null;
+  const finish = () => {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    for (const [type, fn, opts] of hold.listeners) hold.origin.removeEventListener(type, fn, opts);
+    if (hold.ghost) hold.ghost.remove();
+    hold.tile.node.classList.remove("rail-held", "rail-lifted");
+    document.body.classList.remove("rail-dragging");
+    clearRailDropMarks();
+    hold = null;
+  };
+  const lift = () => {
+    closeFloating();
+    const { ghost, rect } = railGhost(hold.tile.node);
+    hold.ghost = ghost;
+    hold.grip = { x: hold.x - rect.left, y: hold.y - rect.top };
+    hold.tile.node.classList.add("rail-lifted");
+    document.body.classList.add("rail-dragging");
+  };
+  const move = e => {
+    const touch = e.touches[0];
+    if (!hold || !touch) return;
+    const drifted = longPressDrifted(touch.clientX - hold.x, touch.clientY - hold.y);
+    if (!hold.held) {
+      if (drifted) finish();
+      return;
+    }
+    e.preventDefault();
+    if (!hold.ghost && !drifted) return;
+    if (!hold.ghost) lift();
+    hold.ghost.style.translate = `${touch.clientX - hold.grip.x}px ${touch.clientY - hold.grip.y - RAIL_GHOST_LIFT}px`;
+    clearRailDropMarks();
+    hold.spot = railDropSpot(touch.clientX, touch.clientY, hold.tile);
+    if (hold.spot) markRailDrop(hold.spot.target.node, hold.spot.zone);
+    scrollRailNear(touch.clientX, touch.clientY);
+  };
+  const end = cancelled => e => {
+    if (!hold) return;
+    const { tile, held, ghost, spot, x, y } = hold;
+    if (held && e.cancelable) e.preventDefault();
+    finish();
+    if (cancelled || !held) return;
+    if (ghost) {
+      if (spot) dropOnRail({ kind: tile.kind, id: tile.id }, { kind: spot.target.kind, id: spot.target.id, folder: spot.target.folder }, spot.zone);
+      return;
+    }
+    if (tile.node.isConnected) tile.node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
+  };
+  document.addEventListener("touchstart", e => {
+    finish();
+    if (e.touches.length !== 1 || !railHeldByTouch()) return;
+    const tile = railTouchTile(e.target);
+    if (!tile || !tile.id) return;
+    const touch = e.touches[0];
+    hold = { tile, origin: e.target, x: touch.clientX, y: touch.clientY, held: false, ghost: null, spot: null, listeners: [] };
+    hold.timer = setTimeout(() => {
+      if (!hold || !hold.tile.node.isConnected) return;
+      hold.held = true;
+      hold.tile.node.classList.add("rail-held");
+      if (navigator.vibrate) navigator.vibrate(8);
+    }, LONG_PRESS.ms);
+    const listen = (type, fn, opts) => {
+      hold.origin.addEventListener(type, fn, opts);
+      hold.listeners.push([type, fn, opts]);
+    };
+    listen("touchmove", move, { passive: false });
+    listen("touchend", end(false), { passive: false });
+    listen("touchcancel", end(true), { passive: true });
+  }, { passive: true });
+  document.addEventListener("contextmenu", e => {
+    if (!hold || !e.isTrusted) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 }
 
 function shownUnread(serverId, channelId) {
@@ -3421,9 +3573,24 @@ function railServers() {
   return state.servers.filter(s => !s.group);
 }
 
+function railServerIds() {
+  return railServers().map(s => s.id);
+}
+
+function orderedRailServers() {
+  const byId = new Map(railServers().map(s => [s.id, s]));
+  return railOrder(shownRailLayout()).map(id => byId.get(id)).filter(Boolean);
+}
+
+function dropOnRail(drag, target, zone) {
+  saveRailLayout(applyRailDrop(shownRailLayout(), drag, target, zone, railServerIds()));
+  renderServerRail();
+}
+
 async function openFirstServer() {
-  const first = railServers().find(s => !s.host_removed);
-  if (first) await selectServer(first.id);
+  const openable = railServers().filter(s => !s.host_removed).map(s => s.id);
+  const landing = landingServerId(openable, shownRailLayout(), landingChoice());
+  if (landing) await selectServer(landing);
   else await enterDmMode();
 }
 
@@ -3435,8 +3602,9 @@ function railServerButton(server, folderId) {
   const btn = el("button", "server-icon");
   paintServerIcon(btn, server);
   btn.title = shownServerName(server);
-  btn.draggable = !touchOnly();
+  btn.draggable = !railHeldByTouch();
   btn.dataset.id = server.id;
+  if (folderId) btn.dataset.folder = folderId;
   btn.style.setProperty("--server-tint", serverTint(server.id));
   if (state.currentServer && server.id === state.currentServer.id) btn.classList.add("active");
   const count = serverUnreadCount(server.id);
@@ -3461,7 +3629,10 @@ function railServerButton(server, folderId) {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", server.id);
   });
-  btn.addEventListener("dragend", () => (railDrag = null));
+  btn.addEventListener("dragend", () => {
+    railDrag = null;
+    clearRailDropMarks();
+  });
   makeRailDropTarget(btn, { kind: "server", id: server.id, folder: folderId || null });
   return wrap;
 }
@@ -3708,8 +3879,7 @@ function renderServerRail() {
     $("home-btn").appendChild(badge);
   }
   const byId = new Map(railServers().map(s => [s.id, s]));
-  const layout = normalizeRailLayout(loadRailLayout(), railServers().map(s => s.id));
-  saveRailLayout(layout);
+  const layout = shownRailLayout();
   for (const item of layout) {
     if (item.type === "server") {
       list.appendChild(railServerButton(byId.get(item.id)));
@@ -3719,7 +3889,8 @@ function renderServerRail() {
     const folder = el("div", "rail-folder" + (item.open ? " open" : ""));
     const head = el("button", "folder-head");
     head.title = item.name || servers.map(shownServerName).join(", ");
-    head.draggable = !touchOnly();
+    head.draggable = !railHeldByTouch();
+    head.dataset.folderId = item.id;
     if (item.open) {
       head.appendChild(svgIcon("folder", 22));
     } else {
@@ -3749,7 +3920,10 @@ function renderServerRail() {
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", item.id);
     });
-    head.addEventListener("dragend", () => (railDrag = null));
+    head.addEventListener("dragend", () => {
+      railDrag = null;
+      clearRailDropMarks();
+    });
     makeRailDropTarget(head, { kind: "folder", id: item.id, folder: null });
     folder.prepend(head);
     if (item.open) for (const s of servers) folder.appendChild(railServerButton(s, item.id));
@@ -4280,6 +4454,7 @@ function openServerMenu(server, x, y, folderId) {
   $("sm-mute").classList.toggle("checked", muted);
   $("sm-mute").textContent = muted ? t("ui.unmute-server") : t("ui.mute-server-2");
   $("sm-ungroup").classList.toggle("hidden", !menuFolderOf);
+  $("sm-landing").classList.toggle("checked", landingChoice() === server.id);
   $("sm-rules").classList.add("hidden");
   $("sm-roles").classList.add("hidden");
   $("sm-onboarding").classList.add("hidden");
@@ -4472,6 +4647,7 @@ async function confirmDeleteServer() {
   try {
     await invoke("delete_server", { serverId, confirmName: $("delete-server-input").value });
     deletingServerId = null;
+    forgetRailServer(serverId);
     hideModals();
     await leaveServerView(serverId);
     toast(t("ui.server-deleted"));
@@ -4500,6 +4676,7 @@ async function confirmLeaveServer() {
   if (!serverId) return;
   try {
     await invoke("leave_server", { serverId });
+    forgetRailServer(serverId);
     hideModals();
     await closeSettingsLayers();
     markServerRead(serverId);
@@ -5609,6 +5786,7 @@ function saveNotifyPrefs(prefs, { fromSync = false } = {}) {
 
 function applySyncedPrefs(set) {
   const values = syncedValues(set);
+  adoptSyncedRail(values);
   if (absorbPinMarks(values)) syncPinButton();
   saveNotifyPrefs(prefsWithPieces(notifyPrefs(), values), { fromSync: true });
   syncNotifyButton();
@@ -5624,9 +5802,10 @@ async function loadSyncedPrefs() {
     const synced = await invoke("sync_prefs_load");
     const { prefs, publish } = startupPrefs(notifyPrefs(), synced);
     const pinPublish = pinMarksToPublish(pinMarks(), syncedValues(synced));
+    const railPublish = railPublishAtStart(synced);
     saveNotifyPrefs(prefs, { fromSync: true });
     applySyncedPrefs(synced);
-    const changes = { ...publish, ...pinPublish };
+    const changes = { ...publish, ...pinPublish, ...railPublish };
     if (Object.keys(changes).length) await invoke("sync_prefs_set", { changes });
   } catch {}
 }
@@ -24511,7 +24690,7 @@ function serverSwitchRows() {
   const current = narrowViewServer();
   return [
     narrowMenuRow(t("nav.dms"), icon => paintNarrowServerIcon(icon, null), enterDmMode, !current),
-    ...railServers().map(server => narrowMenuRow(shownServerName(server), icon => paintNarrowServerIcon(icon, server), () => selectServer(server.id), Boolean(current) && server.id === current.id)),
+    ...orderedRailServers().map(server => narrowMenuRow(shownServerName(server), icon => paintNarrowServerIcon(icon, server), () => selectServer(server.id), Boolean(current) && server.id === current.id)),
     narrowMenuRow(t("nav.addServer"), narrowGlyph("plus"), () => $("add-server-btn").click()),
     narrowMenuRow(t("nav.discover"), narrowGlyph("globe"), () => $("discover-btn").click()),
     narrowMenuRow(t("store.title"), narrowGlyph("bot"), () => $("store-btn").click()),
@@ -24775,6 +24954,7 @@ function wireLongPressMenus() {
     if (!document.body.classList.contains("mobile-app") || e.touches.length !== 1) return;
     const target = e.target;
     if (!target.closest || target.closest("input, textarea, select, [contenteditable]:not([contenteditable=\"false\"])")) return;
+    if (railTouchTile(target)) return;
     const touch = e.touches[0];
     const at = { x: touch.clientX, y: touch.clientY };
     const pressed = target.closest(PRESSABLE);
@@ -29101,8 +29281,15 @@ function wireEvents() {
     if (!menuServer) return;
     const layout = removeFromLayout(loadRailLayout(), menuServer.id);
     layout.push({ type: "server", id: menuServer.id });
-    saveRailLayout(normalizeRailLayout(layout, railServers().map(s => s.id)));
+    saveRailLayout(normalizeRailLayout(layout, railServerIds()));
     renderServerRail();
+  };
+  $("sm-landing").onclick = () => {
+    closeFloating();
+    if (!menuServer) return;
+    const picked = landingChoice() !== menuServer.id;
+    chooseLanding(picked ? menuServer.id : null);
+    toast(picked ? t("ui.commy-opens-name-when-it-starts", { name: shownServerName(menuServer) }) : t("ui.commy-opens-your-top-server"));
   };
   $("sm-leave").onclick = () => {
     closeFloating();
@@ -32520,6 +32707,7 @@ async function boot() {
   wireNarrowLayout();
   wireTouchMessages();
   wireLongPressMenus();
+  wireRailTouchDrag();
   wireScrollDown();
   wireTalkButton();
   wirePhoneVoice();
