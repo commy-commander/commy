@@ -21026,6 +21026,7 @@ const activityUi = {
   trace: [],
   loadingTimers: [],
   playbackBy: null,
+  playbackHeardAt: 0,
   pickerHold: null,
   settling: 0,
   yt: freshYouTubeView(),
@@ -21295,6 +21296,7 @@ function onActivityInput(payload) {
   }
   if (payload.input && payload.input.playback) {
     activityUi.playbackBy = payload.by;
+    activityUi.playbackHeardAt = Date.now();
     noteWatch("heard", watchPlaybackWords(payload.input.playback, payload.by === activityMe()));
     settleBufferHold();
     syncActivityVideo(true);
@@ -21316,6 +21318,7 @@ async function sendActivityInput(input, applyLocally = true) {
     }
     if (inputKind(input) === "playback") {
       activityUi.playbackBy = activityMe();
+      activityUi.playbackHeardAt = Date.now();
       noteWatch("sent", watchPlaybackWords(input.playback, true));
       settleBufferHold();
     }
@@ -23330,9 +23333,10 @@ function syncActivityYouTube() {
 
 function renderActivitySyncLabel(run) {
   const label = $("activity-sync");
-  const by = activityUi.playbackBy;
-  if (runPlaysMedia(run) && !run.playback.playing && by && by !== activityMe() && isParticipant(run, activityMe())) {
-    label.textContent = t("ui.paused-by", { value: activityMemberName(by) });
+  const status = watchStatusNow();
+  paintWatchStatus(status);
+  if (status && status.kind !== "holding") {
+    label.textContent = watchStatusWord(status);
     label.className = "activity-sync";
     return;
   }
@@ -23417,6 +23421,7 @@ function releaseActivityVideo() {
   activityUi.stall = null;
   activityUi.seen = null;
   activityUi.playbackBy = null;
+  activityUi.playbackHeardAt = 0;
   activityUi.pickerHold = null;
   showVideoLoading(false);
 }
@@ -23525,7 +23530,7 @@ function holdForBuffering() {
   stall.heldAt = Date.now();
   stall.heldFrom = video.currentTime;
   noteWatch("hold");
-  sendActivityInput({ playback: { playing: false, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: watchHoldInput(video.currentTime, Date.now()) });
   syncActivityVideo();
 }
 
@@ -23612,7 +23617,24 @@ function noteWatch(name, more) {
 }
 
 function watchPlaybackWords(playback, mine) {
-  return `${playback.playing ? "play" : "pause"} ${Number(playback.position || 0).toFixed(1)} ${mine ? "mine" : "theirs"}`;
+  const word = playback.playing ? "play" : watchHeld(playback) ? "wait" : "pause";
+  return `${word} ${Number(playback.position || 0).toFixed(1)} ${mine ? "mine" : "theirs"}`;
+}
+
+function watchStatusNow() {
+  const run = activityUi.run;
+  if (!runPlaysMedia(run)) return null;
+  const me = activityMe();
+  return watchRoomStatus({
+    joined: isParticipant(run, me),
+    playing: Boolean(run.playback.playing),
+    held: watchHeld(run.playback),
+    by: activityUi.playbackBy,
+    me,
+    since: activityUi.playbackHeardAt,
+    now: Date.now(),
+    holdMs: WATCH_HOLD_MAX_MS,
+  });
 }
 
 function watchSoundWord() {
@@ -24106,7 +24128,10 @@ function initActivityUi() {
     }
     if (watchStallApplies() && (run.playback.playing || activityUi.stall)) noteWatch("tick");
   }, ACTIVITY_DRIFT_CHECK_MS);
-  setInterval(checkWatchStall, WATCH_STALL_CHECK_MS);
+  setInterval(() => {
+    checkWatchStall();
+    paintWatchStatus();
+  }, WATCH_STALL_CHECK_MS);
 }
 
 function wireActivityVideo(video) {

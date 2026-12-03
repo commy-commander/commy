@@ -5,6 +5,7 @@ const WATCH_SHEET_PAGES = ["main", "quality", "audio", "captions"];
 const WATCH_CHAT_ROWS = 30;
 const WATCH_SIDE_TABS = ["chat", "queue"];
 const WATCH_TRACE_ROWS = 240;
+const WATCH_HOLD_GRACE_MS = 3000;
 
 function watchClock(seconds) {
   const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
@@ -167,6 +168,17 @@ function watchTraceText(rows, facts) {
   return [...facts, ...started, ...rows.map(row => watchTraceLine(row, since))].join("\n");
 }
 
+function watchHoldSecondsLeft(since, now, holdMs) {
+  return Math.max(1, Math.ceil((holdMs - (now - since)) / 1000));
+}
+
+function watchRoomStatus({ joined, playing, held, by, me, since, now, holdMs }) {
+  if (!joined || playing || !by) return null;
+  const holding = held && now - since < holdMs + WATCH_HOLD_GRACE_MS;
+  if (holding) return { kind: by === me ? "holding" : "waiting", by, left: watchHoldSecondsLeft(since, now, holdMs) };
+  return by === me ? null : { kind: "paused", by };
+}
+
 function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, subtitles = 0, audioTracks = 0 }) {
   const mine = [];
   if (plex) mine.push("quality");
@@ -199,7 +211,7 @@ if (typeof module !== "undefined" && module.exports) {
     WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES, WATCH_CHAT_ROWS, WATCH_SIDE_TABS,
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
-    WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText,
+    WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };
 }

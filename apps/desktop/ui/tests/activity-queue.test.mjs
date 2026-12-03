@@ -178,6 +178,7 @@ test("a player that reached the end stays there until someone plays or seeks aft
   assert.equal(holdsAtEnd(5000, { playing: true, position: 0, at: 1000 }), true, "the run still says playing from before the end");
   assert.equal(holdsAtEnd(5000, { playing: false, position: 56, at: 6000 }), false, "the starter's pause at the end comes after it");
   assert.equal(holdsAtEnd(5000, { playing: true, position: 0, at: 9000 }), false, "someone plays it again");
+  assert.equal(holdsAtEnd(5000, { playing: false, position: 56, at: -6000 }), false, "a pause marked as a wait for a slow viewer counts by its time too");
   assert.equal(holdsAtEnd(5000, { playing: true, position: 0, at: null }), true);
 });
 

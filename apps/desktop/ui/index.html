@@ -434,7 +434,12 @@
                 <button class="btn-primary btn-small hidden" id="activity-plex-sign-in" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
                 <button class="btn-primary btn-small hidden" id="activity-retry" data-i18n="ui.retry">Retry</button>
               </div>
-              <div class="activity-screen-wait hidden" id="activity-video-wait" role="status"><div class="spinner"></div><span id="activity-video-wait-text" data-i18n="ui.loading-video">Loading video</span></div>
+              <div class="activity-screen-wait hidden" id="activity-video-wait" role="status"><div class="spinner"></div><span id="activity-video-wait-text" data-i18n="ui.loading-video">Loading video</span><span class="activity-screen-wait-sub" id="activity-video-wait-sub"></span></div>
+              <div class="watch-status hidden" id="watch-status" role="status">
+                <div class="spinner"></div>
+                <span class="watch-status-pill"><span class="watch-status-face" id="watch-status-face"></span><span id="watch-status-text"></span></span>
+                <span class="watch-status-sub" id="watch-status-sub"></span>
+              </div>
               <div class="activity-next hidden" id="activity-next" role="status">
                 <span class="activity-next-art" id="activity-next-art"></span>
                 <span class="activity-next-text">

@@ -182,6 +182,41 @@ function paintWatchPlayback() {
   bar.setAttribute("aria-valuetext", line);
 }
 
+function watchCarriesOnWord(left) {
+  return left === 1 ? t("ui.watch.carries-on.one") : t("ui.watch.carries-on.many", { count: left });
+}
+
+function watchStatusWord(status) {
+  const name = activityMemberName(status.by);
+  return status.kind === "waiting" ? t("ui.watch.waiting-for-to-catch-up", { value: name }) : t("ui.paused-by", { value: name });
+}
+
+function setWatchWords(node, words) {
+  if (node.textContent !== words) node.textContent = words;
+}
+
+function paintWatchWaitNote(status) {
+  const holding = Boolean(status) && status.kind === "holding";
+  const words = holding ? `${t("ui.watch.the-others-are-waiting-for-your-video")}\n${watchCarriesOnWord(status.left)}` : $("activity-watch-title").textContent;
+  setWatchWords($("activity-video-wait-sub"), words);
+}
+
+function paintWatchStatus(status = watchStatusNow()) {
+  paintWatchWaitNote(status);
+  const box = $("watch-status");
+  const shown = status && status.kind !== "holding" && watchDrawn() ? status : null;
+  const waiting = Boolean(shown) && shown.kind === "waiting";
+  box.classList.toggle("hidden", !shown);
+  box.classList.toggle("waiting", waiting);
+  if (!shown) return;
+  if (box.dataset.by !== shown.by) {
+    box.dataset.by = shown.by;
+    $("watch-status-face").replaceChildren(makeAvatar(shown.by, activityMemberName(shown.by), "avatar watch-status-avatar"));
+  }
+  setWatchWords($("watch-status-text"), watchStatusWord(shown));
+  setWatchWords($("watch-status-sub"), waiting ? watchCarriesOnWord(shown.left) : "");
+}
+
 function showWatchTools(on = true) {
   const screen = $("activity-screen");
   clearTimeout(watchUi.toolsTimer);

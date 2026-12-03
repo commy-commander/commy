@@ -3560,6 +3560,10 @@ const LOCALE_EN = {
   "ui.watch.no-messages-yet": "No messages yet",
   "ui.watch.chat-and-up-next": "Chat and Up next",
   "ui.watch.reply-in-chat": "Reply in chat",
+  "ui.watch.waiting-for-to-catch-up": "Waiting for {value} to catch up",
+  "ui.watch.carries-on.one": "Carries on by itself in 1 second",
+  "ui.watch.carries-on.many": "Carries on by itself in {count} seconds",
+  "ui.watch.the-others-are-waiting-for-your-video": "The others are waiting for your video",
 };
 
 if (typeof registerLocale === "function") registerLocale("en", LOCALE_EN);

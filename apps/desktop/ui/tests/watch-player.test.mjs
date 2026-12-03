@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
-  WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText,
+  WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
 
@@ -211,4 +211,20 @@ test("the side panel offers Chat only when a chat is open behind the player", ()
   assert.equal(watchSideTab("chat", ["queue"]), "queue");
   assert.match(room, /if \(state\.view !== "server" \|\| !holdsMessages\(channel\) \|\| isForumChannel\(channel\) \|\| isDriveChannel\(channel\) \|\| ageGated\(channel\)\) return null;/);
   assert.match(css, /\.activity-watch\.side-open \.activity-screen \{ width: auto; margin-right: var\(--watch-side\); \}/);
+});
+
+test("the video says who paused, who the room is waiting for and for how much longer", () => {
+  const room = { joined: true, playing: false, held: false, by: "wren", me: "juniper", since: 1000, now: 1000, holdMs: 10000 };
+  assert.deepEqual(watchRoomStatus(room), { kind: "paused", by: "wren" });
+  assert.equal(watchRoomStatus({ ...room, by: "juniper" }), null, "my own pause needs no note");
+  assert.equal(watchRoomStatus({ ...room, playing: true }), null);
+  assert.equal(watchRoomStatus({ ...room, joined: false }), null);
+  assert.equal(watchRoomStatus({ ...room, by: null }), null, "a pause nobody here saw happen has no name");
+  assert.deepEqual(watchRoomStatus({ ...room, held: true }), { kind: "waiting", by: "wren", left: 10 });
+  assert.deepEqual(watchRoomStatus({ ...room, held: true, now: 4200 }), { kind: "waiting", by: "wren", left: 7 });
+  assert.deepEqual(watchRoomStatus({ ...room, held: true, now: 11500 }), { kind: "waiting", by: "wren", left: 1 }, "the count never shows zero while the wait is still on");
+  assert.deepEqual(watchRoomStatus({ ...room, held: true, by: "juniper", now: 3000 }), { kind: "holding", by: "juniper", left: 8 });
+  assert.deepEqual(watchRoomStatus({ ...room, held: true, now: 1000 + 10000 + WATCH_HOLD_GRACE_MS }), { kind: "paused", by: "wren" }, "a wait that never ended reads as a plain pause");
+  assert.equal(watchHoldSecondsLeft(0, 9001, 10000), 1);
+  assert.equal(watchHoldSecondsLeft(0, 0, 10000), 10);
 });

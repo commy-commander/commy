@@ -11,7 +11,7 @@ const {
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
   watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
-  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
   PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
@@ -567,4 +567,19 @@ test("going back, following someone while paused, or following someone who moved
   assert.equal(watchCatchUp(50, 20, view), "seek");
   assert.equal(watchCatchUp(20, 50, { ...view, playing: false }), "seek");
   assert.equal(watchCatchUp(20, 23, { ...view, follow: true }), "seek");
+});
+
+test("a pause sent while waiting for a slow viewer is marked on the message older apps already read", () => {
+  const hold = watchHoldInput(42.5, 5000);
+  assert.deepEqual(hold, { playing: false, position: 42.5, at: -5000 });
+  assert.equal(watchHeld(hold), true);
+  assert.equal(watchHeld({ playing: false, position: 42.5, at: 5000 }), false);
+  assert.equal(watchHeld({ playing: true, position: 42.5, at: 5000 }), false);
+  assert.equal(watchHeld({ playing: false, position: 0, at: null }), false);
+  assert.equal(watchHeld(null), false);
+  assert.equal(watchTargetPosition(hold, 9000), 42.5);
+  const run = newActivityRun(film("m1"));
+  assert.equal(applyActivityInput(run, { playback: hold }, "m1", 1).ok, true);
+  assert.equal(watchHeld(run.playback), true);
+  assert.equal(syncInput(run, 7000).sync.at, -5000);
 });

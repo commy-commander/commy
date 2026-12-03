@@ -195,7 +195,7 @@ function youtubeEndCounts(yt, state) {
 
 function holdsAtEnd(endedAt, playback) {
   if (endedAt === null || endedAt === undefined) return false;
-  return !(playback && Number.isFinite(playback.at) && playback.at > endedAt);
+  return !(playback && Number.isFinite(playback.at) && Math.abs(playback.at) > endedAt);
 }
 
 function firstEndOf(endedRun, run) {

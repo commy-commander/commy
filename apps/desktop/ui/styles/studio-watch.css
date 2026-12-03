@@ -52,6 +52,23 @@ html[data-look="studio"] .wt-key[aria-pressed="true"]:is(#watch-captions, .wt-mi
 html[data-look="studio"] .wt-mic { display: none; }
 html[data-look="studio"] .wt-time { font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; color: #ffffff; white-space: nowrap; }
 html[data-look="studio"] .wt-tag { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 8px; border-radius: 999px; background: rgba(8, 10, 30, .6); color: #ffffff; font: 600 12px/1 var(--font); white-space: nowrap; }
+html[data-look="studio"] .watch-status { position: absolute; left: 0; right: 0; top: 50%; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 16px; transform: translateY(-50%); pointer-events: none; }
+html[data-look="studio"] .watch-status > .spinner { display: none; border-color: rgba(255, 255, 255, .3); border-top-color: #ffffff; }
+html[data-look="studio"] .watch-status.waiting > .spinner { display: block; }
+html[data-look="studio"] .watch-status-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 32px; padding: 0 12px 0 5px; border-radius: 999px; background: rgba(8, 10, 30, .72); color: #ffffff; font: 600 13px/1 var(--font); }
+html[data-look="studio"] .watch-status-pill > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-look="studio"] .watch-status-face { flex: none; display: flex; }
+html[data-look="studio"] .watch-status-avatar { width: 22px; height: 22px; font-size: 9px; }
+html[data-look="studio"] .watch-status-avatar > .avatar-border { display: none; }
+html[data-look="studio"] .watch-status-sub { color: rgba(255, 255, 255, .86); font: 400 14px/1.3 var(--font); text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+html[data-look="studio"] .watch-status-sub:empty { display: none; }
+html[data-look="studio"]:is([data-fit="slim"], [data-touch]) .activity-screen:has(> :is(.watch-status.waiting, .activity-screen-wait):not(.hidden)) .wt-mid { visibility: hidden; }
+html[data-look="studio"] .activity-panel.mini .watch-status { display: none; }
+html[data-look="studio"] .activity-screen-wait > #activity-video-wait-text { color: #ffffff; font: 600 16px/1.2 var(--font); text-align: center; padding: 0 16px; }
+html[data-look="studio"] .activity-screen-wait-sub { margin-top: -6px; padding: 0 16px; color: rgba(255, 255, 255, .86); font: 400 14px/1.3 var(--font); text-align: center; white-space: pre-line; }
+html[data-look="studio"] .activity-screen-wait-sub:empty { display: none; }
+html[data-look="studio"]:is([data-fit="slim"], [data-touch]) .watch-status:not(.waiting) { top: 14px; padding: 0 60px; transform: none; }
+html[data-look="studio"][data-fit="slim"] .app > .activity-panel.watch-view:is(.pt-watch-side, .pt-watch-turned) .watch-status:not(.waiting) { top: 50%; padding: 0 16px; transform: translateY(60px); }
 html[data-look="studio"] .wt-bar { position: absolute; left: 14px; right: 14px; bottom: 8px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .3); cursor: pointer; touch-action: none; }
 html[data-look="studio"] .wt-bar::before { content: ""; position: absolute; inset: -14px 0; }
 html[data-look="studio"] .wt-bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }

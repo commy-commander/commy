@@ -111,6 +111,9 @@ test("a video stuck on missing data holds the room, keeps trying, and plays on w
     assert.ok(Math.abs(held.time - gapAt) < 0.2, `it waits at the gap at ${gapAt}, at ${held.time}`);
     await settle(page, 900);
     assert.equal((await player(page)).loading, true, "the viewer sees it is loading");
+    const note = await page.evaluate(() => ({ marked: watchHeld(activityUi.run.playback), sub: document.getElementById("activity-video-wait-sub").textContent }));
+    assert.equal(note.marked, true, "the pause says it is a wait for a slow viewer");
+    assert.match(note.sub, /^The others are waiting for your video\nCarries on by itself in \d+ seconds?$/);
     await page.evaluate(async () => {
       const end = await window.watchStallAdd(window.watchStallGapAt - 0.1);
       await window.watchStallAdd(end - 0.1);
@@ -121,6 +124,81 @@ test("a video stuck on missing data holds the room, keeps trying, and plays on w
     const after = await player(page);
     assert.equal(after.paused, false);
     assert.ok(after.time > gapAt + 0.5, `it played past the gap at ${gapAt}, at ${after.time}`);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+const fromFerris = (page, playback) => page.evaluate(playback => {
+  window.watchStallSeq = (window.watchStallSeq || 1) + 1;
+  onActivityInput({ server: state.voiceServer.id, channel: state.voiceChannelId, by: "m1", seq: window.watchStallSeq, input: playback ? { playback } : "join" });
+}, playback);
+
+const roomNote = page => page.evaluate(() => {
+  const box = element => {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    return { left, top, right, bottom };
+  };
+  const status = document.getElementById("watch-status");
+  const pill = status.querySelector(".watch-status-pill");
+  return {
+    shown: !status.classList.contains("hidden"),
+    waiting: status.classList.contains("waiting"),
+    words: document.getElementById("watch-status-text").textContent,
+    sub: document.getElementById("watch-status-sub").textContent,
+    face: status.querySelectorAll(".watch-status-avatar").length,
+    label: document.getElementById("activity-sync").textContent,
+    playKey: getComputedStyle(document.getElementById("watch-play")).visibility,
+    pill: box(pill),
+    screen: box(document.getElementById("activity-screen")),
+    keys: ["watch-shrink", "watch-settings", "watch-play", "watch-time", "activity-full"].map(id => ({ id, ...box(document.getElementById(id)) })),
+  };
+});
+
+const covers = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+test("the video names who paused, and who the room is waiting for with the seconds left", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatch(browser, url, { gap: 0, pieces: 4 });
+    await fromFerris(page, null);
+    await page.evaluate(() => toggleWatchPlay());
+    await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 0.3);
+    assert.equal((await roomNote(page)).shown, false, "nothing to say while it plays");
+
+    await fromFerris(page, { playing: false, position: 0.5, at: Date.now() });
+    await settle(page, 400);
+    const paused = await roomNote(page);
+    assert.equal(paused.shown, true);
+    assert.equal(paused.waiting, false);
+    assert.equal(paused.words, "Paused by ferris");
+    assert.equal(paused.sub, "");
+    assert.equal(paused.face, 1);
+    assert.equal(paused.label, "Paused by ferris");
+    assert.equal(paused.playKey, "visible", "the play key stays so anyone can carry on");
+    assert.ok(paused.pill.left >= paused.screen.left && paused.pill.right <= paused.screen.right && paused.pill.top >= paused.screen.top && paused.pill.bottom <= paused.screen.bottom, "the note sits on the video");
+    for (const key of paused.keys) assert.equal(covers(paused.pill, key), false, `the note leaves ${key.id} uncovered`);
+
+    await fromFerris(page, { playing: true, position: 0.5, at: Date.now() });
+    await settle(page, 400);
+    assert.equal((await roomNote(page)).shown, false);
+
+    await fromFerris(page, { playing: false, position: 1, at: -Date.now() });
+    await settle(page, 700);
+    const waiting = await roomNote(page);
+    assert.equal(waiting.shown, true);
+    assert.equal(waiting.waiting, true);
+    assert.equal(waiting.words, "Waiting for ferris to catch up");
+    assert.match(waiting.sub, /^Carries on by itself in (10|9) seconds$/);
+    assert.equal(waiting.label, "Waiting for ferris to catch up");
+    assert.equal(waiting.playKey, "hidden", "the wait takes the middle of the video");
+    for (const key of waiting.keys.filter(key => key.id !== "watch-play")) assert.equal(covers(waiting.pill, key), false, `the note leaves ${key.id} uncovered`);
+    await settle(page, 2100);
+    assert.match((await roomNote(page)).sub, /^Carries on by itself in [87] seconds$/, "the seconds count down");
+
+    await fromFerris(page, { playing: true, position: 1, at: Date.now() });
+    await settle(page, 400);
+    const after = await roomNote(page);
+    assert.equal(after.shown, false);
+    assert.equal(after.playKey, "visible");
     assert.deepEqual(page.uiErrors, []);
   });
 });

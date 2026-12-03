@@ -607,6 +607,14 @@ function watchHoldStands(stall, playback) {
   return !playback.playing && !watchNeedsSeek(playback.position || 0, stall.heldFrom);
 }
 
+function watchHoldInput(position, now) {
+  return { playing: false, position, at: -now };
+}
+
+function watchHeld(playback) {
+  return Boolean(playback) && !playback.playing && playback.at < 0;
+}
+
 function activityParticipants(run) {
   if (!run) return [];
   const rest = run.participants.filter(id => !run.players.includes(id));
@@ -659,6 +667,6 @@ if (typeof module !== "undefined" && module.exports) {
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
     newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
     watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
-    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };
 }
