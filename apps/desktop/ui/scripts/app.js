@@ -21050,6 +21050,7 @@ const activityUi = {
   plexPick: null,
   queueing: false,
   pinnedRoom: null,
+  enteredRoom: null,
   next: null,
   triviaDeck: null,
   quiz: null,
@@ -21169,6 +21170,7 @@ function voicePinned() {
 function reconcileActivity() {
   if (!state.voiceChannelId || !state.voiceServer) {
     activityUi.pinnedRoom = null;
+    activityUi.enteredRoom = null;
     if (activityUi.run) endActivityLocally(null);
     renderActivityUi();
     return;
@@ -21184,13 +21186,15 @@ function reconcileActivity() {
     activityUi.pinnedRoom = channel.id;
     activityUi.open = true;
   }
+  const arriving = activityUi.enteredRoom !== channel.id;
+  activityUi.enteredRoom = channel.id;
   const current = channel.activity || mediaActivity(channel.media_watch) || null;
-  if (current && (!activityUi.run || activityUi.run.id !== current.id)) adoptActivity(current, null);
+  if (current && (!activityUi.run || activityUi.run.id !== current.id)) adoptActivity(current, null, arriving);
   else if (!current && activityUi.run) endActivityLocally(null);
   else renderActivityUi();
 }
 
-function adoptActivity(activity, by) {
+function adoptActivity(activity, by, arriving = false) {
   const previous = activityUi.run;
   const carried = continuesQueue(previous, activityUi.queue, activity);
   const nextVideo = carried ? watchYouTubeId(activity) : null;
@@ -21207,11 +21211,10 @@ function adoptActivity(activity, by) {
     if (activityUi.youtubeAllowedRun === previous.id) activityUi.youtubeAllowedRun = activity.id;
   } else {
     activityUi.queue = freshQueue();
-    activityUi.open = activity.starter === me || pinned;
-    if (activity.starter !== me && !isParticipant(activityUi.run, me)) {
-      if (pinned) sendActivityInput("join");
-      else inviteToActivity(activity);
-    }
+    const welcome = activityWelcome({ mine: activity.starter === me, joined: isParticipant(activityUi.run, me), pinned, arriving: arriving && runPlaysMedia(activityUi.run) });
+    activityUi.open = welcome.open;
+    if (welcome.step === "join") sendActivityInput("join");
+    else if (welcome.step === "invite") inviteToActivity(activity);
   }
   renderActivityUi();
 }
@@ -23771,7 +23774,7 @@ function watchSoundIsInterrupted() {
 
 function sharePauseUnlessInterrupted(video) {
   const run = activityUi.run;
-  if (!runPlaysMedia(run) || video !== $("activity-video") || !video.paused || !run.playback.playing) return;
+  if (!runPlaysMedia(run) || video !== $("activity-video") || !run.playback.playing) return;
   if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
   if (watchSoundIsInterrupted()) {
     activityUi.interrupts = watchRecentInterrupts(activityUi.interrupts, Date.now());
@@ -23780,7 +23783,7 @@ function sharePauseUnlessInterrupted(video) {
       return;
     }
   }
-  shareVideoPlayback(run, video);
+  if (video.paused) shareVideoPlayback(run, video);
 }
 
 function openActivityPicker() {

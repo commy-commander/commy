@@ -591,6 +591,13 @@ function watchPickerStep(hold, playback, now) {
   return now - hold.at >= WATCH_HOLD_MAX_MS ? "release" : "none";
 }
 
+function activityWelcome({ mine, joined, pinned, arriving }) {
+  const open = Boolean(mine || pinned || arriving);
+  if (mine || joined) return { open, step: "none" };
+  if (pinned) return { open, step: "join" };
+  return { open, step: arriving ? "none" : "invite" };
+}
+
 function watchUnstick(stall, video, view) {
   if (!stall || video.paused || video.seeking) return null;
   const waited = view.now - stall.at;
@@ -678,6 +685,6 @@ if (typeof module !== "undefined" && module.exports) {
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
     newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
     watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
-    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityWelcome, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };
 }

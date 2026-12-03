@@ -125,7 +125,7 @@ function roomMarkup() {
 <div class="t"><b><span id="pt-room-name"></span><span class="live hidden" id="pt-room-live" data-i18n="ui.live-2">Live</span></b><small id="pt-room-sub"></small></div>
 <button type="button" class="sig" id="pt-room-sig" aria-haspopup="dialog" aria-expanded="false">${studioDockSignalMarkup()}<span id="pt-room-sig-word"></span></button>
 </header>
-<div class="pt-room-body"><div class="pt-room-streams" id="pt-room-streams"></div><div class="pt-room-streams pt-room-cams" id="pt-room-cams"></div><div class="pt-room-people" id="pt-room-people"></div><div class="pt-aud hidden" id="pt-room-aud"><div class="pt-aud-label" id="pt-room-aud-label"></div><div class="pt-aud-chips" id="pt-room-aud-chips"></div></div></div>`;
+<div class="pt-room-body"><button type="button" class="pt-room-run hidden" id="pt-room-run"><span class="i" id="pt-room-run-icon"></span><span class="t"><b id="pt-room-run-title"></b><small id="pt-room-run-sub"></small></span><span class="go" id="pt-room-run-go"></span></button><div class="pt-room-streams" id="pt-room-streams"></div><div class="pt-room-streams pt-room-cams" id="pt-room-cams"></div><div class="pt-room-people" id="pt-room-people"></div><div class="pt-aud hidden" id="pt-room-aud"><div class="pt-aud-label" id="pt-room-aud-label"></div><div class="pt-aud-chips" id="pt-room-aud-chips"></div></div></div>`;
 }
 
 function watchMarkup() {
@@ -2720,6 +2720,23 @@ function mirrorInto(pic, frame) {
   pic.parentNode.classList.toggle("on", true);
 }
 
+function paintRoomRun() {
+  const card = $("pt-room-run");
+  const run = activityUi.run;
+  const me = activityMe();
+  const shown = Boolean(run) && !activityPlaysHere(run, me);
+  card.classList.toggle("hidden", !shown);
+  if (!shown) return;
+  const info = activityKindInfo(run.activity);
+  const joined = isParticipant(run, me);
+  $("pt-room-run-icon").replaceChildren(svgIcon(info ? info.icon : "gamepad", 20));
+  $("pt-room-run-title").textContent = runPlaysMedia(run) ? watchTitle(run.activity) : activityName(run.activity);
+  $("pt-room-run-sub").textContent = t("ui.started-by", { value: activityMemberName(run.starter) });
+  $("pt-room-run-go").textContent = t(joined ? "ui.open-3" : "ui.join");
+  card.setAttribute("aria-label", runningActivityWord(run));
+  card.onclick = openRunningActivity;
+}
+
 function paintRoom() {
   studioPhone.roomQueued = 0;
   const vs = state.voiceServer;
@@ -2727,6 +2744,7 @@ function paintRoom() {
   syncRoomKeys();
   paintWatch();
   if (!roomOpen()) return;
+  paintRoomRun();
   const me = {
     userId: state.user && state.user.id,
     name: state.user && state.user.name,

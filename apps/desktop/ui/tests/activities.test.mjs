@@ -11,7 +11,7 @@ const {
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
   watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
-  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityWelcome, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
   PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
@@ -601,4 +601,13 @@ test("a wait for a quality or subtitle change ends by itself, and a viewer who w
   assert.equal(watchStallStep(stall, stopped, room), "hold");
   assert.equal(watchStallStep(stall, stopped, { ...room, letGoAt: room.now - 1000 }), "none", "the room was let go a second ago");
   assert.equal(watchStallStep(stall, stopped, { ...room, letGoAt: room.now - WATCH_HOLD_REST_MS }), "hold");
+});
+
+test("someone who walks into a room where something is running sees it with a way to join", () => {
+  assert.deepEqual(activityWelcome({ mine: false, joined: false, pinned: false, arriving: true }), { open: true, step: "none" });
+  assert.deepEqual(activityWelcome({ mine: false, joined: false, pinned: false, arriving: false }), { open: false, step: "invite" });
+  assert.deepEqual(activityWelcome({ mine: false, joined: false, pinned: true, arriving: true }), { open: true, step: "join" });
+  assert.deepEqual(activityWelcome({ mine: false, joined: false, pinned: true, arriving: false }), { open: true, step: "join" });
+  assert.deepEqual(activityWelcome({ mine: true, joined: true, pinned: false, arriving: false }), { open: true, step: "none" });
+  assert.deepEqual(activityWelcome({ mine: false, joined: true, pinned: false, arriving: false }), { open: false, step: "none" });
 });
