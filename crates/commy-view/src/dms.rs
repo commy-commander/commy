@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{DateTime, Utc};
 use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_core::dm::{CallSignal, DmAction, DmMessage};
-use commy_core::{ChannelKind, DmStore, IdentityKey, MessageId, Permissions, ServerId, ServerState, UserId, UserProfile};
+use commy_core::{ChannelId, ChannelKind, DmStore, IdentityKey, MessageId, Permissions, ServerId, ServerState, UserId, UserProfile};
 use serde::{Deserialize, Serialize};
 
 use crate::safety::{self, SafetySettings};
@@ -22,6 +22,7 @@ pub const MAX_PARTNERS: usize = 40;
 pub const RECENT_MS: i64 = 90 * 24 * 60 * 60 * 1000;
 pub const QUIET_AFTER_SECS: i64 = 10 * 60;
 pub const CALL_FRESH_MS: i64 = 60 * 1000;
+pub const ANSWERED_CALL: &str = "answered";
 
 pub fn syncable(message: &DmMessage) -> bool {
     matches!(message.action, DmAction::Post | DmAction::Edit { .. } | DmAction::Delete { .. } | DmAction::React { .. })
@@ -34,10 +35,19 @@ pub fn is_call(message: &DmMessage) -> bool {
 }
 
 pub fn rings(message: &DmMessage) -> bool {
-    matches!(
-        message.action,
-        DmAction::Post | DmAction::GroupInvite { .. } | DmAction::Call { signal: CallSignal::Ring | CallSignal::HangUp, .. }
-    )
+    match message.action {
+        DmAction::Post | DmAction::GroupInvite { .. } | DmAction::Call { signal: CallSignal::Ring, .. } => true,
+        DmAction::Call { signal: CallSignal::HangUp, .. } => !was_answered(message),
+        _ => false,
+    }
+}
+
+pub fn hang_up(from: UserId, to: UserId, call: ChannelId, answered: bool) -> DmMessage {
+    DmMessage::acting(from, to, DmAction::call(call, CallSignal::HangUp), if answered { ANSWERED_CALL } else { "" })
+}
+
+pub fn was_answered(message: &DmMessage) -> bool {
+    call_ended(message) && message.content == ANSWERED_CALL
 }
 
 pub fn call_ended(message: &DmMessage) -> bool {
@@ -321,6 +331,21 @@ mod tests {
         assert!(!syncable(&DmMessage::acting(a, b, DmAction::GroupInvite { ticket: "t".into() }, "")));
         assert!(!syncable(&DmMessage::new(a, b, format!("{}spam", safety::REPORT_PREFIX))));
         assert!(!syncable(&DmMessage::new(a, b, safety::FriendSignal::Request.encode())));
+    }
+
+    #[test]
+    fn hanging_up_an_answered_call_never_wakes_a_phone_as_missed() {
+        let (a, b) = (UserId::new(), UserId::new());
+        let channel = commy_core::ChannelId::new();
+        let unanswered = hang_up(a, b, channel, false);
+        assert!(rings(&unanswered) && !was_answered(&unanswered));
+        assert_eq!(wake_text(&unanswered), "Missed call");
+        let answered = hang_up(a, b, channel, true);
+        assert!(call_ended(&answered), "the call still ends on every device that hears it");
+        assert!(was_answered(&answered));
+        assert!(!rings(&answered), "a call someone picked up is not a missed call");
+        assert_eq!(answered.action.call_note(), Some((channel, commy_core::CallNote::Signal(CallSignal::HangUp))));
+        assert!(!was_answered(&DmMessage::new(a, b, ANSWERED_CALL)), "only a hang-up can be answered");
     }
 
     #[test]

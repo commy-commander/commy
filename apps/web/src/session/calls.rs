@@ -566,9 +566,17 @@ impl Session {
     }
 
     async fn send_call_signal(self: &Rc<Self>, to: UserId, call: ChannelId, note: impl Into<CallNote>) -> Result<(), String> {
+        self.send_call_dm(to, |me| DmMessage::acting(me, to, DmAction::call(call, note), "")).await
+    }
+
+    async fn send_hang_up(self: &Rc<Self>, call: &DmCall) -> Result<(), String> {
+        self.send_call_dm(call.partner, |me| commy_view::dms::hang_up(me, call.partner, call.channel, call.active)).await
+    }
+
+    async fn send_call_dm(self: &Rc<Self>, to: UserId, message: impl FnOnce(UserId) -> DmMessage) -> Result<(), String> {
         let (me, identity) = self.me_and_key().ok_or("Your servers are not unlocked yet")?;
         let node = self.node_hex().ok_or("Your servers are not unlocked yet")?;
-        let mut message = DmMessage::acting(me.id, to, DmAction::call(call, note), "");
+        let mut message = message(me.id);
         message.sign(&node, &identity);
         let envelope = DmEnvelope::new(message, self.profile_for(&me, to));
         if self.deliver_call(&identity, to, envelope).await {
@@ -690,7 +698,7 @@ impl Session {
         let Some(call) = self.voice.borrow_mut().book.end() else { return };
         self.hang_up_media();
         if notify {
-            let _ = self.send_call_signal(call.partner, call.channel, CallSignal::HangUp).await;
+            let _ = self.send_hang_up(&call).await;
         }
         self.announce(&call, "ended", Some(reason));
     }

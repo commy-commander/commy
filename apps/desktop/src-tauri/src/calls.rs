@@ -115,11 +115,18 @@ async fn send_signal(app: &App, to: UserId, call: ChannelId, note: impl Into<Cal
 }
 
 async fn send_signal_then(app: &App, to: UserId, call: ChannelId, note: impl Into<CallNote>, stored: impl FnOnce()) -> CmdResult<()> {
+    send_call_dm(app, to, |me| DmMessage::acting(me, to, DmAction::call(call, note), ""), stored).await
+}
+
+async fn send_hang_up(app: &App, call: &DmCall) -> CmdResult<()> {
+    send_call_dm(app, call.partner, |me| commy_view::dms::hang_up(me, call.partner, call.channel, call.active), || {}).await
+}
+
+async fn send_call_dm(app: &App, to: UserId, message: impl FnOnce(UserId) -> DmMessage, stored: impl FnOnce()) -> CmdResult<()> {
     let _signing = app.signing.read().await;
     let me = current_profile(app)?;
     let hex = node_hex_for_user(app, to);
-    let message = DmMessage::acting(me.id, to, DmAction::call(call, note), "");
-    crate::send_direct_dm_then(app, &me, hex.as_deref(), message, "they are offline right now", None, stored).await
+    crate::send_direct_dm_then(app, &me, hex.as_deref(), message(me.id), "they are offline right now", None, stored).await
 }
 
 pub fn peer_ok(app: &App, user: UserId, node_hex: &str, channel: ChannelId) -> bool {
@@ -144,7 +151,7 @@ pub async fn end(app: &App, handle: &tauri::AppHandle, notify: bool, reason: &st
     announce(app, handle, &call, "ended", Some(reason));
     if notify {
         let _after_the_ring = RING_SENDING.lock().await;
-        if let Err(e) = send_signal(app, call.partner, call.channel, CallSignal::HangUp).await {
+        if let Err(e) = send_hang_up(app, &call).await {
             tracing::debug!("could not tell {} the call ended: {e}", call.partner);
         }
     }
