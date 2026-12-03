@@ -194,6 +194,7 @@ pub fn canonical_addr(mut addr: iroh::EndpointAddr) -> iroh::EndpointAddr {
 #[derive(Clone)]
 pub struct Relays {
     own: Arc<Vec<RelayUrl>>,
+    own_configs: Arc<Vec<Arc<RelayConfig>>>,
     ticket: Arc<std::sync::RwLock<Option<String>>>,
     rooms: Arc<std::sync::RwLock<Vec<RelayUrl>>>,
     set_aside: Arc<tokio::sync::Mutex<Vec<Arc<RelayConfig>>>>,
@@ -203,8 +204,13 @@ pub struct Relays {
 
 impl Relays {
     pub fn new(own: Vec<RelayUrl>) -> Self {
+        Self::of(own.into_iter().map(|url| Arc::new(RelayConfig::new(url, None))).collect())
+    }
+
+    pub fn of(own: Vec<Arc<RelayConfig>>) -> Self {
         Self {
-            own: Arc::new(own),
+            own: Arc::new(own.iter().map(|config| config.url.clone()).collect()),
+            own_configs: Arc::new(own),
             ticket: Arc::default(),
             rooms: Arc::default(),
             set_aside: Arc::default(),
@@ -226,6 +232,50 @@ impl Relays {
 
     pub fn present_ticket(&self, ticket: String) {
         *self.ticket.write().unwrap_or_else(|e| e.into_inner()) = Some(ticket);
+    }
+
+    pub async fn come_home_with_ticket(&self, endpoint: &iroh::Endpoint, ticket: String) -> bool {
+        self.come_home_with(endpoint, ticket, public_relays(), HOME_PACE).await
+    }
+
+    async fn come_home_with(&self, endpoint: &iroh::Endpoint, ticket: String, stand_ins: Vec<Arc<RelayConfig>>, pace: HomePace) -> bool {
+        self.present_ticket(ticket);
+        let own: Vec<Arc<RelayConfig>> = self.own_configs.iter().filter(|config| !public_relay_urls().contains(&config.url)).map(|config| self.ticketed(config.clone())).collect();
+        let stand_ins: Vec<Arc<RelayConfig>> = stand_ins.into_iter().filter(|config| !self.own.contains(&config.url)).collect();
+        for attempt in 0..pace.tries {
+            if attempt > 0 {
+                n0_future::time::sleep(pace.between).await;
+            }
+            let set_aside = self.set_aside.lock().await;
+            if !self.rooms().is_empty() || own.is_empty() || connected_to_one(endpoint, &self.own, std::time::Duration::ZERO).await {
+                return false;
+            }
+            drop(set_aside);
+            if self.try_own(endpoint, &own, &stand_ins, pace.wait).await {
+                tracing::info!("Commy's relay took this app's ticket, so it is back on Commy's relay");
+                return true;
+            }
+        }
+        false
+    }
+
+    async fn try_own(&self, endpoint: &iroh::Endpoint, own: &[Arc<RelayConfig>], stand_ins: &[Arc<RelayConfig>], wait: std::time::Duration) -> bool {
+        for config in stand_ins {
+            endpoint.remove_relay(&config.url).await;
+        }
+        for config in own {
+            endpoint.insert_relay(config.url.clone(), config.clone()).await;
+        }
+        if connected_to_one(endpoint, &self.own, wait).await {
+            return true;
+        }
+        for config in own {
+            endpoint.remove_relay(&config.url).await;
+        }
+        for config in stand_ins {
+            endpoint.insert_relay(config.url.clone(), config.clone()).await;
+        }
+        false
     }
 
     pub fn room(&self) -> Option<RelayUrl> {
@@ -366,6 +416,30 @@ async fn put_back(endpoint: &iroh::Endpoint, set_aside: &mut Vec<Arc<RelayConfig
     }
     for config in set_aside.drain(..) {
         endpoint.insert_relay(config.url.clone(), config).await;
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct HomePace {
+    wait: std::time::Duration,
+    between: std::time::Duration,
+    tries: usize,
+}
+
+const HOME_PACE: HomePace = HomePace { wait: std::time::Duration::from_secs(15), between: std::time::Duration::from_secs(75), tries: 3 };
+
+async fn connected_to_one(endpoint: &iroh::Endpoint, urls: &[RelayUrl], wait: std::time::Duration) -> bool {
+    use iroh::Watcher;
+    let started = n0_future::time::Instant::now();
+    let mut status = endpoint.home_relay_status();
+    loop {
+        if status.get().iter().any(|relay| relay.is_connected() && urls.contains(relay.url())) {
+            return true;
+        }
+        if started.elapsed() >= wait {
+            return false;
+        }
+        n0_future::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 }
 
@@ -736,6 +810,37 @@ mod tests {
             }
         });
         assert!(connected.await.is_ok(), "the public relay connects");
+        endpoint.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_ticket_that_arrives_after_a_refusal_brings_the_app_back_to_its_relay() {
+        let (ours_map, ours, _ours) = iroh::test_utils::run_relay_server_with_access(true, Arc::new(TicketsOnly)).await.unwrap();
+        let (public_map, public, _public) = iroh::test_utils::run_relay_server().await.unwrap();
+        let endpoint = endpoint_on(&only(&ours_map, &ours)).await;
+        fall_back_after(endpoint.clone(), vec![only(&public_map, &public)], std::time::Duration::from_secs(600)).await;
+        assert!(connected_to(&endpoint, &public, std::time::Duration::from_secs(30)).await, "turned away, it uses the stand-in");
+
+        let relays = Relays::of(vec![only(&ours_map, &ours)]);
+        let pace = HomePace { wait: std::time::Duration::from_secs(10), between: std::time::Duration::from_secs(65), tries: 3 };
+        assert!(relays.come_home_with(&endpoint, "ticket".into(), vec![only(&public_map, &public)], pace).await);
+        assert!(home_becomes(&endpoint, std::slice::from_ref(&ours), std::time::Duration::from_secs(10)).await, "members can find it on its own relay again");
+        assert!(!relays.come_home_with(&endpoint, "ticket".into(), vec![only(&public_map, &public)], pace).await, "already home, nothing changes");
+        endpoint.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_ticket_the_relay_refuses_leaves_the_stand_ins_in_place() {
+        let (ours_map, ours, _ours) = iroh::test_utils::run_relay_server_with_access(true, Arc::new(TurnAway)).await.unwrap();
+        let (public_map, public, _public) = iroh::test_utils::run_relay_server().await.unwrap();
+        let endpoint = endpoint_on(&only(&ours_map, &ours)).await;
+        fall_back_after(endpoint.clone(), vec![only(&public_map, &public)], std::time::Duration::from_secs(600)).await;
+        assert!(connected_to(&endpoint, &public, std::time::Duration::from_secs(30)).await);
+
+        let relays = Relays::of(vec![only(&ours_map, &ours)]);
+        let pace = HomePace { wait: std::time::Duration::from_secs(3), between: std::time::Duration::from_secs(1), tries: 2 };
+        assert!(!relays.come_home_with(&endpoint, "ticket".into(), vec![only(&public_map, &public)], pace).await);
+        assert!(connected_to(&endpoint, &public, std::time::Duration::from_secs(30)).await, "the stand-in is back");
         endpoint.close().await;
     }
 

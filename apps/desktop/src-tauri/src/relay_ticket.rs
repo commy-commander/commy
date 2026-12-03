@@ -106,7 +106,7 @@ async fn renew(handle: &AppHandle) -> Renewal {
     }
     match fetch(&app, &server, &token, &node).await {
         Ok(reply) => {
-            switch.present_ticket(reply.ticket.clone());
+            switch.come_home_with_ticket(reply.ticket.clone()).await;
             save(&dir, &Saved { server, node, ticket: reply.ticket, expires: reply.expires });
             Renewal::Held
         }

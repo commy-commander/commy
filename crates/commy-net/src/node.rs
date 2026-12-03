@@ -798,6 +798,10 @@ impl RelaySwitch {
     pub fn present_ticket(&self, ticket: String) {
         self.relays.present_ticket(ticket);
     }
+
+    pub async fn come_home_with_ticket(&self, ticket: String) -> bool {
+        self.relays.come_home_with_ticket(&self.endpoint, ticket).await
+    }
 }
 
 pub const MEDIA_DIAL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -1428,7 +1432,7 @@ impl CommyNode {
         let lookup = MemoryLookup::new();
         let relay_mode = relays.map_or_else(iroh::endpoint::default_relay_mode, iroh::RelayMode::Custom);
         let can_discover_address = relay_mode.relay_map().relays::<Vec<Arc<iroh::RelayConfig>>>().iter().any(|relay| relay.quic.is_some());
-        let relays = crate::relays::Relays::new(relay_mode.relay_map().urls());
+        let relays = crate::relays::Relays::of(relay_mode.relay_map().relays::<Vec<Arc<iroh::RelayConfig>>>());
         let build = |port: Option<u16>| -> Result<iroh::endpoint::Builder> {
             #[cfg(not(wasm_browser))]
             let builder = Endpoint::builder(iroh::endpoint::presets::N0);
