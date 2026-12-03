@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const activities = require("../scripts/activities.js");
 Object.assign(globalThis, activities);
 const {
-  QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_SETTLE_MS, FULL_VOLUME, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
+  QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_SETTLE_MS, FULL_VOLUME, duckWanted, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
   freshQueue, cleanQueueTitle, queueSourceFrom, sourceIsValid, sameSource,
   queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire, queueChangeToWire, queueChangeFromWire,
   mayRemoveQueued, maySkipQueued, applyQueueChange, nextQueuedActivity, continuesQueue, queueAfterHead,
@@ -221,4 +221,10 @@ test("a Plex title is turned away from a listening run and an unknown provider p
   const other = queueChangeFromWire({ add: { source: { link: { url: "" } }, title: "x", media: { provider: "other", library: "a", item: "b", title: "x" } } });
   assert.equal(sourceIsValid(other.add.source), false);
   assert.equal(sourceIsValid(watchPlexSource("5f2c9e1a7b", "4 1", "Night Train")), false);
+});
+
+test("the video only gets quieter when people talk for someone who turned that on", () => {
+  assert.equal(duckWanted(null), false);
+  assert.equal(duckWanted("off"), false);
+  assert.equal(duckWanted("on"), true);
 });

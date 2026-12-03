@@ -21101,9 +21101,9 @@ function plexLibraryPlace(key, start = 0) {
 
 function loadActivityDuck() {
   try {
-    return localStorage.getItem(ACTIVITY_DUCK_KEY) !== "off";
+    return duckWanted(localStorage.getItem(ACTIVITY_DUCK_KEY));
   } catch {
-    return true;
+    return false;
   }
 }
 

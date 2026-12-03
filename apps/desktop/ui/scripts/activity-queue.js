@@ -185,6 +185,10 @@ function duckedVolume(volume, speaking, me, enabled) {
   return enabled && someoneElseSpeaking(speaking, me) ? Math.round(base * DUCK_SHARE) : base;
 }
 
+function duckWanted(saved) {
+  return saved === "on";
+}
+
 function heardVolumeIsTheirs(duck, now) {
   return Boolean(duck) && !duck.ducked && !(now - (duck.setAt ?? -Infinity) < DUCK_SETTLE_MS);
 }
@@ -220,7 +224,7 @@ function queueItemLabel(item) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_RELEASE_MS, DUCK_SETTLE_MS, FULL_VOLUME, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
+    QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_RELEASE_MS, DUCK_SETTLE_MS, FULL_VOLUME, duckWanted, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
     freshQueue, cleanQueueTitle, queueSourceFrom, sourceIsValid, sameSource,
     queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire, queueChangeToWire, queueChangeFromWire,
     mayRemoveQueued, maySkipQueued, queueChangeKind, applyQueueChange, nextQueuedActivity, continuesQueue, queueAfterHead,
