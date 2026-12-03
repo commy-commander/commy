@@ -62,6 +62,19 @@ fn settle_after_resigning(app: &App, settle: impl FnOnce(&App) -> bool) -> std::
     Ok(settle(app))
 }
 
+const SETTLED_CHECK_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+pub async fn wait_for_settled_key(app: &App, most: std::time::Duration) -> bool {
+    let give_up = std::time::Instant::now() + most;
+    while !app.key_settled() {
+        if std::time::Instant::now() >= give_up {
+            return false;
+        }
+        tokio::time::sleep(SETTLED_CHECK_EVERY).await;
+    }
+    true
+}
+
 pub async fn use_settled_key<N: KeyNet>(net: &N) {
     let app = net.app();
     let profile = app.profile.lock_or_recover().clone();
@@ -416,6 +429,34 @@ mod tests {
         assert_eq!(waiting.len(), 3);
         assert!(waiting.contains(&presence));
         assert_eq!(stale(&device.app, &key), 0);
+    }
+
+    #[tokio::test]
+    async fn a_join_waits_for_the_key_to_settle_instead_of_failing() {
+        let device = Device::new("wait");
+        device.app.hold_key(Instant::now() + Duration::from_millis(600));
+        let started = Instant::now();
+        assert!(wait_for_settled_key(&device.app, Duration::from_secs(5)).await);
+        assert!(started.elapsed() >= Duration::from_millis(500));
+        assert!(device.app.key_settled());
+    }
+
+    #[tokio::test]
+    async fn a_wait_for_the_key_gives_up_at_its_limit() {
+        let device = Device::new("give-up");
+        let started = Instant::now();
+        assert!(!wait_for_settled_key(&device.app, Duration::from_millis(400)).await);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(!device.app.key_settled());
+    }
+
+    #[tokio::test]
+    async fn a_settled_key_needs_no_wait() {
+        let device = Device::new("no-wait");
+        device.app.settle_key();
+        let started = Instant::now();
+        assert!(wait_for_settled_key(&device.app, Duration::from_secs(5)).await);
+        assert!(started.elapsed() < Duration::from_millis(100));
     }
 
     #[test]

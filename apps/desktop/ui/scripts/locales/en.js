@@ -194,6 +194,7 @@ const LOCALE_EN = {
   "claim.servers.one": "1 server",
   "claim.servers.many": "{count} servers",
   "ui.player-state": "Player: at {at} s, loaded to {end} s, ready {ready}, {chunks} pieces loaded, {added} added",
+  "ui.setting-up-identity": "Setting up your identity…",
   "ui.starting-commy": "Starting Commy",
   "ui.connection": "Connection",
   "ui.checking-your-connection": "Checking your connection",

@@ -29933,6 +29933,7 @@ function wireEvents() {
       }
     });
     window.__TAURI__.event.listen("join-waits-changed", refreshServers);
+    window.__TAURI__.event.listen("identity-settling", event => showIdentitySettling(Boolean(event.payload)));
     window.__TAURI__.event.listen("join-request-accepted", async event => {
       const { server, name } = event.payload || {};
       toast(t("ui.let-you-in", { value: name || t("ui.the-server") }));

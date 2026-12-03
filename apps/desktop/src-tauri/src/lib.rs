@@ -259,6 +259,15 @@ pub(crate) fn managed<T>(app: &App, sid: ServerId, me: UserId, build: impl FnOnc
 
 const KEY_SETTLE_MAX: std::time::Duration = std::time::Duration::from_secs(120);
 
+async fn wait_for_identity(app: &App, handle: &tauri::AppHandle) {
+    if app.key_settled() {
+        return;
+    }
+    let _ = handle.emit("identity-settling", true);
+    settle::wait_for_settled_key(app, KEY_SETTLE_MAX).await;
+    let _ = handle.emit("identity-settling", false);
+}
+
 #[tauri::command]
 async fn create_server(
     app: tauri::State<'_, App>,
@@ -320,6 +329,7 @@ async fn join_server(
     if let Some((key, secret)) = carried {
         community_sync::remember_invite_key(id, key, secret);
     }
+    wait_for_identity(&app, &handle).await;
     let joined = knock::knock_then_join(&app, &handle, ticket, note.as_deref().unwrap_or("")).await.inspect_err(|e| tracing::warn!("could not join {id} from an invite: {e}"))?;
     if matches!(joined, knock::Joined::Server(_)) {
         entry_list::record_join(&app, id);

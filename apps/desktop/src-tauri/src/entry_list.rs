@@ -1055,6 +1055,10 @@ fn ask_other_devices(handle: &AppHandle) {
         let detail = match result {
             Ok(Asked::Got) => return schedule(&handle),
             Ok(Asked::NobodyHasKey) => "None of your devices has the key to your server list. Enter your recovery code, or start a new list from this device.".to_string(),
+            Ok(Asked::Alone) => {
+                crate::settle::settle_key(&handle).await;
+                ALONE.to_string()
+            }
             Ok(Asked::NoAnswer) => {
                 let app = handle.state::<App>();
                 format!("None of your other devices allowed this one yet. {}", approve_hint(&app))
@@ -1095,7 +1099,10 @@ enum Asked {
     Got,
     NoAnswer,
     NobodyHasKey,
+    Alone,
 }
+
+const ALONE: &str = "No other device is linked to your account. Enter your recovery code instead.";
 
 async fn ask(handle: &AppHandle) -> Result<Asked, String> {
     let app = handle.state::<App>();
@@ -1110,7 +1117,7 @@ async fn ask(handle: &AppHandle) -> Result<Asked, String> {
     }
     let others: Vec<String> = account_devices(&app, &s).await?.into_iter().filter(|d| *d != me).collect();
     if others.is_empty() {
-        return Err("No other device is linked to your account. Enter your recovery code instead.".into());
+        return Ok(Asked::Alone);
     }
     let url = crate::sync_link::url();
     let endpoint = app.net.lock().await.as_ref().map(|n| n.endpoint());

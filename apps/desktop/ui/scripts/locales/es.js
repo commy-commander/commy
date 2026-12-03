@@ -194,6 +194,7 @@ const LOCALE_ES = {
   "claim.servers.one": "1 servidor",
   "claim.servers.many": "{count} servidores",
   "ui.player-state": "Reproductor: en {at} s, cargado hasta {end} s, listo {ready}, {chunks} fragmentos cargados, {added} añadidos",
+  "ui.setting-up-identity": "Preparando tu identidad…",
   "ui.starting-commy": "Iniciando Commy",
   "ui.connection": "Conexión",
   "ui.checking-your-connection": "Comprobando tu conexión",
