@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
+  WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
 
@@ -115,13 +116,32 @@ test("the player and the room sheet under it open and close together", () => {
 
 test("playback settings list what this video and this screen can do", () => {
   assert.deepEqual(WATCH_SHEET_PAGES, ["main", "quality", "audio", "captions"]);
-  assert.deepEqual(watchSheetRows({ plex: true, joined: true, pinned: true, canPip: true, phone: true, drawn: true, subtitles: 2, audioTracks: 2 }), { mine: ["quality", "captions", "audio", "duck", "start-full", "pip"], shared: ["autoplay"] });
-  assert.deepEqual(watchSheetRows({ plex: true, joined: true, pinned: false, phone: false, drawn: true, subtitles: 0, audioTracks: 1 }), { mine: ["quality", "volume", "duck"], shared: [] });
+  assert.deepEqual(watchSheetRows({ plex: true, joined: true, pinned: true, canPip: true, phone: true, drawn: true, subtitles: 2, audioTracks: 2 }), { mine: ["quality", "captions", "audio", "duck", "start-full", "pip", "report"], shared: ["autoplay"] });
+  assert.deepEqual(watchSheetRows({ plex: true, joined: true, pinned: false, phone: false, drawn: true, subtitles: 0, audioTracks: 1 }), { mine: ["quality", "volume", "duck", "report"], shared: [] });
   assert.deepEqual(watchSheetRows({ youtube: true, phone: false }), { mine: ["duck"], shared: [] });
-  assert.deepEqual(watchSheetRows({ phone: true, drawn: true }), { mine: ["duck", "start-full"], shared: [] });
+  assert.deepEqual(watchSheetRows({ phone: true, drawn: true }), { mine: ["duck", "start-full", "report"], shared: [] });
   assert.deepEqual(watchPickedTrack([{ id: 1 }, { id: 2, picked: true }]), { id: 2, picked: true });
   assert.equal(watchPickedTrack([{ id: 1 }]), null);
   assert.equal(watchPickedTrack(null), null);
+});
+
+test("the playback report keeps the latest rows and reads as plain lines", () => {
+  const row = (at, name, more = "") => ({ at, name, more, time: 3.634, ready: 2, paused: false, loaded: [[0, 3.65], [3.92, 11.94]] });
+  let rows = [];
+  for (let i = 0; i < WATCH_TRACE_ROWS + 5; i++) rows = watchTraceAdd(rows, row(1000 + i, "tick"));
+  assert.equal(rows.length, WATCH_TRACE_ROWS);
+  assert.equal(rows[0].at, 1005);
+  assert.equal(watchTraceLine(row(5300, "stuck", "waiting"), 1000), "+4.3s stuck at 3.63 ready 2 playing loaded 0.0-3.6 3.9-11.9 (waiting)");
+  assert.equal(watchTraceLine({ at: 1000, name: "pause", more: "", time: 0, ready: 0, paused: true, loaded: [] }, 1000), "+0.0s pause at 0.00 ready 0 paused loaded nothing");
+  const text = watchTraceText([row(Date.UTC(2026, 11, 3, 5, 0, 0), "play"), row(Date.UTC(2026, 11, 3, 5, 0, 2), "hold")], ["source plex", "sound running"]);
+  assert.deepEqual(text.split("\n"), [
+    "source plex",
+    "sound running",
+    "from 2026-12-03T05:00:00.000Z",
+    "+0.0s play at 3.63 ready 2 playing loaded 0.0-3.6 3.9-11.9",
+    "+2.0s hold at 3.63 ready 2 playing loaded 0.0-3.6 3.9-11.9",
+  ]);
+  assert.equal(watchTraceText([], ["source none"]), "source none");
 });
 
 test("the More key holds what does not fit the row and never a lone divider", () => {

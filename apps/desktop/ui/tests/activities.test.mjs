@@ -10,7 +10,8 @@ const {
   channelSharedVideos, rememberRecentVideo, MAX_RECENT_VIDEOS,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
-  watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+  watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
+  WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
   PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
@@ -474,6 +475,91 @@ test("a video that falls behind while buffering waits instead of chasing the clo
   assert.equal(watchCatchUp(30, 50, view), "jump");
   assert.equal(watchCatchUp(30, 50, { ...view, lastJumpAt: view.now - WATCH_CATCH_UP_REST_MS + 1000 }), "wait");
   assert.equal(watchCatchUp(30, 50, { ...view, lastJumpAt: view.now - WATCH_CATCH_UP_REST_MS - 1 }), "jump");
+});
+
+test("a video stuck buffering for a long time jumps to where everyone is", () => {
+  const view = { playing: true, buffering: true, buffered: [[0, 32]], lastJumpAt: 0, now: 100_000 };
+  assert.equal(watchCatchUp(30, 50, { ...view, stuckMs: WATCH_STUCK_JUMP_MS - 1 }), "wait");
+  assert.equal(watchCatchUp(30, 50, { ...view, stuckMs: WATCH_STUCK_JUMP_MS }), "jump");
+  assert.equal(watchCatchUp(30, 33, { ...view, stuckMs: WATCH_STUCK_JUMP_MS }), "wait");
+  assert.equal(watchCatchUp(30, 50, { ...view, stuckMs: WATCH_STUCK_JUMP_MS, lastJumpAt: view.now - 1000 }), "wait");
+});
+
+test("a waiting video only holds everyone once it has really stopped moving", () => {
+  const stall = { at: 10_000, from: 3.6 };
+  const stopped = { time: 3.6, paused: false, seeking: false };
+  const room = { playing: true, now: 10_000 + WATCH_STALL_HOLD_MS };
+  assert.equal(watchStallStep(null, stopped, room), "none");
+  assert.equal(watchStallStep(stall, stopped, { ...room, now: room.now - 1 }), "none");
+  assert.equal(watchStallStep(stall, stopped, room), "hold");
+  assert.equal(watchStallStep(stall, { ...stopped, time: 5.2 }, room), "clear");
+  assert.equal(watchStallStep(stall, { ...stopped, time: 3.7 }, room), "hold");
+  assert.equal(watchStallStep(stall, { ...stopped, time: 9, seeking: true }, room), "hold");
+  assert.equal(watchStallStep(stall, { ...stopped, paused: true }, room), "none");
+  assert.equal(watchStallStep(stall, stopped, { ...room, playing: false }), "none");
+});
+
+test("a hold ends when the video moves again, and gives up after a while so the others carry on", () => {
+  const held = { at: 10_000, from: 3.6, heldAt: 11_500, heldFrom: 3.6 };
+  const stopped = { time: 3.6, paused: false, seeking: false };
+  assert.equal(watchStallStep(held, stopped, { playing: false, now: 12_000 }), "none");
+  assert.equal(watchStallStep(held, { ...stopped, time: 3.95 }, { playing: false, now: 12_000 }), "resume");
+  assert.equal(watchStallStep(held, stopped, { playing: false, now: 11_500 + WATCH_HOLD_MAX_MS }), "release");
+  const released = { at: 10_000, from: 3.6, released: true };
+  assert.equal(watchStallStep(released, stopped, { playing: true, now: 60_000 }), "none");
+  assert.equal(watchStallStep(released, { ...stopped, time: 4.4 }, { playing: true, now: 60_000 }), "clear");
+});
+
+test("a video stuck just before loaded video hops over the hole", () => {
+  const stall = { at: 10_000, from: 3.63 };
+  const video = { time: 3.63, paused: false, seeking: false };
+  const view = { now: 10_000 + WATCH_HOLE_WAIT_MS, buffered: [[0, 3.65], [3.92, 11.9]] };
+  const hop = watchUnstick(stall, video, view);
+  assert.equal(hop.how, "hop");
+  assert.ok(Math.abs(hop.to - 3.97) < 1e-9);
+  assert.equal(watchUnstick(stall, video, { ...view, now: view.now - 1 }), null);
+  assert.equal(watchUnstick(stall, { ...video, paused: true }, view), null);
+  assert.equal(watchUnstick(stall, { ...video, seeking: true }, view), null);
+  assert.equal(watchUnstick(null, video, view), null);
+  assert.equal(watchUnstick(stall, video, { ...view, buffered: [[0, 3.65]] }), null);
+  assert.equal(watchUnstick(stall, video, { ...view, buffered: [[0, 3.65], [3.65 + WATCH_HOLE_SECS + 0.1, 20]] }), null);
+  assert.equal(watchUnstick({ ...stall, hopped: hop.to }, video, view), null);
+  assert.ok(Math.abs(watchUnstick(stall, { ...video, time: 0 }, { ...view, buffered: [[0.3, 8]] }).to - 0.35) < 1e-9);
+});
+
+test("a video stuck with loaded video ahead gets a few small nudges, spaced out", () => {
+  const stall = { at: 10_000, from: 2 };
+  const video = { time: 2, paused: false, seeking: false };
+  const view = { now: 10_000 + WATCH_NUDGE_WAIT_MS, buffered: [[0, 30]] };
+  assert.equal(watchUnstick(stall, video, { ...view, now: view.now - 1 }), null);
+  assert.deepEqual(watchUnstick(stall, video, view), { how: "nudge", to: 2.1 });
+  assert.equal(watchUnstick({ ...stall, nudges: 1 }, video, view), null);
+  assert.deepEqual(watchUnstick({ ...stall, nudges: 1 }, video, { ...view, now: 10_000 + WATCH_NUDGE_WAIT_MS * 2 }), { how: "nudge", to: 2.2 });
+  assert.equal(watchUnstick({ ...stall, nudges: WATCH_NUDGE_TRIES }, video, { ...view, now: 10_000 + WATCH_NUDGE_WAIT_MS * 9 }), null);
+  assert.equal(watchUnstick(stall, { ...video, paused: true }, view), null);
+});
+
+test("a video that stops without saying so is noticed", () => {
+  const seen = { time: 12, at: 50_000 };
+  const video = { time: 12, paused: false, seeking: false, ended: false };
+  const room = { playing: true, now: 50_000 + WATCH_SILENT_STALL_MS };
+  assert.equal(watchSilentStall(seen, video, room), true);
+  assert.equal(watchSilentStall(seen, video, { ...room, now: room.now - 1 }), false);
+  assert.equal(watchSilentStall(seen, { ...video, time: 12.4 }, room), false);
+  assert.equal(watchSilentStall(seen, { ...video, paused: true }, room), false);
+  assert.equal(watchSilentStall(seen, { ...video, ended: true }, room), false);
+  assert.equal(watchSilentStall(seen, video, { ...room, playing: false }), false);
+  assert.equal(watchSilentStall(null, video, room), false);
+});
+
+test("a hold stands until someone else plays or moves the video", () => {
+  const held = { at: 10_000, from: 3.6, heldAt: 11_500, heldFrom: 3.6 };
+  assert.equal(watchHoldStands(held, { playing: false, position: 3.6, at: 11_500 }), true);
+  assert.equal(watchHoldStands(held, { playing: false, position: 4.1, at: 11_500 }), true);
+  assert.equal(watchHoldStands(held, { playing: true, position: 3.6, at: 12_000 }), false);
+  assert.equal(watchHoldStands(held, { playing: false, position: 90, at: 12_000 }), false);
+  assert.equal(watchHoldStands({ at: 10_000, from: 3.6 }, { playing: false, position: 3.6 }), false);
+  assert.equal(watchHoldStands(null, { playing: false, position: 3.6 }), false);
 });
 
 test("going back, following someone while paused, or following someone who moved the video always seeks", () => {

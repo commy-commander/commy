@@ -1314,7 +1314,9 @@ async function mockInvoke(cmd, args = {}) {
       if (!mock.plexSignedIn) throw "Sign in with Plex first";
       return [{ id: "mockplexserver", name: "Living room", owned: true }, { id: "friendplexserver", name: "Nova's server", owned: false }];
     case "plex_browse": return mockPlexBrowse(args.place);
-    case "plex_play": throw "Plex playback needs the desktop app";
+    case "plex_play":
+      if (mock.plexStream) return mock.plexStream;
+      throw "Plex playback needs the desktop app";
     case "watch_sound":
     case "watch_sound_stop": return null;
     case "plex_report":
@@ -20988,7 +20990,7 @@ const WEB_DIRECT_LINK_NOTE = "Direct video links play in the Commy desktop app. 
 const ACTIVITY_DUCK_KEY = "commy.activity-duck";
 const PLEX_REPORT_MS = 10000;
 const PLEX_BUFFER_AHEAD_SECS = 60;
-const WATCH_STALL_HOLD_MS = 1500;
+const WATCH_STALL_CHECK_MS = 500;
 const WATCH_SPINNER_MS = 600;
 const WATCH_SLOW_LOAD_MS = 12000;
 const PLEX_BUFFER_BEHIND_SECS = 30;
@@ -21001,6 +21003,7 @@ const WATCH_SOUND_RATE = 48000;
 const WATCH_SOUND_RESUME_MS = 1500;
 const WATCH_SOUND_RETRY_MS = 10000;
 const HLS_TYPE = "application/vnd.apple.mpegurl";
+const WATCH_TRACED_EVENTS = ["loadedmetadata", "canplay", "playing", "play", "pause", "waiting", "stalled", "seeking", "seeked", "ended", "error", "emptied"];
 
 const WATCH_SOURCE_KEY = "commy.watch.source";
 const RECENT_VIDEOS_KEY = "commy.watch.recent";
@@ -21018,8 +21021,9 @@ const activityUi = {
   videoWaiting: false,
   videoJumpAt: 0,
   syncSeeking: false,
-  stallTimer: 0,
-  heldForBuffer: false,
+  stall: null,
+  seen: null,
+  trace: [],
   loadingTimers: [],
   playbackBy: null,
   pickerHold: null,
@@ -21049,7 +21053,7 @@ const activityUi = {
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, codecs: null, problem: null, episode: null };
+  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, codecs: null, problem: null, chunks: 0, added: 0, episode: null };
 }
 
 function freshPlexBrowse() {
@@ -21291,6 +21295,8 @@ function onActivityInput(payload) {
   }
   if (payload.input && payload.input.playback) {
     activityUi.playbackBy = payload.by;
+    noteWatch("heard", watchPlaybackWords(payload.input.playback, payload.by === activityMe()));
+    settleBufferHold();
     syncActivityVideo(true);
   }
   if (payload.input && payload.input.sync && runPlaysMedia(run)) syncActivityVideo(true);
@@ -21308,7 +21314,11 @@ async function sendActivityInput(input, applyLocally = true) {
       if (result.reason) toast(result.reason);
       return;
     }
-    if (inputKind(input) === "playback") activityUi.playbackBy = activityMe();
+    if (inputKind(input) === "playback") {
+      activityUi.playbackBy = activityMe();
+      noteWatch("sent", watchPlaybackWords(input.playback, true));
+      settleBufferHold();
+    }
     renderActivityUi();
   }
   const seq = ++activityUi.seq;
@@ -22315,11 +22325,20 @@ async function attachPlexStream(video, stream, load) {
   if (Hls && Hls.isSupported()) {
     const hls = new Hls({ enableWorker: !inBrowserApp(), maxBufferLength: PLEX_BUFFER_AHEAD_SECS, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
     activityUi.plex.hls = hls;
+    hls.on(Hls.Events.FRAG_LOADED, () => {
+      if (activityUi.plex.hls === hls) activityUi.plex.chunks += 1;
+    });
+    hls.on(Hls.Events.FRAG_BUFFERED, () => {
+      if (activityUi.plex.hls === hls) activityUi.plex.added += 1;
+    });
     hls.on(Hls.Events.BUFFER_CODECS, (_, data) => {
       if (activityUi.plex.hls === hls) activityUi.plex.codecs = Object.values(data || {}).map(track => track && track.codec).filter(Boolean).join(", ") || null;
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data && activityUi.plex.hls === hls) activityUi.plex.problem = String(data.details || data.type || "");
+      if (data && activityUi.plex.hls === hls) {
+        activityUi.plex.problem = String(data.details || data.type || "");
+        noteWatch("player", `${activityUi.plex.problem}${data.fatal ? " fatal" : ""}`);
+      }
       if (!data || !data.fatal) return;
       if (activityUi.plex.hls === hls) failPlexStream(load, plexRefusal(data));
       else hls.destroy();
@@ -22359,6 +22378,7 @@ async function tapWatchSound(video) {
     await context.audioWorklet.addModule(WATCH_SOUND_WORKLET);
     await Promise.race([context.resume(), waitMs(WATCH_SOUND_RESUME_MS)]);
     if (context.state !== "running" || activityUi.sound || !watchSoundWanted(video)) {
+      noteWatch("sound-off", context.state);
       context.close().catch(() => {});
       return;
     }
@@ -22368,7 +22388,9 @@ async function tapWatchSound(video) {
     source.connect(tap).connect(context.destination);
     activityUi.sound = { context, video };
     activityUi.soundTriedAt = 0;
-  } catch {
+    noteWatch("sound-on", context.sampleRate);
+  } catch (e) {
+    noteWatch("sound-failed", e && e.name);
     if (context) context.close().catch(() => {});
   }
 }
@@ -23392,10 +23414,10 @@ function releaseActivityVideo() {
   activityUi.videoWaiting = false;
   activityUi.videoJumpAt = 0;
   activityUi.syncSeeking = false;
-  activityUi.heldForBuffer = false;
+  activityUi.stall = null;
+  activityUi.seen = null;
   activityUi.playbackBy = null;
   activityUi.pickerHold = null;
-  clearTimeout(activityUi.stallTimer);
   showVideoLoading(false);
 }
 
@@ -23430,46 +23452,199 @@ function syncActivityVideo(follow = false) {
   }
   const now = Date.now();
   const target = watchTargetPosition(run.playback, now);
-  const step = video.seeking || !Number.isFinite(video.duration) ? "none" : watchCatchUp(video.currentTime, target, {
+  const holding = holdingForBuffer();
+  const step = holding || video.seeking || !Number.isFinite(video.duration) ? "none" : watchCatchUp(video.currentTime, target, {
     follow,
     playing: run.playback.playing,
     buffering: activityUi.videoWaiting,
+    stuckMs: activityUi.stall ? now - activityUi.stall.at : 0,
     buffered: bufferedRanges(video),
     lastJumpAt: activityUi.videoJumpAt,
     now,
   });
   const seek = step === "seek" || step === "jump";
   const play = run.playback.playing && video.paused;
-  const pause = !run.playback.playing && !video.paused;
+  const pause = !run.playback.playing && !video.paused && !holding;
   if (seek || play || pause) activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
   if (step === "jump") activityUi.videoJumpAt = now;
   if (seek) {
+    noteWatch(step, target.toFixed(1));
     activityUi.syncSeeking = true;
     video.currentTime = target;
   }
-  if (play) video.play().catch(() => askToPressPlay(run));
-  else if (pause) video.pause();
+  if (play) {
+    noteWatch("start");
+    video.play().catch(() => askToPressPlay(run));
+  } else if (pause) {
+    noteWatch("stop");
+    video.pause();
+  }
   renderActivitySyncLabel(run);
+}
+
+function holdingForBuffer() {
+  return Boolean(activityUi.stall && activityUi.stall.heldAt);
+}
+
+function watchStallApplies() {
+  const run = activityUi.run;
+  return runPlaysMedia(run) && watchSourceKind(run.activity) !== "youtube" && isParticipant(run, activityMe()) && activityVideoLoaded($("activity-video"));
+}
+
+function noteWatchStall(video, how) {
+  if (activityUi.stall) return;
+  activityUi.stall = { at: Date.now(), from: video.currentTime };
+  activityUi.videoWaiting = true;
+  noteWatch("stuck", how);
+  showVideoLoading(true);
+  if (activityUi.run) renderActivitySyncLabel(activityUi.run);
+}
+
+function restartWatchStall(video) {
+  const stall = activityUi.stall;
+  if (!stall || stall.heldAt) return;
+  stall.at = Date.now();
+  stall.from = video.currentTime;
+}
+
+function clearWatchStall() {
+  const stall = activityUi.stall;
+  activityUi.stall = null;
+  activityUi.seen = null;
+  activityUi.videoWaiting = false;
+  showVideoLoading(false);
+  if (activityUi.run) renderActivitySyncLabel(activityUi.run);
+  if (stall && stall.heldAt) resumeAfterBuffering();
 }
 
 function holdForBuffering() {
   const run = activityUi.run;
   const video = $("activity-video");
-  if (!activityUi.videoWaiting || !runPlaysMedia(run) || watchSourceKind(run.activity) === "youtube") return;
-  if (!run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
-  activityUi.heldForBuffer = true;
+  const stall = activityUi.stall;
+  if (!stall || !watchStallApplies() || !run.playback.playing) return;
+  stall.heldAt = Date.now();
+  stall.heldFrom = video.currentTime;
+  noteWatch("hold");
   sendActivityInput({ playback: { playing: false, position: video.currentTime, at: Date.now() } });
   syncActivityVideo();
 }
 
 function resumeAfterBuffering() {
-  activityUi.heldForBuffer = false;
   const run = activityUi.run;
   const video = $("activity-video");
-  if (!runPlaysMedia(run) || run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
-  if (watchNeedsSeek(video.currentTime, run.playback.position || 0)) return;
+  if (!watchStallApplies() || run.playback.playing) return;
+  noteWatch("resume");
   sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
   syncActivityVideo();
+}
+
+function releaseBufferHold() {
+  const run = activityUi.run;
+  const video = $("activity-video");
+  const stall = activityUi.stall;
+  if (!stall) return;
+  stall.heldAt = 0;
+  stall.released = true;
+  noteWatch("let-go");
+  for (const timer of activityUi.loadingTimers) clearTimeout(timer);
+  activityUi.loadingTimers = [];
+  $("activity-video-wait-text").textContent = t("ui.watch.still-loading-the-others-carried-on");
+  $("activity-video-wait").classList.remove("hidden");
+  if (!watchStallApplies() || run.playback.playing) return;
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  syncActivityVideo();
+}
+
+function settleBufferHold() {
+  const stall = activityUi.stall;
+  const run = activityUi.run;
+  if (!holdingForBuffer() || !run || watchHoldStands(stall, run.playback)) return;
+  stall.heldAt = 0;
+  stall.released = true;
+  noteWatch("hold-over");
+}
+
+function checkWatchStall() {
+  const video = $("activity-video");
+  if (!watchStallApplies()) {
+    activityUi.seen = null;
+    return;
+  }
+  const now = Date.now();
+  const facts = { time: video.currentTime, paused: video.paused, seeking: video.seeking, ended: video.ended };
+  const room = { playing: Boolean(activityUi.run.playback.playing), now };
+  if (!activityUi.stall) {
+    if (watchSilentStall(activityUi.seen, facts, room)) noteWatchStall(video, "quiet");
+    else if (!activityUi.seen || activityUi.seen.time !== facts.time || !room.playing || facts.paused || facts.seeking) activityUi.seen = { time: facts.time, at: now };
+    return;
+  }
+  const push = watchUnstick(activityUi.stall, facts, { now, buffered: bufferedRanges(video) });
+  if (push) return unstickWatch(video, push);
+  const step = watchStallStep(activityUi.stall, facts, room);
+  if (step === "hold") holdForBuffering();
+  else if (step === "release") releaseBufferHold();
+  else if (step === "clear" || step === "resume") {
+    noteWatch("moving");
+    clearWatchStall();
+  }
+}
+
+function unstickWatch(video, push) {
+  const stall = activityUi.stall;
+  if (push.how === "hop") stall.hopped = push.to;
+  else stall.nudges = (stall.nudges || 0) + 1;
+  noteWatch(push.how, push.to.toFixed(2));
+  activityUi.syncSeeking = true;
+  video.currentTime = push.to;
+}
+
+function noteWatch(name, more) {
+  const video = $("activity-video");
+  activityUi.trace = watchTraceAdd(activityUi.trace, {
+    at: Date.now(),
+    name,
+    more: more == null ? "" : String(more),
+    time: video ? video.currentTime : 0,
+    ready: video ? video.readyState : 0,
+    paused: video ? video.paused : true,
+    loaded: video ? bufferedRanges(video) : [],
+  });
+}
+
+function watchPlaybackWords(playback, mine) {
+  return `${playback.playing ? "play" : "pause"} ${Number(playback.position || 0).toFixed(1)} ${mine ? "mine" : "theirs"}`;
+}
+
+function watchSoundWord() {
+  return activityUi.sound ? activityUi.sound.context.state : "off";
+}
+
+function watchReport() {
+  const view = activityUi.plex;
+  const run = activityUi.run;
+  const facts = [
+    navigator.userAgent,
+    `source ${run ? watchSourceKind(run.activity) : "none"}`,
+    `managed ${typeof ManagedMediaSource === "function"}`,
+    `player ${view.hls ? "hls.js" : view.nativeHls ? "native" : "plain"}`,
+    `video ${view.video || "unknown"}`,
+    `got ${view.codecs || "unknown"}`,
+    `problem ${view.problem || "none"}`,
+    `chunks ${view.chunks} added ${view.added}`,
+    `sound ${watchSoundWord()}`,
+  ];
+  return watchTraceText(activityUi.trace, facts);
+}
+
+function copyWatchReport() {
+  noteWatch("report");
+  copyText(watchReport(), t("ui.watch.playback-report-copied"));
+}
+
+function plexPlayerState(video, view) {
+  const ranges = video ? bufferedRanges(video) : [];
+  const end = ranges.length ? ranges[ranges.length - 1][1] : 0;
+  return { at: video ? video.currentTime.toFixed(1) : "0.0", end: end.toFixed(1), ready: video ? video.readyState : 0, chunks: view.chunks, added: view.added };
 }
 
 function bufferedRanges(video) {
@@ -23929,29 +24104,23 @@ function initActivityUi() {
       reportPlexProgress(false);
       tapWatchSound($("activity-video"));
     }
+    if (watchStallApplies() && (run.playback.playing || activityUi.stall)) noteWatch("tick");
   }, ACTIVITY_DRIFT_CHECK_MS);
+  setInterval(checkWatchStall, WATCH_STALL_CHECK_MS);
 }
 
 function wireActivityVideo(video) {
   wireWatchVideo(video);
   for (const name of ["play", "pause", "seeking", "seeked"]) video.addEventListener(name, onActivityVideoChange);
-  video.addEventListener("waiting", () => {
-    activityUi.videoWaiting = true;
-    clearTimeout(activityUi.stallTimer);
-    activityUi.stallTimer = setTimeout(holdForBuffering, WATCH_STALL_HOLD_MS);
-    showVideoLoading(true);
-    if (activityUi.run) renderActivitySyncLabel(activityUi.run);
-  });
+  for (const name of WATCH_TRACED_EVENTS) video.addEventListener(name, () => noteWatch(name));
+  video.addEventListener("waiting", () => noteWatchStall(video, "waiting"));
   video.addEventListener("seeked", () => {
+    if (activityUi.stall) activityUi.stall.from = video.currentTime;
     if (activityUi.pickerHold && activityUi.pickerHold.reloading) resumeAfterPicker();
   });
   for (const name of ["playing", "canplay"]) video.addEventListener(name, () => {
-    activityUi.videoWaiting = false;
-    clearTimeout(activityUi.stallTimer);
-    showVideoLoading(false);
-    if (activityUi.run) renderActivitySyncLabel(activityUi.run);
     if (activityUi.pickerHold && activityUi.pickerHold.reloading) resumeAfterPicker();
-    if (activityUi.heldForBuffer) resumeAfterBuffering();
+    clearWatchStall();
   });
   video.addEventListener("loadedmetadata", () => {
     $("activity-watch").classList.toggle("audio-only", !video.videoWidth);
@@ -23965,6 +24134,7 @@ function wireActivityVideo(video) {
     noteActivityVolume(Math.round(video.volume * FULL_VOLUME));
   });
   video.addEventListener("play", () => {
+    restartWatchStall(video);
     activityUi.soundTriedAt = 0;
     tapWatchSound(video);
   });

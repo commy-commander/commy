@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
+
+const CLIP_SECS = 2;
+const HOLE_SECS = 1.2;
+const MISSING_SECS = 4;
+const CLIP_TYPE = 'video/webm; codecs="vp8"';
+
+async function recordClip(page, seconds) {
+  return page.evaluate(async ({ seconds, type }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 180;
+    const paint = canvas.getContext("2d");
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type });
+    const parts = [];
+    recorder.ondataavailable = e => parts.push(e.data);
+    recorder.start();
+    const frames = Math.round(seconds * 30);
+    for (let frame = 0; frame < frames; frame++) {
+      paint.fillStyle = `hsl(${frame * 7}, 80%, 50%)`;
+      paint.fillRect(0, 0, 320, 180);
+      await new Promise(resolve => setTimeout(resolve, 33));
+    }
+    recorder.stop();
+    await new Promise(resolve => (recorder.onstop = resolve));
+    window.watchStallClip = new Uint8Array(await new Blob(parts).arrayBuffer());
+  }, { seconds, type: CLIP_TYPE });
+}
+
+async function openWatch(browser, url, { gap, pieces }) {
+  const page = await openLayout(browser, url, LAYOUTS.iphone, "moviechannel");
+  await recordClip(page, CLIP_SECS);
+  await page.evaluate(async ({ gap, pieces, type }) => {
+    const source = new MediaSource();
+    window.watchStallSource = source;
+    window.watchStallReady = new Promise(resolve => source.addEventListener("sourceopen", async () => {
+      const buffer = source.addSourceBuffer(type);
+      window.watchStallAdd = async offset => {
+        buffer.timestampOffset = offset;
+        buffer.appendBuffer(window.watchStallClip);
+        await new Promise(done => buffer.addEventListener("updateend", done, { once: true }));
+        return buffer.buffered.end(buffer.buffered.length - 1);
+      };
+      window.watchStallGapAt = await window.watchStallAdd(0);
+      let end = window.watchStallGapAt + gap;
+      for (let piece = 1; piece < pieces; piece++) end = await window.watchStallAdd(end);
+      resolve();
+    }, { once: true }));
+    mock.plexSignedIn = true;
+    mock.plexStream = { path: URL.createObjectURL(source), hls: false, session: "stall-test", audio: [], subtitles: [], video: "test clip" };
+    const home = Object.values(mock.servers).find(server => (server.channels || []).some(channel => channel.name === "Movie Night"));
+    home.needs_rules = false;
+    home.channels.find(channel => channel.name === "Movie Night").activity_channel = { kind: "watch", plex: null, autoplay_off: false };
+    await selectServer(home.id);
+    const room = state.currentServer.channels.find(channel => channel.name === "Movie Night");
+    await selectChannel(room);
+    await toggleVoice(room);
+    await refreshCurrentServer();
+    await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchPlexSource("mockplexserver", "101", "Test clip")));
+    document.getElementById("toast").classList.add("hidden");
+    await window.watchStallReady;
+  }, { gap, pieces, type: CLIP_TYPE });
+  await page.waitForFunction(() => document.getElementById("activity-video").readyState >= 2);
+  return page;
+}
+
+const player = page => page.evaluate(() => {
+  const video = document.getElementById("activity-video");
+  return { time: video.currentTime, paused: video.paused, playing: Boolean(activityUi.run && activityUi.run.playback.playing), loading: !document.getElementById("activity-video-wait").classList.contains("hidden") };
+});
+
+test("a video that says it is waiting but keeps playing is not paused for everyone", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatch(browser, url, { gap: 0, pieces: 4 });
+    await page.evaluate(() => toggleWatchPlay());
+    await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 0.3);
+    await page.evaluate(() => document.getElementById("activity-video").dispatchEvent(new Event("waiting")));
+    await settle(page, 2600);
+    const now = await player(page);
+    assert.equal(now.playing, true, "the room still plays");
+    assert.equal(now.paused, false, "the video still plays");
+    assert.ok(now.time > 2.5, `the video kept moving, at ${now.time}`);
+    assert.equal(now.loading, false, "the loading note is gone");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("a short gap in the loaded video is hopped over without pausing the room", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatch(browser, url, { gap: HOLE_SECS, pieces: 3 });
+    const gapAt = await page.evaluate(() => window.watchStallGapAt);
+    await page.evaluate(() => toggleWatchPlay());
+    await page.waitForFunction(past => document.getElementById("activity-video").currentTime > past, gapAt + HOLE_SECS + 0.5, { timeout: 15000 });
+    const now = await player(page);
+    assert.equal(now.playing, true, "the room still plays");
+    assert.equal(now.paused, false, "the video still plays");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("a video stuck on missing data holds the room, keeps trying, and plays on when the data arrives", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatch(browser, url, { gap: MISSING_SECS, pieces: 2 });
+    await page.evaluate(() => toggleWatchPlay());
+    await page.waitForFunction(() => activityUi.run && !activityUi.run.playback.playing && document.getElementById("activity-video").currentTime > 1, null, { timeout: 15000 });
+    const gapAt = await page.evaluate(() => window.watchStallGapAt);
+    const held = await player(page);
+    assert.equal(held.paused, false, "the stuck video keeps trying to play");
+    assert.ok(Math.abs(held.time - gapAt) < 0.2, `it waits at the gap at ${gapAt}, at ${held.time}`);
+    await settle(page, 900);
+    assert.equal((await player(page)).loading, true, "the viewer sees it is loading");
+    await page.evaluate(async () => {
+      const end = await window.watchStallAdd(window.watchStallGapAt - 0.1);
+      await window.watchStallAdd(end - 0.1);
+      await window.watchStallAdd(end + 1.5);
+    });
+    await page.waitForFunction(() => activityUi.run.playback.playing, null, { timeout: 8000 });
+    await settle(page, 1200);
+    const after = await player(page);
+    assert.equal(after.paused, false);
+    assert.ok(after.time > gapAt + 0.5, `it played past the gap at ${gapAt}, at ${after.time}`);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

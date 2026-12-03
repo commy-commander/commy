@@ -4,6 +4,7 @@ const WATCH_START_FULL_KEY = "commy.watch.start-full";
 const WATCH_SHEET_PAGES = ["main", "quality", "audio", "captions"];
 const WATCH_CHAT_ROWS = 30;
 const WATCH_SIDE_TABS = ["chat", "queue"];
+const WATCH_TRACE_ROWS = 240;
 
 function watchClock(seconds) {
   const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
@@ -139,6 +140,33 @@ function watchPickedTrack(tracks) {
   return (tracks || []).find(track => track.picked) || null;
 }
 
+function watchTraceAdd(rows, row, limit = WATCH_TRACE_ROWS) {
+  return [...rows, row].slice(-limit);
+}
+
+function watchTraceRange([start, end]) {
+  return `${start.toFixed(1)}-${end.toFixed(1)}`;
+}
+
+function watchTraceLine(row, since) {
+  const parts = [
+    `+${((row.at - since) / 1000).toFixed(1)}s`,
+    row.name,
+    `at ${row.time.toFixed(2)}`,
+    `ready ${row.ready}`,
+    row.paused ? "paused" : "playing",
+    `loaded ${row.loaded.length ? row.loaded.map(watchTraceRange).join(" ") : "nothing"}`,
+  ];
+  if (row.more) parts.push(`(${row.more})`);
+  return parts.join(" ");
+}
+
+function watchTraceText(rows, facts) {
+  const since = rows.length ? rows[0].at : 0;
+  const started = rows.length ? [`from ${new Date(since).toISOString()}`] : [];
+  return [...facts, ...started, ...rows.map(row => watchTraceLine(row, since))].join("\n");
+}
+
 function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, subtitles = 0, audioTracks = 0 }) {
   const mine = [];
   if (plex) mine.push("quality");
@@ -148,6 +176,7 @@ function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, s
   mine.push("duck");
   if (phone && drawn) mine.push("start-full");
   if (canPip) mine.push("pip");
+  if (drawn) mine.push("report");
   const shared = plex && pinned && joined ? ["autoplay"] : [];
   return { mine, shared };
 }
@@ -170,6 +199,7 @@ if (typeof module !== "undefined" && module.exports) {
     WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES, WATCH_CHAT_ROWS, WATCH_SIDE_TABS,
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
+    WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };
 }

@@ -427,6 +427,7 @@ function watchSheetMain(run) {
     duck: () => watchSheetRow({ icon: "volume-1", label: t("ui.watch.quieter-video-when-people-talk"), toggled: activityUi.duck.on, onClick: toggleActivityDuck }),
     "start-full": () => watchSheetRow({ icon: "maximize-2", label: t("ui.watch.start-in-full-screen"), toggled: watchStartFull(), onClick: toggleWatchStartFull }),
     pip: () => watchSheetRow({ icon: "picture-in-picture-2", label: t("ui.watch.picture-in-picture"), onClick: pipFromWatchSheet }),
+    report: () => watchSheetRow({ icon: "copy", label: t("ui.watch.copy-playback-report"), onClick: copyWatchReport }),
     autoplay: () => watchSheetRow({ icon: "skip-forward", label: t("ui.watch.auto-play-the-next-episode"), toggled: facts.autoplay, onClick: () => setVoiceAutoplay(!voiceRoomFacts().autoplay) }),
   };
   const parts = [el("div", "watch-rows-title", t("ui.watch.just-for-you")), ...rows.mine.map(id => build[id]())];
@@ -435,6 +436,7 @@ function watchSheetMain(run) {
   if (plex && view.video) notes.push(t("ui.source-video", { video: view.video }));
   if (plex && view.codecs) notes.push(t("ui.player-got", { codecs: view.codecs }));
   if (plex && view.problem) notes.push(t("ui.last-player-problem", { problem: view.problem }));
+  if (plex && view.hls) notes.push(t("ui.player-state", plexPlayerState($("activity-video"), view)));
   if (notes.length) parts.push(el("div", "watch-rows-note", notes.join("\n")));
   return parts;
 }

@@ -18,6 +18,17 @@ const WATCH_SYNC_TOLERANCE_SECS = 1;
 const WATCH_CATCH_UP_REST_MS = 8000;
 const WATCH_BUFFER_EDGE_SECS = 0.5;
 const WATCH_JUMP_SECS = 5;
+const WATCH_STALL_HOLD_MS = 1500;
+const WATCH_HOLD_MAX_MS = 10000;
+const WATCH_STUCK_JUMP_MS = 10000;
+const WATCH_SILENT_STALL_MS = 2000;
+const WATCH_PROGRESS_SECS = 0.25;
+const WATCH_HOLE_WAIT_MS = 800;
+const WATCH_HOLE_SECS = 2;
+const WATCH_HOLE_LANDING_SECS = 0.05;
+const WATCH_NUDGE_WAIT_MS = 2500;
+const WATCH_NUDGE_SECS = 0.1;
+const WATCH_NUDGE_TRIES = 3;
 const ACTIVITY_MAX_AVATARS = 8;
 const MAX_CHANNEL_VIDEOS = 6;
 const MAX_SHARED_VIDEOS = 24;
@@ -551,9 +562,49 @@ function watchCatchUp(current, target, view) {
   const ranges = view.buffered || [];
   if (ranges.some(([start, end]) => target >= start && target <= end - WATCH_BUFFER_EDGE_SECS)) return "seek";
   if (view.follow || !view.playing || target < current) return "seek";
-  if (view.buffering || target - current < WATCH_JUMP_SECS) return "wait";
+  const stuck = view.buffering && view.stuckMs >= WATCH_STUCK_JUMP_MS;
+  if ((view.buffering && !stuck) || target - current < WATCH_JUMP_SECS) return "wait";
   if (view.lastJumpAt && view.now - view.lastJumpAt < WATCH_CATCH_UP_REST_MS) return "wait";
   return "jump";
+}
+
+function watchMovedOn(stall, video) {
+  return !video.paused && !video.seeking && video.time - stall.from > WATCH_PROGRESS_SECS;
+}
+
+function watchStallStep(stall, video, view) {
+  if (!stall) return "none";
+  if (watchMovedOn(stall, video)) return stall.heldAt ? "resume" : "clear";
+  if (stall.heldAt) return view.now - stall.heldAt >= WATCH_HOLD_MAX_MS ? "release" : "none";
+  if (stall.released || !view.playing || video.paused) return "none";
+  return view.now - stall.at >= WATCH_STALL_HOLD_MS ? "hold" : "none";
+}
+
+function watchUnstick(stall, video, view) {
+  if (!stall || video.paused || video.seeking) return null;
+  const waited = view.now - stall.at;
+  const ranges = view.buffered || [];
+  const around = ranges.find(([start, end]) => video.time >= start && end - video.time > WATCH_PROGRESS_SECS);
+  if (around) {
+    const nudges = stall.nudges || 0;
+    const due = waited >= WATCH_NUDGE_WAIT_MS * (nudges + 1);
+    return due && nudges < WATCH_NUDGE_TRIES ? { how: "nudge", to: video.time + WATCH_NUDGE_SECS * (nudges + 1) } : null;
+  }
+  if (waited < WATCH_HOLE_WAIT_MS) return null;
+  const next = ranges.map(([start]) => start).filter(start => start > video.time && start - video.time <= WATCH_HOLE_SECS).sort((a, b) => a - b)[0];
+  if (next === undefined) return null;
+  const to = next + WATCH_HOLE_LANDING_SECS;
+  return stall.hopped === to ? null : { how: "hop", to };
+}
+
+function watchSilentStall(seen, video, view) {
+  if (!view.playing || video.paused || video.seeking || video.ended) return false;
+  return Boolean(seen) && seen.time === video.time && view.now - seen.at >= WATCH_SILENT_STALL_MS;
+}
+
+function watchHoldStands(stall, playback) {
+  if (!stall || !stall.heldAt || !playback) return false;
+  return !playback.playing && !watchNeedsSeek(playback.position || 0, stall.heldFrom);
 }
 
 function activityParticipants(run) {
@@ -607,6 +658,7 @@ if (typeof module !== "undefined" && module.exports) {
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
     newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
-    watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
+    watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
+    WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };
 }
