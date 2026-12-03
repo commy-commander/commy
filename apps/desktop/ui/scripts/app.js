@@ -838,7 +838,7 @@ function mockCanSetVoiceStatus(channel) {
   return channel.kind === "voice" && (!mock.plainMember || (channel.voice_user_ids || []).includes("me"));
 }
 
-async function mockInvoke(cmd, args = {}) {
+async function mockInvoke(cmd, args = {}, options = {}) {
   switch (cmd) {
     case "get_user": return mock.user;
     case "adopt_account_profile": return mock.user || null;
@@ -1318,6 +1318,8 @@ async function mockInvoke(cmd, args = {}) {
       if (mock.plexStream) return mock.plexStream;
       throw "Plex playback needs the desktop app";
     case "watch_sound":
+      if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, ...options.headers });
+      return null;
     case "watch_sound_stop": return null;
     case "plex_report":
     case "plex_stop": return null;
@@ -21000,6 +21002,7 @@ const PLEX_LOAD_WAIT_MS = 45000;
 const HLS_LIBRARY = "vendor/hls/hls.min.js";
 const WATCH_SOUND_WORKLET = "scripts/watch-sound-tap.js";
 const WATCH_SOUND_RATE = 48000;
+const WATCH_SOUND_LEAD_MS = 80;
 const WATCH_SOUND_RESUME_MS = 1500;
 const WATCH_SOUND_RETRY_MS = 10000;
 const HLS_TYPE = "application/vnd.apple.mpegurl";
@@ -22365,11 +22368,11 @@ function watchSoundWanted(video) {
     && activityUi.plex.key && !activityUi.plex.nativeHls && video && video.isConnected);
 }
 
-function sendWatchSound(samples, rate) {
+function sendWatchSound({ at, samples }, rate) {
   const sound = activityUi.sound;
   if (!sound || sound.video.paused || !state.voiceServer) return;
   invoke("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
-    headers: { "x-commy-rate": String(rate) },
+    headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(WATCH_SOUND_LEAD_MS) },
   }).catch(() => {});
 }
 
@@ -22392,7 +22395,9 @@ async function tapWatchSound(video) {
     const source = context.createMediaElementSource(video);
     const tap = new AudioWorkletNode(context, "watch-sound-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
     tap.port.onmessage = event => sendWatchSound(event.data, context.sampleRate);
-    source.connect(tap).connect(context.destination);
+    const lead = context.createDelay(1);
+    lead.delayTime.value = WATCH_SOUND_LEAD_MS / 1000;
+    source.connect(tap).connect(lead).connect(context.destination);
     activityUi.sound = { context, video };
     activityUi.soundTriedAt = 0;
     noteWatch("sound-on", context.sampleRate);

@@ -7,8 +7,13 @@ use std::sync::{Arc, Mutex};
 
 const SINK_CAPACITY: usize = 64;
 const I16_SCALE: f32 = 32768.0;
-pub const PROGRAM_MAX_SAMPLES: usize = SAMPLE_RATE as usize / 4;
-pub const PROGRAM_KEEP_SAMPLES: usize = SAMPLE_RATE as usize / 25;
+const MS: i64 = SAMPLE_RATE as i64 / 1000;
+pub const PROGRAM_LEAD_MAX_MS: u32 = 200;
+const PROGRAM_TRAVEL: i64 = 25 * MS;
+const PROGRAM_MIN_DEPTH: i64 = 10 * MS;
+const PROGRAM_SLACK: i64 = 15 * MS;
+const PROGRAM_LOST: i64 = 500 * MS;
+const PROGRAM_WATCH_BATCHES: u32 = 100;
 const FRAMES_PER_SECOND: u32 = SAMPLE_RATE / FRAME_SIZE as u32;
 const QUIET_RENDER: f32 = 1e-5;
 const HEARD_NEAR: f32 = 1e-4;
@@ -36,38 +41,99 @@ fn power(samples: &[f32]) -> f32 {
     samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32
 }
 
+#[derive(Default)]
+struct ProgramLine {
+    queue: VecDeque<f32>,
+    front: i64,
+    depth: i64,
+    placed: bool,
+    deepest: i64,
+    batches: u32,
+}
+
+impl ProgramLine {
+    fn place(&mut self, newest: i64) {
+        self.queue.clear();
+        self.front = newest - self.depth;
+        self.placed = true;
+        self.deepest = 0;
+        self.batches = 0;
+    }
+
+    fn shift(&mut self, by: i64) {
+        if by > 0 {
+            let dropped = (by as usize).min(self.queue.len());
+            self.queue.drain(..dropped);
+        } else {
+            for _ in 0..-by {
+                self.queue.push_front(0.0);
+            }
+        }
+        self.front += by;
+    }
+
+    fn settle(&mut self, waiting: i64) {
+        self.deepest = self.deepest.max(waiting);
+        self.batches += 1;
+        if self.batches < PROGRAM_WATCH_BATCHES {
+            return;
+        }
+        let off = self.deepest - self.depth;
+        if off.abs() > PROGRAM_SLACK {
+            self.shift(off);
+        }
+        self.deepest = 0;
+        self.batches = 0;
+    }
+
+    fn push(&mut self, at: i64, lead: i64, samples: &[f32]) {
+        let depth = (lead - PROGRAM_TRAVEL).max(PROGRAM_MIN_DEPTH);
+        let newest = at + samples.len() as i64;
+        if !self.placed || depth != self.depth || (newest - self.front - depth).abs() > PROGRAM_LOST {
+            self.depth = depth;
+            self.place(newest);
+        }
+        let end = self.front + self.queue.len() as i64;
+        for _ in end..at {
+            self.queue.push_back(0.0);
+        }
+        let known = (end - at).clamp(0, samples.len() as i64) as usize;
+        self.queue.extend(samples[known..].iter().map(|s| playable(*s)));
+        self.settle(newest - self.front);
+    }
+
+    fn pop(&mut self) -> f32 {
+        self.front += 1;
+        self.queue.pop_front().unwrap_or(0.0)
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct ProgramFeed {
-    queue: Arc<Mutex<VecDeque<f32>>>,
+    line: Arc<Mutex<ProgramLine>>,
 }
 
 impl ProgramFeed {
-    pub fn push(&self, samples: &[f32]) {
-        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        queue.extend(samples.iter().map(|s| playable(*s)));
-        if queue.len() > PROGRAM_MAX_SAMPLES {
-            let extra = queue.len() - PROGRAM_KEEP_SAMPLES;
-            queue.drain(..extra);
-        }
+    pub fn push(&self, at: i64, lead: i64, samples: &[f32]) {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).push(at, lead, samples);
     }
 
     pub fn clear(&self) {
-        self.queue.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        *self.line.lock().unwrap_or_else(|e| e.into_inner()) = ProgramLine::default();
     }
 
     pub fn queued(&self) -> usize {
-        self.queue.lock().unwrap_or_else(|e| e.into_inner()).len()
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).queue.len()
     }
 
     fn mixed_with(&self, pcm: &[i16]) -> Vec<i16> {
-        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        if queue.is_empty() {
+        let mut line = self.line.lock().unwrap_or_else(|e| e.into_inner());
+        if !line.placed {
             return pcm.to_vec();
         }
         pcm.iter()
             .map(|voice| {
-                let program = queue.pop_front().unwrap_or(0.0);
-                let sum = f32::from(*voice) + program * I16_SCALE;
+                let sum = f32::from(*voice) + line.pop() * I16_SCALE;
                 sum.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
             })
             .collect()
@@ -223,19 +289,88 @@ fn playable(sample: f32) -> f32 {
 mod tests {
     use super::*;
 
+    const LEAD: i64 = 80 * MS;
+    const BATCH: usize = 960;
+
+    fn marked(at: i64, len: usize) -> Vec<f32> {
+        (0..len as i64).map(|i| ((at + i) % 1000 + 1) as f32 / 2000.0).collect()
+    }
+
+    fn heard(line: &mut ProgramLine, count: usize) -> Vec<(i64, f32)> {
+        (0..count).map(|_| (line.front, line.pop())).collect()
+    }
+
+    fn on_the_mark(heard: &[(i64, f32)]) -> bool {
+        heard.iter().all(|(at, sample)| *sample == 0.0 || *sample == marked(*at, 1)[0])
+    }
+
     #[test]
-    fn the_movie_rides_along_with_what_the_speakers_play() {
+    fn the_copy_of_the_movie_is_read_a_fixed_time_after_it_was_tapped() {
+        let mut line = ProgramLine::default();
+        line.push(0, LEAD, &marked(0, BATCH));
+        assert_eq!(line.front, BATCH as i64 - (LEAD - PROGRAM_TRAVEL));
+        let mut all = Vec::new();
+        for batch in 1..50 {
+            all.extend(heard(&mut line, BATCH));
+            line.push(batch * BATCH as i64, LEAD, &marked(batch * BATCH as i64, BATCH));
+        }
+        assert!(on_the_mark(&all));
+        let silent = all.iter().filter(|(at, sample)| *at >= 0 && *sample == 0.0).count();
+        assert_eq!(silent, 0, "every tapped sample is read at its own place");
+    }
+
+    #[test]
+    fn a_late_piece_is_dropped_instead_of_pushing_the_rest_of_the_movie_back() {
+        let mut line = ProgramLine::default();
+        line.push(0, LEAD, &marked(0, BATCH));
+        let mut all = heard(&mut line, 6 * BATCH);
+        line.push(BATCH as i64, LEAD, &marked(BATCH as i64, BATCH));
+        line.push(7 * BATCH as i64, LEAD, &marked(7 * BATCH as i64, BATCH));
+        line.push(6 * BATCH as i64, LEAD, &marked(6 * BATCH as i64, BATCH));
+        all.extend(heard(&mut line, 4 * BATCH));
+        assert!(on_the_mark(&all), "what is read still sits at its own place");
+        let read = |at: i64| all.iter().find(|(place, _)| *place == at).map(|(_, sample)| *sample);
+        assert_eq!(read(BATCH as i64 + 5), Some(0.0), "the piece that came too late stays silent");
+        assert_eq!(read(6 * BATCH as i64 + 5), Some(0.0), "and so does one that arrives out of order");
+        assert_eq!(read(7 * BATCH as i64 + 5), Some(marked(7 * BATCH as i64 + 5, 1)[0]));
+    }
+
+    #[test]
+    fn the_copy_is_moved_back_into_place_when_it_keeps_arriving_early_or_the_movie_restarts() {
+        let mut line = ProgramLine::default();
+        line.push(0, LEAD, &marked(0, BATCH));
+        let early = 30 * MS;
+        let mut at = BATCH as i64;
+        for _ in 0..2 * PROGRAM_WATCH_BATCHES {
+            heard(&mut line, BATCH);
+            line.push(at + early, LEAD, &marked(at + early, BATCH));
+            at += BATCH as i64;
+        }
+        let waiting = at + early - line.front;
+        assert!((waiting - (LEAD - PROGRAM_TRAVEL)).abs() <= BATCH as i64, "it waits {waiting} samples");
+        line.push(0, LEAD, &marked(0, BATCH));
+        assert_eq!(line.front, BATCH as i64 - (LEAD - PROGRAM_TRAVEL));
+    }
+
+    #[test]
+    fn the_movie_rides_along_with_what_the_speakers_play_and_loud_sums_stay_in_range() {
         let inbox = FarEndInbox::new();
         let sink = inbox.sink();
-        inbox.program().push(&vec![0.25; FRAME_SIZE + 10]);
         assert!(sink.push(&vec![1000; FRAME_SIZE]));
+        assert_eq!(inbox.rx.try_recv().unwrap(), vec![1000; FRAME_SIZE]);
+        let depth = (LEAD - PROGRAM_TRAVEL) as usize;
+        inbox.program().push(0, LEAD, &vec![0.25; depth + 10]);
+        assert_eq!(inbox.program().queued(), depth);
         assert!(sink.push(&vec![1000; FRAME_SIZE]));
-        let first = inbox.rx.try_recv().unwrap();
-        let second = inbox.rx.try_recv().unwrap();
-        assert!(first.iter().all(|s| *s == 1000 + 8192));
-        assert!(second[..10].iter().all(|s| *s == 1000 + 8192));
-        assert!(second[10..].iter().all(|s| *s == 1000));
-        assert_eq!(inbox.program().queued(), 0);
+        assert!(inbox.rx.try_recv().unwrap().iter().all(|s| *s == 1000 + 8192));
+        inbox.program().clear();
+        inbox.program().push(0, PROGRAM_TRAVEL, &[0.5; 3 * FRAME_SIZE]);
+        inbox.program().push(3 * FRAME_SIZE as i64, PROGRAM_TRAVEL, &[1.0, -1.0, f32::NAN, 0.0]);
+        let feed = inbox.program();
+        feed.mixed_with(&vec![0; 3 * FRAME_SIZE - PROGRAM_MIN_DEPTH as usize + 4]);
+        assert_eq!(feed.mixed_with(&[i16::MAX, i16::MIN, 5, 7]), vec![i16::MAX, i16::MIN, 5, 7]);
+        feed.clear();
+        assert_eq!(feed.mixed_with(&[3]), vec![3]);
     }
 
     #[test]
@@ -315,18 +450,6 @@ mod tests {
         let near: f32 = heard.iter().map(|(n, _)| n).sum();
         let kept: f32 = heard.iter().map(|(_, o)| o).sum();
         assert!(kept > near * 0.25, "speech kept {kept} of {near}");
-    }
-
-    #[test]
-    fn a_movie_that_runs_ahead_is_trimmed_and_loud_sums_stay_in_range() {
-        let feed = ProgramFeed::default();
-        feed.push(&vec![0.1; PROGRAM_MAX_SAMPLES + 1]);
-        assert_eq!(feed.queued(), PROGRAM_KEEP_SAMPLES);
-        feed.clear();
-        feed.push(&[1.0, -1.0, f32::NAN]);
-        let mixed = feed.mixed_with(&[i16::MAX, i16::MIN, 5, 7]);
-        assert_eq!(mixed, vec![i16::MAX, i16::MIN, 5, 7]);
-        assert_eq!(feed.mixed_with(&[3]), vec![3]);
     }
 
     struct Lcg(u64);
@@ -447,6 +570,104 @@ mod tests {
 
     fn silent(_: usize) -> f32 {
         0.0
+    }
+
+    fn movie(n: i64) -> f32 {
+        if n < 0 {
+            return 0.0;
+        }
+        0.6 * voice(n as usize, 150.0, 0.9) + 0.4 * voice(n as usize + 7000, 330.0, 1.7)
+    }
+
+    struct Watching {
+        feed: ProgramFeed,
+        web_out: i64,
+        app_out: i64,
+        travel: fn(i64) -> i64,
+        sent: i64,
+        talking: bool,
+    }
+
+    impl Watching {
+        fn on_a_phone_speaker(travel: fn(i64) -> i64) -> Self {
+            Self { feed: ProgramFeed::default(), web_out: 30 * MS, app_out: 20 * MS, travel, sent: 0, talking: false }
+        }
+
+        fn deliver(&mut self, now: i64) {
+            while (self.sent + 1) * BATCH as i64 + (self.travel)(self.sent) <= now {
+                let at = self.sent * BATCH as i64;
+                let piece: Vec<f32> = (0..BATCH as i64).map(|i| movie(at + i)).collect();
+                self.feed.push(at, LEAD, &piece);
+                self.sent += 1;
+            }
+        }
+
+        fn removed_db(&mut self, room: &mut Room, aec: &mut EchoCanceller, frames: std::ops::Range<usize>) -> f64 {
+            let mut echo = 0.0;
+            let mut left = 0.0;
+            for frame in frames {
+                let now = (frame * FRAME_SIZE) as i64;
+                self.deliver(now);
+                let voices = if self.talking { far_frame(frame) } else { vec![0; FRAME_SIZE] };
+                aec.push_far_end(&self.feed.mixed_with(&voices));
+                room.played.extend((0..FRAME_SIZE as i64).map(|i| {
+                    let n = now + i;
+                    let voice = if self.talking && n >= self.app_out { their_voice((n - self.app_out) as usize) } else { 0.0 };
+                    voice + movie(n - LEAD - self.web_out)
+                }));
+                let mic = room.mic(frame, silent);
+                let mut out = vec![0.0; FRAME_SIZE];
+                aec.process(&mic, &mut out);
+                echo += power(&mic);
+                left += power(&out);
+            }
+            db(echo / left)
+        }
+    }
+
+    fn mic_close_to_the_speaker() -> Room {
+        let mut room = Room::speakers();
+        room.delay = (20 * MS) as f64;
+        room
+    }
+
+    fn steady(_: i64) -> i64 {
+        5 * MS
+    }
+
+    fn bumpy(piece: i64) -> i64 {
+        (5 + (piece * 37) % 45) * MS
+    }
+
+    #[test]
+    fn the_movie_from_the_speaker_is_removed_when_its_copy_arrives_on_a_steady_road() {
+        let mut room = mic_close_to_the_speaker();
+        let mut aec = EchoCanceller::new();
+        let mut watching = Watching::on_a_phone_speaker(steady);
+        watching.removed_db(&mut room, &mut aec, 0..500);
+        let removed = watching.removed_db(&mut room, &mut aec, 500..2500);
+        assert!(removed > 30.0, "removed {removed:.1} dB");
+    }
+
+    #[test]
+    fn the_movie_is_still_removed_when_its_copy_arrives_in_fits_and_starts() {
+        let mut room = mic_close_to_the_speaker();
+        let mut aec = EchoCanceller::new();
+        let mut watching = Watching::on_a_phone_speaker(bumpy);
+        watching.removed_db(&mut room, &mut aec, 0..500);
+        let removed = watching.removed_db(&mut room, &mut aec, 500..2500);
+        assert!(removed > 25.0, "removed {removed:.1} dB");
+    }
+
+    #[test]
+    fn the_movie_and_the_voices_are_removed_together() {
+        let mut room = mic_close_to_the_speaker();
+        let mut aec = EchoCanceller::new();
+        let mut watching = Watching::on_a_phone_speaker(bumpy);
+        watching.talking = true;
+        watching.removed_db(&mut room, &mut aec, 0..500);
+        let removed = watching.removed_db(&mut room, &mut aec, 500..2500);
+        assert!(removed > 25.0, "removed {removed:.1} dB");
     }
 
     #[test]

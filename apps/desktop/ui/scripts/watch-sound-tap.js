@@ -5,6 +5,7 @@ class WatchSoundTap extends AudioWorkletProcessor {
     super();
     this.batch = new Float32Array(WATCH_SOUND_BATCH);
     this.filled = 0;
+    this.at = 0;
   }
 
   process(inputs, outputs) {
@@ -14,15 +15,19 @@ class WatchSoundTap extends AudioWorkletProcessor {
       const from = input[channel] || input[0];
       if (from) output[channel].set(from);
     }
-    if (!input.length) return true;
+    if (!input.length) {
+      this.filled = 0;
+      return true;
+    }
     const frames = input[0].length;
     for (let i = 0; i < frames; i++) {
       let sum = 0;
       for (let channel = 0; channel < input.length; channel++) sum += input[channel][i];
+      if (this.filled === 0) this.at = currentFrame + i;
       this.batch[this.filled++] = sum / input.length;
       if (this.filled === WATCH_SOUND_BATCH) {
         const full = this.batch;
-        this.port.postMessage(full, [full.buffer]);
+        this.port.postMessage({ at: this.at, samples: full }, [full.buffer]);
         this.batch = new Float32Array(WATCH_SOUND_BATCH);
         this.filled = 0;
       }

@@ -7,7 +7,7 @@ const registered = {};
 globalThis.AudioWorkletProcessor = class {
   constructor() {
     this.sent = [];
-    this.port = { postMessage: batch => this.sent.push(Array.from(batch)) };
+    this.port = { postMessage: piece => this.sent.push({ at: piece.at, samples: Array.from(piece.samples) }) };
   }
 };
 globalThis.registerProcessor = (name, made) => { registered[name] = made; };
@@ -15,10 +15,18 @@ require("../scripts/watch-sound-tap.js");
 
 const block = (value, frames = 128) => new Float32Array(frames).fill(value);
 
+function run(tap, inputs, out, blocks, from = 0) {
+  for (let i = 0; i < blocks; i++) {
+    globalThis.currentFrame = from + i * 128;
+    tap.process(inputs, [out]);
+  }
+}
+
 test("the movie plays on unchanged while a mono copy is collected", () => {
   const Tap = registered["watch-sound-tap"];
   assert.ok(Tap);
   const tap = new Tap();
+  globalThis.currentFrame = 0;
   const left = block(0.5);
   const right = block(-0.1);
   const out = [new Float32Array(128), new Float32Array(128)];
@@ -32,17 +40,31 @@ test("a copy goes out every 20 ms of sound at 48 kHz", () => {
   const Tap = registered["watch-sound-tap"];
   const tap = new Tap();
   const out = [new Float32Array(128), new Float32Array(128)];
-  for (let i = 0; i < 8; i++) tap.process([[block(0.25), block(0.75)]], [out]);
+  run(tap, [[block(0.25), block(0.75)]], out, 8);
   assert.equal(tap.sent.length, 1);
-  assert.equal(tap.sent[0].length, 960);
-  assert.ok(tap.sent[0].every(sample => sample === 0.5));
+  assert.equal(tap.sent[0].samples.length, 960);
+  assert.ok(tap.sent[0].samples.every(sample => sample === 0.5));
   assert.equal(tap.filled, 8 * 128 - 960);
+});
+
+test("each copy says where on the sound clock it starts, and a pause starts a fresh one", () => {
+  const Tap = registered["watch-sound-tap"];
+  const tap = new Tap();
+  const out = [new Float32Array(128), new Float32Array(128)];
+  run(tap, [[block(0.25)]], out, 16, 4800);
+  assert.deepEqual(tap.sent.map(piece => piece.at), [4800, 4800 + 960]);
+  globalThis.currentFrame = 4800 + 16 * 128;
+  tap.process([], [out]);
+  assert.equal(tap.filled, 0);
+  run(tap, [[block(0.25)]], out, 8, 96000);
+  assert.equal(tap.sent[2].at, 96000);
 });
 
 test("a mono movie fills both speakers and silence sends nothing", () => {
   const Tap = registered["watch-sound-tap"];
   const tap = new Tap();
   const out = [new Float32Array(128), new Float32Array(128)];
+  globalThis.currentFrame = 0;
   tap.process([[block(0.2)]], [out]);
   assert.deepEqual(Array.from(out[1]), Array.from(block(0.2)));
   assert.equal(tap.process([[]], [out]), true);
