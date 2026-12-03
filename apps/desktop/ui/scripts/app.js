@@ -21232,6 +21232,7 @@ const activityUi = {
   queueing: false,
   pinnedRoom: null,
   enteredRoom: null,
+  pauseCheck: null,
   next: null,
   triviaDeck: null,
   quiz: null,
@@ -23683,7 +23684,7 @@ function syncActivityVideo(follow = false) {
     now,
   });
   const seek = step === "seek" || step === "jump";
-  const play = run.playback.playing && video.paused;
+  const play = run.playback.playing && video.paused && !activityUi.pauseCheck;
   const pause = !run.playback.playing && !video.paused && !holding;
   if (seek || play || pause) activityUi.settling = performance.now() + ACTIVITY_REMOTE_SETTLE_MS;
   if (step === "jump") activityUi.videoJumpAt = now;
@@ -23933,7 +23934,8 @@ function onActivityVideoChange(event) {
   if (!runPlaysMedia(run) || performance.now() < activityUi.settling) return;
   if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
   if (kind === "pause" && !video.ended && watchHearsInterruptions()) {
-    setTimeout(() => sharePauseUnlessInterrupted(video), WATCH_INTERRUPT_CHECK_MS);
+    clearTimeout(activityUi.pauseCheck);
+    activityUi.pauseCheck = setTimeout(() => sharePauseUnlessInterrupted(video), WATCH_INTERRUPT_CHECK_MS);
     return;
   }
   shareVideoPlayback(run, video);
@@ -23954,6 +23956,7 @@ function watchSoundIsInterrupted() {
 }
 
 function sharePauseUnlessInterrupted(video) {
+  activityUi.pauseCheck = null;
   const run = activityUi.run;
   if (!runPlaysMedia(run) || video !== $("activity-video") || !run.playback.playing) return;
   if (!isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;

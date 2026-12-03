@@ -223,16 +223,16 @@ test("a phone whose sound is interrupted pauses only its own video, and a pause 
     await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 0.3);
     await settle(page, 500);
     await pauseByItself(page);
-    await settle(page, 700);
-    const spared = await player(page);
-    assert.equal(spared.playing, true, "the room keeps playing");
-    assert.equal(await page.evaluate(() => activityUi.trace.some(row => row.name === "interrupted")), true, "the report notes the interruption");
+    assert.equal(await page.evaluate(() => document.getElementById("activity-video").paused), true);
+    await page.waitForFunction(() => activityUi.trace.some(row => row.name === "interrupted"), null, { timeout: 5000 });
+    assert.equal((await player(page)).playing, true, "the room keeps playing");
     await page.waitForFunction(() => !document.getElementById("activity-video").paused, null, { timeout: 5000 });
     assert.equal((await player(page)).playing, true, "the video joins back in by itself");
 
     await page.evaluate(() => { window.watchStallSession.state = "active"; });
     await settle(page, 500);
     await pauseByItself(page);
+    await page.waitForFunction(() => !activityUi.run.playback.playing, null, { timeout: 5000 });
     await settle(page, 700);
     const paused = await player(page);
     assert.equal(paused.playing, false, "an ordinary pause is still for everyone");
