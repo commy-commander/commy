@@ -9,3 +9,4 @@ ffb2474b1e1f06fabe7ab6209b11d5fd80a11ea9:crates/commy-sync-server/src/apns.rs:pr
 a6d61181b97715a5e9fe433dde0a0ebac93ba946:apps/installer/src/release.rs:generic-api-key:16
 0c5515544e3234ce284750d77c17c3ff78cbe7c4:deploy/relay-tools/test/guests.test.mjs:generic-api-key:24
 0c5515544e3234ce284750d77c17c3ff78cbe7c4:deploy/relay-tools/test/guests.test.mjs:generic-api-key:25
+5c81cd5cd1ad3b90edf734695b3d1b07722c87a0:apps/desktop/ui/layout-tests/reach-partner.test.mjs:generic-api-key:126

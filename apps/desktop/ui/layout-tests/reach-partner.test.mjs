@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { serveUi } from "./serve.mjs";
 import { FEATURES, runsOn } from "./ux-bench/features.mjs";
 import { LAYOUTS, openOn } from "./ux-bench/layouts.mjs";
-import { alertsMatching, mockNames, signInAccount, walk, watchAlerts } from "./ux-bench/reach.mjs";
+import { alertsMatching, mockNames, signInAccount, totpCode, walk, watchAlerts } from "./ux-bench/reach.mjs";
 
 let ui;
 let browser;
@@ -105,7 +105,8 @@ test("unread checks find the unread mark on a server and pass where there is non
 
 test("signing in again uses the bench account from the environment, and a device can be closed and opened again", async () => {
   assert.equal(signInAccount({}), null);
-  assert.deepEqual(signInAccount({ BENCH_SIGNIN_EMAIL: "x@example.test", BENCH_SIGNIN_PASSWORD: "pw" }), { email: "x@example.test", password: "pw" });
+  assert.deepEqual(signInAccount({ BENCH_SIGNIN_EMAIL: "x@example.test", BENCH_SIGNIN_PASSWORD: "pw" }), { email: "x@example.test", password: "pw", totp: null });
+  assert.equal(signInAccount({ BENCH_SIGNIN_EMAIL: "x@example.test", BENCH_SIGNIN_PASSWORD: "pw", BENCH_SIGNIN_TOTP_SECRET: "GEZD" }).totp, "GEZD");
   const main = await openOn(browser, ui.url, LAYOUTS.iphone);
   const names = await mockNames(main, "Reach Test");
   let opened = 0;
@@ -119,4 +120,12 @@ test("signing in again uses the bench account from the environment, and a device
   assert.equal((await walk(main, LAYOUTS.iphone, [{ signIn: true }], names)).kind, "no-account");
   if (saved.email) process.env.BENCH_SIGNIN_EMAIL = saved.email;
   await main.context().close();
+});
+
+test("the two-step code matches the standard test values", () => {
+  const rfcSeed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  assert.equal(totpCode(rfcSeed, 59000), "287082");
+  assert.equal(totpCode(rfcSeed, 1111111109000), "081804");
+  assert.equal(totpCode("gezd gnbv gy3t qojq gezd gnbv gy3t qojq", 1234567890000), "005924");
+  assert.throws(() => totpCode("not base32!"));
 });

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { markByName, shownNames, textOnScreen } from "./reach-find.mjs";
 import { STARTS, fill, stepsFor } from "./features.mjs";
 import { centerOf, realTap } from "./touch.mjs";
@@ -110,7 +111,24 @@ export function songWav(seconds = 3, rate = 8000) {
 }
 
 export function signInAccount(env = process.env) {
-  return env.BENCH_SIGNIN_EMAIL && env.BENCH_SIGNIN_PASSWORD ? { email: env.BENCH_SIGNIN_EMAIL, password: env.BENCH_SIGNIN_PASSWORD } : null;
+  if (!env.BENCH_SIGNIN_EMAIL || !env.BENCH_SIGNIN_PASSWORD) return null;
+  return { email: env.BENCH_SIGNIN_EMAIL, password: env.BENCH_SIGNIN_PASSWORD, totp: env.BENCH_SIGNIN_TOTP_SECRET || null };
+}
+
+export function totpCode(secret, now = Date.now()) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const letter of secret.replace(/[\s=-]/g, "").toUpperCase()) {
+    const value = alphabet.indexOf(letter);
+    if (value < 0) throw new Error("the two-step secret is not base32");
+    bits += value.toString(2).padStart(5, "0");
+  }
+  const key = Buffer.from((bits.match(/.{8}/g) || []).map(byte => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / 30000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const at = mac[mac.length - 1] & 15;
+  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1000000).padStart(6, "0");
 }
 
 export async function watchAlerts(page) {
@@ -196,10 +214,23 @@ async function signInHere(page) {
   await email.fill(who.email);
   await page.locator("#signin-password").fill(who.password);
   await page.locator("#signin-submit").click();
+  const signedIn = () => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && !document.querySelector("#modal-signin:not(.hidden)");
+  const codeStep = page.locator("#signin-code-step");
   try {
-    await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && !document.querySelector("#modal-signin:not(.hidden)"), null, { timeout: 180000 });
+    await page.waitForFunction(() => (typeof state !== "undefined" && state.user && Array.isArray(state.servers) && !document.querySelector("#modal-signin:not(.hidden)")) || document.querySelector("#signin-code-step:not(.hidden)"), null, { timeout: 180000 });
   } catch {
-    return (await page.locator("#signin-check").isVisible().catch(() => false)) ? "needs-code" : "not-signed-in";
+    return "not-signed-in";
+  }
+  if (await codeStep.isVisible().catch(() => false)) {
+    if (!who.totp) return "needs-code";
+    if (Date.now() % 30000 > 25000) await page.waitForTimeout(30000 - (Date.now() % 30000) + 500);
+    await page.locator("#signin-code-input").fill(totpCode(who.totp));
+    await page.locator("#signin-code-go").click();
+    try {
+      await page.waitForFunction(signedIn, null, { timeout: 180000 });
+    } catch {
+      return "code-refused";
+    }
   }
   await page.waitForTimeout(1500);
   const notice = page.locator("#privacy-notice-done");

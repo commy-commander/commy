@@ -88,7 +88,8 @@ const KIND_TEXT = {
   "not-unread": "no unread mark showed",
   "no-account": "no bench account to sign in with (BENCH_SIGNIN_EMAIL, BENCH_SIGNIN_PASSWORD)",
   "no-sign-in-form": "the sign-in form did not show",
-  "needs-code": "sign-in asked for a code",
+  "needs-code": "sign-in asked for a two-step code and BENCH_SIGNIN_TOTP_SECRET is not set",
+  "code-refused": "sign-in did not finish after the two-step code",
   "not-signed-in": "sign-in did not finish",
 };
 
