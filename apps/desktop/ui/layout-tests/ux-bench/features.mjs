@@ -28,6 +28,7 @@ const LISTEN = link => [{ tap: "Listen together" }, { tap: "Song link" }, { type
 const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap: "Send", optional: true }, { see: "reach-song.wav", within: 15000 }];
 const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
+const WATCH_LINK_PHONE = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }];
 const TURN_ON = [{ tap: "Activities are off" }, { see: "Watch together" }];
 const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
 const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON];
@@ -70,7 +71,7 @@ export const FEATURES = [
     prs: [607, 615, 630, 632],
     about: "Make a Watch together activity channel from Create Channel, open it and start a video in it",
     start: "new-server",
-    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { wait: 3500 }, { tap: "Pick a video" }, { tap: "YouTube" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }],
+    phone: [...PHONE_MENU, { tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { wait: 3500 }, { tap: "Pick a video" }, { tap: "YouTube" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }],
     wide: [{ tap: "Create Channel" }, { tap: "Activity" }, { see: "Plex" }, { tap: "Watch together" }, { tap: "Channel Name" }, { type: "movie-night" }, { tap: "Create Channel" }, { tap: "movie-night" }, { tap: "Pick a video" }, { tap: "YouTube" }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }],
   },
   {
@@ -94,7 +95,7 @@ export const FEATURES = [
     prs: [583, 630],
     about: "As the owner of a new server, turn Activities on from a voice channel and start Watch together with a link",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE],
     wide: [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
   },
   {
@@ -102,7 +103,7 @@ export const FEATURES = [
     prs: [669],
     about: "While in a voice room, open Activities from the key next to the Bot Store and start Watch together with a link",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "Back, and stay in the room" }, { tap: "{server}" }, { see: "Bot Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "Back, and stay in the room" }, { tap: "{server}" }, { see: "Bot Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE],
     wide: [{ tap: "General" }, { wait: 2500 }, { see: "Bot Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
   },
   {
@@ -160,7 +161,7 @@ export const FEATURES = [
     prs: [684],
     about: "Share a YouTube link in chat, then pick it from the Shared row on the YouTube tab of Watch together and start it",
     start: "new-server",
-    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
+    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "Playback settings" }],
     wide: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
   },
   {
@@ -169,7 +170,7 @@ export const FEATURES = [
     about: "Watch together full screen with the phone turned sideways",
     start: "new-server",
     only: ["phone"],
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK, { turn: "sideways" }, { see: "End" }, { turn: "upright" }],
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, { turn: "sideways" }, { see: "Playback settings" }, { turn: "upright" }, { see: "Playback settings" }],
   },
   {
     id: "dm-call-video",
@@ -184,7 +185,7 @@ export const FEATURES = [
     prs: [608, 631],
     about: "Start Watch together with a link in a one-on-one call",
     start: "dm-call",
-    phone: [{ tap: "More" }, { tap: "Activities" }, { see: "Watch together" }, ...WATCH_LINK],
+    phone: [{ tap: "More" }, { tap: "Activities" }, { see: "Watch together" }, ...WATCH_LINK_PHONE],
     wide: [{ tap: "Activities" }, { see: "Watch together" }, ...WATCH_LINK],
   },
   {
