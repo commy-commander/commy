@@ -25,11 +25,13 @@ static ROUTE_HEARD: Mutex<Option<RouteHeard>> = Mutex::new(None);
 static ROUTE_WATCH: Once = Once::new();
 
 fn voice_options(speaker: bool) -> AVAudioSessionCategoryOptions {
-    let headsets = AVAudioSessionCategoryOptions::AllowBluetoothHFP | AVAudioSessionCategoryOptions::AllowBluetoothA2DP;
+    let shared = AVAudioSessionCategoryOptions::MixWithOthers
+        | AVAudioSessionCategoryOptions::AllowBluetoothHFP
+        | AVAudioSessionCategoryOptions::AllowBluetoothA2DP;
     if speaker {
-        headsets | AVAudioSessionCategoryOptions::DefaultToSpeaker
+        shared | AVAudioSessionCategoryOptions::DefaultToSpeaker
     } else {
-        headsets
+        shared
     }
 }
 
