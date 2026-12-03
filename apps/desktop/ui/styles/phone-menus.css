@@ -1,7 +1,11 @@
 html[data-look="studio"][data-fit="slim"] #server-menu:not(.hidden),
 html[data-look="studio"][data-fit="slim"] #channel-menu:not(.hidden),
 html[data-look="studio"][data-fit="slim"] #fp-menu:not(.hidden),
-html[data-look="studio"][data-fit="slim"] #room-member-menu:not(.hidden) {
+html[data-look="studio"][data-fit="slim"] #room-member-menu:not(.hidden),
+html[data-look="studio"][data-fit="slim"] #server-menu.hidden,
+html[data-look="studio"][data-fit="slim"] #channel-menu.hidden,
+html[data-look="studio"][data-fit="slim"] #fp-menu.hidden,
+html[data-look="studio"][data-fit="slim"] #room-member-menu.hidden {
   left: 0 !important;
   right: 0;
   top: auto !important;
@@ -19,10 +23,18 @@ html[data-look="studio"][data-fit="slim"] #room-member-menu:not(.hidden) {
   box-shadow: 0 -24px 40px -10px rgb(var(--dark) / .8), 0 0 0 100vmax var(--scrim);
   overscroll-behavior: contain;
 }
+html[data-look="studio"][data-fit="slim"] #server-menu.hidden,
+html[data-look="studio"][data-fit="slim"] #channel-menu.hidden,
+html[data-look="studio"][data-fit="slim"] #fp-menu.hidden,
+html[data-look="studio"][data-fit="slim"] #room-member-menu.hidden { box-shadow: 0 -24px 40px -10px rgb(var(--dark) / .8), 0 0 0 100vmax transparent; }
 html[data-look="studio"][data-fit="slim"][data-fx="lite"] #server-menu:not(.hidden),
 html[data-look="studio"][data-fit="slim"][data-fx="lite"] #channel-menu:not(.hidden),
 html[data-look="studio"][data-fit="slim"][data-fx="lite"] #fp-menu:not(.hidden),
-html[data-look="studio"][data-fit="slim"][data-fx="lite"] #room-member-menu:not(.hidden) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-look="studio"][data-fit="slim"][data-fx="lite"] #room-member-menu:not(.hidden),
+html[data-look="studio"][data-fit="slim"][data-fx="lite"] #server-menu.hidden,
+html[data-look="studio"][data-fit="slim"][data-fx="lite"] #channel-menu.hidden,
+html[data-look="studio"][data-fit="slim"][data-fx="lite"] #fp-menu.hidden,
+html[data-look="studio"][data-fit="slim"][data-fx="lite"] #room-member-menu.hidden { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html[data-look="studio"][data-fit="slim"] #server-menu::before,
 html[data-look="studio"][data-fit="slim"] #channel-menu::before,
 html[data-look="studio"][data-fit="slim"] #fp-menu::before,

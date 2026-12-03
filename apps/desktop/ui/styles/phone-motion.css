@@ -115,7 +115,7 @@ html[data-look="studio"][data-fit="slim"] #lightbox.pt-dragging > #lightbox-img 
   html[data-look="studio"][data-fit="slim"] .modal-backdrop.hidden { opacity: 0; pointer-events: none; }
   html[data-look="studio"][data-fit="slim"] .modal-backdrop.hidden > .modal:not(.hidden) { translate: 0 100%; transition: translate 200ms var(--ease-out); }
   html[data-look="studio"][data-fit="slim"] :is(.pop-menu.ctx-menu, .emoji-pop, .member-card):not(.pt-dragging) { transition: translate 260ms var(--ease-settle), display 200ms allow-discrete; }
-  html[data-look="studio"][data-fit="slim"] :is(.pop-menu.ctx-menu, .emoji-pop, .member-card).hidden { translate: 0 calc(100% + 48px); pointer-events: none; transition: translate 200ms var(--ease-out), display 200ms allow-discrete; }
+  html[data-look="studio"][data-fit="slim"] :is(.pop-menu.ctx-menu, .emoji-pop, .member-card).hidden { translate: 0 calc(100% + 48px); pointer-events: none; transition: translate 200ms var(--ease-out), box-shadow 200ms var(--ease-out), display 200ms allow-discrete; }
   html[data-look="studio"][data-fit="slim"] .pt-voice-sheet:not(.pt-dragging) { transition: translate 260ms var(--ease-settle), display 200ms allow-discrete; }
   html[data-look="studio"][data-fit="slim"] .pt-room:not(.opts) ~ .pt-voice-sheet { translate: 0 calc(100% + 48px); pointer-events: none; transition: translate 200ms var(--ease-out), display 200ms allow-discrete; }
   html[data-look="studio"][data-fit="slim"] :is(.pt-voice-scrim, .app > .pt-scrim) { position: fixed; inset: 0; z-index: 6; background: var(--scrim); transition: opacity 200ms var(--ease-out), display 200ms allow-discrete; }
