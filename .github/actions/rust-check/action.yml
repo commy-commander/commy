@@ -33,9 +33,9 @@ runs:
     - name: cargo check
       if: runner.os != 'Linux'
       shell: bash
-      run: cargo check --workspace --all-targets --locked
+      run: bash .github/actions/rust-check/cargo-retry.sh check --workspace --all-targets --locked
 
     - name: cargo test
       if: runner.os == 'Linux'
       shell: bash
-      run: cargo test --workspace --locked
+      run: bash .github/actions/rust-check/cargo-retry.sh test --workspace --locked
