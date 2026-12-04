@@ -1,6 +1,7 @@
 const FILE_BACKUP_TOUR = {
   smallServerMembers: 10,
   snoozeMs: 7 * 24 * 60 * 60 * 1000,
+  newAccountMs: 24 * 60 * 60 * 1000,
   storageKey: "commy.fileBackupTour",
   prefKey: "tips.fileBackupTour",
   guidePage: "fileBackup",
@@ -42,6 +43,11 @@ function saveFileBackupTourMemory(storage, memory) {
   } catch {}
 }
 
+function brandNewAccount(user, now) {
+  const created = Date.parse((user && user.created_at) || "");
+  return !isNaN(created) && now - created < FILE_BACKUP_TOUR.newAccountMs;
+}
+
 function fileBackupTourDue(server, memory, now) {
   if (!server || server.group || !server.can_manage_file_storage || server.file_store) return false;
   if (!isSmallServer(server) || memory.never) return false;
@@ -80,6 +86,7 @@ if (typeof module !== "undefined" && module.exports) {
     FILE_BACKUP_TOUR_STEPS,
     humanMemberCount,
     isSmallServer,
+    brandNewAccount,
     fileBackupTourMemory,
     saveFileBackupTourMemory,
     fileBackupTourDue,

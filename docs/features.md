@@ -31,8 +31,10 @@
   on their own Cloudflare account so shared files load even while everyone
   who has them is offline ([apps/file-store](../apps/file-store/README.md)).
   Owners and admins of servers with fewer than ten people see a short
-  three-step explainer about it until they turn it on, tick "Don't show this
-  again", or choose See how it works in File Backup settings to see it again.
+  three-step explainer about it when they next sign in, until they turn it
+  on or tick "Don't show this again". Accounts less than a day old and
+  servers made or joined in the same session are left alone. See how it
+  works in File Backup settings opens it again.
 - **Message search.** Search a server by keyword, phrase, author, mention or
   channel, or your direct messages and groups, scoped to the conversation you
   are viewing or all of them. Search runs on your device over the history it

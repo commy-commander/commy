@@ -14762,6 +14762,7 @@ function openServerWelcome(step) {
 const rolePromptPending = new Set();
 
 async function enterJoinedServer(summary) {
+  holdFileBackupTour(summary.id);
   if (summary.waiting) {
     await refreshServers();
     return openJoinWait(summary.id);
@@ -28226,6 +28227,7 @@ function wireEvents() {
     save.disabled = true;
     try {
       const server = await invoke("create_server", { name, template });
+      holdFileBackupTour(server.id);
       hideModals();
       $("create-name-input").value = "";
       await refreshServers();
@@ -32838,8 +32840,13 @@ function fileBackupTourAllowedHere() {
   return IS_TAURI || new URLSearchParams(location.search).has("fileBackupTour");
 }
 
+function holdFileBackupTour(serverId) {
+  if (serverId) fileBackupTour.offered.add(serverId);
+}
+
 function offerFileBackupTour(server) {
   if (!fileBackupTourAllowedHere() || !fileBackupTour.ready || !server || fileBackupTour.offered.has(server.id) || fileBackupTourBusy()) return false;
+  if (brandNewAccount(account.user, Date.now())) return false;
   if (!fileBackupTourDue(server, fileBackupTourMemory(localStorage), Date.now())) return false;
   fileBackupTour.offered.add(server.id);
   openFileBackupTour(server, { reopened: false });

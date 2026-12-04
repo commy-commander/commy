@@ -10,7 +10,7 @@ const tour = require("../scripts/file-backup-tour.js");
 const { helpUrl } = require("../scripts/move-guide.js");
 const en = require("../scripts/locales/en.js");
 const {
-  FILE_BACKUP_TOUR, FILE_BACKUP_TOUR_STEPS, humanMemberCount, isSmallServer, fileBackupTourMemory, saveFileBackupTourMemory,
+  FILE_BACKUP_TOUR, FILE_BACKUP_TOUR_STEPS, humanMemberCount, isSmallServer, brandNewAccount, fileBackupTourMemory, saveFileBackupTourMemory,
   fileBackupTourDue, afterFileBackupTour, fileBackupTourPrefChange, fileBackupTourFromPrefs, fileBackupTourStep,
 } = tour;
 
@@ -121,4 +121,22 @@ test("the page has the explainer, its checkbox, and a way back in from File Back
   const page = html.slice(html.indexOf('data-page="file-storage"'));
   assert.ok(page.indexOf('id="file-backup-tour-open"') > 0 && page.indexOf('id="file-backup-tour-open"') < page.indexOf("</section>"));
   assert.ok(html.indexOf('src="scripts/file-backup-tour.js"') < html.indexOf('src="scripts/app.js"'));
+});
+
+test("an account made in the last day never sees it, so sign-up and a first server stay clear", () => {
+  assert.equal(brandNewAccount({ created_at: new Date(NOW - 60 * 1000).toISOString() }, NOW), true);
+  assert.equal(brandNewAccount({ created_at: new Date(NOW - DAY + 1000).toISOString() }, NOW), true);
+  assert.equal(brandNewAccount({ created_at: new Date(NOW - DAY - 1000).toISOString() }, NOW), false);
+  assert.equal(brandNewAccount({}, NOW), false);
+  assert.equal(brandNewAccount(null, NOW), false);
+});
+
+test("a server made or joined this session waits for the next sign-in", () => {
+  const app = readFileSync(join(ui, "scripts", "app.js"), "utf8");
+  const create = app.slice(app.indexOf('invoke("create_server"'));
+  assert.ok(create.indexOf("holdFileBackupTour(server.id)") < create.indexOf("selectServer(server.id)"));
+  const joined = app.slice(app.indexOf("async function enterJoinedServer"));
+  assert.ok(joined.indexOf("holdFileBackupTour(summary.id)") < joined.indexOf("selectServer(summary.id)"));
+  const offer = app.slice(app.indexOf("function offerFileBackupTour"));
+  assert.ok(offer.indexOf("brandNewAccount(account.user") < offer.indexOf("openFileBackupTour("));
 });
