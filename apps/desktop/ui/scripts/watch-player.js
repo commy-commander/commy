@@ -6,6 +6,8 @@ const WATCH_CHAT_ROWS = 30;
 const WATCH_SIDE_TABS = ["chat", "queue"];
 const WATCH_TRACE_ROWS = 240;
 const WATCH_INTERRUPT_CHECK_MS = 300;
+const WATCH_SOUND_LOUD = 0.001;
+const WATCH_SOUND_PROBLEM_CHARS = 60;
 const WATCH_INTERRUPT_WINDOW_MS = 30000;
 const WATCH_INTERRUPT_MAX = 3;
 const WATCH_HOLD_GRACE_MS = 3000;
@@ -188,6 +190,34 @@ function watchTraceText(rows, facts) {
   return [...facts, ...started, ...rows.map(row => watchTraceLine(row, since))].join("\n");
 }
 
+function watchSoundIsLoud(samples) {
+  for (let i = 0; i < samples.length; i += 1) {
+    if (Math.abs(samples[i]) > WATCH_SOUND_LOUD) return true;
+  }
+  return false;
+}
+
+function watchSoundSent() {
+  return { pieces: 0, loud: 0, refused: 0, problem: "" };
+}
+
+function watchSoundRefused(sent, problem) {
+  return { ...sent, refused: sent.refused + 1, problem: String(problem || "").slice(0, WATCH_SOUND_PROBLEM_CHARS) };
+}
+
+function watchSoundCopyWords(sent, arrived) {
+  if (!sent) return [];
+  const problem = sent.problem ? ` (${sent.problem})` : "";
+  const words = [`copy sent ${sent.pieces} with sound ${sent.loud} refused ${sent.refused}${problem}`];
+  if (!arrived) return words;
+  return [
+    ...words,
+    `copy arrived ${arrived.pieces} with sound ${arrived.sounding} late ${arrived.late} placed ${arrived.placed}`,
+    `copy ${arrived.aheadMs} ms ahead of ${arrived.depthMs} read ${Math.round(arrived.readMs / 1000)} s`,
+    `mic ${arrived.micDb} dB sent ${arrived.sentDb} dB while the video sounds`,
+  ];
+}
+
 function watchHoldSecondsLeft(since, now, holdMs) {
   return Math.max(1, Math.ceil((holdMs - (now - since)) / 1000));
 }
@@ -232,6 +262,7 @@ if (typeof module !== "undefined" && module.exports) {
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchShowsPicture, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
     WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
+    WATCH_SOUND_LOUD, watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords,
     WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };

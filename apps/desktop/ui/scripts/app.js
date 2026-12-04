@@ -1321,7 +1321,8 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       throw "Plex playback needs the desktop app";
     case "watch_sound":
       if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, ...options.headers });
-      return null;
+      mock.soundPieces = (mock.soundPieces || 0) + 1;
+      return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100 };
     case "watch_sound_stop": return null;
     case "plex_report":
     case "plex_stop": return null;
@@ -22588,9 +22589,15 @@ function watchSoundWanted(video) {
 function sendWatchSound({ at, samples }, rate) {
   const sound = activityUi.sound;
   if (!sound || sound.video.paused || !state.voiceServer) return;
+  sound.sent.pieces += 1;
+  if (watchSoundIsLoud(samples)) sound.sent.loud += 1;
   invoke("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
     headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(WATCH_SOUND_LEAD_MS) },
-  }).catch(() => {});
+  }).then(arrived => {
+    sound.arrived = arrived;
+  }).catch(problem => {
+    sound.sent = watchSoundRefused(sound.sent, problem);
+  });
 }
 
 async function tapWatchSound(video) {
@@ -22615,7 +22622,7 @@ async function tapWatchSound(video) {
     const lead = context.createDelay(1);
     lead.delayTime.value = WATCH_SOUND_LEAD_MS / 1000;
     source.connect(tap).connect(lead).connect(context.destination);
-    activityUi.sound = { context, video };
+    activityUi.sound = { context, video, sent: watchSoundSent(), arrived: null };
     activityUi.soundTriedAt = 0;
     noteWatch("sound-on", context.sampleRate);
   } catch (e) {
@@ -23907,6 +23914,7 @@ function watchReport() {
     `problem ${view.problem || "none"}`,
     `chunks ${view.chunks} added ${view.added}`,
     `sound ${watchSoundWord()}`,
+    ...watchSoundCopyWords(activityUi.sound && activityUi.sound.sent, activityUi.sound && activityUi.sound.arrived),
     `audio session ${watchAudioSessionWord()}`,
     `page ${document.visibilityState}`,
   ];

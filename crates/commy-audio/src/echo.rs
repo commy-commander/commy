@@ -14,6 +14,8 @@ const PROGRAM_MIN_DEPTH: i64 = 10 * MS;
 const PROGRAM_SLACK: i64 = 15 * MS;
 const PROGRAM_LOST: i64 = 500 * MS;
 const PROGRAM_WATCH_BATCHES: u32 = 100;
+const PROGRAM_SOUNDING: f32 = 1e-3;
+const PROGRAM_LEVEL_KEEP: f32 = 0.995;
 const FRAMES_PER_SECOND: u32 = SAMPLE_RATE / FRAME_SIZE as u32;
 const QUIET_RENDER: f32 = 1e-5;
 const HEARD_NEAR: f32 = 1e-4;
@@ -37,8 +39,25 @@ impl Watchdog {
     }
 }
 
-fn power(samples: &[f32]) -> f32 {
+pub(crate) fn power(samples: &[f32]) -> f32 {
     samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32
+}
+
+fn sounding(samples: &[f32]) -> bool {
+    samples.iter().any(|s| s.abs() > PROGRAM_SOUNDING)
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct ProgramCount {
+    pub pieces: u64,
+    pub sounding: u64,
+    pub late: u64,
+    pub placed: u32,
+    pub read: u64,
+    pub ahead: i64,
+    pub depth: i64,
+    pub mic_power: f32,
+    pub sent_power: f32,
 }
 
 #[derive(Default)]
@@ -49,6 +68,8 @@ struct ProgramLine {
     placed: bool,
     deepest: i64,
     batches: u32,
+    count: ProgramCount,
+    sounding_now: bool,
 }
 
 impl ProgramLine {
@@ -58,6 +79,7 @@ impl ProgramLine {
         self.placed = true;
         self.deepest = 0;
         self.batches = 0;
+        self.count.placed += 1;
     }
 
     fn shift(&mut self, by: i64) {
@@ -99,12 +121,31 @@ impl ProgramLine {
         }
         let known = (end - at).clamp(0, samples.len() as i64) as usize;
         self.queue.extend(samples[known..].iter().map(|s| playable(*s)));
+        self.note_piece(samples, known, newest - self.front);
         self.settle(newest - self.front);
+    }
+
+    fn note_piece(&mut self, samples: &[f32], known: usize, ahead: i64) {
+        self.count.pieces += 1;
+        self.count.sounding += u64::from(sounding(samples));
+        self.count.late += u64::from(known > 0);
+        self.count.ahead = ahead;
+        self.count.depth = self.depth;
     }
 
     fn pop(&mut self) -> f32 {
         self.front += 1;
+        self.count.read += 1;
         self.queue.pop_front().unwrap_or(0.0)
+    }
+
+    fn heard(&mut self, mic_power: f32, sent_power: f32) {
+        if !self.sounding_now || !mic_power.is_finite() || !sent_power.is_finite() {
+            return;
+        }
+        let fresh = 1.0 - PROGRAM_LEVEL_KEEP;
+        self.count.mic_power = self.count.mic_power * PROGRAM_LEVEL_KEEP + mic_power * fresh;
+        self.count.sent_power = self.count.sent_power * PROGRAM_LEVEL_KEEP + sent_power * fresh;
     }
 }
 
@@ -126,14 +167,25 @@ impl ProgramFeed {
         self.line.lock().unwrap_or_else(|e| e.into_inner()).queue.len()
     }
 
+    pub fn count(&self) -> ProgramCount {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).count
+    }
+
+    fn heard(&self, mic_power: f32, sent_power: f32) {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).heard(mic_power, sent_power);
+    }
+
     fn mixed_with(&self, pcm: &[i16]) -> Vec<i16> {
         let mut line = self.line.lock().unwrap_or_else(|e| e.into_inner());
         if !line.placed {
             return pcm.to_vec();
         }
+        let movie: Vec<f32> = pcm.iter().map(|_| line.pop()).collect();
+        line.sounding_now = sounding(&movie);
         pcm.iter()
-            .map(|voice| {
-                let sum = f32::from(*voice) + line.pop() * I16_SCALE;
+            .zip(movie)
+            .map(|(voice, movie)| {
+                let sum = f32::from(*voice) + movie * I16_SCALE;
                 sum.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
             })
             .collect()
@@ -192,6 +244,10 @@ impl FarEndInbox {
 
     pub fn discard(&self) {
         while self.rx.try_recv().is_ok() {}
+    }
+
+    pub fn heard(&self, mic_power: f32, sent_power: f32) {
+        self.program.heard(mic_power, sent_power);
     }
 }
 
@@ -350,6 +406,41 @@ mod tests {
         assert!((waiting - (LEAD - PROGRAM_TRAVEL)).abs() <= BATCH as i64, "it waits {waiting} samples");
         line.push(0, LEAD, &marked(0, BATCH));
         assert_eq!(line.front, BATCH as i64 - (LEAD - PROGRAM_TRAVEL));
+    }
+
+    #[test]
+    fn the_copy_is_counted_so_a_report_can_say_what_reached_the_echo_remover() {
+        let mut line = ProgramLine::default();
+        line.push(0, LEAD, &vec![0.0; BATCH]);
+        line.push(BATCH as i64, LEAD, &vec![0.5; BATCH]);
+        heard(&mut line, 5 * BATCH);
+        line.push(2 * BATCH as i64, LEAD, &vec![0.5; BATCH]);
+        let count = line.count;
+        assert_eq!((count.pieces, count.sounding, count.late, count.placed), (3, 2, 1, 1));
+        assert_eq!(count.read, 5 * BATCH as u64);
+        assert_eq!(count.depth, LEAD - PROGRAM_TRAVEL);
+        assert!(count.ahead < 0, "the last piece came after its place was read");
+    }
+
+    #[test]
+    fn the_mic_is_only_measured_while_the_movie_sounds() {
+        let feed = ProgramFeed::default();
+        feed.heard(0.25, 0.25);
+        assert_eq!(feed.count().mic_power, 0.0);
+        feed.push(0, LEAD, &vec![0.5; 4 * BATCH]);
+        for _ in 0..3 {
+            feed.mixed_with(&[0; FRAME_SIZE]);
+        }
+        for _ in 0..2000 {
+            feed.heard(0.25, 0.0025);
+        }
+        let count = feed.count();
+        assert!((count.mic_power - 0.25).abs() < 0.01 && (count.sent_power - 0.0025).abs() < 0.0001);
+        for _ in 0..40 {
+            feed.mixed_with(&[0; FRAME_SIZE]);
+        }
+        feed.heard(1.0, 1.0);
+        assert_eq!(feed.count(), ProgramCount { read: count.read + 40 * FRAME_SIZE as u64, ..count });
     }
 
     #[test]

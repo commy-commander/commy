@@ -167,6 +167,7 @@ impl VoiceProcessor {
                 self.far_end.drain_into(canceller);
                 let mut cleared = [0.0f32; FRAME_SIZE];
                 canceller.process(gained, &mut cleared);
+                self.far_end.heard(echo::power(gained), echo::power(&cleared));
                 gained.copy_from_slice(&cleared);
             }
             None => self.far_end.discard(),

@@ -65,6 +65,10 @@ test("each piece of a Plex video's sound is copied with its place on the sound c
     assert.ok(copies.every(copy => copy.bytes === PIECE * 4 && copy["x-commy-rate"] === "48000"));
     const graph = await page.evaluate(() => ({ state: activityUi.sound.context.state, playing: !document.getElementById("activity-video").paused }));
     assert.deepEqual(graph, { state: "running", playing: true });
+    const report = await page.evaluate(() => watchReport().split("\n"));
+    const [, sent, loud] = report.find(line => line.startsWith("copy sent ")).match(/^copy sent (\d+) with sound (\d+) refused 0$/);
+    assert.ok(Number(sent) >= 40 && Number(loud) >= 30, `the report counts the pieces that carry the video's sound: ${sent} ${loud}`);
+    assert.ok(report.some(line => /^copy arrived \d+ with sound \d+ late 0 placed 1$/.test(line)), "and what reached the echo remover");
     await settle(page, 200);
     assert.deepEqual(page.uiErrors, []);
   });

@@ -8,6 +8,7 @@ const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchShowsPicture, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
   WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
+  watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords,
   WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
@@ -290,4 +291,21 @@ test("a channel's activity tag never shows half a word in the desktop channel li
   assert.ok(studio.includes(`${pill}.activity-channel .voice-activity-pill { justify-content: center; width: 22px; padding: 0; }`));
   assert.ok(studio.includes(`${pill}.activity-channel .voice-activity-pill > span { display: none; }`));
   assert.doesNotMatch(studio, /voice-activity-pill \{[^}]*overflow: hidden/);
+});
+
+test("the report says what the copy of the video's sound carries and what became of it", () => {
+  assert.equal(watchSoundIsLoud(new Float32Array(960)), false);
+  assert.equal(watchSoundIsLoud(Float32Array.from([0, 0.0005, -0.2])), true);
+  assert.deepEqual(watchSoundCopyWords(null, null), []);
+  const sent = { ...watchSoundSent(), pieces: 500, loud: 0 };
+  assert.deepEqual(watchSoundCopyWords(sent, null), ["copy sent 500 with sound 0 refused 0"]);
+  const refused = watchSoundRefused(watchSoundRefused(sent, "expected the movie sound"), `${"x".repeat(80)}`);
+  assert.equal(watchSoundCopyWords(refused, null)[0], `copy sent 500 with sound 0 refused 2 (${"x".repeat(60)})`);
+  const arrived = { pieces: 498, sounding: 470, late: 3, placed: 1, readMs: 9960, aheadMs: 52, depthMs: 55, micDb: -31, sentDb: -62 };
+  assert.deepEqual(watchSoundCopyWords({ ...sent, loud: 471 }, arrived), [
+    "copy sent 500 with sound 471 refused 0",
+    "copy arrived 498 with sound 470 late 3 placed 1",
+    "copy 52 ms ahead of 55 read 10 s",
+    "mic -31 dB sent -62 dB while the video sounds",
+  ]);
 });
