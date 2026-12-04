@@ -110,7 +110,7 @@ test("speech audio from the app becomes samples at its rate, queued or starting 
 test("the built-in voices run in the browser like the desktop: same commands, engine and pack", () => {
   const app = read("apps", "desktop", "ui", "scripts", "app.js");
   for (const cmd of WEB_SPEECH_COMMANDS) {
-    assert.ok(app.includes(`invoke("${cmd}"`), cmd);
+    assert.ok(app.includes(`invoke("${cmd}"`) || app.includes(`invokeWithBytes("${cmd}"`), cmd);
     assert.equal(Object.prototype.hasOwnProperty.call(WEB_DEFAULTS, cmd), false, cmd);
   }
   const build = read("apps", "web", "build.mjs");

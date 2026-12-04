@@ -20,9 +20,7 @@ pub fn sound_output() -> bool {
 
 #[tauri::command]
 pub fn sound_play(app: tauri::State<'_, App>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected the sound".into());
-    };
+    let bytes = crate::ipc_bytes::body_bytes(request.body()).ok_or("expected the sound")?;
     if bytes.len() > MAX_SOUND_BYTES {
         return Err("the sound is too long".into());
     }
@@ -34,7 +32,7 @@ pub fn sound_play(app: tauri::State<'_, App>, request: tauri::ipc::Request<'_>) 
     {
         let mut mixer = mixer().source();
         mixer.set_volume(hearing.volume);
-        mixer.push(clip, &pcm_samples(bytes), rate, level);
+        mixer.push(clip, &pcm_samples(&bytes), rate, level);
     }
     mixer().open(hearing.device)
 }

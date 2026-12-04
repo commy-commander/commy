@@ -108,7 +108,7 @@ async function saveImageBytes(img, source) {
   const blob = await imageBlob(img.src);
   const name = imageSaveName(source.name, source.url, blob.type);
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  return invoke("save_image", bytes, { headers: { [IMAGE_NAME_HEADER]: encodeURIComponent(name) } });
+  return invokeWithBytes("save_image", bytes, { headers: { [IMAGE_NAME_HEADER]: encodeURIComponent(name) } });
 }
 
 async function saveChatImage(img) {

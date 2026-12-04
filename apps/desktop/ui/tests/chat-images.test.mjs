@@ -57,7 +57,7 @@ test("copying writes a png made from the picture, and falls back to its link", (
   assert.match(glue, /if \(source && source\.url\) copyText\(source\.url, "Copied the image link instead"\);/);
   assert.match(glue, /if \(source\.att && source\.att\.filename\) return saveAttachment\(source\.att\);/);
   assert.equal(IMAGE_NAME_HEADER, "x-commy-name");
-  assert.match(glue, /invoke\("save_image", bytes, \{ headers: \{ \[IMAGE_NAME_HEADER\]: encodeURIComponent\(name\) \} \}\)/);
+  assert.match(glue, /invokeWithBytes\("save_image", bytes, \{ headers: \{ \[IMAGE_NAME_HEADER\]: encodeURIComponent\(name\) \} \}\)/);
 });
 
 test("chat pictures are marked so menus can find them", () => {

@@ -2,6 +2,7 @@
 
 const IS_TAURI = Boolean(window.__TAURI__);
 const invoke = IS_TAURI ? window.__TAURI__.core.invoke : mockInvoke;
+const invokeWithBytes = (command, bytes, options) => invoke(command, bytesForInvoke(bytes, IS_TAURI && !inBrowserApp(), navigator.userAgent), options);
 const discoverState = { open: false, q: "", category: null, cursor: null, entries: [], busy: false, request: 0, host: "" };
 const discoveryState = { listing: null, dirty: false };
 
@@ -5515,7 +5516,7 @@ async function playOnOutput(url, level, sound) {
   const { samples, rate } = await decodedSound(url);
   if (sound.stopped || !samples.length) return;
   const clip = appSounds.next++;
-  await invoke("sound_play", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
+  await invokeWithBytes("sound_play", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
     headers: { "x-commy-rate": String(rate), "x-commy-level": String(level), "x-commy-clip": String(clip) },
   });
   if (sound.stopped) return invoke("sound_stop", { clip }).catch(() => {});
@@ -6332,7 +6333,7 @@ function piperFeeds(ids, config, scales) {
 }
 
 function playSpeech(samples, rate, append) {
-  return invoke("speech_play", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
+  return invokeWithBytes("speech_play", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
     headers: { "x-commy-rate": String(rate), "x-commy-append": append ? "1" : "0" },
   });
 }
@@ -22650,7 +22651,7 @@ function sendWatchSound({ at, samples: tapped }, rate) {
   const samples = piece.samples;
   sound.sent.pieces += 1;
   if (watchSoundIsLoud(samples)) sound.sent.loud += 1;
-  invoke("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
+  invokeWithBytes("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
     headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(piece.leadMs) },
   }).then(arrived => {
     sound.arrived = arrived;

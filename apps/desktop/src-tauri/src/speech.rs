@@ -98,16 +98,14 @@ pub fn speech_speak(app: tauri::State<'_, App>, text: String, voice: Option<Stri
 
 #[tauri::command]
 pub fn speech_play(app: tauri::State<'_, App>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected the speech audio".into());
-    };
+    let bytes = crate::ipc_bytes::body_bytes(request.body()).ok_or("expected the speech audio")?;
     if bytes.len() > MAX_CLIP_BYTES {
         return Err("the speech audio is too long".into());
     }
     let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
     let rate: f32 = header("x-commy-rate").and_then(|v| v.parse().ok()).ok_or("the speech audio has no sample rate")?;
     let append = header("x-commy-append") == Some("1");
-    out().play(None, &Hearing::of(&app), &pcm_samples(bytes), rate, append)
+    out().play(None, &Hearing::of(&app), &pcm_samples(&bytes), rate, append)
 }
 
 #[tauri::command]

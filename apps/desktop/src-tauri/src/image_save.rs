@@ -46,13 +46,11 @@ pub fn image_name(raw: Option<&str>, mime: &str) -> String {
 
 #[tauri::command]
 pub async fn save_image(handle: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected the picture".into());
-    };
-    let mime = checked_image(bytes)?;
+    let bytes = crate::ipc_bytes::body_bytes(request.body()).ok_or("expected the picture")?;
+    let mime = checked_image(&bytes)?;
     let raw_name = request.headers().get(IMAGE_NAME_HEADER).and_then(|value| value.to_str().ok());
     let name = crate::safe_file_name(&image_name(raw_name, mime));
-    crate::picker::save_file(&handle, &name, bytes.clone()).await
+    crate::picker::save_file(&handle, &name, bytes.into_owned()).await
 }
 
 #[cfg(test)]

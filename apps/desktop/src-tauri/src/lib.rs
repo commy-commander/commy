@@ -39,6 +39,7 @@ mod device_out;
 mod doorbell;
 mod expressions;
 mod image_save;
+mod ipc_bytes;
 mod frames;
 mod media_engine;
 mod ink_window;

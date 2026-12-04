@@ -2,7 +2,6 @@ use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
 use commy_audio::echo::ProgramCount;
 use serde::Serialize;
-use std::borrow::Cow;
 
 const MAX_SOUND_BYTES: usize = 256 * 1024;
 const SILENT_DB: i32 = -100;
@@ -47,18 +46,6 @@ fn sound_copy(count: ProgramCount) -> SoundCopy {
     }
 }
 
-fn sound_bytes(body: &tauri::ipc::InvokeBody) -> Option<Cow<'_, [u8]>> {
-    match body {
-        tauri::ipc::InvokeBody::Raw(bytes) => Some(Cow::Borrowed(bytes.as_slice())),
-        tauri::ipc::InvokeBody::Json(serde_json::Value::Array(numbers)) => numbers
-            .iter()
-            .map(|number| number.as_u64().and_then(|byte| u8::try_from(byte).ok()))
-            .collect::<Option<Vec<u8>>>()
-            .map(Cow::Owned),
-        _ => None,
-    }
-}
-
 fn at_voice_rate(samples: Vec<f32>, rate: f32) -> Vec<f32> {
     if (rate - commy_audio::SAMPLE_RATE as f32).abs() < 1.0 {
         samples
@@ -87,7 +74,7 @@ fn lead_samples(lead_ms: f64) -> i64 {
 
 #[tauri::command]
 pub fn watch_sound(app: tauri::State<'_, App>, request: tauri::ipc::Request<'_>) -> Result<SoundCopy, String> {
-    let bytes = sound_bytes(request.body()).ok_or("expected the movie sound")?;
+    let bytes = crate::ipc_bytes::body_bytes(request.body()).ok_or("expected the movie sound")?;
     if bytes.len() > MAX_SOUND_BYTES {
         return Err("too much movie sound at once".into());
     }
@@ -114,17 +101,6 @@ mod tests {
         assert_eq!(at_voice_rate(vec![0.5; 480], 48_000.0).len(), 480);
         let halved = at_voice_rate(vec![0.5; 960], 96_000.0);
         assert!((halved.len() as i64 - 480).abs() <= 1);
-    }
-
-    #[test]
-    fn the_movie_sound_is_read_whether_it_comes_as_bytes_or_as_a_list_of_numbers() {
-        let one = 1.0f32.to_le_bytes();
-        let raw = tauri::ipc::InvokeBody::Raw(one.to_vec());
-        let listed = tauri::ipc::InvokeBody::Json(serde_json::json!(one));
-        assert_eq!(sound_bytes(&raw).as_deref(), Some(&one[..]));
-        assert_eq!(crate::speech::pcm_samples(&sound_bytes(&listed).unwrap()), vec![1.0]);
-        assert_eq!(sound_bytes(&tauri::ipc::InvokeBody::Json(serde_json::json!([0, 256]))), None);
-        assert_eq!(sound_bytes(&tauri::ipc::InvokeBody::Json(serde_json::json!({ "sound": [0] }))), None);
     }
 
     #[test]
