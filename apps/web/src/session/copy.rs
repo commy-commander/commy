@@ -7,7 +7,7 @@ use commy_net::sealed::SealKey;
 use commy_net::sync_streams;
 use commy_sync::StreamId;
 use serde_json::{json, Value};
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::Session;
 use crate::browser_copy::{self, stream_cursors, AccountLog, ServerCopy, Writes, SERVERS_PER_SAVE};
@@ -28,7 +28,7 @@ impl Session {
     pub(super) async fn resume_from_copy(&self, key: &SealKey) -> Resume {
         let account = sync_streams::account_stream(key).id;
         let records: HashMap<String, String> = match self.host.copy_load().await {
-            Ok(value) => value.as_string().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
+            Ok(value) => value.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
             Err(_) => HashMap::new(),
         };
         if records.is_empty() {
@@ -197,7 +197,7 @@ impl Session {
 
     pub(super) async fn write_copy(&self, writes: Writes) -> bool {
         let Ok(text) = serde_json::to_string(&writes) else { return false };
-        matches!(self.host.copy_write(&text).await, Ok(answer) if answer.as_bool() == Some(true))
+        matches!(self.host.copy_write(&text).await, Ok(true))
     }
 
     pub(super) async fn forget_copy(&self) {

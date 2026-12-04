@@ -15,7 +15,7 @@ use commy_view::safety::{self, DmPolicy, FriendSignal, RelationPiece};
 use commy_view::{dm_message_view, DmMessageView, DmThreadView};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::wake::{dm_wake_preview, dm_wake_tag};
 use super::{parse, to_json, Args, Session};

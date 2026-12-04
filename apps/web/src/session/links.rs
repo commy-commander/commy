@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use commy_view::links::{self, Blocklist};
 use serde_json::Value;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 use web_time::Instant;
 
 use super::{to_json, Args, Session};

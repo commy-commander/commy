@@ -8,8 +8,7 @@ use commy_net::node::is_blob_of;
 use commy_sync::file::fits_plain;
 use commy_sync::FileKey;
 use serde_json::{json, Value};
-use wasm_bindgen::JsValue;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::Session;
 
@@ -64,9 +63,6 @@ fn is_old_worker(body: &[u8]) -> bool {
     serde_json::from_slice::<Value>(body).ok().and_then(|info| info.get("commy_files")?.as_u64()) == Some(1)
 }
 
-fn present(value: &JsValue) -> bool {
-    !value.is_null() && !value.is_undefined()
-}
 
 struct Answer {
     status: u16,
@@ -79,11 +75,8 @@ impl Answer {
     }
 }
 
-fn answer_of(value: &JsValue) -> Answer {
-    let field = |name: &str| js_sys::Reflect::get(value, &JsValue::from_str(name)).unwrap_or(JsValue::NULL);
-    let status = field("status").as_f64().unwrap_or(0.0) as u16;
-    let body = field("body");
-    Answer { status, body: present(&body).then(|| js_sys::Uint8Array::new(&body).to_vec()) }
+fn answer_of(answer: crate::host::StorageAnswer) -> Answer {
+    Answer { status: answer.status, body: answer.body }
 }
 
 fn signed_headers(identity: &Identity, method: &str, target: &str, length: u64) -> Value {
@@ -105,14 +98,13 @@ impl Session {
 
     async fn call_storage(&self, method: &str, url: &str, headers: Value, body: &[u8], wait_ms: u32) -> Answer {
         match self.host.storage_request(method, url, &headers.to_string(), body, wait_ms).await {
-            Ok(value) if present(&value) => answer_of(&value),
+            Ok(Some(answer)) => answer_of(answer),
             _ => Answer { status: 0, body: None },
         }
     }
 
     async fn ask_file_store(&self, base: &str) -> Result<StoreInfo, String> {
-        let body = self.host.fetch_bytes_within(base, ASK_WAIT_MS).await.ok().filter(present).ok_or(NOT_FILE_STORAGE)?;
-        let body = js_sys::Uint8Array::new(&body).to_vec();
+        let body = self.host.fetch_bytes_within(base, ASK_WAIT_MS).await.ok().flatten().ok_or(NOT_FILE_STORAGE)?;
         if is_old_worker(&body) {
             return Err(OLD_WORKER.into());
         }

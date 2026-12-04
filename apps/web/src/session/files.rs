@@ -121,7 +121,7 @@ impl Session {
         if mic_running {
             return Ok(());
         }
-        let started = self.host.start_voice().await.ok().and_then(|v| v.as_bool()).unwrap_or(false);
+        let started = self.host.start_voice().await.unwrap_or(false);
         if !started {
             self.set_recorder(None);
             return Err("Commy needs the microphone to record a voice message".into());

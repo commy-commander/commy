@@ -12,7 +12,7 @@ use commy_view::dms::{self, EPOCHS};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::mpsc;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::Session;
 use crate::account;

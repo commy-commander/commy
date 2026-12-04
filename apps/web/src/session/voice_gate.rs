@@ -6,7 +6,7 @@ use commy_core::ServerId;
 use commy_net::voice_gate::{keep_settling, relay_for, wait_for, GateView, Signals, StateLink, Wait, WaitView, RELAY_SETTLE_STEP};
 use commy_net::RelayLink;
 use serde_json::json;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::Session;
 

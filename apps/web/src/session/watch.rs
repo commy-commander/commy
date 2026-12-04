@@ -7,7 +7,7 @@ use commy_net::media::{mark_view, InkMarkInput};
 use commy_net::MediaPacket;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::{parse, Args, Session};
 use crate::watching::{frame_payload, newest_frame_with_all_audio, Feed, STREAM_SPEAKER};

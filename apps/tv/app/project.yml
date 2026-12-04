@@ -1,0 +1,51 @@
+name: CommyTV
+options:
+  bundleIdPrefix: chat.commy
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  CommyTV:
+    type: application
+    platform: tvOS
+    sources:
+      - Sources
+      - Assets.xcassets
+      - Core/commy_tv.swift
+    dependencies:
+      - framework: Core/CommyCore.xcframework
+        embed: false
+      - sdk: SystemConfiguration.framework
+      - sdk: Network.framework
+      - sdk: Security.framework
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: $(COMMY_APP_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CommyAccountServer: $(COMMY_ACCOUNT_SERVER)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationQueriesSchemes: [youtube]
+        NSLocalNetworkUsageDescription: Commy connects straight to friends on the same network when it can.
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: chat.commy.tv.dev
+        COMMY_APP_NAME: Commy Beta
+        COMMY_ACCOUNT_SERVER: https://staging.commy.chat
+        ASSETCATALOG_COMPILER_APPICON_NAME: Commy Beta
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        OTHER_LDFLAGS: ["-lc++", "-lresolv"]
+        "EXCLUDED_ARCHS[sdk=appletvsimulator*]": x86_64
+      configs:
+        Debug:
+          CODE_SIGNING_ALLOWED: "YES"
+          CODE_SIGN_IDENTITY: "-"
+          CODE_SIGN_STYLE: Manual
+        Release:
+          CODE_SIGN_STYLE: Automatic

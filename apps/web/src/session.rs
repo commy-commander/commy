@@ -15,7 +15,7 @@ use n0_future::FutureExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Mutex};
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use commy_view::act;
 use commy_view::catalog;
@@ -110,6 +110,7 @@ enum Started {
 
 pub struct Session {
     host: Host,
+    device_name: String,
     origin: String,
     relays: Vec<String>,
     client: RefCell<Client>,
@@ -314,9 +315,14 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<Value, String> {
 
 impl Session {
     pub fn new(host: Host, origin: String, relays: Option<String>) -> Rc<Self> {
+        Self::named(host, origin, relays, DEVICE_NAME)
+    }
+
+    pub fn named(host: Host, origin: String, relays: Option<String>, device_name: &str) -> Rc<Self> {
         commy_view::keys::set_private_groups(Some(private_groups::hooks()));
         Rc::new(Self {
             host,
+            device_name: device_name.into(),
             origin,
             relays: commy_net::relays::own_relays_from(relays.as_deref()),
             client: RefCell::new(Client::default()),
@@ -716,7 +722,7 @@ impl Session {
             .request(method, path, body.map(|b| b.to_string()))
             .await
             .map_err(|_| "Could not reach your account server".to_string())?;
-        raw.as_string().and_then(|raw| Reply::parse(&raw)).ok_or_else(|| "Unexpected reply from your account server".into())
+        raw.and_then(|raw| Reply::parse(&raw)).ok_or_else(|| "Unexpected reply from your account server".into())
     }
 
     fn serves_official_site(&self) -> bool {
@@ -1080,8 +1086,9 @@ impl Session {
         let node = commy_core::Identity::from_bytes(&self.device_secret(account));
         if let Some(url) = self.sync_service_url().await {
             let account = account.id.clone();
+            let device_name = self.device_name.clone();
             spawn_local(async move {
-                if let Some(key) = handoff::ask(&url, &account, &node, DEVICE_NAME, LOOK_FOR_KEY).await {
+                if let Some(key) = handoff::ask(&url, &account, &node, &device_name, LOOK_FOR_KEY).await {
                     let _ = found.send(key);
                 }
             });
@@ -1093,7 +1100,7 @@ impl Session {
             node.endpoint()
         });
         let Some(endpoint) = endpoint else { return };
-        let request = EntryKeyRequest { server: self.origin.clone(), account: account.id.clone(), device_name: DEVICE_NAME.into() };
+        let request = EntryKeyRequest { server: self.origin.clone(), account: account.id.clone(), device_name: self.device_name.clone() };
         for device in devices {
             let (found, endpoint, request) = (found.clone(), endpoint.clone(), request.clone());
             spawn_local(async move {
@@ -1169,7 +1176,7 @@ impl Session {
             return None;
         }
         let stored = self.host.load(account::RELAY_TICKET_KEY);
-        if let Some(ticket) = account::usable_ticket(stored.as_deref(), &self.origin, node_id, js_sys::Date::now() as i64) {
+        if let Some(ticket) = account::usable_ticket(stored.as_deref(), &self.origin, node_id, crate::rt::now_ms()) {
             return Some(ticket);
         }
         self.fetch_relay_ticket(node_id).await
@@ -1184,7 +1191,7 @@ impl Session {
 
     async fn renew_relay_ticket(&self, node_id: &str) {
         let stored = self.host.load(account::RELAY_TICKET_KEY);
-        if !self.offers_relay_tickets() || !account::wants_new_ticket(stored.as_deref(), &self.origin, node_id, js_sys::Date::now() as i64) {
+        if !self.offers_relay_tickets() || !account::wants_new_ticket(stored.as_deref(), &self.origin, node_id, crate::rt::now_ms()) {
             return;
         }
         let Some(ticket) = self.fetch_relay_ticket(node_id).await else { return };

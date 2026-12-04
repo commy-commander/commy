@@ -13,7 +13,7 @@ use commy_view::pictures::MAX_SERVER_IMAGE_BYTES;
 use commy_view::{manage, moderate, profile, roles, templates};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::{parse, to_json, Args, Session};
 use crate::sync_book::left_record;
@@ -442,7 +442,7 @@ impl Session {
         }
         self.emit("server-event", json!(server.to_string()));
         if cmd == "rename_server" {
-            wasm_bindgen_futures::spawn_local(self.clone().refresh_listing(server));
+            crate::rt::spawn_local(self.clone().refresh_listing(server));
         }
         if cmd == "set_server_public" && args.public != Some(true) {
             self.take_down_listing(server).await;

@@ -12,6 +12,7 @@ members = [
     "apps/desktop/src-tauri",
     "apps/installer",
     "apps/web",
+    "apps/tv/core",
     "crates/commy-sync",
     "crates/commy-sync-server",
     "crates/commy-ios-push",
@@ -67,3 +68,5 @@ opt-level = 3
 
 [patch.crates-io]
 tao = { git = "https://git.commy.chat/commy/tao.git", rev = "766a981bb4714d7a6ab3085f2967184cd254aa67" }
+netdev = { git = "https://git.commy.chat/commy/netdev.git", rev = "40eaa353ebe36495d28b3cc87554075b49e8dd37" }
+netwatch = { git = "https://git.commy.chat/commy/netwatch.git", rev = "2fcb2c7b2684dbb93626b65b4ec2954f90276a84" }

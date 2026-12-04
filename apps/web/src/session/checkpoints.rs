@@ -7,7 +7,7 @@ use commy_net::checkpoint::{self, Assembler};
 use commy_net::community_streams::{self as streams, Lane};
 use commy_sync::errands::{self, owner_work, Errand};
 use commy_sync::{StreamId, StreamKeys, SyncClient};
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::sync::Live;
 use super::Session;

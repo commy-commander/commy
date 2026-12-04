@@ -18,7 +18,7 @@ use commy_view::voice_links;
 use iroh::endpoint::Connection;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::{parse, to_json, Args, Session};
 use crate::client::Seat;
@@ -992,7 +992,7 @@ impl Session {
         true
     }
 
-    pub(crate) fn voice_frame(&self, pcm: &[i16]) {
+    pub fn voice_frame(&self, pcm: &[i16]) {
         let mut voice = self.voice.borrow_mut();
         if let Some(recorder) = voice.recorder.as_mut() {
             recorder.push(pcm);

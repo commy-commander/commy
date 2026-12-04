@@ -13,7 +13,7 @@ use commy_sync::key_directory::{self, KeyAsk, KeyDirectoryError};
 use commy_sync::{SyncClient, SyncEvent};
 use data_encoding::BASE64;
 use serde_json::json;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::Session;
 

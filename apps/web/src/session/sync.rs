@@ -22,7 +22,7 @@ use commy_view::reads::{PrefPiece, ReadMark, ReadView};
 use commy_view::saved::{Entry, SavedOp, SavedStore};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::copy::Resume;
 use super::checkpoints::{self, Checkpoints};

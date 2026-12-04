@@ -4,7 +4,7 @@ use std::time::Duration;
 use commy_core::identity::IdentityKey;
 use commy_core::UserId;
 use serde_json::{json, Value};
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 use web_time::Instant;
 
 use super::Session;

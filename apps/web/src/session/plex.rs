@@ -5,7 +5,6 @@ use commy_plex as plex;
 use commy_plex::view::{self, BrowseView, Place, PlayView, SignInStart, NOT_SHARED, SIGNED_OUT, UNREACHABLE};
 use n0_future::{FuturesUnordered, StreamExt};
 use serde_json::Value;
-use wasm_bindgen::JsValue;
 
 use super::{to_json, Args, Session};
 use crate::plex_browser::{browser_connections, headers_json, link_to_adopt, link_to_share, stored_at, usable_device_id, DEVICE_KEY, LINK_AT_KEY, LINK_SHARED_KEY, TOKEN_KEY};
@@ -37,9 +36,6 @@ fn method_name(method: plex::Method) -> &'static str {
     }
 }
 
-fn field(value: &JsValue, name: &str) -> JsValue {
-    js_sys::Reflect::get(value, &JsValue::from_str(name)).unwrap_or(JsValue::NULL)
-}
 
 impl Session {
     pub(super) async fn plex_command(self: &Rc<Self>, cmd: &str, args: Args) -> Result<Value, String> {
@@ -123,15 +119,14 @@ impl Session {
             .storage_request(method_name(request.method), &request.url, &headers_json(&request.headers), &[], wait_ms)
             .await
             .map_err(|_| UNREACHABLE.to_string())?;
-        let status = field(&answer, "status").as_f64().unwrap_or(0.0) as u16;
+        let status = answer.as_ref().map(|answer| answer.status).unwrap_or(0);
         if status == 0 {
             return Err(UNREACHABLE.into());
         }
         if !(200..300).contains(&status) {
             return Err(view::failure(status));
         }
-        let body = field(&answer, "body");
-        let bytes = if body.is_null() || body.is_undefined() { Vec::new() } else { js_sys::Uint8Array::new(&body).to_vec() };
+        let bytes = answer.and_then(|answer| answer.body).unwrap_or_default();
         String::from_utf8(bytes).map_err(|_| UNREACHABLE.to_string())
     }
 

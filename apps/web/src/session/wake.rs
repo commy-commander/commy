@@ -8,12 +8,10 @@ use commy_sync::wake::{seat_tag, sealed_preview, wake_day, RingTags, WakeRing, M
 use commy_core::dm::DmMessage;
 use commy_sync::wire::Bytes;
 use commy_sync::StreamKeys;
-use wasm_bindgen::{JsCast, JsValue};
 use commy_view::away::tags_by_home;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::Session;
-use crate::host::Host;
 
 const RING_DELAY_MS: Range<f64> = 1_000.0..4_000.0;
 
@@ -31,7 +29,7 @@ pub(super) fn dm_wake_preview(identity: &Identity, keys: &StreamKeys, message: &
 
 fn ring_delay() -> Duration {
     let spread = RING_DELAY_MS.end - RING_DELAY_MS.start;
-    Duration::from_millis((RING_DELAY_MS.start + js_sys::Math::random() * spread) as u64)
+    Duration::from_millis((RING_DELAY_MS.start + crate::rt::random() * spread) as u64)
 }
 
 impl Session {
@@ -68,7 +66,7 @@ impl Session {
         if tags.is_empty() {
             return;
         }
-        let host: Host = JsValue::clone(&self.host).unchecked_into();
+        let host = self.host.clone();
         spawn_local(async move {
             n0_future::time::sleep(ring_delay()).await;
             for ring in tags.rings(preview) {
@@ -83,7 +81,7 @@ impl Session {
         if tags.is_empty() {
             return;
         }
-        let host: Host = JsValue::clone(&self.host).unchecked_into();
+        let host = self.host.clone();
         spawn_local(async move {
             n0_future::time::sleep(ring_delay()).await;
             for chunk in tags.chunks(MAX_RING_TAGS) {

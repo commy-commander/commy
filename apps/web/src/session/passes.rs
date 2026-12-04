@@ -36,7 +36,7 @@ impl Session {
             if !low {
                 continue;
             }
-            n0_future::time::sleep(spread_wait(js_sys::Math::random())).await;
+            n0_future::time::sleep(spread_wait(crate::rt::random())).await;
             if self.refill_passes(&keeper).await.is_err() {
                 n0_future::time::sleep(AFTER_FAILURE).await;
             }

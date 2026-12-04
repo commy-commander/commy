@@ -10,7 +10,7 @@ use commy_view::homes::HomeGuard;
 use commy_view::listed::{JoinHost, ListedServers};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 use web_time::Instant;
 
 use super::{to_json, Args, Session};

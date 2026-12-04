@@ -16,10 +16,9 @@ pub mod sync_stall;
 pub mod voice_prefs;
 pub mod watching;
 
-#[cfg(target_arch = "wasm32")]
-mod host;
-#[cfg(target_arch = "wasm32")]
-mod session;
+pub mod host;
+pub mod rt;
+pub mod session;
 
 #[cfg(target_arch = "wasm32")]
 mod bindings {
@@ -27,6 +26,7 @@ mod bindings {
 
     use wasm_bindgen::prelude::*;
 
+    use crate::host::browser::JsHost;
     use crate::host::Host;
     use crate::session::Session;
 
@@ -38,9 +38,9 @@ mod bindings {
     #[wasm_bindgen]
     impl WebClient {
         #[wasm_bindgen(constructor)]
-        pub fn new(host: Host, origin: String, relays: Option<String>) -> WebClient {
+        pub fn new(host: JsHost, origin: String, relays: Option<String>) -> WebClient {
             console_error_panic_hook::set_once();
-            WebClient { session: Session::new(host, origin, relays) }
+            WebClient { session: Session::new(Host::new(host), origin, relays) }
         }
 
         pub fn invoke(&self, cmd: String, args: String) -> js_sys::Promise {

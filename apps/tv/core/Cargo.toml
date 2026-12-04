@@ -1,0 +1,25 @@
+[package]
+name = "commy-tv"
+description = "Commy for Apple TV: the shared client core behind a Swift interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+commy-web-client = { path = "../../web" }
+uniffi = { version = "0.33", features = ["cli", "tokio"] }
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+async-trait = "0.1"

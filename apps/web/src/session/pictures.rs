@@ -7,7 +7,7 @@ use commy_sync::picture::MAX_PICTURE_PLAIN;
 use commy_sync::PictureKey;
 use commy_view::pictures::{self, expression_mime, is_profile_picture, is_server_picture, picture_mime};
 use serde_json::Value;
-use wasm_bindgen_futures::spawn_local;
+use crate::rt::spawn_local;
 
 use super::{Args, Session};
 use crate::files;
@@ -89,7 +89,7 @@ impl Session {
         let key = PictureKey::for_blob(blob);
         let Ok(sealed) = key.seal(bytes) else { return false };
         let sent = self.host.put_bytes(&format!("{base}/{}", key.id_hex()), &sealed).await;
-        sent.ok().and_then(|ok| ok.as_bool()).unwrap_or(false)
+        sent.unwrap_or(false)
     }
 
     async fn picture_from_owners_home(&self, blob: &str) -> Option<Vec<u8>> {
@@ -122,11 +122,8 @@ impl Session {
 
     async fn picture_at(&self, base: &str, blob: &str, max: usize) -> Option<Vec<u8>> {
         let key = PictureKey::for_blob(blob);
-        let body = self.host.fetch_bytes(&format!("{base}/{}", key.id_hex())).await.ok()?;
-        if body.is_null() || body.is_undefined() {
-            return None;
-        }
-        let plain = key.open(&js_sys::Uint8Array::new(&body).to_vec()).ok()?;
+        let body = self.host.fetch_bytes(&format!("{base}/{}", key.id_hex())).await.ok()??;
+        let plain = key.open(&body).ok()?;
         (plain.len() <= max && is_blob_of(blob, &plain)).then_some(plain)
     }
 }

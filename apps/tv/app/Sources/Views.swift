@@ -1,0 +1,270 @@
+import CoreImage.CIFilterBuiltins
+import SwiftUI
+
+struct RootView: View {
+    @EnvironmentObject var model: TvModel
+
+    var body: some View {
+        switch model.stage {
+        case .starting:
+            ProgressView()
+        case .signedOut(let problem):
+            SignedOutView(problem: problem)
+        case .showingCode(let code):
+            CodeView(code: code)
+        case .opening(let what):
+            VStack(spacing: 32) {
+                ProgressView()
+                Text(what).font(.title2)
+            }
+        case .ready:
+            ServersView()
+        }
+    }
+}
+
+struct SignedOutView: View {
+    @EnvironmentObject var model: TvModel
+    let problem: String?
+
+    var body: some View {
+        VStack(spacing: 40) {
+            Text("Commy").font(.system(size: 96, weight: .bold))
+            if let problem { Text(problem).foregroundStyle(.secondary) }
+            Button("Sign in") { model.beginSignIn() }
+        }
+    }
+}
+
+struct CodeView: View {
+    let code: SignInCode
+
+    var body: some View {
+        HStack(spacing: 80) {
+            if let qr = qrImage(code.approvalAddress) {
+                Image(uiImage: qr).interpolation(.none).resizable().frame(width: 360, height: 360)
+            }
+            VStack(alignment: .leading, spacing: 24) {
+                Text("Sign in with your phone").font(.title)
+                Text("Scan the code, or go to").foregroundStyle(.secondary)
+                Text(code.approvalAddress).font(.headline)
+                Text(code.userCode).font(.system(size: 72, weight: .bold, design: .monospaced))
+            }
+        }
+    }
+
+    private func qrImage(_ text: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        guard let output = filter.outputImage, let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}
+
+struct ServersView: View {
+    @EnvironmentObject var model: TvModel
+    @State private var path: [ServerRow] = []
+    @State private var account = false
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    if !model.live.isEmpty {
+                        heading("Happening now").padding(.top, 44)
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 40) {
+                                ForEach(model.live) { item in
+                                    Button {
+                                        model.pendingChannel = item.channel.id
+                                        path = [item.server]
+                                    } label: {
+                                        LiveCard(item: item, here: model.listening?.id == item.channel.id)
+                                    }
+                                    .buttonStyle(TileStyle())
+                                }
+                            }
+                            .padding(.vertical, 24)
+                        }
+                        .scrollClipDisabled()
+                        .focusSection()
+                    }
+                    heading("Your servers").padding(.top, model.live.isEmpty ? 44 : 24)
+                    if model.servers.isEmpty {
+                        Text("No servers yet. Join one from Commy on your phone or computer.")
+                            .font(.system(size: 30)).foregroundStyle(Tone.muted).padding(.top, 24)
+                    }
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 40) {
+                            ForEach(model.servers) { server in
+                                NavigationLink(value: server) {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        LetterTile(id: server.id, name: server.name)
+                                        Spacer(minLength: 0)
+                                        Text(server.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
+                                        Text(server.member_count == 1 ? "1 member" : "\(server.member_count) members").font(.system(size: 26)).foregroundStyle(Tone.muted)
+                                    }
+                                    .padding(28)
+                                    .frame(width: 320, height: 220, alignment: .leading)
+                                }
+                                .buttonStyle(TileStyle())
+                            }
+                        }
+                        .padding(.vertical, 24)
+                    }
+                    .scrollClipDisabled()
+                    .focusSection()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollClipDisabled()
+            .background(Tone.night.ignoresSafeArea())
+            .navigationDestination(for: ServerRow.self) { server in
+                ServerScreen(row: server)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .task { await model.refreshLive() }
+            .confirmationDialog("Signed in as \(model.myName ?? "you")", isPresented: $account, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) { Task { await model.signOut() } }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        .fullScreenCover(item: $model.watching) { watch in
+            StreamScreen(watch: watch).environmentObject(model)
+        }
+        .modifier(TheaterCover(theater: model.theater))
+    }
+
+    private func heading(_ words: String) -> some View {
+        Text(words).font(.system(size: 34, weight: .semibold)).foregroundStyle(Tone.muted)
+    }
+
+    private var header: some View {
+        HStack(spacing: 20) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 34))
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 64)
+                .background(Color(hex: 0x3355FF), in: RoundedRectangle(cornerRadius: 20))
+                .accessibilityHidden(true)
+            Text("Commy").font(.system(size: 42, weight: .bold)).foregroundStyle(Tone.header)
+            Spacer()
+            Button {
+                account = true
+            } label: {
+                HStack(spacing: 18) {
+                    Face(id: model.me ?? "", name: model.myName ?? "?", size: 56)
+                    Text(model.myName ?? "Account").font(.system(size: 30, weight: .semibold))
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, 28)
+                .frame(height: 72)
+            }
+            .buttonStyle(PillStyle())
+        }
+        .focusSection()
+    }
+}
+
+struct LiveCard: View {
+    let item: LiveItem
+    var here = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            art
+                .frame(width: 528, height: 236)
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(alignment: .topLeading) {
+                    Text(badge)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 6)
+                        .background(live ? Tone.accent : Tone.night, in: Capsule())
+                        .padding(16)
+                }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.system(size: 36, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
+                Text(detail).font(.system(size: 28)).foregroundStyle(Tone.muted).lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(width: 560, height: 400, alignment: .topLeading)
+    }
+
+    private var people: Int { item.channel.voice_users.count }
+
+    private var live: Bool {
+        if case .watch = item.kind { return true }
+        return false
+    }
+
+    private var badge: String {
+        switch item.kind {
+        case .watch(_, let listen): return listen ? "Listen together" : "Watch together"
+        case .screen: return "Screen share"
+        case .voice: return "Voice"
+        }
+    }
+
+    private var title: String {
+        switch item.kind {
+        case .watch(let title, _): return title
+        case .screen(let name): return "\(name)'s screen"
+        case .voice: return item.channel.name
+        }
+    }
+
+    private var detail: String {
+        if here {
+            if case .voice = item.kind { return "\(item.server.name) · You're listening here" }
+            return "\(item.channel.name) · You're listening here"
+        }
+        switch item.kind {
+        case .watch(_, let listen): return "\(item.channel.name) · \(people) \(listen ? "listening" : "watching")"
+        case .screen: return "\(item.channel.name) · \(people) here"
+        case .voice: return "\(item.server.name) · \(people) here"
+        }
+    }
+
+    @ViewBuilder private var art: some View {
+        switch item.kind {
+        case .watch(_, let listen):
+            if listen {
+                ZStack {
+                    LinearGradient(colors: [Tone.orchid, Tone.accent, Color(hex: 0x5EC8F2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Circle().fill(Tone.night).frame(width: 150, height: 150)
+                    Circle().fill(Tone.header).frame(width: 56, height: 56)
+                }
+            } else {
+                Dusk()
+            }
+        case .screen:
+            ZStack {
+                Tone.raised
+                VStack(alignment: .leading, spacing: 14) {
+                    Capsule().fill(Tone.accentLit).frame(width: 180, height: 14)
+                    Capsule().fill(Color(hex: 0x3D467C)).frame(width: 320, height: 14)
+                    Capsule().fill(Color(hex: 0x3D467C)).frame(width: 260, height: 14)
+                    Capsule().fill(Tone.orchid).frame(width: 300, height: 14)
+                }
+                .padding(24)
+                .frame(width: 400, height: 170, alignment: .topLeading)
+                .background(Tone.pane, in: RoundedRectangle(cornerRadius: 14))
+            }
+        case .voice:
+            ZStack {
+                Tone.raised
+                HStack(spacing: 28) {
+                    ForEach(Array(zip(item.channel.voice_user_ids, item.channel.voice_users).prefix(3)), id: \.0) { id, name in
+                        Face(id: id, name: name, size: 120)
+                    }
+                }
+            }
+        }
+    }
+}

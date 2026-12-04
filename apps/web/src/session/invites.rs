@@ -38,14 +38,10 @@ fn unreachable_host(link: &InviteLink) -> String {
     format!("Could not reach {} to open this invite", link.host())
 }
 
-fn reply_of(answer: &wasm_bindgen::JsValue) -> Option<Reply> {
-    let field = |name: &str| js_sys::Reflect::get(answer, &wasm_bindgen::JsValue::from_str(name)).ok().filter(|v| !v.is_null() && !v.is_undefined());
-    let status = field("status")?.as_f64()? as u16;
-    if status == 0 {
-        return None;
-    }
-    let body = field("body").map(|bytes| js_sys::Uint8Array::new(&bytes).to_vec()).unwrap_or_default();
-    Some(Reply { status, body: String::from_utf8_lossy(&body).into_owned() })
+fn reply_of(answer: Option<crate::host::StorageAnswer>) -> Option<Reply> {
+    let answer = answer.filter(|answer| answer.status != 0)?;
+    let body = answer.body.unwrap_or_default();
+    Some(Reply { status: answer.status, body: String::from_utf8_lossy(&body).into_owned() })
 }
 
 impl Session {
@@ -143,7 +139,7 @@ impl Session {
             return self.request("GET", &url, None).await;
         }
         let answer = self.host.storage_request("GET", &url, "{}", &[], ELSEWHERE_WAIT_MS).await.map_err(|_| unreachable_host(link))?;
-        reply_of(&answer).ok_or_else(|| unreachable_host(link))
+        reply_of(answer).ok_or_else(|| unreachable_host(link))
     }
 
     async fn full_link(&self, server: ServerId, origin: &str, code: &str) -> Result<String, String> {
