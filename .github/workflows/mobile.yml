@@ -14,6 +14,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/mobile.yml"
+      - ".github/actions/rust-check/retry-on-damaged-cache.sh"
       - "!crates/commy-sync-server/**"
       - "!crates/commy-bot/**"
       - "!crates/*/tests/**"
@@ -32,6 +33,7 @@ on:
       - "**/Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/mobile.yml"
+      - ".github/actions/rust-check/retry-on-damaged-cache.sh"
       - "!**/tests/**"
       - "!**/*.md"
   workflow_dispatch:
@@ -176,7 +178,7 @@ jobs:
         env:
           TARGETS: ${{ github.event_name == 'pull_request' && '--target aarch64' || '--target aarch64 --target x86_64' }}
         run: |
-          npx tauri android build --ci --debug --apk $TARGETS
+          bash ../../../.github/actions/rust-check/retry-on-damaged-cache.sh npx tauri android build --ci --debug --apk $TARGETS
 
       - name: Collect the APK
         if: env.ANDROID_MODE == 'debug'
@@ -243,7 +245,7 @@ jobs:
           fi
           export ANDROID_UPLOAD_PASSWORD
           (cd apps/desktop/src-tauri && npm ci)
-          apps/desktop/mobile/android-build.sh "$APP_VERSION_INPUT"
+          bash .github/actions/rust-check/retry-on-damaged-cache.sh apps/desktop/mobile/android-build.sh "$APP_VERSION_INPUT"
           mkdir -p dist
           cp apps/desktop/src-tauri/gen/android/Commy-*.aab apps/desktop/src-tauri/gen/android/Commy-*.apk dist/
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs dist/*.apk | grep 'SHA-256'
