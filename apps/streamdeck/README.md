@@ -50,4 +50,4 @@ npm run validate
 npm run pack
 ```
 
-`npm run build` writes `chat.commy.soundboard.sdPlugin/bin/plugin.js`. Link the folder into Stream Deck with `npx streamdeck link chat.commy.soundboard.sdPlugin` to try it on a machine with Stream Deck installed.
+`npm run build` writes `chat.commy.soundboard.sdPlugin/bin/plugin.js`. `npm run pack` stamps the version from `RELEASE_TAG` when it is set: `v1.2.1-rc.10` packs as `1.2.1.10` and the final `v1.2.1` as `1.2.1.1000`, so Stream Deck always sees each release as newer than the one installed. Link the folder into Stream Deck with `npx streamdeck link chat.commy.soundboard.sdPlugin` to try it on a machine with Stream Deck installed.
