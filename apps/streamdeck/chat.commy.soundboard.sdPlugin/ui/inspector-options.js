@@ -5,7 +5,7 @@ export function serverOptions(list, selected) {
   for (const server of list.servers) {
     options.push({
       value: server.id,
-      label: server.can_play ? server.name : `${server.name} (no soundboard access)`,
+      label: serverLabel(server),
       disabled: !server.can_play,
     });
   }
@@ -13,6 +13,19 @@ export function serverOptions(list, selected) {
     options.push({ value: selected, label: "A server you have left", disabled: true });
   }
   return options;
+}
+
+function serverLabel(server) {
+  if (!server.can_play) return `${server.name} (no soundboard access)`;
+  return server.shared ? `${server.name} (plays in any server)` : server.name;
+}
+
+export function whereKeyPlays(list, server) {
+  if (!server) return "Plays in the voice channel you are in.";
+  const chosen = list.servers.find(s => s.id === server);
+  if (!chosen || !chosen.can_play) return "";
+  if (chosen.shared) return `${chosen.name} shares its sounds, so this key plays in any voice channel you are in.`;
+  return `Plays only while you are in voice in ${chosen.name}. Built in sounds play anywhere. A server manager can turn on sharing in its Server Settings > Soundboard so its sounds play in your other servers too.`;
 }
 
 export function soundGroups(list, server) {

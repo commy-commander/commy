@@ -8,7 +8,14 @@ export const COMMY_HOST = "127.0.0.1";
 
 export type SoundChoice = { name: string; label: string; emoji: string | null };
 
-export type SoundboardServer = { id: string; name: string; can_play: boolean; can_add: boolean; sounds: SoundChoice[] };
+export type SoundboardServer = {
+  id: string;
+  name: string;
+  can_play: boolean;
+  can_add: boolean;
+  sounds: SoundChoice[];
+  shared?: boolean;
+};
 
 export type SoundboardList = {
   voice_server: string | null;

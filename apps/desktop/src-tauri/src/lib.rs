@@ -7025,15 +7025,19 @@ async fn play_shared_sound(
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
     let source: ServerId = source_server_id.parse().map_err(err_to_string)?;
-    let me = current_profile(&app)?;
-    let channel = voice_channel_in(&app, sid)?;
+    play_shared_in_voice(&app, &handle, sid, source, name).await
+}
+
+async fn play_shared_in_voice(app: &App, handle: &tauri::AppHandle, sid: ServerId, source: ServerId, name: String) -> CmdResult<()> {
+    let me = current_profile(app)?;
+    let channel = voice_channel_in(app, sid)?;
     let (event, view) = {
         let servers = app.servers.lock_or_recover();
         let state = servers.get(&sid).ok_or("unknown server")?;
         let from = servers.get(&source).ok_or("unknown server")?;
-        view::expressions::play_shared(state, our_permissions(&app, state, me.id), me.id, channel, &from.server, name)?
+        view::expressions::play_shared(state, our_permissions(app, state, me.id), me.id, channel, &from.server, name)?
     };
-    broadcast_event(&app, sid, event).await;
+    broadcast_event(app, sid, event).await;
     let _ = handle.emit("soundboard-play", view);
     Ok(())
 }

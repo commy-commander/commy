@@ -213,11 +213,10 @@ impl Backend for AppBackend {
 
     async fn play(&self, server: Option<String>, sound: String) -> Result<(), String> {
         let app = self.handle.state::<App>();
-        let sid = match server.filter(|s| !s.is_empty()) {
-            Some(id) => id.parse::<ServerId>().map_err(|_| "unknown server".to_string())?,
-            None => voice_server(&app).ok_or("join a voice channel first")?,
-        };
-        crate::play_sound_in_voice(&app, &self.handle, sid, sound).await
+        match play_route(&app, server, &sound)? {
+            PlayRoute::Here(sid) => crate::play_sound_in_voice(&app, &self.handle, sid, sound).await,
+            PlayRoute::Shared { voice, source } => crate::play_shared_in_voice(&app, &self.handle, voice, source, sound).await,
+        }
     }
 
     async fn add_sound(&self, upload: SoundUpload) -> Result<SoundChoice, String> {
@@ -254,6 +253,33 @@ fn voice_server(app: &App) -> Option<ServerId> {
     app.voice_session.lock_or_recover().as_ref().map(|s| s.server)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlayRoute {
+    Here(ServerId),
+    Shared { voice: ServerId, source: ServerId },
+}
+
+fn play_route(app: &App, server: Option<String>, sound: &str) -> Result<PlayRoute, String> {
+    let voice = voice_server(app);
+    let Some(id) = server.filter(|s| !s.is_empty()) else {
+        return voice.map(PlayRoute::Here).ok_or_else(|| "join a voice channel first".to_string());
+    };
+    let chosen = id.parse::<ServerId>().map_err(|_| "unknown server".to_string())?;
+    Ok(route_to_voice(chosen, voice, sound, shares_sounds(app, chosen)))
+}
+
+fn route_to_voice(chosen: ServerId, voice: Option<ServerId>, sound: &str, shared: bool) -> PlayRoute {
+    match voice {
+        Some(voice) if voice != chosen && commy_view::expressions::is_default_sound(sound) => PlayRoute::Here(voice),
+        Some(voice) if voice != chosen && shared => PlayRoute::Shared { voice, source: chosen },
+        _ => PlayRoute::Here(chosen),
+    }
+}
+
+fn shares_sounds(app: &App, sid: ServerId) -> bool {
+    app.servers.lock_or_recover().get(&sid).is_some_and(|state| state.server.sounds_shareable)
+}
+
 fn default_choices() -> Vec<SoundChoice> {
     DEFAULT_SOUNDS
         .iter()
@@ -266,6 +292,7 @@ fn server_choices(state: &ServerState, can_play: bool, may_add: bool) -> Soundbo
         id: state.server.id.to_string(),
         name: state.server.name.clone(),
         can_play,
+        shared: state.server.sounds_shareable,
         can_add: may_add && state.server.soundboard.len() < commy_core::server::MAX_SOUNDS,
         sounds: state
             .server
@@ -384,6 +411,49 @@ mod tests {
         let token = commy_core::server::emoji_token("party", &format!("{}@{}", "a1".repeat(32), "b2".repeat(32)));
         state.server.soundboard.push(SoundboardSound { name: "cheer".into(), blob: "b".into(), volume: 1.0, emoji: Some(token) });
         assert_eq!(server_choices(&state, true, true).sounds[0].emoji, None);
+    }
+
+    #[test]
+    fn a_server_that_shares_its_sounds_says_so() {
+        let owner = UserProfile::new("owner");
+        let mut state = ServerState::new(Server::new("Friends", owner.id));
+        assert!(!server_choices(&state, true, true).shared);
+        state.server.sounds_shareable = true;
+        assert!(server_choices(&state, true, true).shared);
+    }
+
+    #[test]
+    fn a_key_plays_in_its_own_server_while_in_voice_there() {
+        let friends = ServerId::new();
+        assert_eq!(route_to_voice(friends, Some(friends), "boom", true), PlayRoute::Here(friends));
+        assert_eq!(route_to_voice(friends, Some(friends), "boom", false), PlayRoute::Here(friends));
+    }
+
+    #[test]
+    fn a_shared_sound_plays_in_whichever_server_you_are_in_voice() {
+        let (friends, work) = (ServerId::new(), ServerId::new());
+        assert_eq!(route_to_voice(friends, Some(work), "boom", true), PlayRoute::Shared { voice: work, source: friends });
+    }
+
+    #[test]
+    fn an_unshared_sound_still_needs_voice_in_its_own_server() {
+        let (friends, work) = (ServerId::new(), ServerId::new());
+        assert_eq!(route_to_voice(friends, Some(work), "boom", false), PlayRoute::Here(friends));
+        assert_eq!(route_to_voice(friends, None, "boom", true), PlayRoute::Here(friends));
+    }
+
+    #[test]
+    fn a_built_in_sound_plays_in_any_voice_channel() {
+        let (friends, work) = (ServerId::new(), ServerId::new());
+        assert_eq!(route_to_voice(friends, Some(work), "default:airhorn", false), PlayRoute::Here(work));
+    }
+
+    #[test]
+    fn a_key_without_a_server_needs_voice() {
+        let app = App::default();
+        assert_eq!(play_route(&app, None, "default:airhorn"), Err("join a voice channel first".to_string()));
+        assert_eq!(play_route(&app, Some(String::new()), "default:airhorn"), Err("join a voice channel first".to_string()));
+        assert_eq!(play_route(&app, Some("nope".into()), "boom"), Err("unknown server".to_string()));
     }
 
     #[test]

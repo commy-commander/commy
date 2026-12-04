@@ -13,6 +13,7 @@ import {
   uploadParts,
   uploadServers,
   VOICE_SERVER,
+  whereKeyPlays,
 } from "../chat.commy.soundboard.sdPlugin/ui/inspector-options.js";
 
 const list = {
@@ -79,4 +80,29 @@ test("file names become a starting sound name and empty emoji is left out", () =
   assert.equal(fileStem(".hidden"), ".hidden");
   assert.equal(soundEmoji("  "), null);
   assert.equal(soundEmoji(" 💥 "), "💥");
+});
+
+const sharing = {
+  voice_server: null,
+  defaults: [],
+  servers: [
+    { id: "s1", name: "Friends", can_play: true, shared: true, sounds: [] },
+    { id: "s2", name: "Work", can_play: true, shared: false, sounds: [] },
+    { id: "s3", name: "Old app", can_play: true, sounds: [] },
+    { id: "s4", name: "Muted", can_play: false, shared: true, sounds: [] },
+  ],
+};
+
+test("servers that share their sounds say the key plays in any server", () => {
+  const labels = serverOptions(sharing, "").map(o => o.label);
+  assert.deepEqual(labels.slice(1), ["Friends (plays in any server)", "Work", "Old app", "Muted (no soundboard access)"]);
+});
+
+test("the inspector says where a key plays", () => {
+  assert.match(whereKeyPlays(sharing, VOICE_SERVER), /voice channel you are in/);
+  assert.match(whereKeyPlays(sharing, "s1"), /Friends shares its sounds/);
+  assert.match(whereKeyPlays(sharing, "s2"), /only while you are in voice in Work/);
+  assert.match(whereKeyPlays(sharing, "s3"), /only while you are in voice in Old app/);
+  assert.equal(whereKeyPlays(sharing, "s4"), "");
+  assert.equal(whereKeyPlays(sharing, "gone"), "");
 });

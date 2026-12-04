@@ -300,7 +300,7 @@ mod tests {
             SoundboardList {
                 voice_server: Some("s1".into()),
                 defaults: vec![SoundChoice { name: "default:airhorn".into(), label: "Airhorn".into(), emoji: None }],
-                servers: vec![SoundboardServer { id: "s1".into(), name: "Friends".into(), can_play: true, can_add: true, sounds: vec![] }],
+                servers: vec![SoundboardServer { id: "s1".into(), name: "Friends".into(), can_play: true, can_add: true, sounds: vec![], shared: false }],
             }
         }
 

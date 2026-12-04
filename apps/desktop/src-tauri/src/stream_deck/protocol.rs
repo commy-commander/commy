@@ -151,6 +151,7 @@ pub struct SoundboardServer {
     pub can_play: bool,
     pub can_add: bool,
     pub sounds: Vec<SoundChoice>,
+    pub shared: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
