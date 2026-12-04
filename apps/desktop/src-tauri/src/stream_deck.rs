@@ -1,4 +1,5 @@
 mod controls;
+mod plugin_update;
 mod protocol;
 mod server;
 
@@ -13,6 +14,7 @@ use tokio::sync::oneshot;
 use crate::expressions::{DEFAULT_SOUNDS, DEFAULT_SOUND_PREFIX};
 use crate::state::App;
 use crate::CmdResult;
+use plugin_update::PluginUpdate;
 use protocol::{Control, DeckStatus, Directory, Settings, SoundChoice, SoundboardList, SoundboardServer};
 use server::{Backend, PairingAsk, SoundUpload};
 
@@ -46,6 +48,7 @@ pub struct StreamDeck {
     pending: Option<PendingPairing>,
     next_request: u64,
     holding_mute: bool,
+    plugin: PluginUpdate,
 }
 
 struct PendingPairing {
@@ -58,6 +61,7 @@ pub struct StreamDeckView {
     enabled: bool,
     status: Status,
     decks: Vec<PairedDeckView>,
+    plugin: PluginUpdate,
 }
 
 #[derive(Clone, Serialize)]
@@ -84,6 +88,7 @@ impl StreamDeck {
                 .iter()
                 .map(|d| PairedDeckView { id: d.id.clone(), name: d.name.clone(), paired_at: d.paired_at })
                 .collect(),
+            plugin: self.plugin.clone(),
         }
     }
 }
@@ -207,6 +212,10 @@ impl Backend for AppBackend {
         token
     }
 
+    fn deck_connected(&self, plugin: Option<String>) {
+        plugin_connected(&self.handle, plugin.as_deref());
+    }
+
     fn soundboards(&self) -> SoundboardList {
         soundboard_list(&self.handle.state::<App>())
     }
@@ -323,6 +332,103 @@ fn soundboard_list(app: &App) -> SoundboardList {
     };
     servers.sort_by_key(|s| s.name.to_lowercase());
     SoundboardList { voice_server: voice_server(app).map(|s| s.to_string()), defaults: default_choices(), servers }
+}
+
+fn wanted_plugin() -> Option<String> {
+    crate::updater::VERSION.and_then(plugin_update::plugin_version_for)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PluginStep {
+    Nothing,
+    Show,
+    Install,
+}
+
+fn next_plugin_step(deck: &mut StreamDeck, installed: Option<&str>, wanted: Option<&str>) -> PluginStep {
+    let Some(wanted) = wanted.filter(|w| plugin_update::is_outdated(installed, w)) else {
+        let changed = deck.plugin != PluginUpdate::Current;
+        deck.plugin = PluginUpdate::Current;
+        return if changed { PluginStep::Show } else { PluginStep::Nothing };
+    };
+    if matches!(deck.plugin, PluginUpdate::Downloading | PluginUpdate::Opened) {
+        return PluginStep::Nothing;
+    }
+    if deck.settings.plugin_offered.as_deref() == Some(wanted) {
+        let changed = deck.plugin == PluginUpdate::Current;
+        if changed {
+            deck.plugin = PluginUpdate::Outdated;
+        }
+        return if changed { PluginStep::Show } else { PluginStep::Nothing };
+    }
+    deck.settings.plugin_offered = Some(wanted.to_string());
+    deck.plugin = PluginUpdate::Downloading;
+    PluginStep::Install
+}
+
+fn plugin_connected(handle: &AppHandle, installed: Option<&str>) {
+    let app = handle.state::<App>();
+    let (step, settings) = {
+        let mut deck = app.stream_deck.lock_or_recover();
+        let step = next_plugin_step(&mut deck, installed, wanted_plugin().as_deref());
+        (step, deck.settings.clone())
+    };
+    match step {
+        PluginStep::Nothing => {}
+        PluginStep::Show => notify_changed(handle),
+        PluginStep::Install => {
+            save(&app, &settings);
+            notify_changed(handle);
+            install_plugin(handle.clone());
+        }
+    }
+}
+
+fn install_plugin(handle: AppHandle) {
+    crate::account_session::spawn(async move {
+        let outcome = fetch_and_open_plugin(&handle).await;
+        if let Err(e) = &outcome {
+            tracing::warn!("stream deck plugin update failed: {e}");
+        }
+        handle.state::<App>().stream_deck.lock_or_recover().plugin = match outcome {
+            Ok(()) => PluginUpdate::Opened,
+            Err(message) => PluginUpdate::Failed(message),
+        };
+        notify_changed(&handle);
+    });
+}
+
+async fn fetch_and_open_plugin(handle: &AppHandle) -> Result<(), String> {
+    let version = crate::updater::VERSION.ok_or("this build has no published plugin")?;
+    let key = plugin_update::release_key(&handle.config()).ok_or("this build has no release key")?;
+    let path = plugin_update::download(crate::updater::RELEASES, version, &key).await?;
+    open_with_stream_deck(&path)
+}
+
+#[cfg(desktop)]
+fn open_with_stream_deck(path: &std::path::Path) -> Result<(), String> {
+    open::that_detached(path).map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+fn open_with_stream_deck(_path: &std::path::Path) -> Result<(), String> {
+    Err("Stream Deck plugins install on computers only".into())
+}
+
+#[tauri::command]
+pub fn update_stream_deck_plugin(app: tauri::State<'_, App>, handle: AppHandle) -> StreamDeckView {
+    let start = {
+        let mut deck = app.stream_deck.lock_or_recover();
+        let ready = wanted_plugin().is_some() && !matches!(deck.plugin, PluginUpdate::Current | PluginUpdate::Downloading);
+        if ready {
+            deck.plugin = PluginUpdate::Downloading;
+        }
+        ready
+    };
+    if start {
+        install_plugin(handle);
+    }
+    app.stream_deck.lock_or_recover().view()
 }
 
 #[tauri::command]
@@ -474,6 +580,46 @@ mod tests {
         assert!(list.servers.is_empty());
         assert_eq!(list.voice_server, None);
         assert_eq!(list.defaults.len(), DEFAULT_SOUNDS.len());
+    }
+
+    #[test]
+    fn an_outdated_plugin_installs_once_per_version() {
+        let mut deck = StreamDeck::default();
+        assert_eq!(next_plugin_step(&mut deck, None, Some("1.2.1.11")), PluginStep::Install);
+        assert_eq!(deck.plugin, PluginUpdate::Downloading);
+        assert_eq!(deck.settings.plugin_offered.as_deref(), Some("1.2.1.11"));
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.10"), Some("1.2.1.11")), PluginStep::Nothing);
+        deck.plugin = PluginUpdate::Failed("offline".into());
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.10"), Some("1.2.1.11")), PluginStep::Nothing);
+        assert_eq!(deck.plugin, PluginUpdate::Failed("offline".into()));
+    }
+
+    #[test]
+    fn a_plugin_already_offered_after_a_restart_shows_the_update_button() {
+        let mut deck = StreamDeck::default();
+        deck.settings.plugin_offered = Some("1.2.1.11".into());
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.10"), Some("1.2.1.11")), PluginStep::Show);
+        assert_eq!(deck.plugin, PluginUpdate::Outdated);
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.10"), Some("1.2.1.11")), PluginStep::Nothing);
+    }
+
+    #[test]
+    fn the_next_release_offers_its_own_plugin() {
+        let mut deck = StreamDeck::default();
+        deck.settings.plugin_offered = Some("1.2.1.11".into());
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.11"), Some("1.2.1.1000")), PluginStep::Install);
+        assert_eq!(deck.settings.plugin_offered.as_deref(), Some("1.2.1.1000"));
+    }
+
+    #[test]
+    fn an_up_to_date_plugin_or_a_dev_build_needs_nothing() {
+        let mut deck = StreamDeck::default();
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.11"), Some("1.2.1.11")), PluginStep::Nothing);
+        assert_eq!(next_plugin_step(&mut deck, None, None), PluginStep::Nothing);
+        deck.plugin = PluginUpdate::Opened;
+        assert_eq!(next_plugin_step(&mut deck, Some("1.2.1.11"), Some("1.2.1.11")), PluginStep::Show);
+        assert_eq!(deck.plugin, PluginUpdate::Current);
+        assert!(deck.settings.plugin_offered.is_none());
     }
 
     #[test]

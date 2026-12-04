@@ -33,6 +33,7 @@ pub trait Backend: Send + Sync + 'static {
     fn ask_to_pair(&self, name: &str) -> Option<PairingAsk>;
     fn withdraw_pairing(&self, request: u64);
     fn finish_pairing(&self, name: &str) -> String;
+    fn deck_connected(&self, plugin: Option<String>);
     fn soundboards(&self) -> SoundboardList;
     fn play(&self, server: Option<String>, sound: String) -> impl Future<Output = Result<(), String>> + Send;
     fn add_sound(&self, upload: SoundUpload) -> impl Future<Output = Result<SoundChoice, String>> + Send;
@@ -98,7 +99,7 @@ pub async fn listen<B: Backend>(listener: TcpListener, backend: Arc<B>) {
 async fn serve<B: Backend>(stream: TcpStream, backend: Arc<B>) {
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
-    let Ok(Some(Request::Hello { version, name, token, key, challenge })) =
+    let Ok(Some(Request::Hello { version, name, token, key, challenge, plugin })) =
         tokio::time::timeout(HELLO_WAIT, read_request(&mut reader, MAX_LINE_BYTES)).await
     else {
         return;
@@ -129,6 +130,7 @@ async fn serve<B: Backend>(stream: TcpStream, backend: Arc<B>) {
     if send(&mut write, &Reply::Ready { version: PROTOCOL_VERSION }).await.is_err() {
         return;
     }
+    backend.deck_connected(plugin);
     let mut holds = Holds::default();
     talk_to_deck(&*backend, &token, &mut reader, &mut write, &mut holds).await;
     for release in holds.releases() {
@@ -262,6 +264,7 @@ mod tests {
         played: Mutex<Vec<(Option<String>, String)>>,
         added: Mutex<Vec<SoundUpload>>,
         controls: Mutex<Vec<Control>>,
+        connected: Mutex<Vec<Option<String>>>,
     }
 
     impl Backend for FakeApp {
@@ -294,6 +297,10 @@ mod tests {
             let token = format!("token-{}", self.tokens.lock().unwrap().len());
             self.tokens.lock().unwrap().push(token.clone());
             token
+        }
+
+        fn deck_connected(&self, plugin: Option<String>) {
+            self.connected.lock().unwrap().push(plugin);
         }
 
         fn soundboards(&self) -> SoundboardList {
@@ -400,6 +407,23 @@ mod tests {
         client.send("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n").await;
         assert_eq!(client.recv().await, None);
         assert!(app.asked.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_ready_deck_reports_its_plugin_version() {
+        let (port, app) = start().await;
+        app.tokens.lock().unwrap().push("t".into());
+        let mut client = Client::connect(port).await;
+        client.send(r#"{"type":"hello","version":1,"name":"Desk","token":"t","plugin":"1.2.1.11"}"#).await;
+        assert_eq!(client.recv().await.unwrap()["type"], "ready");
+        wait_until(|| !app.connected.lock().unwrap().is_empty()).await;
+        assert_eq!(*app.connected.lock().unwrap(), vec![Some("1.2.1.11".to_string())]);
+
+        let mut old = Client::connect(port).await;
+        old.send(r#"{"type":"hello","version":1,"name":"Desk","token":"t"}"#).await;
+        assert_eq!(old.recv().await.unwrap()["type"], "ready");
+        wait_until(|| app.connected.lock().unwrap().len() == 2).await;
+        assert_eq!(app.connected.lock().unwrap()[1], None);
     }
 
     #[tokio::test]

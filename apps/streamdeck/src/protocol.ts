@@ -86,7 +86,7 @@ export type Reply =
   | { type: "failed"; id: number; message: string };
 
 export type Request =
-  | { type: "hello"; version: number; name: string; key?: string; challenge?: string }
+  | { type: "hello"; version: number; name: string; key?: string; challenge?: string; plugin?: string }
   | { type: "unlock"; proof: string }
   | { type: "list" }
   | { type: "play"; id: number; server?: string; sound: string }

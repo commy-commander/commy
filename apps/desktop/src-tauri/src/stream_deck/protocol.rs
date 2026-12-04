@@ -24,6 +24,8 @@ pub enum Request {
         key: Option<String>,
         #[serde(default)]
         challenge: Option<String>,
+        #[serde(default)]
+        plugin: Option<String>,
     },
     Unlock {
         proof: String,
@@ -232,6 +234,8 @@ pub struct Settings {
     pub enabled: bool,
     #[serde(default)]
     pub decks: Vec<PairedDeck>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_offered: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -334,11 +338,11 @@ mod tests {
     fn hello_list_play_and_add_sound_parse() {
         assert_eq!(
             Request::parse(r#"{"type":"hello","version":1,"name":"Deck","token":"abc"}"#),
-            Some(Request::Hello { version: 1, name: Some("Deck".into()), token: Some("abc".into()), key: None, challenge: None })
+            Some(Request::Hello { version: 1, name: Some("Deck".into()), token: Some("abc".into()), key: None, challenge: None, plugin: None })
         );
         assert_eq!(
             Request::parse("{\"type\":\"hello\",\"version\":1}\r\n"),
-            Some(Request::Hello { version: 1, name: None, token: None, key: None, challenge: None })
+            Some(Request::Hello { version: 1, name: None, token: None, key: None, challenge: None, plugin: None })
         );
         assert_eq!(Request::parse(r#"{"type":"list"}"#), Some(Request::List));
         assert_eq!(

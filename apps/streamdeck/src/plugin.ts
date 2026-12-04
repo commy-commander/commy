@@ -7,7 +7,7 @@ import { CONTROL_KINDS } from "./controls.ts";
 import { StatusFeed } from "./status-feed.ts";
 import { globalTokenStore } from "./token-store.ts";
 
-const link = new CommyLink({ tokens: globalTokenStore, name: "Stream Deck" });
+const link = new CommyLink({ tokens: globalTokenStore, name: "Stream Deck", pluginVersion: streamDeck.info.plugin.version });
 const feed = new StatusFeed(link);
 
 streamDeck.actions.registerAction(new PlaySound(link));

@@ -9524,6 +9524,7 @@ pub fn run() {
             stream_deck::set_stream_deck_enabled,
             stream_deck::forget_stream_deck,
             stream_deck::answer_stream_deck_pairing,
+            stream_deck::update_stream_deck_plugin,
             fetch_expression,
             pick_sound,
             list_shareable_expressions,

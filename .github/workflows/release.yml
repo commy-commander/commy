@@ -705,6 +705,11 @@ jobs:
           add darwin-aarch64 "Commy_${version}_universal.app.tar.gz"
           add darwin-x86_64 "Commy_${version}_universal.app.tar.gz"
           add linux-x86_64-appimage "Commy_${version}_amd64.AppImage"
+          if [ -f commy-soundboard.streamDeckPlugin ]; then
+            npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" signer sign --app-version "$version" commy-soundboard.streamDeckPlugin >/dev/null
+          else
+            echo "::warning::commy-soundboard.streamDeckPlugin is missing, so Commy apps cannot update the Stream Deck plugin to $TAG"
+          fi
           jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg commit "$GITHUB_SHA" --argjson platforms "$platforms" \
             '{version: $version, notes: "Commy \($version)", pub_date: $date, commit: $commit, platforms: $platforms}' > latest.json
           jq . latest.json

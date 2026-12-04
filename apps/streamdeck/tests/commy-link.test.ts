@@ -236,3 +236,14 @@ test("requests before connecting are refused", async () => {
   const link = new CommyLink({ tokens: memoryTokens(), ports: [] });
   await assert.rejects(link.play("boom"), /not connected/);
 });
+
+test("hello tells Commy which plugin version is connecting", async () => {
+  const commy = await fakeCommy((request, reply) => {
+    if (request.type === "hello") reply({ type: "waiting" });
+  });
+  const link = new CommyLink({ tokens: memoryTokens(), ports: [commy.port], name: "Desk", pluginVersion: "1.2.5.1000" });
+  assert.equal(await link.connect(), "waiting");
+  assert.deepEqual(commy.seen[0], { type: "hello", version: 2, name: "Desk", plugin: "1.2.5.1000" });
+  link.close();
+  commy.close();
+});

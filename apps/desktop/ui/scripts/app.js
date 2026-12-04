@@ -1872,6 +1872,9 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       mock.streamDeck.decks = mock.streamDeck.decks.filter(d => d.id !== args.id);
       return mock.streamDeck;
     case "answer_stream_deck_pairing": return null;
+    case "update_stream_deck_plugin":
+      mock.streamDeck = { ...(mock.streamDeck || { decks: [] }), plugin: { state: "opened" } };
+      return mock.streamDeck;
     case "set_gif_key":
       mock.servers[args.serverId].gif_key = args.key ? { provider: args.provider, key: args.key } : null;
       return null;
@@ -14426,7 +14429,7 @@ async function saveGameDb(remove) {
   }
 }
 
-let streamDeck = { enabled: false, status: "off", decks: [] };
+let streamDeck = { enabled: false, status: "off", decks: [], plugin: { state: "current" } };
 let streamDeckPairing = null;
 
 const STREAM_DECK_STATE_LABELS = { get listening() { return t("ui.on"); }, get starting() { return t("ui.starting"); }, get busy() { return t("ui.unavailable"); } };
@@ -14446,6 +14449,33 @@ function renderStreamDeck() {
     ? t("ui.another-commy-app-on-this-computer-is")
     : "";
   $("stream-deck-decks").replaceChildren(...streamDeck.decks.map(streamDeckRow));
+  renderStreamDeckPlugin();
+}
+
+const STREAM_DECK_PLUGIN_TEXT = {
+  outdated: () => t("ui.stream-deck-plugin-outdated"),
+  downloading: () => t("ui.stream-deck-plugin-downloading"),
+  opened: () => t("ui.stream-deck-plugin-opened"),
+  failed: message => t("ui.stream-deck-plugin-failed", { message }),
+};
+
+function renderStreamDeckPlugin() {
+  const plugin = streamDeck.plugin || { state: "current" };
+  const text = STREAM_DECK_PLUGIN_TEXT[plugin.state];
+  const box = $("stream-deck-plugin");
+  box.classList.toggle("hidden", !text);
+  if (!text) return;
+  $("stream-deck-plugin-text").textContent = text(plugin.message || "");
+  $("stream-deck-plugin-update").classList.toggle("hidden", plugin.state === "downloading");
+}
+
+async function updateStreamDeckPlugin() {
+  try {
+    streamDeck = await invoke("update_stream_deck_plugin");
+  } catch (e) {
+    toast(String(e));
+  }
+  renderStreamDeck();
 }
 
 function streamDeckRow(deck) {
@@ -29234,6 +29264,7 @@ function wireEvents() {
   $("game-tag-input").addEventListener("blur", () => setTimeout(closeGameSearch, 150));
   $("game-db-save").onclick = () => saveGameDb(false);
   $("stream-deck-enabled").onchange = e => setStreamDeckEnabled(e.target.checked);
+  $("stream-deck-plugin-update").onclick = () => updateStreamDeckPlugin();
   $("stream-deck-allow").onclick = () => {
     answerStreamDeckPairing(true);
     hideModals();

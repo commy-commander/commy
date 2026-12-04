@@ -37,6 +37,7 @@ export type LinkOptions = {
   connectTimeoutMs?: number;
   replyTimeoutMs?: number;
   uploadTimeoutMs?: number;
+  pluginVersion?: string;
 };
 
 export type NewSound = { server: string; name: string; emoji: string | null; data: string };
@@ -50,6 +51,7 @@ type Proof = { token: string; challenge: string; proven: boolean };
 export class CommyLink {
   #tokens: TokenStore;
   #name: string;
+  #pluginVersion: string | undefined;
   #ports: number[];
   #host: string;
   #connectTimeoutMs: number;
@@ -66,6 +68,7 @@ export class CommyLink {
   constructor(options: LinkOptions) {
     this.#tokens = options.tokens;
     this.#name = options.name ?? "Stream Deck";
+    this.#pluginVersion = options.pluginVersion;
     this.#ports = options.ports ?? COMMY_PORTS;
     this.#host = options.host ?? COMMY_HOST;
     this.#connectTimeoutMs = options.connectTimeoutMs ?? 1500;
@@ -186,6 +189,7 @@ export class CommyLink {
       });
       socket.on("error", () => socket.destroy());
       const hello: Request = { type: "hello", version: PROTOCOL_VERSION, name: this.#name };
+      if (this.#pluginVersion) hello.plugin = this.#pluginVersion;
       if (proof) {
         hello.key = deckKey(proof.token);
         hello.challenge = proof.challenge;
