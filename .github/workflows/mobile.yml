@@ -526,9 +526,12 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
           ASC_KEY: ${{ secrets.APPLE_API_KEY }}
         run: |
+          unset APPLE_API_KEY_PATH
           if [ -n "$ASC_KEY" ]; then
             mkdir -p ~/.appstoreconnect/private_keys
-            printf '%s' "$ASC_KEY" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+            key_path=~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+            printf '%s' "$ASC_KEY" > "$key_path"
+            export APPLE_API_KEY_PATH="$key_path"
           fi
           unset ASC_KEY
           apps/tv/release.sh "$APP_VERSION_INPUT" --testflight

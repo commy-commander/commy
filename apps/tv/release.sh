@@ -24,9 +24,11 @@ cd "$here/app"
 xcodegen generate
 
 auth=()
-key_path=~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID:-none}.p8
-if [[ -n "${ASC_KEY_ID:-}" && -f "$key_path" ]]; then
-  auth=(-authenticationKeyPath "$key_path" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+if [[ -n "${APPLE_API_KEY_PATH:-}" && -n "${ASC_KEY_ID:-}" && -f "$APPLE_API_KEY_PATH" ]]; then
+  auth=(-authenticationKeyPath "$APPLE_API_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+  echo "Signing automatically with the App Store Connect API key"
+else
+  echo "Signing with the Apple account added in this Mac's Xcode settings"
 fi
 
 build="$here/app/build"
@@ -34,8 +36,9 @@ rm -rf "$build"
 xcodebuild archive \
   -project CommyTV.xcodeproj -scheme CommyTV -configuration Release \
   -destination generic/platform=tvOS -archivePath "$build/CommyTV.xcarchive" \
-  -allowProvisioningUpdates "${auth[@]}" \
+  -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} \
   DEVELOPMENT_TEAM="$APPLE_DEVELOPMENT_TEAM" \
+  CODE_SIGNING_ALLOWED=NO \
   PRODUCT_BUNDLE_IDENTIFIER="$release_ios_bundle_id" \
   COMMY_APP_NAME="$release_app_name" \
   ASSETCATALOG_COMPILER_APPICON_NAME="$release_app_name" \
@@ -60,12 +63,20 @@ cat > "$build/export.plist" <<PLIST
 </plist>
 PLIST
 xcodebuild -exportArchive -archivePath "$build/CommyTV.xcarchive" -exportPath "$build/export" \
-  -exportOptionsPlist "$build/export.plist" -allowProvisioningUpdates "${auth[@]}"
+  -exportOptionsPlist "$build/export.plist" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
 
 ipa="$(find "$build/export" -name '*.ipa' | head -n 1)"
 [ -n "$ipa" ] || { echo "no signed Apple TV app was built" >&2; exit 1; }
 out="$build/CommyTV-$version-$build_number.ipa"
 cp "$ipa" "$out"
+signed="$build/signed"
+rm -rf "$signed"
+mkdir -p "$signed"
+unzip -q "$out" -d "$signed"
+codesign --verify --strict "$signed"/Payload/*.app \
+  || { echo "the exported Apple TV app is not signed" >&2; exit 1; }
+codesign -d --entitlements - "$signed"/Payload/*.app 2>/dev/null | grep -q application-identifier \
+  || { echo "the exported Apple TV app has no application identifier, so its keychain would not work" >&2; exit 1; }
 unzip -p "$out" | expect_built_servers "The Apple TV app"
 unzip -p "$out" 'Payload/*.app/Info.plist' | expect_ios_bundle_id "The Apple TV app"
 echo "Built $out"
