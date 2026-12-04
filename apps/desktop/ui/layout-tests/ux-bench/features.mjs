@@ -65,6 +65,15 @@ const STILL_FRIENDS = where => [{ on: where, tap: "Direct Messages" }, { on: whe
 const NO_REQUEST_ALERTS = [{ on: "twin", listen: true }, ...PHONE_SIGN_IN_AGAIN, ...FRESH_SIGN_IN, { quiet: SETTLE }, { on: "fresh", quiet: 1000 }, { on: "twin", quiet: 1000 }, { on: "friend", quiet: 1000, of: "now friends" }, { tap: "Messages" }, { tap: "{friend}", within: SYNC }, { gone: "Accept friend request" }, ...STILL_FRIENDS("twin"), ...STILL_FRIENDS("fresh")];
 const FRIEND_POSTS = text => [{ on: "friend", tap: "Message #general" }, { on: "friend", type: text }, { on: "friend", press: "Enter" }, { on: "friend", see: text, within: 15000 }];
 
+const FILE_BACKUP_TOUR = [{ tap: "File Backup" }, { tap: "See how it works" }, { see: "Pictures can go blank in small servers" }, { tap: "Next" }, { see: "File Backup keeps them loading" }, { tap: "Back" }, { see: "Pictures can go blank in small servers" }, { tap: "Next" }, { tap: "Next" }, { see: "Turn it on in Server Settings" }, { tap: "Set it up" }, { gone: "Turn it on in Server Settings" }, { see: "Back up this server's files" }];
+const WIDE_SERVER_MENU = [{ tapAny: "#server-list .server-icon.active", hold: true, about: "press and hold the open server in the server list" }];
+const LANDING_ON = menu => [...menu, { tap: "Open When Commy Starts" }, { see: "Commy now opens {server} when it starts" }];
+const LANDING_OFF = menu => [...menu, { tap: "Open When Commy Starts" }, { see: "Commy now opens the server at the top of your list" }];
+const YOUTUBE_OK = { tap: "Load YouTube player", optional: true };
+const PHONE_WATCH = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, YOUTUBE_OK];
+const WIDE_WATCH = [...WIDE_VOICE, ...WATCH_LINK, YOUTUBE_OK];
+const FRIEND_PAUSES = [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Open the room", optional: true }, { on: "friend", tap: "Join", within: 20000 }, { on: "friend", ...YOUTUBE_OK }, { on: "friend", tap: "Pause for everyone", within: 20000 }];
+
 export const FEATURES = [
   {
     id: "activity-channel",
@@ -405,6 +414,73 @@ export const FEATURES = [
     only: ["web"],
     wide: [{ reload: true }, { see: "Direct Messages", within: 20000 }, { tap: "Settings" }, { tap: "Commy Account" }, { reload: true }, { see: "Direct Messages", within: 20000 }],
   },
+  {
+    id: "file-backup-tour",
+    prs: [723],
+    about: "Open See how it works on the File Backup page, step through the three cards, and Set it up lands back on File Backup",
+    start: "new-server",
+    phone: [...PHONE_SETTINGS, ...FILE_BACKUP_TOUR],
+    wide: [{ tap: "Server Settings" }, ...FILE_BACKUP_TOUR],
+  },
+  {
+    id: "server-landing-pick",
+    prs: [726],
+    about: "Pick Open When Commy Starts on a server, then turn it off again",
+    start: "new-server",
+    phone: [...LANDING_ON(PHONE_MENU), ...LANDING_OFF(PHONE_MENU)],
+    wide: [...LANDING_ON(WIDE_SERVER_MENU), ...LANDING_OFF(WIDE_SERVER_MENU)],
+  },
+  {
+    id: "server-landing-reload",
+    prs: [726],
+    about: "Pick Open When Commy Starts on a server, open another server, reload, and Commy opens the picked one",
+    start: "new-server",
+    needs: ["web"],
+    phone: [...LANDING_ON(PHONE_MENU), { tap: "{server}" }, { tap: "{current}" }, { wait: 1500 }, { reload: true }, { see: "{server}", inside: "#server-name", within: 20000 }, ...LANDING_OFF(PHONE_MENU)],
+    wide: [...LANDING_ON(WIDE_SERVER_MENU), { tap: "{current}" }, { wait: 1500 }, { reload: true }, { see: "{server}", inside: "#server-name", within: 20000 }, ...LANDING_OFF(WIDE_SERVER_MENU)],
+  },
+  {
+    id: "phone-server-drag",
+    prs: [726],
+    about: "On a phone, hold a server in the server switcher and drag it to a new place, then drag it back",
+    start: "new-server",
+    only: ["phone"],
+    phone: [{ tap: "{server}" }, { drag: "{server}", onto: "{current}" }, { order: ["{server}", "{current}"] }, { drag: "{current}", onto: "{server}" }, { order: ["{current}", "{server}"] }],
+  },
+  {
+    id: "dm-call-key",
+    prs: [709],
+    about: "Start a call from the call key in a phone conversation's header",
+    only: ["phone"],
+    phone: [{ tap: "Messages" }, { tap: "{friend}" }, { tapAny: "#pt-call-key", about: "the call key in the conversation's header" }, { answer: true }, { see: "Call with {friend}" }, { tap: "Call with {friend}" }, { tap: "Leave" }],
+  },
+  {
+    id: "watch-chat-card",
+    prs: [703],
+    about: "Start Watch together on a phone and open the room's chat from the Chat card under the player",
+    start: "new-server",
+    only: ["phone"],
+    phone: [...PHONE_WATCH, { see: "Chat", inside: "#watch-chat" }, { tapAny: "#watch-chat", about: "the Chat card under the player" }, { see: "Show the full player" }],
+  },
+  {
+    id: "watch-play-for-everyone",
+    prs: [702],
+    about: "Start Watch together and pause and play it for everyone from the keys on the video",
+    start: "new-server",
+    needs: ["web"],
+    phone: [...PHONE_WATCH, { tap: "Pause for everyone", within: 20000 }, { see: "Play for everyone" }, { tap: "Play for everyone" }, { see: "Pause for everyone" }, { tap: "Shrink the player" }, { see: "Show the full player" }, { tap: "Show the full player" }, { see: "Playback settings" }],
+    wide: [...WIDE_WATCH, { tap: "Pause for everyone", within: 20000 }, { see: "Play for everyone" }, { tap: "Play for everyone" }, { see: "Pause for everyone" }, { tap: "Chat and Up next" }, { see: "Up next" }],
+  },
+  {
+    id: "watch-paused-by",
+    prs: [705],
+    about: "A friend pauses Watch together in a server you share, and the video says who paused",
+    needs: ["friend", "shared"],
+    only: ["wide"],
+    wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Activities" }, { tap: "Activities are off", optional: true }, ...WATCH_LINK, YOUTUBE_OK, ...FRIEND_PAUSES, { see: "Paused by {friend}", within: 20000 }, { tap: "Play for everyone" }, { gone: "Paused by {friend}", within: 15000 }],
+  },
+  { id: "plex-up-next", prs: [700], about: "Queue Plex movies and episodes in Up next", manual: "needs a bench Plex sign-in, and frigate has no plex.env yet; check by hand on the rc: Add > From Plex, pick an episode, it shows in Up next and plays when the current one ends" },
+  { id: "store-bots-deploy", prs: [643], about: "The store's bots and listing pages run on a server", manual: "deploy only, no app screen; the bot-store journey covers the store once it reaches main" },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
   {
     id: "plex-play",

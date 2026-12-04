@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { markByName, shownNames, textOnScreen } from "./reach-find.mjs";
 import { STARTS, fill, stepsFor } from "./features.mjs";
-import { centerOf, realTap } from "./touch.mjs";
+import { centerOf, realTap, touchDrag } from "./touch.mjs";
 import { screenshotOf } from "./layouts.mjs";
 import { tabIconProblems } from "./icons.mjs";
 import { plexAccount, signInOnPlexPage, videoPlaying } from "./plex.mjs";
@@ -33,6 +33,8 @@ export function describe(step, names) {
   if (step.offline) return "close the app";
   if (step.online) return "open the app again";
   if (step.gone) return `"${fill(step.gone, names)}" goes away`;
+  if (step.drag) return `hold "${fill(step.drag, names)}" and drag it in front of "${fill(step.onto, names)}"`;
+  if (step.order) return `${step.order.map(name => `"${fill(name, names)}"`).join(" comes before ")}`;
   if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick ${step.file === "song" ? "a song" : step.file === "gif" ? "a moving GIF" : "a picture"}`;
   if (step.tap && step.accept) return `tap "${fill(step.tap, names)}" and say yes`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
@@ -265,6 +267,22 @@ async function findWithin(page, label, step) {
   }
 }
 
+export function titleNames(title, name) {
+  return title === name || title.startsWith(`${name}: `);
+}
+
+async function tilesIn(page, selector) {
+  return page.evaluate(selector => [...document.querySelectorAll(`${selector} [title]`)].filter(node => node.getClientRects().length && !node.closest(".hidden, [aria-hidden=true]")).map(node => {
+    const box = node.getBoundingClientRect();
+    return { title: node.title, x: box.left, y: box.top, width: box.width, height: box.height };
+  }), selector);
+}
+
+export function inOrder(titles, wanted) {
+  const at = wanted.map(name => titles.findIndex(title => titleNames(title, name)));
+  return at.every(index => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]);
+}
+
 async function shownInside(page, text, selector) {
   return page.evaluate(({ text, selector }) => [...document.querySelectorAll(selector)].some(node => node.getClientRects().length && !node.closest(".hidden, [aria-hidden=true], [inert]") && node.textContent.replace(/\s+/g, " ").includes(text)), { text, selector });
 }
@@ -392,6 +410,28 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
     if (step.icons) {
       const broken = await tabIconProblems(page);
       if (broken.length) return { ok: false, index, step: what, kind: "icon-broken", onScreen: broken, shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.drag) {
+      const tiles = await tilesIn(page, step.inside || "#server-list");
+      const from = tiles.find(tile => titleNames(tile.title, fill(step.drag, names)));
+      const to = tiles.find(tile => titleNames(tile.title, fill(step.onto, names)));
+      if (!from || !to) return { ok: false, index, step: what, kind: "nothing-to-drag", onScreen: tiles.map(tile => tile.title), shot: await screenshotOf(page) };
+      await touchDrag(page, { x: from.x + from.width / 2, y: from.y + from.height / 2 }, { x: to.x + to.width * 0.1, y: to.y + to.height / 2 });
+      await page.waitForTimeout(700);
+      shots.push(what);
+      continue;
+    }
+    if (step.order) {
+      const wanted = step.order.map(name => fill(name, names));
+      const until = Date.now() + (step.within || 1200);
+      let titles = [];
+      for (;;) {
+        titles = (await tilesIn(page, step.inside || "#server-list")).map(tile => tile.title);
+        if (inOrder(titles, wanted)) break;
+        if (Date.now() > until) return { ok: false, index, step: what, kind: "wrong-order", onScreen: titles, shot: await screenshotOf(page) };
+        await page.waitForTimeout(600);
+      }
       continue;
     }
     if (step.gone) {

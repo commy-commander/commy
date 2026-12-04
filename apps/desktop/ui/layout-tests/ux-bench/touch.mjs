@@ -33,6 +33,20 @@ export async function tapAt(page, layout, point, press = "tap") {
   else await page.mouse.click(point.x, point.y);
 }
 
+export async function touchDrag(page, from, to, holdMs = 600, moves = 12) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(from.x, from.y) });
+  await page.waitForTimeout(holdMs);
+  for (let n = 1; n <= moves; n++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(from.x + (to.x - from.x) * n / moves, from.y + (to.y - from.y) * n / moves) });
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(200);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
 export async function realTap(page, layout, locator, label, press = "tap") {
   const found = [];
   const center = await centerOf(locator);
