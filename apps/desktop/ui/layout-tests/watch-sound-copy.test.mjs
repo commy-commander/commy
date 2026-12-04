@@ -1,14 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
+import { CLICKS_OPUS_TEXT, CLICK_SECS } from "../tests/watch-sound-clips.mjs";
 
 const CLIP_SECS = 4;
 const PIECE = 960;
 const LEAD_MS = 80;
+const STREAM_LEAD_MS = 160;
+const STREAM_EARLY_SECS = 0.08;
+const RATE = 48000;
+const LINE_UP_SLACK_SECS = 0.03;
 
-async function openWatchWithSound(browser, url) {
+async function openWatchWithSound(browser, url, silent = false) {
   const page = await openLayout(browser, url, LAYOUTS.iphone, "moviechannel");
-  await page.evaluate(async seconds => {
+  await page.evaluate(async ({ seconds, silent }) => {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 180;
@@ -18,8 +23,8 @@ async function openWatchWithSound(browser, url) {
     const line = sound.createMediaStreamDestination();
     tone.connect(line);
     tone.start();
-    const tracks = [...canvas.captureStream(30).getVideoTracks(), ...line.stream.getAudioTracks()];
-    const recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: 'video/webm; codecs="vp8,opus"' });
+    const tracks = [...canvas.captureStream(30).getVideoTracks(), ...(silent ? [] : line.stream.getAudioTracks())];
+    const recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: silent ? 'video/webm; codecs="vp8"' : 'video/webm; codecs="vp8,opus"' });
     const parts = [];
     recorder.ondataavailable = e => parts.push(e.data);
     recorder.start();
@@ -44,7 +49,7 @@ async function openWatchWithSound(browser, url) {
     await refreshCurrentServer();
     await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchPlexSource("mockplexserver", "101", "Test clip")));
     document.getElementById("toast").classList.add("hidden");
-  }, CLIP_SECS);
+  }, { seconds: CLIP_SECS, silent });
   await page.waitForFunction(() => document.getElementById("activity-video").readyState >= 2);
   return page;
 }
@@ -69,6 +74,35 @@ test("each piece of a Plex video's sound is copied with its place on the sound c
     const [, sent, loud] = report.find(line => line.startsWith("copy sent ")).match(/^copy sent (\d+) with sound (\d+) refused 0$/);
     assert.ok(Number(sent) >= 40 && Number(loud) >= 30, `the report counts the pieces that carry the video's sound: ${sent} ${loud}`);
     assert.ok(report.some(line => /^copy arrived \d+ with sound \d+ late 0 placed 1$/.test(line)), "and what reached the echo remover");
+    await settle(page, 200);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("when the player hands over silence, the copy is made from the stream's own sound and lines up with the video", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatchWithSound(browser, url, true);
+    await page.waitForFunction(() => Boolean(activityUi.sound), null, { timeout: 8000 });
+    await page.evaluate(text => {
+      const copy = watchStreamCopy();
+      watchStreamAppend(copy, "audio", Uint8Array.from(atob(text), letter => letter.charCodeAt(0)), 0);
+      activityUi.plex.soundCopy = copy;
+    }, CLICKS_OPUS_TEXT);
+    await page.evaluate(() => toggleWatchPlay());
+    await page.waitForFunction(() => mock.soundCopies.length >= 25, null, { timeout: 15000 });
+    const offset = await page.evaluate(() => document.getElementById("activity-video").currentTime - activityUi.sound.context.currentTime);
+    await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 2.6, null, { timeout: 15000 });
+    const copies = await page.evaluate(() => mock.soundCopies.slice());
+    assert.ok(copies.every(copy => copy["x-commy-lead"] === String(STREAM_LEAD_MS)), "pieces from the stream say their own lead");
+    const clicks = copies.filter(copy => copy.loudest.level > 0.2).map(copy => (Number(copy["x-commy-at"]) + copy.loudest.at) / RATE + STREAM_LEAD_MS / 1000 + STREAM_EARLY_SECS + offset);
+    for (const second of CLICK_SECS) {
+      assert.ok(clicks.some(heard => Math.abs(heard - second) < LINE_UP_SLACK_SECS), `the click at ${second} s is in the piece for that moment: ${clicks.map(heard => heard.toFixed(3))}`);
+    }
+    assert.ok(clicks.every(heard => CLICK_SECS.some(second => Math.abs(heard - second) < LINE_UP_SLACK_SECS)), `and nowhere else: ${clicks.map(heard => heard.toFixed(3))}`);
+    const report = await page.evaluate(() => watchReport().split("\n"));
+    const stream = report.find(line => line.startsWith("stream copy "));
+    assert.match(stream, /^stream copy used opus 48000 frames 151 decoded \d+ line-up -?\d+ ms$/);
+    assert.ok(report.some(line => /^copy sent \d+ with sound [1-9]\d* refused 0$/.test(line)), report.join(" | "));
     await settle(page, 200);
     assert.deepEqual(page.uiErrors, []);
   });

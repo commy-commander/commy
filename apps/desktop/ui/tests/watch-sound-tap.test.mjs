@@ -47,20 +47,19 @@ test("a copy goes out every 20 ms of sound at 48 kHz", () => {
   assert.equal(tap.filled, 8 * 128 - 960);
 });
 
-test("each copy says where on the sound clock it starts, and a pause starts a fresh one", () => {
+test("each copy says where on the sound clock it starts, and the clock keeps ticking through silence", () => {
   const Tap = registered["watch-sound-tap"];
   const tap = new Tap();
   const out = [new Float32Array(128), new Float32Array(128)];
-  run(tap, [[block(0.25)]], out, 16, 4800);
+  run(tap, [[block(0.25)]], out, 15, 4800);
   assert.deepEqual(tap.sent.map(piece => piece.at), [4800, 4800 + 960]);
-  globalThis.currentFrame = 4800 + 16 * 128;
-  tap.process([], [out]);
-  assert.equal(tap.filled, 0);
-  run(tap, [[block(0.25)]], out, 8, 96000);
-  assert.equal(tap.sent[2].at, 96000);
+  run(tap, [], out, 15, 4800 + 15 * 128);
+  assert.deepEqual(tap.sent.map(piece => piece.at), [4800, 4800 + 960, 4800 + 2 * 960, 4800 + 3 * 960]);
+  assert.ok(tap.sent[2].samples.every(sample => sample === 0), "a piece with nothing coming in is silent");
+  assert.ok(tap.sent[3].samples.every(sample => sample === 0));
 });
 
-test("a mono movie fills both speakers and silence sends nothing", () => {
+test("a mono movie fills both speakers and silence keeps the tap alive", () => {
   const Tap = registered["watch-sound-tap"];
   const tap = new Tap();
   const out = [new Float32Array(128), new Float32Array(128)];

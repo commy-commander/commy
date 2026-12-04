@@ -346,6 +346,8 @@ mod tests {
     use super::*;
 
     const LEAD: i64 = 80 * MS;
+    const STREAM_LEAD: i64 = 160 * MS;
+    const STREAM_EARLY: i64 = 80 * MS;
     const BATCH: usize = 960;
 
     fn marked(at: i64, len: usize) -> Vec<f32> {
@@ -677,18 +679,23 @@ mod tests {
         travel: fn(i64) -> i64,
         sent: i64,
         talking: bool,
+        lead: i64,
     }
 
     impl Watching {
         fn on_a_phone_speaker(travel: fn(i64) -> i64) -> Self {
-            Self { feed: ProgramFeed::default(), web_out: 30 * MS, app_out: 20 * MS, travel, sent: 0, talking: false }
+            Self { feed: ProgramFeed::default(), web_out: 30 * MS, app_out: 20 * MS, travel, sent: 0, talking: false, lead: LEAD }
+        }
+
+        fn with_a_copy_from_the_stream(travel: fn(i64) -> i64, line_up_off: i64) -> Self {
+            Self { web_out: STREAM_EARLY + line_up_off, lead: STREAM_LEAD, ..Self::on_a_phone_speaker(travel) }
         }
 
         fn deliver(&mut self, now: i64) {
             while (self.sent + 1) * BATCH as i64 + (self.travel)(self.sent) <= now {
                 let at = self.sent * BATCH as i64;
                 let piece: Vec<f32> = (0..BATCH as i64).map(|i| movie(at + i)).collect();
-                self.feed.push(at, LEAD, &piece);
+                self.feed.push(at, self.lead, &piece);
                 self.sent += 1;
             }
         }
@@ -704,7 +711,7 @@ mod tests {
                 room.played.extend((0..FRAME_SIZE as i64).map(|i| {
                     let n = now + i;
                     let voice = if self.talking && n >= self.app_out { their_voice((n - self.app_out) as usize) } else { 0.0 };
-                    voice + movie(n - LEAD - self.web_out)
+                    voice + movie(n - self.lead - self.web_out)
                 }));
                 let mic = room.mic(frame, silent);
                 let mut out = vec![0.0; FRAME_SIZE];
@@ -748,6 +755,29 @@ mod tests {
         watching.removed_db(&mut room, &mut aec, 0..500);
         let removed = watching.removed_db(&mut room, &mut aec, 500..2500);
         assert!(removed > 25.0, "removed {removed:.1} dB");
+    }
+
+    fn busy_phone(piece: i64) -> i64 {
+        (5 + (piece * 37) % 110) * MS
+    }
+
+    fn removed_with_a_copy_from_the_stream(line_up_off: i64, talking: bool) -> f64 {
+        let mut room = mic_close_to_the_speaker();
+        let mut aec = EchoCanceller::new();
+        let mut watching = Watching::with_a_copy_from_the_stream(busy_phone, line_up_off);
+        watching.talking = talking;
+        watching.removed_db(&mut room, &mut aec, 0..500);
+        watching.removed_db(&mut room, &mut aec, 500..2500)
+    }
+
+    #[test]
+    fn the_movie_is_removed_with_a_copy_made_from_the_stream_even_when_its_line_up_is_a_little_off() {
+        for line_up_off in [-50 * MS, -22 * MS, 0, 40 * MS] {
+            let removed = removed_with_a_copy_from_the_stream(line_up_off, false);
+            assert!(removed > 25.0, "removed {removed:.1} dB with the line-up off by {} ms", line_up_off / MS);
+        }
+        let removed = removed_with_a_copy_from_the_stream(0, true);
+        assert!(removed > 20.0, "removed {removed:.1} dB with voices on top");
     }
 
     #[test]

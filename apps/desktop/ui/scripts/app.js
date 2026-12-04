@@ -838,6 +838,15 @@ function mockCanSetVoiceStatus(channel) {
   return channel.kind === "voice" && (!mock.plainMember || (channel.voice_user_ids || []).includes("me"));
 }
 
+function mockLoudest(bytes) {
+  const samples = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  let loudest = 0;
+  for (let i = 1; i < samples.length; i++) {
+    if (Math.abs(samples[i]) > Math.abs(samples[loudest])) loudest = i;
+  }
+  return { at: loudest, level: Math.abs(samples[loudest] || 0) };
+}
+
 async function mockInvoke(cmd, args = {}, options = {}) {
   switch (cmd) {
     case "get_user": return mock.user;
@@ -1320,7 +1329,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       if (mock.plexStream) return mock.plexStream;
       throw "Plex playback needs the desktop app";
     case "watch_sound":
-      if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, ...options.headers });
+      if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, loudest: mockLoudest(args), ...options.headers });
       mock.soundPieces = (mock.soundPieces || 0) + 1;
       return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100 };
     case "watch_sound_stop": return null;
@@ -21275,7 +21284,7 @@ const activityUi = {
 let hlsLibrary = null;
 
 function freshPlexView() {
-  return { key: null, load: null, server: null, item: null, hls: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, codecs: null, problem: null, chunks: 0, added: 0, episode: null };
+  return { key: null, load: null, server: null, item: null, hls: null, soundCopy: null, nativeHls: false, session: null, loading: false, needsSignIn: false, error: null, reportedAt: 0, reported: false, audio: [], subtitles: [], video: null, codecs: null, problem: null, chunks: 0, added: 0, episode: null };
 }
 
 function freshPlexBrowse() {
@@ -22526,6 +22535,7 @@ function failPlexStream(load, message) {
   const hls = view.hls;
   view.hls = null;
   if (hls) hls.destroy();
+  dropWatchStreamCopy(view);
   const video = $("activity-video");
   if (video) {
     video.pause();
@@ -22569,6 +22579,13 @@ async function attachPlexStream(video, stream, load) {
       if (activityUi.plex.hls === hls) failPlexStream(load, plexRefusal(data));
       else hls.destroy();
     });
+    if (watchStreamCopyWanted()) {
+      const copy = watchStreamCopy();
+      activityUi.plex.soundCopy = copy;
+      hls.on(Hls.Events.BUFFER_APPENDING, (_, piece) => {
+        if (activityUi.plex.hls === hls) feedWatchStreamCopy(copy, piece);
+      });
+    }
     hls.loadSource(url);
     hls.attachMedia(video);
     tapWatchSound(video);
@@ -22586,13 +22603,55 @@ function watchSoundWanted(video) {
     && activityUi.plex.key && !activityUi.plex.nativeHls && video && video.isConnected);
 }
 
-function sendWatchSound({ at, samples }, rate) {
+function watchStreamCopyWanted() {
+  return typeof AudioDecoder === "function" && (typeof ManagedMediaSource === "function" || Boolean(mock.streamSound));
+}
+
+function feedWatchStreamCopy(copy, piece) {
+  try {
+    const video = $("activity-video");
+    if (piece && piece.data) watchStreamAppend(copy, piece.type, piece.data, video ? video.currentTime : 0);
+  } catch (problem) {
+    copy.problem = String((problem && problem.message) || problem).slice(0, WATCH_STREAM_PROBLEM_CHARS);
+  }
+}
+
+function dropWatchStreamCopy(view) {
+  if (view.soundCopy) watchStreamClose(view.soundCopy);
+  view.soundCopy = null;
+}
+
+function watchSoundPiece(sound, at, samples, rate) {
+  if (watchSoundIsLoud(samples)) sound.heardPlayer = true;
+  const copy = activityUi.plex.soundCopy;
+  if (sound.heardPlayer || !copy) return { samples, leadMs: WATCH_SOUND_LEAD_MS };
+  const video = sound.video;
+  if (video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+    sound.anchor = watchAnchor();
+    return null;
+  }
+  if (sound.anchor.at === null || sound.followed % WATCH_STREAM_FOLLOW_EVERY === 0) {
+    sound.anchor = watchAnchorAdd(sound.anchor, video.currentTime - sound.context.currentTime);
+    watchStreamFollow(copy, video.currentTime);
+  }
+  sound.followed += 1;
+  return { samples: watchStreamPiece(copy, at, rate, sound.anchor.at, samples.length), leadMs: WATCH_STREAM_LEAD_MS };
+}
+
+function sendWatchSound({ at, samples: tapped }, rate) {
   const sound = activityUi.sound;
-  if (!sound || sound.video.paused || !state.voiceServer) return;
+  if (!sound) return;
+  if (sound.video.paused || !state.voiceServer) {
+    sound.anchor = watchAnchor();
+    return;
+  }
+  const piece = watchSoundPiece(sound, at, tapped, rate);
+  if (!piece) return;
+  const samples = piece.samples;
   sound.sent.pieces += 1;
   if (watchSoundIsLoud(samples)) sound.sent.loud += 1;
   invoke("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
-    headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(WATCH_SOUND_LEAD_MS) },
+    headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(piece.leadMs) },
   }).then(arrived => {
     sound.arrived = arrived;
   }).catch(problem => {
@@ -22622,7 +22681,7 @@ async function tapWatchSound(video) {
     const lead = context.createDelay(1);
     lead.delayTime.value = WATCH_SOUND_LEAD_MS / 1000;
     source.connect(tap).connect(lead).connect(context.destination);
-    activityUi.sound = { context, video, sent: watchSoundSent(), arrived: null };
+    activityUi.sound = { context, video, sent: watchSoundSent(), arrived: null, heardPlayer: false, anchor: watchAnchor(), followed: 0 };
     activityUi.soundTriedAt = 0;
     noteWatch("sound-on", context.sampleRate);
   } catch (e) {
@@ -22822,6 +22881,7 @@ function releasePlexStream() {
     invoke("plex_report", { server: view.server, item: view.item, state: "stopped", positionMs, session: view.session }).catch(() => {});
   }
   if (view.hls) view.hls.destroy();
+  dropWatchStreamCopy(view);
   untapWatchSound();
   stopPlexSession(view.server, view.session);
   activityUi.plex = freshPlexView();
@@ -23915,6 +23975,7 @@ function watchReport() {
     `chunks ${view.chunks} added ${view.added}`,
     `sound ${watchSoundWord()}`,
     ...watchSoundCopyWords(activityUi.sound && activityUi.sound.sent, activityUi.sound && activityUi.sound.arrived),
+    ...watchStreamWords(view.soundCopy, activityUi.sound && activityUi.sound.anchor, Boolean(activityUi.sound && !activityUi.sound.heardPlayer)),
     `audio session ${watchAudioSessionWord()}`,
     `page ${document.visibilityState}`,
   ];
