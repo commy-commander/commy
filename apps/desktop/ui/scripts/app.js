@@ -22568,7 +22568,7 @@ async function attachPlexStream(video, stream, load) {
       if (activityUi.plex.hls === hls) activityUi.plex.added += 1;
     });
     hls.on(Hls.Events.BUFFER_CODECS, (_, data) => {
-      if (activityUi.plex.hls === hls) activityUi.plex.codecs = Object.values(data || {}).map(track => track && track.codec).filter(Boolean).join(", ") || null;
+      if (activityUi.plex.hls === hls) activityUi.plex.codecs = watchStreamFormats(data);
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data && activityUi.plex.hls === hls) {

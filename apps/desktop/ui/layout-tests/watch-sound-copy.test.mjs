@@ -9,7 +9,7 @@ const LEAD_MS = 80;
 const STREAM_LEAD_MS = 160;
 const STREAM_EARLY_SECS = 0.08;
 const RATE = 48000;
-const LINE_UP_SLACK_SECS = 0.03;
+const LINE_UP_SLACK_SECS = 0.02;
 
 async function openWatchWithSound(browser, url, silent = false) {
   const page = await openLayout(browser, url, LAYOUTS.iphone, "moviechannel");
@@ -79,7 +79,7 @@ test("each piece of a Plex video's sound is copied with its place on the sound c
   });
 });
 
-test("when the player hands over silence, the copy is made from the stream's own sound and lines up with the video", async () => {
+test("when the player hands over silence, the copy is made from the stream's own sound and lines up with a video clock that keeps step with the sound clock", async () => {
   await withBrowser(async (browser, url) => {
     const page = await openWatchWithSound(browser, url, true);
     await page.waitForFunction(() => Boolean(activityUi.sound), null, { timeout: 8000 });
@@ -88,9 +88,15 @@ test("when the player hands over silence, the copy is made from the stream's own
       watchStreamAppend(copy, "audio", Uint8Array.from(atob(text), letter => letter.charCodeAt(0)), 0);
       activityUi.plex.soundCopy = copy;
     }, CLICKS_OPUS_TEXT);
-    await page.evaluate(() => toggleWatchPlay());
-    await page.waitForFunction(() => mock.soundCopies.length >= 25, null, { timeout: 15000 });
-    const offset = await page.evaluate(() => document.getElementById("activity-video").currentTime - activityUi.sound.context.currentTime);
+    const offset = await page.evaluate(() => {
+      const video = document.getElementById("activity-video");
+      const soundClock = activityUi.sound.context;
+      const startedAt = soundClock.currentTime;
+      const place = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => soundClock.currentTime - startedAt, set: to => place.set.call(video, to) });
+      toggleWatchPlay();
+      return -startedAt;
+    });
     await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 2.6, null, { timeout: 15000 });
     const copies = await page.evaluate(() => mock.soundCopies.slice());
     assert.ok(copies.every(copy => copy["x-commy-lead"] === String(STREAM_LEAD_MS)), "pieces from the stream say their own lead");
@@ -102,6 +108,7 @@ test("when the player hands over silence, the copy is made from the stream's own
     const report = await page.evaluate(() => watchReport().split("\n"));
     const stream = report.find(line => line.startsWith("stream copy "));
     assert.match(stream, /^stream copy used opus 48000 frames 151 decoded \d+ line-up -?\d+ ms$/);
+    assert.ok(Math.abs(Number(stream.match(/line-up (-?\d+) ms$/)[1]) / 1000 - offset) < LINE_UP_SLACK_SECS, `the line-up in the report is the one between the two clocks: ${stream} ${offset}`);
     assert.ok(report.some(line => /^copy sent \d+ with sound [1-9]\d* refused 0$/.test(line)), report.join(" | "));
     await settle(page, 200);
     assert.deepEqual(page.uiErrors, []);

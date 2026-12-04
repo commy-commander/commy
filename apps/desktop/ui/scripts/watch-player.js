@@ -205,6 +205,10 @@ function watchSoundRefused(sent, problem) {
   return { ...sent, refused: sent.refused + 1, problem: String(problem || "").slice(0, WATCH_SOUND_PROBLEM_CHARS) };
 }
 
+function watchStreamFormats(tracks) {
+  return Object.values(tracks || {}).map(track => track && (track.codec || track.container)).filter(Boolean).join(", ") || null;
+}
+
 function watchSoundCopyWords(sent, arrived) {
   if (!sent) return [];
   const problem = sent.problem ? ` (${sent.problem})` : "";
@@ -262,7 +266,7 @@ if (typeof module !== "undefined" && module.exports) {
     watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchShowsPicture, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
     WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
-    WATCH_SOUND_LOUD, watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords,
+    WATCH_SOUND_LOUD, watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
     WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };

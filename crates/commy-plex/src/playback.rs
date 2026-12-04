@@ -6,7 +6,7 @@ use serde::Deserialize;
 const DIRECT_CONTAINERS: [&str; 3] = ["mp4", "m4v", "mov"];
 const DIRECT_AUDIO: [&str; 3] = ["aac", "mp3", "opus"];
 const HLS_CLIENT_PROFILE: &str = "Generic";
-const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,mp3)+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)";
+const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)";
 const MAX_DIRECT_BIT_DEPTH: u32 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -256,6 +256,13 @@ mod tests {
         assert!(url.contains("&X-Plex-Client-Profile-Name=Generic&"));
         assert!(url.contains("X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DvideoProfile"));
         assert!(url.ends_with("&X-Plex-Token=t"));
+    }
+
+    #[test]
+    fn the_transcoder_is_asked_for_aac_sound_only() {
+        let url = hls_url(&sample(), BASE, "t", "4512", "s2", ANY);
+        assert!(url.contains("%26audioCodec%3Daac%29"));
+        assert!(!url.contains("mp3"));
     }
 
     fn with_tracks(audio_pick: usize, subtitle_pick: Option<usize>) -> Item {

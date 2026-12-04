@@ -8,7 +8,7 @@ const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchShowsPicture, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
   WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
-  watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords,
+  watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
   WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
@@ -308,4 +308,12 @@ test("the report says what the copy of the video's sound carries and what became
     "copy 52 ms ahead of 55 read 10 s",
     "mic -31 dB sent -62 dB while the video sounds",
   ]);
+});
+
+test("the playback report names the sound format even when the player gives it no codec name", () => {
+  assert.equal(watchStreamFormats({ audio: { codec: "mp4a.40.5", container: "audio/mp4" }, video: { codec: "avc1.64081f", container: "video/mp4" } }), "mp4a.40.5, avc1.64081f");
+  assert.equal(watchStreamFormats({ audio: { codec: "", container: "audio/mpeg" }, video: { codec: "avc1.64081f", container: "video/mp4" } }), "audio/mpeg, avc1.64081f");
+  assert.equal(watchStreamFormats({ video: { codec: "avc1.64081f" } }), "avc1.64081f");
+  assert.equal(watchStreamFormats({ audio: null }), null);
+  assert.equal(watchStreamFormats(undefined), null);
 });
