@@ -524,10 +524,17 @@ impl Client {
         Ok(self.tend_scope(server, KeyScope::Community))
     }
 
-    pub fn key_work(&self, server: ServerId) -> Vec<KeyScope> {
+    pub fn key_records_missing(&self, server: ServerId, handed_key: bool) -> bool {
+        self.servers.lock().unwrap().get(&server).is_some_and(|state| commy_view::keys::key_records_missing(state, handed_key))
+    }
+
+    pub fn key_work(&self, server: ServerId, handed_key: bool) -> Vec<KeyScope> {
         let Some(me) = self.me_id() else { return Vec::new() };
         let servers = self.servers.lock().unwrap();
         let Some(state) = servers.get(&server).filter(|s| s.server.owner == me && !s.is_deleted()) else { return Vec::new() };
+        if commy_view::keys::key_records_missing(state, handed_key) {
+            return Vec::new();
+        }
         let holder = self.keys();
         let mut scopes = holder.scopes_with_work(state);
         if !scopes.contains(&KeyScope::Community) && holder.bot_keys_owed(state, &streams::CommunityLanes(server)) {
@@ -1123,7 +1130,7 @@ mod tests {
         for _ in 0..3 {
             creator.tend_scope(group, KeyScope::Community);
         }
-        assert!(creator.key_work(group).is_empty(), "the new key needs nothing more");
+        assert!(creator.key_work(group, true).is_empty(), "the new key needs nothing more");
         let servers = creator.servers.lock().unwrap();
         assert!(commy_core::day_chain::is_on(&servers[&group].server), "a group of one is ready for day keys straight away");
         assert!(servers[&group].day_chain().newest().is_some());
@@ -1868,6 +1875,32 @@ mod tests {
         }
         let ring = Keyring::unlock_community(&w.state, owner, &identity);
         ring.newest_in(&w.state, commy_core::channel_key::KeyScope::Community).map(|(k, s)| (k, s.clone())).unwrap()
+    }
+
+    #[test]
+    fn an_owners_new_device_does_no_key_work_until_the_key_records_arrive() {
+        let mut w = world();
+        let owner_key = w.owner.1.public();
+        with_ticket(&mut w, owner_key);
+        let mut fresh = Client::default();
+        fresh.tickets = w.client.tickets.clone();
+        *fresh.me.lock().unwrap() = Some(w.owner.clone());
+        let mut copy = build_sync_response(&w.state, 50, w.owner.0.id);
+        sign_sync_response(&mut copy, Utc::now().timestamp_millis(), &w.owner.1);
+        let real = community_key(&mut w).0;
+        assert!(fresh.install_owner_snapshot(w.server, copy).unwrap());
+
+        assert!(fresh.key_records_missing(w.server, true));
+        assert!(fresh.key_work(w.server, true).is_empty(), "handed the key, it waits for the records");
+        assert_eq!(fresh.key_work(w.server, false), vec![commy_core::channel_key::KeyScope::Community], "a server with no key at all still gets one");
+
+        for record in streams::owner_key_records(&w.state) {
+            let WirePayload::Signed(signed) = record else { continue };
+            fresh.apply_stored(w.server, signed.event, Some(signed.action), false);
+        }
+        assert!(!fresh.key_records_missing(w.server, true));
+        let servers = fresh.servers.lock().unwrap();
+        assert_eq!(servers[&w.server].community_keys().newest().unwrap().id, real, "and it is on the same key as before");
     }
 
     #[test]

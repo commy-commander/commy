@@ -392,7 +392,8 @@ impl Session {
                 if !live.book.holds_state(server) {
                     continue;
                 }
-                let work: HashSet<(ServerId, KeyScope)> = self.client.borrow().key_work(server).into_iter().map(|scope| (server, scope)).collect();
+                let handed = live.book.shared_key(server).is_some();
+                let work: HashSet<(ServerId, KeyScope)> = self.client.borrow().key_work(server, handed).into_iter().map(|scope| (server, scope)).collect();
                 let due: Vec<KeyScope> = work.iter().filter(|w| live.key_work.contains(w)).map(|(_, scope)| *scope).collect();
                 live.key_work.retain(|(sid, _)| *sid != server);
                 live.key_work.extend(work);

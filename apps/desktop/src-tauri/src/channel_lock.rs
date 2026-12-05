@@ -20,7 +20,7 @@ pub async fn tend_channel(app: &App, handle: &tauri::AppHandle, sid: ServerId, c
 }
 
 pub async fn tend_scope(app: &App, handle: &tauri::AppHandle, sid: ServerId, scope: KeyScope) {
-    if !app.key_settled() || app.awaits_snapshot(sid) {
+    if !app.key_settled() || app.awaits_snapshot(sid) || key_records_missing(app, sid) {
         return;
     }
     let holder = holder_of(app);
@@ -62,7 +62,15 @@ pub async fn tend_scope(app: &App, handle: &tauri::AppHandle, sid: ServerId, sco
     let _ = handle.emit("server-event", &sid.to_string());
 }
 
+fn key_records_missing(app: &App, sid: ServerId) -> bool {
+    let handed = crate::account_log::shared_community_key(app, sid).is_some();
+    app.servers.lock_or_recover().get(&sid).is_some_and(|state| commy_view::keys::key_records_missing(state, handed))
+}
+
 fn scopes_with_work(app: &App, sid: ServerId) -> Vec<KeyScope> {
+    if key_records_missing(app, sid) {
+        return Vec::new();
+    }
     let holder = holder_of(app);
     let mut scopes = {
         let servers = app.servers.lock_or_recover();

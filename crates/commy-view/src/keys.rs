@@ -372,6 +372,10 @@ impl KeyHolder {
     }
 }
 
+pub fn key_records_missing(state: &ServerState, handed_key: bool) -> bool {
+    handed_key && state.community_keys().heads().is_empty()
+}
+
 enum DayWork {
     Say(ServerEvent),
     Keys(DayKeyring, day_keys::DayTask),
@@ -512,6 +516,33 @@ mod tests {
         assert_ne!(first, second);
         assert!(holder.community_ring(&state, None).unwrap().holds(second));
         assert!(KeyHolder::default().rotation_events(&state, KeyScope::Community).is_empty());
+    }
+
+    #[test]
+    fn a_device_handed_the_server_key_waits_for_the_key_records_before_any_key_work() {
+        use commy_core::test_support::{fixture, identity_for};
+        let (mut state, _, owner) = fixture();
+        let holder = KeyHolder::as_user(owner, identity_for(owner));
+        let first: Vec<ServerEvent> = holder.scope_events(&state, KeyScope::Community);
+        for event in &first {
+            state.apply(event.clone()).unwrap();
+        }
+        let real = state.community_keys().newest().unwrap().id;
+
+        let mut copy = ServerState::new(state.server.clone());
+        copy.profiles = state.profiles.clone();
+        assert!(copy.community_keys().heads().is_empty(), "the owner's copy carries no key records");
+        assert_eq!(holder.scopes_with_work(&copy), vec![KeyScope::Community], "left alone, the app would start a key of its own");
+        let stray = holder.scope_events(&copy, KeyScope::Community);
+        assert!(stray.iter().any(|event| matches!(event, ServerEvent::CommunityKeyAdd { key, .. } if key.id != real && key.links.is_empty())));
+        assert!(key_records_missing(&copy, true), "a device that was handed the key knows the records are still to come");
+        assert!(!key_records_missing(&copy, false), "a server that never had a key still gets its first one");
+
+        for event in first {
+            copy.apply(event).unwrap();
+        }
+        assert!(!key_records_missing(&copy, true));
+        assert_eq!(copy.community_keys().newest().unwrap().id, real);
     }
 
     #[test]
