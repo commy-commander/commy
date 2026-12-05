@@ -300,6 +300,7 @@ export async function mockNames(page, server) {
     server,
     friend: "sleepy",
     me: state.user ? state.user.display_name || state.user.username : "",
+    username: state.user ? state.user.username : "",
     stamp,
   }), { server, stamp });
 }

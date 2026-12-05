@@ -101,6 +101,13 @@ const PHONE_WATCH = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap:
 const WIDE_WATCH = [...WIDE_VOICE, ...WATCH_LINK, YOUTUBE_OK];
 const FRIEND_PAUSES = [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Open the room", optional: true }, { on: "friend", tap: "Join", within: 20000 }, { on: "friend", ...YOUTUBE_OK }, { on: "friend", tap: "Pause for everyone", within: 20000 }];
 
+const NEW_USERNAME = "reach{stamp}";
+const RENAME_TO = (name, save) => [{ tap: "Username" }, { press: "Control+A" }, { type: name }, { tap: save }, { see: "Profile updated", within: 20000 }];
+const TIKTOK_LINK = "https://www.tiktok.com/@scout2015/video/6718335390845095173";
+const SEND = n => [{ tap: "Message #general" }, { type: `Reach {stamp} ${n}` }, { press: "Enter" }, { see: `Reach {stamp} ${n}`, inside: "#messages", within: 15000 }];
+const SEND_THREE = [...SEND(1), ...SEND(2), ...SEND(3)];
+const POST_TIKTOK = [{ tap: "Message #general" }, { type: TIKTOK_LINK }, { press: "Enter" }, { see: "TikTok", inside: ".link-card", within: 45000 }, { see: "scout2015", inside: ".link-card", within: 45000 }, { gone: "TikTok - Make Your Day" }];
+
 export const FEATURES = [
   {
     id: "activity-channel",
@@ -553,6 +560,51 @@ export const FEATURES = [
   },
   { id: "plex-up-next", prs: [700], about: "Queue Plex movies and episodes in Up next", manual: "needs a bench Plex sign-in, and frigate has no plex.env yet; check by hand on the rc: Add > From Plex, pick an episode, it shows in Up next and plays when the current one ends" },
   { id: "store-bots-deploy", prs: [643], about: "The store's bots and listing pages run on a server", manual: "deploy only, no app screen; the bot-store journey covers the store once it reaches main" },
+  {
+    id: "username-change",
+    prs: [784],
+    about: "Change your username in your profile, see it saved, then change it back",
+    phone: [...PHONE_PROFILE, ...RENAME_TO(NEW_USERNAME, "Save"), { see: NEW_USERNAME }, ...RENAME_TO("{username}", "Save")],
+    wide: [...WIDE_PROFILE, ...RENAME_TO(NEW_USERNAME, "Save Changes"), { press: "Escape" }, ...WIDE_PROFILE, { see: NEW_USERNAME, inside: "#account-username" }, ...RENAME_TO("{username}", "Save Changes"), { press: "Escape" }],
+  },
+  {
+    id: "username-change-twin",
+    prs: [784],
+    about: "Change your username, and your other device shows the new one; then change it back",
+    needs: ["twin"],
+    only: ["wide"],
+    wide: [...WIDE_PROFILE, ...RENAME_TO(NEW_USERNAME, "Save Changes"), { press: "Escape" }, ...TWIN_PROFILE, { on: "twin", see: NEW_USERNAME, inside: "#account-username", within: SYNC }, ...TWIN_CLOSE, ...WIDE_PROFILE, ...RENAME_TO("{username}", "Save Changes"), { press: "Escape" }],
+  },
+  {
+    id: "phone-slash-list",
+    prs: [783],
+    about: "On a phone with the keyboard up, type / in #general and pick a command from the list above the composer",
+    start: "new-server",
+    only: ["phone"],
+    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: "/" }, { see: "gif", inside: "#mention-pop", within: 5000 }, { tapAny: "#mention-pop .mention-row", about: "the first command in the list" }, { press: "Escape" }],
+  },
+  {
+    id: "send-steady",
+    prs: [785],
+    about: "Send three messages in a row in #general; each one settles in place with the screen checked after every send",
+    start: "new-server",
+    phone: [{ tap: "general" }, ...SEND_THREE],
+    wide: SEND_THREE,
+  },
+  {
+    id: "tiktok-preview",
+    prs: [788],
+    about: "Post a TikTok link and its card shows the creator and caption, not just TikTok's slogan",
+    start: "new-server",
+    appOnly: true,
+    realOnly: true,
+    phone: [{ tap: "general" }, ...POST_TIKTOK],
+    wide: POST_TIKTOK,
+  },
+  { id: "signin-forgot-and-backup", prs: [787], about: "Reset a forgotten password and use a backup code inside the app", manual: "the in-app sign-in only shows in the apps, and only when signed out: on the iOS simulator use Switch Account > Add account, enter the bench email, tap Forgot password?, see Reset your password, tap Email me a reset link and see the sent note, Back to sign in; on a two-step account's code step tap Lost your authenticator? Use a backup code and see the Backup code field (do not spend a code)" },
+  { id: "phone-gif-key", prs: [782], about: "The composer GIF key keeps its icon after a light or dark switch", manual: "checked by phone-gif-key.test.mjs on every UI change; on a device, switch Day and Night in Appearance and look at the GIF key" },
+  { id: "carplay-sound", prs: [781], about: "Watch and Listen together sound plays through the car on CarPlay", manual: "needs a car or the CarPlay simulator with a real iPhone; only she can check it" },
+  { id: "watch-echo-fixes", prs: [738, 740, 750, 759], about: "Video sound copy for echo removal on phones, Plex AAC sound, and Android pictures and read-aloud as bytes", manual: "echo removal needs a phone on speaker in a real room (her check); Android pictures are covered by the picture journeys on the Bench Tab" },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
   {
     id: "plex-play",
@@ -604,6 +656,7 @@ export function runsOn(feature, layoutName, layout, have = []) {
   if (!stepsFor(feature, layout)) return false;
   if ((feature.needs || []).some(need => !have.includes(need))) return false;
   if (feature.appOnly && (layout.web || have.includes("web"))) return false;
+  if (feature.realOnly && have.includes("mock")) return false;
   if (!feature.only) return true;
   return feature.only.some(where => where === layoutName || (where === "phone" && layout.phone) || (where === "wide" && !layout.phone) || (where === "desktop" && !layout.phone && !layout.web && !layout.touch));
 }
