@@ -21,15 +21,27 @@ services:
       FORGEJO__database__DB_TYPE: sqlite3
       FORGEJO__security__INSTALL_LOCK: "true"
       FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
-      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: ${FORGE_DISABLE_REGISTRATION:-true}
+      FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
+      FORGEJO__service__ENABLE_CAPTCHA: ${FORGE_ENABLE_CAPTCHA:-false}
+      FORGEJO__service__REQUIRE_EXTERNAL_REGISTRATION_CAPTCHA: ${FORGE_ENABLE_CAPTCHA:-false}
+      FORGEJO__service__CAPTCHA_TYPE: cfturnstile
+      FORGEJO__service__CF_TURNSTILE_SITEKEY: ${FORGE_TURNSTILE_SITEKEY:-}
+      FORGEJO__service__CF_TURNSTILE_SECRET: ${FORGE_TURNSTILE_SECRET:-}
+      FORGEJO__service__DEFAULT_ALLOW_CREATE_ORGANIZATION: "false"
       FORGEJO__service__REQUIRE_SIGNIN_VIEW: "false"
       FORGEJO__service__DEFAULT_KEEP_EMAIL_PRIVATE: "true"
       FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
       FORGEJO__openid__ENABLE_OPENID_SIGNUP: "false"
+      FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "false"
+      FORGEJO__oauth2_client__ACCOUNT_LINKING: login
+      FORGEJO__oauth2_client__USERNAME: nickname
       FORGEJO__picture__DISABLE_GRAVATAR: "true"
       FORGEJO__mailer__ENABLED: "false"
       FORGEJO__repository__DEFAULT_PRIVATE: private
       FORGEJO__repository__DEFAULT_BRANCH: main
+      FORGEJO__repository__MAX_CREATION_LIMIT: ${FORGE_MAX_REPOS_PER_USER:--1}
+      FORGEJO__repository__ALLOW_FORK_WITHOUT_MAXIMUM_LIMIT: "true"
       FORGEJO__actions__ENABLED: "true"
       FORGEJO__actions__DEFAULT_ACTIONS_URL: github
       FORGEJO__actions__ABANDONED_JOB_TIMEOUT: ${FORGE_ABANDONED_JOB_TIMEOUT:-24h}
