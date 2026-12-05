@@ -52,7 +52,7 @@ const STICKER = "#emoji-pop-sticker-grid .catalog-sticker:not([disabled])";
 const AFK_ROOM = "AFK room: join and you're muted and deafened";
 const AFK_LOCKED = "You're AFK. Join another voice room to talk and listen again.";
 const STORE_BOT = "Orbit FM";
-const STORE_ADD = [{ see: STORE_BOT }, { tap: STORE_BOT }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { tap: "Add to server" }, { see: `${STORE_BOT} is joining {server}`, within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to server" }];
+const STORE_ADD = [{ see: STORE_BOT }, { tap: STORE_BOT }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { tap: "General" }, { tap: "Try again" }, { see: `${STORE_BOT} is joining {server}`, within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to server" }];
 const STORE_ASK = [{ tap: "Message #general" }, { type: "/queue" }, { press: "Enter" }, { press: "Enter" }, { see: "Nothing is playing. Start something with /play or /radio.", within: 60000 }];
 const STORE_REMOVE = [{ tap: "Bots" }, { see: STORE_BOT, within: 120000 }, { tap: "Remove" }, { see: `Remove ${STORE_BOT} from {server}?` }, { tap: "Remove" }, { see: `Removed ${STORE_BOT}`, within: 20000 }];
 const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
@@ -340,7 +340,7 @@ export const FEATURES = [
   {
     id: "bot-store-add",
     prs: [561, 595, 601, 612, 616, 620, 639, 643, 695],
-    about: "Add Orbit FM from the Store to a new server with only #general picked, watch the join card until it joined, ask it /queue and get its answer, remove it in Server Settings through the app dialog, see the store offer that server again, and close the store with its Close key (and by swiping on phones)",
+    about: "Add Orbit FM from the Store to a new server with only #general and the General voice channel picked, watch the join card until it joined, ask it /queue and get its answer, remove it in Server Settings through the app dialog, see the store offer that server again, and close the store with its Close key (and by swiping on phones)",
     start: "new-server",
     phone: [{ tap: "{server}" }, { tap: "Store" }, ...STORE_ADD, { tap: "general" }, ...STORE_ASK, { tap: "Back", optional: true }, ...PHONE_SETTINGS, ...STORE_REMOVE, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, { tap: STORE_BOT }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to server" }, { tap: "{server}" }, { tap: "Store" }, { see: STORE_BOT }, { swipeDown: STORE_BOT }, { gone: STORE_BOT }],
     wide: [{ tap: "Store" }, ...STORE_ADD, ...STORE_ASK, { tap: "Server Settings" }, ...STORE_REMOVE, { press: "Escape" }, { tap: "Store" }, { tap: STORE_BOT }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to server" }],
