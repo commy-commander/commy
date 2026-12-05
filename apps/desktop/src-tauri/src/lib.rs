@@ -889,25 +889,9 @@ async fn commit_message(
 }
 
 fn command_marker(app: &App, sid: ServerId, used: commy_core::CommandUse) -> CmdResult<commy_core::Attachment> {
-    let used = used.tidy().ok_or("that command's options do not fit")?;
     let servers = app.servers.lock_or_recover();
     let state = servers.get(&sid).ok_or("unknown server")?;
-    if !state.is_bot(used.bot) || !state.server.is_current_member(used.bot) {
-        return Err("that bot is not in this server".into());
-    }
-    let command = state.command_of(&used).ok_or("that bot has no such command, or an option does not fit")?;
-    for (name, value) in &used.options {
-        let Some(option) = command.option(name) else { continue };
-        let known = match option.kind {
-            commy_core::OptionKind::User => value.parse::<UserId>().is_ok_and(|u| state.server.is_current_member(u)),
-            commy_core::OptionKind::Channel => value.parse::<ChannelId>().is_ok_and(|c| state.server.channel(c).is_some()),
-            _ => true,
-        };
-        if !known {
-            return Err(format!("{name} needs a member or channel of this server"));
-        }
-    }
-    Ok(used.into_attachment())
+    Ok(view::act::command_marker(state, used)?)
 }
 
 fn seal_labels(app: &App, sid: ServerId, event: ServerEvent) -> CmdResult<ServerEvent> {

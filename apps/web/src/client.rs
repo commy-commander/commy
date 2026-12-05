@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use chrono::Utc;
 use commy_core::channel_key::{ChannelSecret, KeyId, KeyScope, Keyring};
 use commy_core::{
-    action, Action, Attachment, ChannelId, ChannelKind, Identity, IdentityKey, Message, MessageId, Permissions, Presence, ServerEvent, ServerId,
+    action, Action, Attachment, ChannelId, ChannelKind, CommandUse, Identity, IdentityKey, Message, MessageId, Permissions, Presence, ServerEvent, ServerId,
     ServerState, SignedEvent, Snapshot, TagId, UserId, UserProfile,
 };
 use commy_net::community_streams::{self as streams, Lane, Want};
@@ -192,10 +192,14 @@ impl Client {
         content: &str,
         reply_to: Option<MessageId>,
         tts: bool,
+        command: Option<CommandUse>,
     ) -> Result<(Message, MessageView), String> {
         self.compose_in(server, channel, content, |state, message| {
             if tts {
                 act::mark_tts(state, state.server.permissions_for(message.author), message)?;
+            }
+            if let Some(used) = command {
+                message.attachments.push(act::command_marker(state, used)?);
             }
             if let Some(target) = reply_to {
                 if !state.messages(channel).iter().any(|m| m.id == target) {
@@ -1529,7 +1533,7 @@ mod tests {
     fn sending_signs_stores_and_shows_the_message() {
         let w = world();
         w.client.install_mirror(w.server, &mirror(&w)).unwrap();
-        let (message, view) = w.client.compose(w.server, w.channel, "  hi there ", None, false).unwrap();
+        let (message, view) = w.client.compose(w.server, w.channel, "  hi there ", None, false, None).unwrap();
         assert_eq!(view.content, "hi there");
         let me = w.client.profile().unwrap();
         assert!(message.verify(w.server, &me.identity.unwrap()));
@@ -1538,14 +1542,41 @@ mod tests {
     }
 
     #[test]
+    fn a_bot_command_is_sent_as_a_command_the_bot_can_read() {
+        use commy_core::BotCommand;
+        let w = world();
+        w.client.install_mirror(w.server, &mirror(&w)).unwrap();
+        let bot = UserProfile::new("Orbit FM");
+        let bot_id = bot.id;
+        {
+            let mut servers = w.client.servers.lock().unwrap();
+            let state = servers.get_mut(&w.server).unwrap();
+            state.apply(ServerEvent::MemberJoin { server: w.server, profile: bot }).unwrap();
+            state.apply(ServerEvent::BotSet { server: w.server, user: bot_id, bot: true }).unwrap();
+            let queue = BotCommand { name: "queue".into(), description: "Show the queue".into(), options: vec![] };
+            state.apply(ServerEvent::BotCommandsSet { server: w.server, bot: bot_id, commands: vec![queue], by: bot_id }).unwrap();
+        }
+        let (message, view) = w.client.compose(w.server, w.channel, "/queue", None, false, Some(CommandUse::new(bot_id, "queue"))).unwrap();
+        let used = message.command_use().expect("the sent message carries the command");
+        assert_eq!((used.bot, used.command.as_str()), (bot_id, "queue"));
+        let shown = view.command.expect("the view shows it as a command");
+        assert_eq!((shown.bot_name.as_str(), shown.name.as_str()), ("Orbit FM", "queue"));
+        let (plain, _) = w.client.compose(w.server, w.channel, "/queue", None, false, None).unwrap();
+        assert!(plain.command_use().is_none());
+        let unknown = w.client.compose(w.server, w.channel, "/rank", None, false, Some(CommandUse::new(bot_id, "rank")));
+        assert_eq!(unknown.unwrap_err(), "that bot has no such command, or an option does not fit");
+        assert_eq!(w.client.get_messages(w.server, w.channel, None).unwrap().iter().filter(|m| m.command.is_some()).count(), 1);
+    }
+
+    #[test]
     fn text_to_speech_messages_carry_their_marker() {
         let w = world();
         w.client.install_mirror(w.server, &mirror(&w)).unwrap();
-        let (message, view) = w.client.compose(w.server, w.channel, "read this aloud", None, true).unwrap();
+        let (message, view) = w.client.compose(w.server, w.channel, "read this aloud", None, true, None).unwrap();
         assert!(message.is_tts());
         assert!(view.tts);
         w.client.servers.lock().unwrap().get_mut(&w.server).unwrap().server.tts_off = true;
-        assert_eq!(w.client.compose(w.server, w.channel, "again", None, true).unwrap_err(), "text-to-speech is turned off in this server");
+        assert_eq!(w.client.compose(w.server, w.channel, "again", None, true, None).unwrap_err(), "text-to-speech is turned off in this server");
     }
 
     #[test]
@@ -1566,9 +1597,9 @@ mod tests {
     fn sending_refuses_empty_and_oversized_text() {
         let w = world();
         w.client.install_mirror(w.server, &mirror(&w)).unwrap();
-        assert!(w.client.compose(w.server, w.channel, "   ", None, false).is_err());
+        assert!(w.client.compose(w.server, w.channel, "   ", None, false, None).is_err());
         let long = "a".repeat(MAX_MESSAGE_LEN + 1);
-        assert!(w.client.compose(w.server, w.channel, &long, None, false).is_err());
+        assert!(w.client.compose(w.server, w.channel, &long, None, false, None).is_err());
     }
 
     #[test]
@@ -1609,7 +1640,7 @@ mod tests {
     fn a_message_sent_from_the_browser_rings_the_members_it_names() {
         let w = world();
         w.client.install_mirror(w.server, &mirror(&w)).unwrap();
-        let (sent, _) = w.client.compose(w.server, w.channel, "hi @owner", None, false).unwrap();
+        let (sent, _) = w.client.compose(w.server, w.channel, "hi @owner", None, false, None).unwrap();
         let quiet = || server_wake::RingDue { server: false, channel: false };
         let busy = || server_wake::RingDue { server: true, channel: true };
         let (private, whos, text) = w.client.wake_whos(w.server, &sent, quiet).unwrap();

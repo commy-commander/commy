@@ -1,8 +1,8 @@
 use chrono::{DateTime, Utc};
 use commy_core::server::{clean_thread_name, valid_reaction, valid_thread_name, MAX_PINS_PER_CHANNEL, MAX_THREAD_NAME_CHARS};
 use commy_core::{
-    ChannelId, ChannelKind, Identity, Message, MessageId, Permissions, Poll, ServerEvent, ServerId, ServerState, Signature,
-    TombstoneProof, UserId, MAX_MESSAGE_BYTES,
+    Attachment, ChannelId, ChannelKind, CommandUse, Identity, Message, MessageId, OptionKind, Permissions, Poll, ServerEvent, ServerId, ServerState,
+    Signature, TombstoneProof, UserId, MAX_MESSAGE_BYTES,
 };
 
 use crate::keys::KeyHolder;
@@ -177,6 +177,26 @@ pub fn mark_tts(state: &ServerState, perms: Permissions, message: &mut Message) 
     }
     message.mark_tts();
     Ok(())
+}
+
+pub fn command_marker(state: &ServerState, used: CommandUse) -> Act<Attachment> {
+    let used = used.tidy().ok_or("that command's options do not fit")?;
+    if !state.is_bot(used.bot) || !state.server.is_current_member(used.bot) {
+        return Err("that bot is not in this server".into());
+    }
+    let command = state.command_of(&used).ok_or("that bot has no such command, or an option does not fit")?;
+    for (name, value) in &used.options {
+        let Some(option) = command.option(name) else { continue };
+        let known = match option.kind {
+            OptionKind::User => value.parse::<UserId>().is_ok_and(|u| state.server.is_current_member(u)),
+            OptionKind::Channel => value.parse::<ChannelId>().is_ok_and(|c| state.server.channel(c).is_some()),
+            _ => true,
+        };
+        if !known {
+            return Err(format!("{name} needs a member or channel of this server"));
+        }
+    }
+    Ok(used.into_attachment())
 }
 
 pub fn poll_target(state: &ServerState, message: MessageId, user: UserId) -> Act<(ChannelId, Message, Poll)> {
@@ -361,5 +381,40 @@ mod tests {
         state.server.tts_off = true;
         assert_eq!(mark_tts(&state, mine, &mut plain).unwrap_err(), "text-to-speech is turned off in this server");
         assert!(!plain.is_tts());
+    }
+
+    #[test]
+    fn a_command_marker_needs_a_bot_of_the_server_one_of_its_commands_and_known_targets() {
+        use commy_core::{BotCommand, CommandOption};
+        let w = world();
+        let mut state = w.state;
+        let sid = state.server.id;
+        let bot = UserProfile::new("Orbit FM");
+        let bot_id = bot.id;
+        let queue = BotCommand {
+            name: "queue".into(),
+            description: "Show the queue".into(),
+            options: vec![
+                CommandOption { name: "for".into(), description: "Whose picks".into(), required: false, kind: OptionKind::User },
+                CommandOption { name: "in".into(), description: "Which channel".into(), required: false, kind: OptionKind::Channel },
+            ],
+        };
+        assert_eq!(command_marker(&state, CommandUse::new(bot_id, "queue")).unwrap_err(), "that bot is not in this server");
+        state.apply(ServerEvent::MemberJoin { server: sid, profile: bot }).unwrap();
+        state.apply(ServerEvent::BotSet { server: sid, user: bot_id, bot: true }).unwrap();
+        state.apply(ServerEvent::BotCommandsSet { server: sid, bot: bot_id, commands: vec![queue], by: bot_id }).unwrap();
+        assert_eq!(command_marker(&state, CommandUse::new(w.member, "queue")).unwrap_err(), "that bot is not in this server");
+        assert_eq!(command_marker(&state, CommandUse::new(bot_id, "rank")).unwrap_err(), "that bot has no such command, or an option does not fit");
+        let marker = command_marker(&state, CommandUse::new(bot_id, "queue").with("for", w.member.to_string()).with("in", w.channel.to_string())).unwrap();
+        let mut message = Message::new(w.channel, w.member, "/queue");
+        message.attachments.push(marker);
+        let used = message.command_use().unwrap();
+        assert_eq!((used.bot, used.command.as_str(), used.options.len()), (bot_id, "queue", 2));
+        let stranger = CommandUse::new(bot_id, "queue").with("for", UserId::new().to_string());
+        assert_eq!(command_marker(&state, stranger).unwrap_err(), "for needs a member or channel of this server");
+        let nowhere = CommandUse::new(bot_id, "queue").with("in", ChannelId::new().to_string());
+        assert_eq!(command_marker(&state, nowhere).unwrap_err(), "in needs a member or channel of this server");
+        state.apply(ServerEvent::MemberLeave { server: sid, user: bot_id }).unwrap();
+        assert_eq!(command_marker(&state, CommandUse::new(bot_id, "queue")).unwrap_err(), "that bot is not in this server");
     }
 }

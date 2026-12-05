@@ -285,6 +285,7 @@ struct Args {
     speaker: Option<bool>,
     raised: Option<bool>,
     tts: Option<bool>,
+    command: Option<commy_core::CommandUse>,
     onboarding: Option<Value>,
     enabled: Option<bool>,
     on: Option<bool>,
@@ -1620,7 +1621,7 @@ impl Session {
         let channel: ChannelId = parse(args.channel_id.as_ref(), "channel")?;
         let reply_to: Option<MessageId> = args.reply_to.as_ref().map(|r| parse(Some(r), "message")).transpose()?;
         self.private_group_ready(server).await?;
-        let (message, view) = self.client.borrow().compose(server, channel, args.content.as_deref().unwrap_or(""), reply_to, args.tts.unwrap_or(false))?;
+        let (message, view) = self.client.borrow().compose(server, channel, args.content.as_deref().unwrap_or(""), reply_to, args.tts.unwrap_or(false), args.command)?;
         self.save_private_group(server);
         self.deliver(server, message, view).await
     }
@@ -1664,4 +1665,28 @@ impl Session {
 
 fn node_id_of(secret: &[u8; 32]) -> String {
     data_encoding::HEXLOWER.encode(iroh::SecretKey::from_bytes(secret).public().as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Args;
+
+    #[test]
+    fn a_sent_command_arrives_with_its_bot_name_and_options() {
+        let bot = commy_core::UserId::new();
+        let sent = serde_json::json!({
+            "serverId": "s",
+            "channelId": "c",
+            "content": "/queue 3",
+            "replyTo": null,
+            "previewUrl": null,
+            "tts": false,
+            "command": { "bot": bot.to_string(), "command": "queue", "options": { "page": "3" } },
+        });
+        let args: Args = serde_json::from_str(&sent.to_string()).unwrap();
+        let used = args.command.expect("the command is kept");
+        assert_eq!((used.bot, used.command.as_str(), used.options.get("page").map(String::as_str)), (bot, "queue", Some("3")));
+        let plain: Args = serde_json::from_str(r#"{"serverId":"s","content":"hello","command":null}"#).unwrap();
+        assert!(plain.command.is_none());
+    }
 }
