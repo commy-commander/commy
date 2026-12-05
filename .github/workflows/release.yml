@@ -267,7 +267,7 @@ jobs:
           name: commy-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
-          retention-days: ${{ github.ref_type == 'tag' && 90 || 7 }}
+          retention-days: 7
 
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
         if: runner.os == 'macOS'
@@ -419,7 +419,7 @@ jobs:
           name: commy-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
-          retention-days: ${{ github.ref_type == 'tag' && 90 || 7 }}
+          retention-days: 7
 
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
         if: runner.os == 'macOS'
@@ -600,7 +600,7 @@ jobs:
           name: commy-universal-apple-darwin
           path: dist/*
           if-no-files-found: error
-          retention-days: ${{ github.ref_type == 'tag' && 90 || 7 }}
+          retention-days: 7
 
   streamdeck:
     name: Stream Deck plugin

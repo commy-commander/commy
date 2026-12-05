@@ -206,7 +206,7 @@ jobs:
           name: commy-android-debug
           path: dist/Commy-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       - name: Build the Play bundle
         if: env.ANDROID_MODE == 'play'
@@ -261,7 +261,7 @@ jobs:
           name: commy-android-play
           path: dist/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
       - name: Send the bundle to Google Play testing
         if: env.ANDROID_MODE == 'play' && inputs.play_testing != 'none'
@@ -444,7 +444,7 @@ jobs:
           name: commy-ios-${{ env.IOS_MODE }}
           path: dist/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   tvos:
     name: Apple TV ${{ inputs.tvos }} build
@@ -545,4 +545,4 @@ jobs:
           name: commy-tvos-${{ env.TVOS_MODE }}
           path: dist/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
