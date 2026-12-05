@@ -798,6 +798,7 @@
           <button type="submit" class="btn-primary signin-go" id="signin-submit" data-i18n="signin.continue">Continue</button>
           <button type="button" class="btn-link signin-passkey hidden" id="signin-passkey" data-i18n="signin.passkey">Sign in with a passkey</button>
           <button type="button" class="btn-link signin-passkey hidden" id="signin-forgot" data-i18n="signin.forgot">Forgot password?</button>
+          <button type="button" class="btn-link signin-passkey hidden" id="signin-reset-back" data-i18n="signin.reset.back">Back to sign in</button>
           <div class="modal-divider hidden" id="signin-or" data-i18n="signin.or">or</div>
           <button type="button" class="signin-apple hidden" id="signin-apple"><span class="signin-apple-logo" aria-hidden="true"></span><span id="signin-apple-label" data-i18n="signin.apple">Sign in with Apple</span></button>
           <div class="signin-socials hidden" id="signin-socials">
@@ -806,9 +807,10 @@
           </div>
         </form>
         <div class="signin-step hidden" id="signin-code-step">
-          <div class="signin-label" data-i18n="signin.code.ask">Enter the code from your authenticator app, or a backup code</div>
+          <div class="signin-label" id="signin-code-ask" data-i18n="signin.code.ask">Enter the code from your authenticator app</div>
           <input class="signin-field signin-code-input" id="signin-code-input" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="40" data-i18n-aria-label="signin.code.label" aria-label="Sign-in code" />
           <button class="btn-primary signin-go" id="signin-code-go" data-i18n="signin.continue">Continue</button>
+          <button type="button" class="btn-link signin-passkey" id="signin-code-backup" data-i18n="signin.code.use.backup">Lost your authenticator? Use a backup code</button>
         </div>
         <div class="signin-step hidden" id="signin-new-step">
           <div class="signin-label" id="signin-new-label" data-i18n="signin.apple.new">No Commy account uses this Apple ID yet.</div>

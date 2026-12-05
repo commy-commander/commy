@@ -335,7 +335,7 @@ test("sign in, claim and the incoming call follow the drawing", () => {
   assert.match(rule(`${F} > .call-avatar`), /width: 112px;/);
   assert.match(rule(`${F} > .call-actions > .call-btn.decline.key.sq`), /color: var\(--danger-text\);/);
   assert.ok(css.includes("@media (prefers-reduced-motion: reduce) {\n  " + F + " > .call-avatar,"));
-  assert.ok(glue.includes('studioIconMarkup("circle-alert")'));
+  assert.ok(glue.includes('studioIconMarkup(box.classList.contains("good") ? "mail-check" : "circle-alert")'), "a problem gets the alert icon and a sent email the mail icon");
   assert.ok(glue.includes('studioIconMarkup("globe", "lead")'));
   const start = glue.slice(glue.indexOf("function studioDialogs()"));
   assert.ok(start.includes("new MutationObserver(studioSigninParts)"));

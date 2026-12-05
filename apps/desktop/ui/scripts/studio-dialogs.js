@@ -362,7 +362,7 @@ function studioSigninParts() {
   for (const modal of ["modal-signin", "modal-claim"].map(id => document.getElementById(id)).filter(Boolean)) studioSigninStar(modal);
   if (typeof studioIconMarkup !== "function") return;
   for (const box of SIGNIN_ERRORS.map(id => document.getElementById(id)).filter(Boolean)) {
-    if (box.textContent.trim() && !box.querySelector(":scope > .i")) box.insertAdjacentHTML("afterbegin", studioIconMarkup("circle-alert"));
+    if (box.textContent.trim() && !box.querySelector(":scope > .i")) box.insertAdjacentHTML("afterbegin", studioIconMarkup(box.classList.contains("good") ? "mail-check" : "circle-alert"));
   }
 }
 

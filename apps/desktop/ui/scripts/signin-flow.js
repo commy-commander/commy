@@ -23,6 +23,7 @@ function inAppSignIn(options, nativeApp) {
     buttons,
     socialIcons: apple && (google || twitch),
     signUp: password && offered("sign_up"),
+    passwordReset: password && offered("password_reset"),
     captchaUrl: password && options.captcha_url ? options.captcha_url : null,
   };
 }
@@ -38,6 +39,7 @@ function signInModeText(mode) {
 
 function signInFormParts(view, stage, mode = "signin") {
   if (mode === "signup") return signUpFormParts(view, stage);
+  if (stage === "reset") return passwordResetParts(view);
   const askPassword = Boolean(view.password && stage === "password");
   return {
     email: Boolean(view.password),
@@ -69,6 +71,32 @@ function signUpFormParts(view, stage) {
     forgotLink: false,
     captchaUrl: details || inbox ? view.captchaUrl : null,
   };
+}
+
+function passwordResetParts(view) {
+  const offered = Boolean(view.passwordReset);
+  return {
+    email: offered,
+    password: false,
+    name: false,
+    adult: false,
+    inbox: false,
+    socials: false,
+    submitLabel: "signin.reset.submit",
+    passkeyLink: false,
+    forgotLink: false,
+    resetBack: true,
+    captchaUrl: offered ? view.captchaUrl : null,
+  };
+}
+
+function forgotPasswordStep(view) {
+  return view && view.passwordReset ? "in-app" : "browser";
+}
+
+function codeStepParts(backup) {
+  if (backup) return { ask: "signin.code.backup.ask", toggle: "signin.code.use.app", inputMode: "text", autocomplete: "off", placeholder: "signin.code.backup.label" };
+  return { ask: "signin.code.ask", toggle: "signin.code.use.backup", inputMode: "numeric", autocomplete: "one-time-code", placeholder: null };
 }
 
 function passwordResetUrl(server, email) {
@@ -138,6 +166,8 @@ function readCaptchaMessage(event, captchaUrl) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     passwordResetUrl,
+    forgotPasswordStep,
+    codeStepParts,
     SIGNIN_STEPS,
     SHEET_PROVIDERS,
     inAppSignIn,

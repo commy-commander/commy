@@ -2067,6 +2067,8 @@ html[data-look="studio"] .modal.dialog.dc > .signin-error:not(.hidden) {
   font: 500 14px/1.45 var(--font);
   text-align: left;
 }
+html[data-look="studio"] .modal.dialog.dc > .signin-error.good:not(.hidden) { color: var(--text-normal); }
+html[data-look="studio"] .modal.dialog.dc > .signin-error.good > .i { color: var(--green); }
 html[data-look="studio"] .modal.dialog.dc > .signin-error > .i {
   flex: none;
   width: 18px;

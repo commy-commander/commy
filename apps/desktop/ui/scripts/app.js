@@ -2071,12 +2071,15 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "account_cancel_sign_in": return null;
     case "account_in_app_options": {
       const phone = new URLSearchParams(location.search).has("mobile");
-      return { password: true, apple: new URLSearchParams(location.search).has("ios"), google: true, twitch: true, passkey: phone, passkey_in_browser: !phone, browser_sheet: !phone, sign_up: true, captcha_url: null };
+      return { password: true, apple: new URLSearchParams(location.search).has("ios"), google: true, twitch: true, passkey: phone, passkey_in_browser: !phone, browser_sheet: !phone, sign_up: true, password_reset: true, captcha_url: null };
     }
     case "account_cancel_browser_sign_in": mock.browserSignIn?.(); return null;
     case "account_sign_in_password":
       if (args.password !== "correct horse") throw "That email and password don't match.";
       return { step: /two-step/.test(args.email) ? "code" : "done" };
+    case "account_request_password_reset":
+      if (!looksLikeEmail(args.email)) throw "Enter the email for your account.";
+      return { step: "reset_sent" };
     case "account_sign_in_code":
       if (args.code.replace(/\s/g, "") !== "123456") throw "That code isn't right. Try the newest one.";
       return { step: "done" };
@@ -28660,7 +28663,9 @@ function wireEvents() {
   $("signin-apple-create").onclick = () => retryInApp();
   $("signin-adult").addEventListener("change", syncAdultConfirmation);
   $("signin-terms").onclick = () => invoke("open_url", { url: `${account.server}/terms` }).catch(e => toast(String(e)));
-  $("signin-forgot").onclick = () => invoke("open_url", { url: passwordResetUrl(account.server, $("signin-email").value) }).catch(e => toast(String(e)));
+  $("signin-forgot").onclick = forgotPassword;
+  $("signin-reset-back").onclick = askForPassword;
+  $("signin-code-backup").onclick = () => showCodeMode(!codeWithBackup);
   $("signin-apple-existing").onclick = async () => {
     await leaveInAppStep();
     showInAppNote(t("signin.apple.use.email"));
@@ -34001,6 +34006,8 @@ function showSignInFormParts() {
   setI18nText(submit, parts.submitLabel);
   $("signin-passkey").classList.toggle("hidden", !parts.passkeyLink);
   $("signin-forgot").classList.toggle("hidden", !parts.forgotLink);
+  $("signin-reset-back").classList.toggle("hidden", !parts.resetBack);
+  if (inAppView.form) $("signin-create").classList.toggle("hidden", Boolean(parts.resetBack));
   $("signin-inbox").classList.toggle("hidden", !parts.inbox);
   for (const id of ["signin-or", "signin-apple", "signin-socials"]) $(id).classList.toggle("signup-away", !parts.socials);
   $("modal-signin").classList.toggle("signin-inbox-open", parts.inbox);
@@ -34019,8 +34026,9 @@ function setI18nText(node, key, attribute = null) {
 
 function showSignInModeText() {
   const text = signInModeText(signInMode);
-  setI18nText($("signin-title"), signInStage === "inbox" ? "signup.inbox.title" : text.title);
-  setI18nText($("signin-intro"), text.intro);
+  const resetting = signInStage === "reset";
+  setI18nText($("signin-title"), signInStage === "inbox" ? "signup.inbox.title" : resetting ? "signin.reset.title" : text.title);
+  setI18nText($("signin-intro"), resetting ? "signin.reset.intro" : text.intro);
   setI18nText($("signin-apple-label"), text.apple);
   setI18nText($("signin-create"), text.switchLink);
 }
@@ -34079,9 +34087,54 @@ async function signInAfterConfirming(noteKey) {
 }
 
 function askForPassword() {
+  const wasResetting = signInStage === "reset";
   signInStage = "password";
+  if (wasResetting) {
+    $("signin-error").classList.add("hidden");
+    showSignInModeText();
+  }
   showSignInFormParts();
   setTimeout(() => $("signin-password").focus(), 0);
+}
+
+function forgotPassword() {
+  if (forgotPasswordStep(inAppView) === "browser") {
+    return invoke("open_url", { url: passwordResetUrl(account.server, $("signin-email").value) }).catch(e => toast(String(e)));
+  }
+  signInStage = "reset";
+  $("signin-error").classList.add("hidden");
+  showSignInModeText();
+  showSignInFormParts();
+  setTimeout(() => $("signin-email").focus(), 0);
+}
+
+function requestPasswordReset(email) {
+  if (!looksLikeEmail(email)) {
+    showInAppNote(t("signin.email.needed"));
+    $("signin-email").focus();
+    return;
+  }
+  runInAppStep(() => invoke("account_request_password_reset", { email, captcha: signInCheck.token }), { resetCheck: true });
+}
+
+let codeWithBackup = false;
+
+function showCodeMode(backup) {
+  codeWithBackup = backup;
+  const parts = codeStepParts(backup);
+  setI18nText($("signin-code-ask"), parts.ask);
+  setI18nText($("signin-code-backup"), parts.toggle);
+  const input = $("signin-code-input");
+  input.inputMode = parts.inputMode;
+  input.autocomplete = parts.autocomplete;
+  input.classList.toggle("backup", backup);
+  if (parts.placeholder) setI18nText(input, parts.placeholder, "placeholder");
+  else {
+    input.removeAttribute("placeholder");
+    delete input.dataset.i18nPlaceholder;
+  }
+  input.value = "";
+  setTimeout(() => input.focus(), 0);
 }
 
 function showSignInCheck(url) {
@@ -34124,6 +34177,7 @@ function showSignInStep(name) {
   $("signin-step-back").classList.toggle("hidden", onForm);
   if (name === "form") $("signin-adult").checked = false;
   syncAdultConfirmation();
+  if (name === "code") showCodeMode(false);
   const focus = { code: "signin-code-input", access: "signin-access-input" }[name];
   if (focus) {
     $(focus).value = "";
@@ -34131,8 +34185,9 @@ function showSignInStep(name) {
   }
 }
 
-function showInAppNote(message) {
+function showInAppNote(message, { good = false } = {}) {
   $("signin-error").textContent = message;
+  $("signin-error").classList.toggle("good", good);
   $("signin-error").classList.remove("hidden");
 }
 
@@ -34180,6 +34235,11 @@ function followInAppStep(result) {
     reloadSignInCheck();
     return;
   }
+  if (step === "reset_sent") {
+    showInAppNote(t("signin.reset.sent"), { good: true });
+    reloadSignInCheck();
+    return;
+  }
   showSignInStep(signInStepView(step));
 }
 
@@ -34188,6 +34248,7 @@ function submitPasswordSignIn(event) {
   const email = $("signin-email").value.trim();
   const password = $("signin-password").value;
   if (signInMode === "signup") return submitSignUp();
+  if (signInStage === "reset") return requestPasswordReset(email);
   if (signInStage !== "password") return continueWithEmail(email, password);
   runInAppStep(() => invoke("account_sign_in_password", { email, password, captcha: signInCheck.token }), { resetCheck: true });
 }

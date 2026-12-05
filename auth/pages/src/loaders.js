@@ -120,7 +120,7 @@ export function createLoaders(server) {
 
   function resetPassword(query) {
     const token = query.get("error") ? "" : (query.get("token") ?? "").slice(0, MAX_RESET_TOKEN);
-    return { page: "reset-password", title: `Reset password - ${name}`, props: { token } };
+    return { page: "reset-password", title: `Reset password - ${name}`, props: { token, fromApp: query.get("app") === "1" } };
   }
 
   function verifyEmail(query) {

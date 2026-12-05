@@ -452,6 +452,8 @@ pub(crate) struct Providers {
     pub(crate) twitch: bool,
     #[serde(default)]
     pub(crate) passkey: bool,
+    #[serde(default, rename = "passwordReset")]
+    pub(crate) password_reset: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

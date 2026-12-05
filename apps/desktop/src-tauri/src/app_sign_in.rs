@@ -17,6 +17,7 @@ const MIN_NEW_PASSWORD: usize = 12;
 const LEAKED_PASSWORD_NOTE: &str = "This password has shown up in a known data breach, so others may try it. Choose a different password.";
 const MAX_NAME: usize = 64;
 const SIGN_UP_RETURN: &str = "/account?app=1";
+const RESET_PAGE: &str = "/account/reset-password?app=1";
 const MAX_CODE: usize = 40;
 const TOTP_DIGITS: usize = 6;
 const ACCESS_COOKIE: &str = "commy_access";
@@ -94,6 +95,7 @@ pub struct InAppOptions {
     passkey_in_browser: bool,
     browser_sheet: bool,
     sign_up: bool,
+    password_reset: bool,
     captcha_url: Option<String>,
 }
 
@@ -106,6 +108,7 @@ pub enum SignInStep {
     ConfirmAdult,
     AccessCode,
     CheckEmail,
+    ResetSent,
     Canceled,
 }
 
@@ -296,6 +299,7 @@ pub async fn account_in_app_options(app: tauri::State<'_, App>) -> Result<InAppO
         passkey_in_browser: cfg!(desktop) && doc.providers.passkey,
         browser_sheet: cfg!(desktop),
         sign_up: sign_up_url(&doc).is_some(),
+        password_reset: password_reset_url(&doc).is_some(),
         captcha_url: captcha_url(&doc),
     })
 }
@@ -393,12 +397,42 @@ impl SignUpFields {
     }
 }
 
-fn sign_up_url(doc: &Discovery) -> Option<String> {
+fn auth_api(doc: &Discovery) -> Option<&str> {
     if !offers_password(doc) {
         return None;
     }
-    let api = doc.endpoints.sign_in_email.as_deref()?.strip_suffix("/sign-in/email")?;
-    Some(format!("{api}/sign-up/email"))
+    doc.endpoints.sign_in_email.as_deref()?.strip_suffix("/sign-in/email")
+}
+
+fn sign_up_url(doc: &Discovery) -> Option<String> {
+    auth_api(doc).map(|api| format!("{api}/sign-up/email"))
+}
+
+fn password_reset_url(doc: &Discovery) -> Option<String> {
+    auth_api(doc).filter(|_| doc.providers.password_reset).map(|api| format!("{api}/request-password-reset"))
+}
+
+fn password_reset_body(server: &str, email: &str) -> Value {
+    json!({ "email": email, "redirectTo": format!("{}{RESET_PAGE}", server.trim_end_matches('/')) })
+}
+
+#[tauri::command]
+pub async fn account_request_password_reset(app: tauri::State<'_, App>, email: String, captcha: Option<String>) -> Result<SignInStep, String> {
+    let email = email.trim().to_string();
+    if email.is_empty() || email.len() > MAX_EMAIL || !email.contains('@') {
+        return Err("Enter the email for your account.".into());
+    }
+    let server = sign_in_server();
+    let doc = discover(&app.http, &server).await?;
+    let url = password_reset_url(&doc).ok_or("This account server can't send reset emails. Ask whoever runs it for help.")?;
+    if captcha_url(&doc).is_some() && captcha.as_deref().unwrap_or_default().is_empty() {
+        return Err("Finish the quick safety check first.".into());
+    }
+    let answer = post(&app, &server, &url, password_reset_body(&server, &email), None, captcha.as_deref()).await?;
+    if (200..300).contains(&answer.status) {
+        return Ok(SignInStep::ResetSent);
+    }
+    Err(read_reply(&answer).err().unwrap_or_else(|| "The account server couldn't send the reset email. Try again.".into()))
 }
 
 fn waits_for_email(answer: &Answer) -> bool {
@@ -867,6 +901,30 @@ mod tests {
         assert!(!offers_password(&doc), "an older server without the email route keeps the browser sign-in");
         assert!(!offers_apple(&doc));
         assert_eq!(captcha_url(&doc), None);
+    }
+
+    fn reset_doc(password_reset: bool) -> Discovery {
+        let api = "https://commy.chat/api/auth";
+        serde_json::from_value(json!({
+            "issuer": "https://commy.chat",
+            "deviceAuthorization": { "clientId": "c", "deviceCodeEndpoint": format!("{api}/device/code"), "tokenEndpoint": format!("{api}/device/token") },
+            "providers": { "emailPassword": true, "passwordReset": password_reset },
+            "endpoints": {
+                "session": format!("{api}/get-session"), "signOut": format!("{api}/sign-out"),
+                "linkChallenge": format!("{api}/l"), "registerDevice": format!("{api}/r"),
+                "signInEmail": format!("{api}/sign-in/email"),
+                "twoFactorVerify": format!("{api}/two-factor/verify-totp"),
+            },
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_forgotten_password_is_reset_from_the_app_when_the_server_sends_email() {
+        assert_eq!(password_reset_url(&reset_doc(true)).unwrap(), "https://commy.chat/api/auth/request-password-reset");
+        assert_eq!(password_reset_url(&reset_doc(false)), None, "a server without email keeps the browser reset");
+        let body = password_reset_body("https://commy.chat/", "ana@example.test");
+        assert_eq!(body, json!({ "email": "ana@example.test", "redirectTo": "https://commy.chat/account/reset-password?app=1" }));
     }
 
     #[test]

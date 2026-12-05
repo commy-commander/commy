@@ -9406,6 +9406,7 @@ pub fn run() {
             app_sign_in::account_in_app_options,
             app_sign_in::account_sign_in_password,
             app_sign_in::account_sign_up_email,
+            app_sign_in::account_request_password_reset,
             app_sign_in::account_sign_in_code,
             app_sign_in::account_sign_in_apple,
             app_sign_in::account_sign_in_sheet,

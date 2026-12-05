@@ -110,6 +110,13 @@ test("the sign-in page carries the server's name, legal links and a safe logo", 
   assert.equal(data.site.host, "localhost:3001");
 });
 
+test("a reset link asked for from the app sends the person back to the app", async () => {
+  const fromApp = pageData((await page("/account/reset-password?token=abc&app=1")).body);
+  assert.equal(fromApp.props.fromApp, true);
+  const fromSite = pageData((await page("/account/reset-password?token=abc")).body);
+  assert.equal(fromSite.props.fromApp, false);
+});
+
 test("signed in, the account page lists the account and sign-up sends you on", async () => {
   const cookie = await signUp("pages@example.test");
   const account = await page("/account?notice=unlinked", { cookie });

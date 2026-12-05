@@ -3,7 +3,7 @@ import { authPost } from "../lib/auth-client.js";
 import { useAction } from "../lib/use-action.js";
 import { submitForm } from "../lib/forms.js";
 
-export default function ResetPasswordForm({ token }) {
+export default function ResetPasswordForm({ token, fromApp = false }) {
   const { busy, error, setError, run } = useAction();
   const [done, setDone] = useState(false);
 
@@ -25,9 +25,13 @@ export default function ResetPasswordForm({ token }) {
         <p className="form-notice" role="status">
           Password changed. Every other device has been signed out.
         </p>
-        <a className="btn btn-primary" href="/account">
-          Sign in
-        </a>
+        {fromApp ? (
+          <p className="muted">Go back to Commy and sign in with your new password.</p>
+        ) : (
+          <a className="btn btn-primary" href="/account">
+            Sign in
+          </a>
+        )}
       </div>
     );
   }

@@ -17,9 +17,11 @@ const {
   signInStepView,
   readCaptchaMessage,
   passwordResetUrl,
+  forgotPasswordStep,
+  codeStepParts,
 } = require("../scripts/signin-flow.js");
 
-const browserOnly = { form: false, password: false, apple: false, google: false, twitch: false, passkey: false, passkeyInBrowser: false, browserSheet: false, buttons: false, socialIcons: false, signUp: false, captchaUrl: null };
+const browserOnly = { form: false, password: false, apple: false, google: false, twitch: false, passkey: false, passkeyInBrowser: false, browserSheet: false, buttons: false, socialIcons: false, signUp: false, passwordReset: false, captchaUrl: null };
 
 test("the web app and older servers keep the browser sign-in", () => {
   assert.deepEqual(inAppSignIn({ password: true, apple: true, google: true, passkey: true, captcha_url: "https://commy.chat/x" }, false), browserOnly);
@@ -196,4 +198,30 @@ test("only the account server's check page can hand over a check token", () => {
 test("forgot password opens the account server's reset page with the typed email", () => {
   assert.equal(passwordResetUrl("https://commy.chat", " ana@example.test "), "https://commy.chat/account?mode=forgot&email=ana%40example.test");
   assert.equal(passwordResetUrl("https://staging.commy.chat/", ""), "https://staging.commy.chat/account?mode=forgot");
+});
+
+test("forgot password asks for the email inside the app when the server sends reset emails", () => {
+  const view = inAppSignIn({ password: true, password_reset: true, captcha_url: "https://commy.chat/check" }, true);
+  assert.equal(forgotPasswordStep(view), "in-app");
+  const reset = signInFormParts(view, "reset");
+  assert.deepEqual([reset.email, reset.password, reset.socials, reset.passkeyLink, reset.forgotLink, reset.resetBack], [true, false, false, false, false, true]);
+  assert.equal(reset.submitLabel, "signin.reset.submit");
+  assert.equal(reset.captchaUrl, "https://commy.chat/check", "the reset email needs the safety check too");
+  assert.equal(signInFormParts(view, "password").resetBack, undefined);
+});
+
+test("servers without reset emails, and the web app, keep the website's reset page", () => {
+  assert.equal(forgotPasswordStep(inAppSignIn({ password: true, password_reset: false }, true)), "browser");
+  assert.equal(forgotPasswordStep(inAppSignIn({ password: false, password_reset: true }, true)), "browser");
+  assert.equal(forgotPasswordStep(inAppSignIn({ password: true, password_reset: true }, false)), "browser");
+  assert.equal(forgotPasswordStep(null), "browser");
+});
+
+test("the two-step code takes digits, and a backup code gets a full keyboard", () => {
+  assert.deepEqual(codeStepParts(false), { ask: "signin.code.ask", toggle: "signin.code.use.backup", inputMode: "numeric", autocomplete: "one-time-code", placeholder: null });
+  const backup = codeStepParts(true);
+  assert.equal(backup.inputMode, "text");
+  assert.equal(backup.autocomplete, "off");
+  assert.equal(backup.ask, "signin.code.backup.ask");
+  assert.equal(backup.toggle, "signin.code.use.app");
 });
