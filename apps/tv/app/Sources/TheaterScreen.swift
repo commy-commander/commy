@@ -40,6 +40,7 @@ struct TheaterScreen: View {
         case more
         case plex
         case close
+        case people
     }
 
     enum PlexUse: Identifiable {
@@ -62,6 +63,7 @@ struct TheaterScreen: View {
     @State private var woke = Date.distantPast
     @State private var upNext = false
     @State private var more = false
+    @State private var people = false
     @State private var tracks: Tracks?
     @State private var plex: PlexUse?
     @State private var removing: QueuedWatch?
@@ -69,7 +71,7 @@ struct TheaterScreen: View {
 
     private var listening: Bool { theater.room?.run.listen ?? false }
     private var playing: Bool { theater.room?.playback.playing ?? false }
-    private var hides: Bool { theater.stage == .ready && playing && !listening && !upNext && !more && tracks == nil }
+    private var hides: Bool { theater.stage == .ready && playing && !listening && !upNext && !people && !more && tracks == nil }
     private var shown: Bool { chrome || !hides }
 
     var body: some View {
@@ -82,16 +84,18 @@ struct TheaterScreen: View {
                 wake
             }
             if upNext { upNextPanel.transition(.move(edge: .trailing)) }
+            if people { peoplePanel.transition(.move(edge: .trailing)) }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.25), value: shown)
         .animation(.easeInOut(duration: 0.25), value: upNext)
+        .animation(.easeInOut(duration: 0.25), value: people)
         .onPlayPauseCommand {
             theater.togglePlay()
             press()
         }
         .onChange(of: theater.canControl) { _, now in
-            if now, shown, !upNext, !more, tracks == nil, focus != .more { focus = .play }
+            if now, shown, !upNext, !people, !more, tracks == nil, focus != .more { focus = .play }
         }
         .onExitCommand(perform: closesPanel)
         .task(id: "\(pressed.timeIntervalSince1970) \(hides)") {
@@ -107,6 +111,9 @@ struct TheaterScreen: View {
         }
         .onChange(of: upNext) { _, now in
             focus = now ? (theater.takesPlex ? .plex : .close) : .upNext
+        }
+        .onChange(of: people) { _, now in
+            focus = now ? .people : .more
         }
         .confirmationDialog("More", isPresented: $more, titleVisibility: .hidden) { moreKeys }
         .confirmationDialog(tracks == .audio ? "Audio" : "Subtitles", isPresented: Binding(get: { tracks != nil }, set: { if !$0 { tracks = nil } })) { trackKeys }
@@ -127,7 +134,9 @@ struct TheaterScreen: View {
     }
 
     private var closesPanel: (() -> Void)? {
-        upNext ? { upNext = false } : nil
+        if upNext { return { upNext = false } }
+        if people { return { people = false } }
+        return nil
     }
 
     private func press() {
@@ -285,7 +294,7 @@ struct TheaterScreen: View {
                     .focused($focus, equals: .more)
                 }
                 .buttonStyle(KeyStyle())
-                .disabled(upNext)
+                .disabled(upNext || people)
                 .frame(height: 100)
             }
         }
@@ -405,6 +414,44 @@ struct TheaterScreen: View {
         }
     }
 
+    private var peoplePanel: some View {
+        let here = theater.model?.listeningNow
+        let watching = Set(theater.watchers.map(\.id))
+        let everyone = Array(zip(here?.voice_user_ids ?? [], here?.voice_users ?? []))
+        return HStack(spacing: 0) {
+            Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                Text(everyone.isEmpty ? "Who's here" : "Who's here · \(everyone.count)").font(.system(size: 44, weight: .bold)).foregroundStyle(Tone.header).padding(.horizontal, 14).padding(.bottom, 12)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(everyone, id: \.0) { id, name in
+                            let speaks = theater.talking.contains(id)
+                            PersonRow(id: id, name: id == theater.model?.me ? "\(name) (you)" : name, detail: speaks ? "Talking" : (watching.contains(id) ? (listening ? "Listening" : "Watching") : "In the room"), lit: speaks)
+                        }
+                    }
+                }
+                if everyone.isEmpty {
+                    Text("Nobody else is in this room right now.").font(.system(size: 28)).foregroundStyle(Tone.muted).padding(14)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    people = false
+                } label: {
+                    Label("Close", systemImage: "xmark")
+                }
+                .focused($focus, equals: .people)
+                .buttonStyle(KeyStyle())
+                .padding(.horizontal, 14)
+            }
+            .padding(.horizontal, 34)
+            .padding(.vertical, 60)
+            .frame(width: 680)
+            .frame(maxHeight: .infinity)
+            .background(Tone.pane)
+            .focusSection()
+        }
+    }
+
     private func queueRow(title: String, detail: String, lit: Bool) -> some View {
         HStack(spacing: 20) {
             RoundedRectangle(cornerRadius: 16)
@@ -424,6 +471,12 @@ struct TheaterScreen: View {
             Button("Back 30 seconds for everyone") { theater.move(by: -30) }
             Button("Forward 30 seconds for everyone") { theater.move(by: 30) }
             Button("Start over for everyone") { theater.startOver() }
+        }
+        Button("Who's here") {
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                people = true
+            }
         }
         if !theater.subtitles.isEmpty { Button("Subtitles") { later(.subtitles) } }
         if theater.audio.count > 1 { Button("Audio") { later(.audio) } }

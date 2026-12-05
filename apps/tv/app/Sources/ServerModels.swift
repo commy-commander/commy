@@ -20,16 +20,25 @@ struct ChannelInfo: Decodable, Identifiable, Equatable {
     var isVoice: Bool { kind == "voice" || kind == "stage" }
 }
 
+struct EmojiInfo: Decodable, Equatable {
+    let name: String
+    let image: String
+}
+
 struct ScreenShareInfo: Decodable, Equatable {
     let user: String
     let name: String
     let channel: String
 }
 
-struct MemberInfo: Decodable, Equatable {
+struct MemberInfo: Decodable, Equatable, Identifiable {
     let id: String
     let name: String
     let presence: String
+    let avatar: String?
+    let avatar_provider: String?
+    let custom_status: String?
+    let bot: Bool?
 
     var online: Bool { presence == "online" || presence == "idle" || presence == "do_not_disturb" }
 }
@@ -59,6 +68,8 @@ struct LiveItem: Identifiable, Equatable {
 struct ServerInfo: Decodable, Equatable {
     let id: String
     let name: String
+    let icon: String?
+    let emojis: [EmojiInfo]?
     let channels: [ChannelInfo]
     let members: [MemberInfo]
 

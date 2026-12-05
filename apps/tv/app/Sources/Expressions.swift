@@ -73,8 +73,7 @@ final class Expressions: ObservableObject {
         Task {
             do {
                 let reply = try await model.send("fetch_expression", ["blob": ref])
-                guard let address = Json.parse(reply)?.text, let comma = address.firstIndex(of: ","),
-                      let data = Data(base64Encoded: String(address[address.index(after: comma)...])), let picture = UIImage(data: data) else {
+                guard let data = PictureData.bytes(fromReply: reply), let picture = PictureData.picture(from: data, side: 320) else {
                     log.error("a picture could not be read")
                     return
                 }
@@ -123,6 +122,37 @@ struct RichText: View {
     }
 }
 
+struct NameText: View {
+    static let lead = try! NSRegularExpression(pattern: "^:([a-z0-9_]{2,32}):[-_ ]?")
+
+    @EnvironmentObject var expressions: Expressions
+    let name: String
+    var emojis: [EmojiInfo] = []
+    var side: CGFloat = 40
+
+    private var parts: (ref: String, rest: String)? {
+        guard !emojis.isEmpty,
+              let match = NameText.lead.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)),
+              let all = Range(match.range, in: name), let word = Range(match.range(at: 1), in: name),
+              let emoji = emojis.first(where: { $0.name == name[word] }) else { return nil }
+        return (emoji.image, String(name[all.upperBound...]))
+    }
+
+    var body: some View {
+        let parts = parts
+        Group {
+            if let parts, let picture = expressions.inline(parts.ref, side: side) {
+                Text(Image(uiImage: picture)).baselineOffset(-side * 0.2) + Text(" " + parts.rest)
+            } else {
+                Text(parts?.rest ?? name)
+            }
+        }
+        .task(id: parts?.ref) {
+            if let parts { expressions.want(parts.ref) }
+        }
+    }
+}
+
 struct StickerView: View {
     @EnvironmentObject var expressions: Expressions
     let sticker: ExpressionText.Token
@@ -130,7 +160,7 @@ struct StickerView: View {
     var body: some View {
         Group {
             if let picture = expressions.pictures[sticker.ref] {
-                Image(uiImage: picture).resizable().scaledToFit()
+                FittedPicture(picture: picture)
             } else {
                 Label("Sticker: \(sticker.name.replacingOccurrences(of: "_", with: " "))", systemImage: "face.smiling").font(.system(size: 30)).foregroundStyle(Tone.muted)
             }

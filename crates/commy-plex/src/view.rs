@@ -169,6 +169,7 @@ pub enum Place {
     },
     Continue,
     Children { key: String },
+    Item { key: String },
     Search {
         text: String,
         #[serde(default)]
@@ -208,6 +209,7 @@ pub fn place_request(device: &Device, base: &str, token: &str, place: &Place) ->
         }
         Place::Continue => library::continue_watching(device, base, token),
         Place::Children { key } => library::children(device, base, token, key),
+        Place::Item { key } => library::item(device, base, token, key),
         Place::Search { text, .. } => library::search(device, base, token, text),
     }
 }
@@ -277,6 +279,18 @@ mod tests {
     const ITEMS: &str = r#"{"MediaContainer":{"Metadata":[
       {"ratingKey":"7","title":"Night Train","type":"movie","year":2019,"duration":6000000,"thumb":"/library/metadata/7/thumb/1"},
       {"ratingKey":"8","title":"Harbor","type":"show"}]}}"#;
+
+    #[test]
+    fn one_title_can_be_asked_for_by_its_key() {
+        let place: Place = serde_json::from_str(r#"{"at":"item","key":"7"}"#).unwrap();
+        assert_eq!(place, Place::Item { key: "7".into() });
+        let asked = place_request(&sample(), "https://plex.example", "token", &place);
+        assert_eq!(asked, library::item(&sample(), "https://plex.example", "token", "7"));
+        let view = browse_view(ITEMS, &place, |thumb| Some(format!("art:{thumb}"))).unwrap();
+        assert_eq!(view.items[0].key, "7");
+        assert_eq!(view.items[0].art.as_deref(), Some("art:/library/metadata/7/thumb/1"));
+        assert!(!view.more);
+    }
 
     #[test]
     fn the_play_view_lists_tracks_and_marks_the_picked_ones() {

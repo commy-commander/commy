@@ -22,12 +22,15 @@ struct ServerScreen: View {
         .navigationDestination(isPresented: Binding(get: { model.room != nil }, set: { if !$0 { model.room = nil } })) {
             RoomScreen(theater: model.theater)
         }
+        .navigationDestination(item: $model.dmWanted) { thread in
+            DmScreen(thread: thread)
+        }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: row.id) {
             await model.arrive(at: row.id)
         }
         .onDisappear {
-            if model.room == nil { model.leaveServer() }
+            if model.room == nil, model.dmWanted == nil { model.leaveServer() }
         }
     }
 }
@@ -38,15 +41,21 @@ struct ChannelList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            HStack(spacing: 20) {
-                LetterTile(id: row.id, name: model.openServer?.name ?? row.name, size: 80)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.openServer?.name ?? row.name).font(.system(size: 40, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
-                    if let server = model.openServer {
-                        Text("\(server.online) online").font(.system(size: 26)).foregroundStyle(Tone.muted)
+            Button {
+                model.showingPeople.toggle()
+            } label: {
+                HStack(spacing: 20) {
+                    LetterTile(id: row.id, name: model.openServer?.name ?? row.name, size: 80, icon: model.openServer?.icon ?? row.icon)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.openServer?.name ?? row.name).font(.system(size: 40, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
+                        if let server = model.openServer {
+                            Text(model.showingPeople ? "\(server.online) online" : "\(server.online) online · See everyone").font(.system(size: 26)).foregroundStyle(Tone.muted).lineLimit(1)
+                        }
                     }
                 }
             }
+            .buttonStyle(RowStyle())
+            .disabled(model.openServer == nil)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(model.openServer?.groups ?? []) { group in
@@ -61,9 +70,12 @@ struct ChannelList: View {
                                     Task { await model.open(channel: channel) }
                                 }
                             } label: {
-                                ChannelLabel(channel: channel, here: model.listening?.id == channel.id)
+                                ChannelLabel(channel: channel, here: model.listening?.id == channel.id, emojis: model.openServer?.emojis ?? [])
                             }
-                            .buttonStyle(ChannelStyle(picked: model.openChannel?.id == channel.id || model.listening?.id == channel.id))
+                            .buttonStyle(ChannelStyle(picked: (!model.showingPeople && model.openChannel?.id == channel.id) || model.listening?.id == channel.id))
+                            if channel.isVoice, !channel.voice_users.isEmpty {
+                                VoiceRoster(channel: channel)
+                            }
                         }
                     }
                 }
@@ -78,12 +90,13 @@ struct ChannelList: View {
 struct ChannelLabel: View {
     let channel: ChannelInfo
     let here: Bool
+    var emojis: [EmojiInfo] = []
 
     var body: some View {
         let run = WatchRun(activity: channel.activity, media: channel.media_watch)
         HStack(spacing: 18) {
             Image(systemName: icon(run)).frame(width: 36)
-            Text(channel.name).lineLimit(1)
+            NameText(name: channel.name, emojis: emojis).lineLimit(1)
             Spacer(minLength: 8)
             if channel.isVoice {
                 Text(count(run)).font(.system(size: 26))
@@ -106,11 +119,146 @@ struct ChannelLabel: View {
     }
 }
 
+struct VoiceRoster: View {
+    static let most = 6
+    let channel: ChannelInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(zip(channel.voice_user_ids, channel.voice_users).prefix(VoiceRoster.most)), id: \.0) { id, name in
+                HStack(spacing: 14) {
+                    Face(id: id, name: name, size: 40)
+                    Text(name).font(.system(size: 26)).foregroundStyle(Tone.text).lineLimit(1)
+                }
+            }
+            if channel.voice_users.count > VoiceRoster.most {
+                Text("and \(channel.voice_users.count - VoiceRoster.most) more").font(.system(size: 24)).foregroundStyle(Tone.muted)
+            }
+        }
+        .padding(.leading, 82)
+        .padding(.bottom, 8)
+    }
+}
+
+struct PersonLabel: View {
+    let id: String
+    let name: String
+    let detail: String
+    var lit = false
+    var dim = false
+
+    var body: some View {
+        HStack(spacing: 22) {
+            Face(id: id, name: name, size: 68, lit: lit)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.system(size: 30, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
+                if !detail.isEmpty {
+                    Text(detail).font(.system(size: 24)).foregroundStyle(lit ? Tone.live : Tone.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .opacity(dim ? 0.55 : 1)
+        .frame(height: 68)
+    }
+}
+
+struct PersonRow: View {
+    let id: String
+    let name: String
+    let detail: String
+    var lit = false
+    var dim = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        PersonLabel(id: id, name: name, detail: detail, lit: lit, dim: dim)
+            .padding(14)
+            .background(focused ? Tone.raised : Color.clear, in: RoundedRectangle(cornerRadius: 22))
+            .focusable()
+            .focused($focused)
+    }
+}
+
+struct MembersPane: View {
+    @EnvironmentObject var model: TvModel
+    let server: ServerInfo
+
+    struct Part: Identifiable {
+        let id: String
+        let people: [MemberInfo]
+    }
+
+    private var rooms: [String: String] {
+        var rooms: [String: String] = [:]
+        for channel in server.channels where channel.isVoice {
+            for user in channel.voice_user_ids { rooms[user] = channel.name }
+        }
+        return rooms
+    }
+
+    private func parts(_ rooms: [String: String]) -> [Part] {
+        let sorted = server.members.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return [
+            Part(id: "In voice", people: sorted.filter { rooms[$0.id] != nil }),
+            Part(id: "Online", people: sorted.filter { rooms[$0.id] == nil && $0.online }),
+            Part(id: "Offline", people: sorted.filter { rooms[$0.id] == nil && !$0.online }),
+        ].filter { !$0.people.isEmpty }
+    }
+
+    var body: some View {
+        let rooms = rooms
+        VStack(alignment: .leading, spacing: 20) {
+            Label("People", systemImage: "person.2.fill").font(.system(size: 38, weight: .bold)).foregroundStyle(Tone.header)
+            Text("Press someone to message them").font(.system(size: 26)).foregroundStyle(Tone.muted)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(parts(rooms)) { part in
+                        Text("\(part.id) · \(part.people.count)").font(.system(size: 26, weight: .semibold)).foregroundStyle(Tone.muted).padding(.horizontal, 18).padding(.top, 18)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], alignment: .leading, spacing: 8) {
+                            ForEach(part.people) { person in
+                                let dim = rooms[person.id] == nil && !person.online
+                                if person.id == model.me || person.bot == true {
+                                    PersonRow(id: person.id, name: person.id == model.me ? "\(person.name) (you)" : person.name, detail: words(person, rooms), dim: dim)
+                                } else {
+                                    Button {
+                                        Task { await model.message(person) }
+                                    } label: {
+                                        PersonLabel(id: person.id, name: person.name, detail: words(person, rooms), dim: dim)
+                                    }
+                                    .buttonStyle(RowStyle())
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 36)
+            }
+        }
+        .padding(.horizontal, 48)
+        .padding(.vertical, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Tone.pane, in: RoundedRectangle(cornerRadius: 28))
+    }
+
+    private func words(_ person: MemberInfo, _ rooms: [String: String]) -> String {
+        if let room = rooms[person.id] { return "In \(room)" }
+        if let status = person.custom_status, !status.isEmpty { return status }
+        switch person.presence {
+        case "idle": return "Away"
+        case "do_not_disturb": return "Do not disturb"
+        default: return ""
+        }
+    }
+}
+
 struct ChannelPane: View {
     @EnvironmentObject var model: TvModel
 
     var body: some View {
-        if let channel = model.openChannel, channel.holdsMessages {
+        if model.showingPeople, let server = model.openServer {
+            MembersPane(server: server)
+        } else if let channel = model.openChannel, channel.holdsMessages {
             MessagesPane(channel: channel)
         } else if model.openServer != nil {
             Text("Pick a channel").font(.system(size: 32)).foregroundStyle(Tone.muted)
@@ -126,13 +274,17 @@ struct MessagesPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Label(channel.name, systemImage: "number").font(.system(size: 38, weight: .bold)).foregroundStyle(Tone.header)
+            HStack(spacing: 14) {
+                Image(systemName: "number")
+                NameText(name: channel.name, emojis: model.openServer?.emojis ?? [], side: 44).lineLimit(1)
+            }
+            .font(.system(size: 38, weight: .bold)).foregroundStyle(Tone.header)
             if let topic = channel.topic, !topic.isEmpty {
                 Text(topic).font(.system(size: 26)).foregroundStyle(Tone.muted).lineLimit(2)
             }
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(model.messages) { message in
                             MessageRow(message: message, me: model.me).id(message.id)
                         }
@@ -145,19 +297,23 @@ struct MessagesPane: View {
                     if model.messages.isEmpty { Text("No messages yet").font(.system(size: 30)).foregroundStyle(Tone.muted) }
                 }
                 .onChange(of: model.messages.last?.id, initial: true) { _, last in
-                    if let last { reader.scrollTo(last, anchor: .bottom) }
+                    guard let last else { return }
+                    reader.scrollTo(last, anchor: .bottom)
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        reader.scrollTo(last, anchor: .bottom)
+                    }
                 }
             }
             if let problem {
                 Text(problem).font(.system(size: 26)).foregroundStyle(Tone.muted)
             }
             if channel.can_send {
-                TextField("Write a message", text: $draft)
-                    .onSubmit {
-                        let words = draft
-                        draft = ""
-                        Task { problem = await model.say(words) }
-                    }
+                WordsField(prompt: "Write a message", text: $draft) {
+                    let words = draft
+                    draft = ""
+                    Task { problem = await model.say(words) }
+                }
             }
         }
         .padding(.horizontal, 48)
@@ -190,15 +346,7 @@ struct MessageRow: View {
                 case .sticker(let sticker):
                     StickerView(sticker: sticker)
                 case .picture(let url):
-                    AsyncImage(url: url, transaction: Transaction(animation: nil)) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20))
-                                .frame(maxWidth: 560, maxHeight: 320, alignment: .leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Label("GIF", systemImage: "photo").font(.system(size: 30)).foregroundStyle(Tone.muted)
-                        }
-                    }
+                    LinkedPicture(url: url)
                 }
                 if let reactions = message.reactions, !reactions.isEmpty {
                     ReactionRow(reactions: reactions, me: me)
@@ -257,7 +405,7 @@ struct RoomMain: View {
             Text(server.name).font(.system(size: 28)).foregroundStyle(Tone.muted)
             HStack(spacing: 20) {
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 44)).foregroundStyle(Tone.accentLit)
-                Text(channel.name).font(.system(size: 60, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
+                NameText(name: channel.name, emojis: server.emojis ?? [], side: 66).font(.system(size: 60, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
             }
             let streams = server.screens(in: channel) + server.cameras(in: channel)
             if run == nil && streams.isEmpty {
@@ -278,7 +426,7 @@ struct RoomMain: View {
                                     if run.listen {
                                         LinearGradient(colors: [Tone.orchid, Tone.accent, Color(hex: 0x5EC8F2)], startPoint: .topLeading, endPoint: .bottomTrailing)
                                     } else {
-                                        Dusk()
+                                        WatchArt(plex: model.plex, run: run)
                                     }
                                 }
                             }

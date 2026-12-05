@@ -141,6 +141,26 @@ final class PlexLibrary: ObservableObject {
     private let log = Logger(subsystem: "chat.commy.tv", category: "plex")
     private var waiting: Task<Void, Never>?
     private var turn = 0
+    private var arts: [String: URL] = [:]
+
+    func picture(of source: WatchSource) async -> URL? {
+        switch source {
+        case .youtube(let video):
+            guard !video.isEmpty, video.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+            return URL(string: "https://i.ytimg.com/vi/\(video)/hqdefault.jpg")
+        case .plex(let library, let item, _):
+            let key = "\(library)/\(item)"
+            if let known = arts[key] { return known }
+            guard let model, link == .linked,
+                  let found: PlexBrowse = try? await model.fetch("plex_browse", ["server": library, "place": ["at": "item", "key": item]]),
+                  let first = found.items.first,
+                  let url = (first.still ?? first.art).flatMap(URL.init(string:)) else { return nil }
+            arts[key] = url
+            return url
+        default:
+            return nil
+        }
+    }
 
     func open() async {
         guard let model else { return }

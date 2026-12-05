@@ -29,6 +29,7 @@ struct SignedOutView: View {
 
     var body: some View {
         VStack(spacing: 40) {
+            Image("CommyStar").resizable().scaledToFit().frame(width: 180, height: 180).accessibilityHidden(true)
             Text("Commy").font(.system(size: 96, weight: .bold))
             if let problem { Text(problem).foregroundStyle(.secondary) }
             Button("Sign in") { model.beginSignIn() }
@@ -65,6 +66,7 @@ struct ServersView: View {
     @EnvironmentObject var model: TvModel
     @State private var path: [ServerRow] = []
     @State private var account = false
+    @State private var dm: DmThread?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -80,7 +82,7 @@ struct ServersView: View {
                                         model.pendingChannel = item.channel.id
                                         path = [item.server]
                                     } label: {
-                                        LiveCard(item: item, here: model.listening?.id == item.channel.id)
+                                        LiveCard(item: item, plex: model.plex, here: model.listening?.id == item.channel.id)
                                     }
                                     .buttonStyle(TileStyle())
                                 }
@@ -100,7 +102,7 @@ struct ServersView: View {
                             ForEach(model.servers) { server in
                                 NavigationLink(value: server) {
                                     VStack(alignment: .leading, spacing: 0) {
-                                        LetterTile(id: server.id, name: server.name)
+                                        LetterTile(id: server.id, name: server.name, icon: server.icon)
                                         Spacer(minLength: 0)
                                         Text(server.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
                                         Text(server.member_count == 1 ? "1 member" : "\(server.member_count) members").font(.system(size: 26)).foregroundStyle(Tone.muted)
@@ -115,6 +117,24 @@ struct ServersView: View {
                     }
                     .scrollClipDisabled()
                     .focusSection()
+                    if !model.dmThreads.isEmpty {
+                        heading("Direct messages").padding(.top, 24)
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 40) {
+                                ForEach(model.dmThreads) { thread in
+                                    Button {
+                                        dm = thread
+                                    } label: {
+                                        DmTile(thread: thread)
+                                    }
+                                    .buttonStyle(TileStyle())
+                                }
+                            }
+                            .padding(.vertical, 24)
+                        }
+                        .scrollClipDisabled()
+                        .focusSection()
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -122,6 +142,9 @@ struct ServersView: View {
             .background(Tone.night.ignoresSafeArea())
             .navigationDestination(for: ServerRow.self) { server in
                 ServerScreen(row: server)
+            }
+            .navigationDestination(item: $dm) { thread in
+                DmScreen(thread: thread)
             }
             .toolbar(.hidden, for: .navigationBar)
             .task { await model.refreshLive() }
@@ -142,11 +165,10 @@ struct ServersView: View {
 
     private var header: some View {
         HStack(spacing: 20) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 34))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(Color(hex: 0x3355FF), in: RoundedRectangle(cornerRadius: 20))
+            Image("CommyStar")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 68, height: 68)
                 .accessibilityHidden(true)
             Text("Commy").font(.system(size: 42, weight: .bold)).foregroundStyle(Tone.header)
             Spacer()
@@ -169,6 +191,7 @@ struct ServersView: View {
 
 struct LiveCard: View {
     let item: LiveItem
+    @ObservedObject var plex: PlexLibrary
     var here = false
 
     var body: some View {
@@ -240,6 +263,8 @@ struct LiveCard: View {
                     Circle().fill(Tone.night).frame(width: 150, height: 150)
                     Circle().fill(Tone.header).frame(width: 56, height: 56)
                 }
+            } else if let run = WatchRun(activity: item.channel.activity, media: item.channel.media_watch) {
+                WatchArt(plex: plex, run: run)
             } else {
                 Dusk()
             }

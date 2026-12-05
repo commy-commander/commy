@@ -102,10 +102,12 @@
   only); your name and avatar always show. Friend requests can carry a short
   note so the other person knows who is asking.
 - **Apple TV.** Commy for Apple TV puts a voice room on the big screen. Sign
-  in with a code from your phone, read and write in channels with custom
-  emoji, stickers and reactions shown, listen in voice rooms, watch screen
-  shares and cameras full screen, and join Watch together or Listen together
-  in a theater view with the remote. Pick from your Plex libraries on the TV
+  in with a code from your phone, read and write in channels and direct
+  messages with profile pictures, custom emoji, stickers, reactions and
+  moving GIFs shown, see who is in a server, a voice room or a watch party,
+  listen in voice rooms, watch screen shares and cameras full screen, and
+  join Watch together or Listen together in a theater view with the remote.
+  Pick from your Plex libraries on the TV
   to start a Watch together or add to Up next; a Plex sign-in from your other
   devices carries over, or scan a code with your phone. To talk, use a nearby
   iPhone as the TV's microphone through Continuity Camera; the TV keeps your

@@ -121,12 +121,11 @@ struct PlexScreen: View {
                         Text(theater.room == nil ? "Pick something to watch together" : "Pick something for Up next").font(.system(size: 28)).foregroundStyle(Tone.muted)
                     }
                     Spacer()
-                    TextField("Search", text: $wanted)
-                        .frame(width: 520)
-                        .onSubmit {
-                            library.search(wanted)
-                            wanted = ""
-                        }
+                    WordsField(prompt: "Search", text: $wanted) {
+                        library.search(wanted)
+                        wanted = ""
+                    }
+                    .frame(width: 520)
                     if library.servers.count > 1, let server = library.server {
                         Button {
                             choosingServer = true
@@ -253,6 +252,25 @@ struct PlexTile: View {
     private var episodeWords: String {
         if let season = item.season, let index = item.index { return "S\(season) E\(index) · \(item.name)" }
         return item.name
+    }
+}
+
+struct WatchArt: View {
+    @ObservedObject var plex: PlexLibrary
+    let run: WatchRun
+    @State private var picture: URL?
+
+    var body: some View {
+        Dusk()
+            .overlay {
+                if let picture {
+                    AsyncImage(url: picture, transaction: Transaction(animation: nil)) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                    }
+                }
+            }
+            .clipped()
+            .task(id: "\(run.id) \(plex.link == .linked)") { picture = await plex.picture(of: run.source) }
     }
 }
 

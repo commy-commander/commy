@@ -15,6 +15,7 @@ enum Tone {
     static let header = Color(hex: 0xF1F2FF)
     static let text = Color(hex: 0xD6D9F0)
     static let muted = Color(hex: 0xA5ABCC)
+    static let dim = Color(hex: 0x5A6185)
     static let accent = Color(hex: 0x6273F8)
     static let accentLit = Color(hex: 0x8F9CFF)
     static let orchid = Color(hex: 0xB48CFF)
@@ -34,15 +35,26 @@ struct Face: View {
     let name: String
     var size: CGFloat = 48
     var lit = false
+    @ObservedObject var faces = Faces.shared
 
     var body: some View {
         let look = Tone.faces[Int(id.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value } % UInt32(Tone.faces.count))]
-        Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.46, weight: .bold))
-            .foregroundStyle(look.ink)
-            .frame(width: size, height: size)
-            .background(look.fill, in: Circle())
-            .overlay { if lit { Circle().stroke(Tone.live.opacity(0.6), lineWidth: size * 0.1).padding(-size * 0.08) } }
+        Group {
+            switch faces.look(id) {
+            case .picture(let picture):
+                RoundPicture(picture: picture).frame(width: size, height: size).clipShape(Circle())
+            case .emoji(let emoji):
+                Text(emoji).font(.system(size: size * 0.56)).frame(width: size, height: size).background(look.fill.opacity(0.35), in: Circle())
+            case nil:
+                Text(String(name.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.46, weight: .bold))
+                    .foregroundStyle(look.ink)
+                    .frame(width: size, height: size)
+                    .background(look.fill, in: Circle())
+            }
+        }
+        .overlay { if lit { Circle().stroke(Tone.live.opacity(0.6), lineWidth: size * 0.1).padding(-size * 0.08) } }
+        .task(id: faces.known[id]) { faces.want(id) }
     }
 }
 
@@ -148,14 +160,43 @@ struct LetterTile: View {
     let id: String
     let name: String
     var size: CGFloat = 88
+    var icon: String?
+    @ObservedObject var faces = Faces.shared
 
     var body: some View {
         let look = Tone.faces[Int(id.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value } % UInt32(Tone.faces.count))]
-        Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.48, weight: .bold))
-            .foregroundStyle(look.ink)
-            .frame(width: size, height: size)
-            .background(look.fill, in: RoundedRectangle(cornerRadius: size * 0.3))
+        Group {
+            if let picture = faces.icon(icon) {
+                RoundPicture(picture: picture).frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+            } else {
+                Text(String(name.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.48, weight: .bold))
+                    .foregroundStyle(look.ink)
+                    .frame(width: size, height: size)
+                    .background(look.fill, in: RoundedRectangle(cornerRadius: size * 0.3))
+            }
+        }
+        .task(id: icon) { faces.want(icon: icon) }
+    }
+}
+
+struct WordsField: View {
+    let prompt: String
+    @Binding var text: String
+    let submit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(prompt).foregroundStyle(focused ? Tone.dim : Tone.text))
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .font(.system(size: 30))
+            .foregroundStyle(focused ? Tone.night : Tone.header)
+            .tint(Tone.accent)
+            .frame(height: 80)
+            .scaleEffect(focused ? 1.02 : 1)
+            .animation(.easeOut(duration: 0.15), value: focused)
+            .onSubmit(submit)
     }
 }
 

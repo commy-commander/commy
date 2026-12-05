@@ -7,6 +7,7 @@ struct ServerRow: Decodable, Identifiable, Hashable {
     let id: String
     let name: String
     let member_count: Int
+    let icon: String?
 }
 
 enum Stage: Equatable {
@@ -33,6 +34,11 @@ final class TvModel: ObservableObject {
     @Published var myName: String?
     @Published var live: [LiveItem] = []
     @Published var room: String?
+    @Published var showingPeople = false
+    @Published var dmWanted: DmThread?
+    @Published private(set) var dmThreads: [DmThread] = []
+    @Published private(set) var openDm: DmThread?
+    @Published private(set) var dmMessages: [MessageInfo] = []
     @Published private(set) var mic: String?
     @Published private(set) var muted = true
     @Published var pickingMic = false
@@ -70,6 +76,7 @@ final class TvModel: ObservableObject {
         core = TvClient(host: host, origin: server.absoluteString, relays: nil)
         theater.model = self
         plex.model = self
+        Faces.shared.model = self
         expressions.model = self
     }
 
@@ -111,6 +118,9 @@ final class TvModel: ObservableObject {
         _ = try? await core.invoke(cmd: "account_sign_out", args: "{}")
         Keychain.remove(CoreHost.sessionTokenKey)
         servers = []
+        dmThreads = []
+        openDm = nil
+        dmMessages = []
         closeServer()
         stage = .signedOut(problem: nil)
     }
@@ -171,6 +181,8 @@ final class TvModel: ObservableObject {
         _ = try? await send(watch.feed.stopCommand, ["userId": watch.user])
     }
 
+    static let micWaits = 24
+
     var micPickerWorks: Bool { AVContinuityDevicePickerViewController.isSupported }
 
     func wantMic() async {
@@ -181,6 +193,7 @@ final class TvModel: ObservableObject {
         }
         if AVAudioSession.sharedInstance().isInputAvailable, await startMic() { return }
         if micPickerWorks {
+            _ = await AVCaptureDevice.requestAccess(for: .video)
             pickingMic = true
         } else {
             micProblem = "This Apple TV can't use an iPhone as a microphone."
@@ -189,14 +202,27 @@ final class TvModel: ObservableObject {
 
     func micPicked(_ connected: Bool) async {
         guard connected else {
-            micProblem = "No iPhone was connected."
+            micProblem = "No iPhone was connected. Pick your iPhone in the list, then accept on the iPhone."
+            return
+        }
+        micProblem = "Connecting to your iPhone's microphone."
+        for _ in 0..<TvModel.micWaits {
+            if host.micShowing { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard listening != nil else {
+            micProblem = nil
+            return
+        }
+        guard host.micShowing else {
+            micProblem = "Your iPhone connected, but its microphone didn't show up on this Apple TV."
             return
         }
         for _ in 0..<5 {
-            try? await Task.sleep(for: .milliseconds(800))
             if await startMic() { return }
+            try? await Task.sleep(for: .milliseconds(800))
         }
-        micProblem = "The iPhone's microphone could not be started."
+        micProblem = "Your iPhone's microphone showed up, but it could not be started."
     }
 
     private func startMic() async -> Bool {
@@ -307,6 +333,7 @@ final class TvModel: ObservableObject {
         messages = []
         room = nil
         openServer = try? await fetch("get_server", ["serverId": id])
+        if let members = openServer?.members { Faces.shared.learn(members) }
         let wanted = openServer?.channels.first { $0.id == pendingChannel }
         pendingChannel = nil
         if let wanted, wanted.holdsMessages {
@@ -332,12 +359,57 @@ final class TvModel: ObservableObject {
         }
     }
 
+    func refreshDms() async {
+        guard stage == .ready else { return }
+        let found: [DmThread]? = try? await fetch("list_dm_threads", [:])
+        if let found { dmThreads = found.filter { $0.kind == "inbox" } }
+        await refreshDmMessages()
+    }
+
+    func message(_ person: MemberInfo) async {
+        guard let thread: DmThread = try? await fetch("open_dm", ["userId": person.id]) else { return }
+        dmWanted = thread
+    }
+
+    func open(dm thread: DmThread) async {
+        openDm = thread
+        dmMessages = []
+        await refreshDmMessages()
+    }
+
+    func closeDm(_ thread: DmThread) {
+        guard openDm == thread else { return }
+        openDm = nil
+        dmMessages = []
+    }
+
+    private func refreshDmMessages() async {
+        guard let thread = openDm else { return }
+        let found: [DmMessage]? = try? await fetch("get_dm_messages", ["userId": thread.user])
+        if let found, openDm?.user == thread.user { dmMessages = found.map { $0.shown(myName: myName) } }
+    }
+
+    func say(_ words: String, to thread: DmThread) async -> String? {
+        let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        do {
+            _ = try await send("send_dm", ["userId": thread.user, "content": text])
+            await refreshDms()
+            return nil
+        } catch TvError.Refused(let message) {
+            return message
+        } catch {
+            return "That message could not be sent."
+        }
+    }
+
     func refreshLive() async {
         guard stage == .ready, atHome else { return }
         var found: [LiveItem] = []
         for row in servers.prefix(12) {
             guard let info: ServerInfo = try? await fetch("get_server", ["serverId": row.id]) else { continue }
             found += info.live(for: row)
+            Faces.shared.learn(info.members)
         }
         live = found.sorted { $0.rank < $1.rank }
     }
@@ -353,6 +425,7 @@ final class TvModel: ObservableObject {
 
     func open(channel: ChannelInfo) async {
         noteActivity()
+        showingPeople = false
         openChannel = channel
         messages = []
         await refreshMessages()
@@ -370,6 +443,8 @@ final class TvModel: ObservableObject {
         atHome = true
         openServer = nil
         openChannel = nil
+        showingPeople = false
+        dmWanted = nil
         messages = []
         refreshLiveSoon()
     }
@@ -378,6 +453,7 @@ final class TvModel: ObservableObject {
         guard let id = openServer?.id else { return }
         guard let fresh: ServerInfo = try? await fetch("get_server", ["serverId": id]), openServer?.id == id else { return }
         openServer = fresh
+        Faces.shared.learn(fresh.members)
         if let channel = openChannel, let current = fresh.channels.first(where: { $0.id == channel.id }) { openChannel = current }
         theater.reconcile(listeningNow)
     }
@@ -412,6 +488,7 @@ final class TvModel: ObservableObject {
             Task {
                 await refreshServers()
                 await learnMe()
+                await refreshDms()
             }
         case "asking":
             stage = .opening("Approve this Apple TV on your phone or computer")
@@ -428,6 +505,7 @@ final class TvModel: ObservableObject {
         let user = Json.parse(reply)
         me = user?["id"]?.text
         myName = user?["display_name"]?.text ?? user?["username"]?.text
+        if let me { Faces.shared.learn(id: me, avatar: user?["avatar"]?.text, provider: user?["node"]?.text) }
     }
 
     private func refreshServers() async {
@@ -447,6 +525,8 @@ final class TvModel: ObservableObject {
             if stage == .ready { Task { await refreshServers(); await refreshServer() } }
         case "message-created":
             Task { await refreshMessages() }
+        case "dm-changed", "dm-received", "dm-sending":
+            Task { await refreshDms() }
         case "afk-moved":
             movedAway(payload)
         case "activity-input":

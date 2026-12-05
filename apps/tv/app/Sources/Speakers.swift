@@ -98,6 +98,10 @@ final class Speakers: @unchecked Sendable {
         AVAudioSession.sharedInstance().currentRoute.inputs.first?.portName
     }
 
+    var micShowing: Bool {
+        AVAudioSession.sharedInstance().isInputAvailable
+    }
+
     func startMic(_ send: @escaping @Sendable ([Int16]) -> Void) async -> Bool {
         await withCheckedContinuation { answer in
             micQueue.async { answer.resume(returning: self.beginMic(send)) }
@@ -127,7 +131,16 @@ final class Speakers: @unchecked Sendable {
         do {
             try session.setCategory(.playAndRecord, mode: .voiceChat, options: [])
             try session.setActive(true)
-            guard hasInput(session) else {
+            let offered = session.availableInputs ?? []
+            log.info("microphones offered \(offered.map(\.portName).joined(separator: ", "), privacy: .public), in use \(session.currentRoute.inputs.map(\.portName).joined(separator: ", "), privacy: .public)")
+            if session.currentRoute.inputs.isEmpty, let pick = offered.first(where: { $0.portType == .continuityMicrophone }) ?? offered.first {
+                do {
+                    try session.setPreferredInput(pick)
+                } catch {
+                    log.error("could not pick \(pick.portName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            guard session.isInputAvailable else {
                 log.error("no microphone to use")
                 return false
             }
@@ -139,7 +152,11 @@ final class Speakers: @unchecked Sendable {
                 return false
             }
             input.removeTap(onBus: 0)
-            try input.setVoiceProcessingEnabled(true)
+            do {
+                try input.setVoiceProcessingEnabled(true)
+            } catch {
+                log.error("no echo removal: \(error.localizedDescription, privacy: .public)")
+            }
             let heard = input.outputFormat(forBus: 0)
             guard let framer = MicFramer(from: heard, send: send) else {
                 log.error("the microphone gives no sound format")
