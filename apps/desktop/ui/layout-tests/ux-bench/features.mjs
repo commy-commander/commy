@@ -54,7 +54,29 @@ const AFK_LOCKED = "You're AFK. Join another voice room to talk and listen again
 const STORE_BOT = "Orbit FM";
 const STORE_ADD = [{ see: STORE_BOT }, { tap: STORE_BOT }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { gone: "Pick at least one channel for it." }, { tap: "General" }, { tap: "Add to server" }, { see: `${STORE_BOT} is joining {server}`, within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to server" }];
 const STORE_ASK = [{ tap: "Message #general" }, { type: "/queue" }, { press: "Enter" }, { press: "Enter" }, { see: "Nothing is playing. Start something with /play or /radio.", within: 60000 }];
-const STORE_REMOVE = [{ tap: "Bots" }, { see: STORE_BOT, within: 120000 }, { tap: "Remove" }, { see: `Remove ${STORE_BOT} from {server}?` }, { tap: "Remove" }, { see: `Removed ${STORE_BOT}`, within: 20000 }];
+const STORE_CHANNEL_ROW = [{ see: "#general", inside: ".bot-card-where", within: 60000 }, { see: "#General", inside: ".bot-card-where" }, { gone: "Every channel that everyone can see" }];
+const STORE_REMOVE = [{ tap: "Bots" }, { see: STORE_BOT, within: 120000 }, ...STORE_CHANNEL_ROW, { tap: "Remove" }, { see: `Remove ${STORE_BOT} from {server}?` }, { tap: "Remove" }, { see: `Removed ${STORE_BOT}`, within: 20000 }];
+const STORE_EVERY_BOT = [
+  ["Altitude", "/rank", ["taken off yet", "is at altitude"]],
+  ["Airlock", "/modlog", ["Logging is off."]],
+  ["Hatch", "/welcome-test", ["Set a welcome first with /welcome."]],
+  ["Patches", "/patches", ["This server has no patches yet."]],
+  ["Supply Drop", "/giveaways", ["No giveaways are running."]],
+  ["Moonrock", "/balance", ["moonrocks"]],
+  ["Telemetry", "/stats", ["Online now:"]],
+  ["Mission Control", "/tickets", ["No tickets are open.", "Only the support team can list tickets."]],
+  ["Holo", "/characters", ["You have no characters yet."]],
+  ["Orbit FM", "/queue", ["Nothing is playing."]],
+];
+const STORE_JOIN = bot => [{ tap: bot }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { tap: "Every channel", optional: true }, { tap: "Add to server" }, { see: `${bot} joined {server}`, within: 180000 }, { tap: "Go to server" }, { gone: "Add to server" }];
+const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type: command }, { press: "Enter" }, { press: "Enter" }, { see: [...replies, `${bot} heard ${command}`], inside: "#messages", within: 60000 }];
+const ALL_BOT_ASKS = STORE_EVERY_BOT.flatMap(([bot, command, replies]) => BOT_ASKS(bot, command, replies));
+const SPOTIFY_ON = [{ tap: "Spotify" }, { see: "Turn it on for a server" }, { choose: "{server}" }, { tap: "Turn on" }, { see: "Spotify is on in {server}.", within: 20000 }, { tap: "Close" }];
+const SPOTIFY_TAB = [{ tap: "Listen together" }, { tap: "Spotify" }, { see: "Spotify link" }, { see: "Your Jam link (optional)" }];
+const ASK_TO_JOIN_ON = [{ tap: "Join Requests" }, { tap: "Ask to join" }, { wait: 1500 }];
+const ASK_BOT = "Telemetry";
+const ASK_BOT_ADD = [{ tap: ASK_BOT }, { choose: "{server}", from: "Server" }, { see: `This server has Ask to join on. Adding ${ASK_BOT} lets it in.` }, { tap: "Add to server" }, { see: `${ASK_BOT} joined {server}`, within: 180000 }, { tap: "Go to server" }];
+const AWAY_BOT = "Moonrock";
 const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
 const PLEX_ON_TWIN = room => [{ on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: room, within: SYNC }, { on: "twin", tap: "Browse Plex" }];
@@ -345,6 +367,43 @@ export const FEATURES = [
     phone: [{ tap: "{server}" }, { tap: "Store" }, ...STORE_ADD, { tap: "general" }, ...STORE_ASK, { tap: "Back", optional: true }, ...PHONE_SETTINGS, ...STORE_REMOVE, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, { tap: STORE_BOT }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to server" }, { tap: "{server}" }, { tap: "Store" }, { see: STORE_BOT }, { swipeDown: STORE_BOT }, { gone: STORE_BOT }],
     wide: [{ tap: "Store" }, ...STORE_ADD, ...STORE_ASK, { tap: "Server Settings" }, ...STORE_REMOVE, { press: "Escape" }, { tap: "Store" }, { tap: STORE_BOT }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to server" }],
   },
+  {
+    id: "store-every-bot",
+    prs: [773],
+    about: "Add every one of the ten Store bots to a new server, each for every channel, then ask each one a command in #general and get its answer",
+    start: "new-server",
+    phone: [...STORE_EVERY_BOT.flatMap(([bot]) => [{ tap: "{server}" }, { tap: "Store" }, ...STORE_JOIN(bot)]), { tap: "general" }, ...ALL_BOT_ASKS],
+    wide: [...STORE_EVERY_BOT.flatMap(([bot]) => [{ tap: "Store" }, ...STORE_JOIN(bot)]), ...ALL_BOT_ASKS],
+  },
+  {
+    id: "store-spotify-addon",
+    prs: [773],
+    about: "Turn on the Spotify add-on for a new server from the Store, find the Spotify tab in Listen together, and turn it off again",
+    start: "new-server",
+    phone: [{ tap: "{server}" }, { tap: "Store" }, ...SPOTIFY_ON, ...PHONE_VOICE, ...SPOTIFY_TAB],
+    wide: [{ tap: "Store" }, ...SPOTIFY_ON, ...WIDE_VOICE, ...SPOTIFY_TAB, { press: "Escape" }, { tap: "Store" }, { tap: "Spotify" }, { choose: "{server} (on)" }, { tap: "Turn off" }, { see: "Spotify is off in {server}.", within: 20000 }, { tap: "Close" }],
+  },
+  {
+    id: "store-ask-to-join",
+    prs: [773],
+    about: "Turn on Ask to join in a new server, add a Store bot, see the Store say adding it lets it in, and the bot joins and answers",
+    start: "new-server",
+    phone: [...PHONE_SETTINGS, ...ASK_TO_JOIN_ON, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, ...ASK_BOT_ADD, { tap: "general" }, ...BOT_ASKS(ASK_BOT, "/stats", ["Online now:"])],
+    wide: [{ tap: "Server Settings" }, ...ASK_TO_JOIN_ON, { press: "Escape" }, { tap: "Store" }, ...ASK_BOT_ADD, ...BOT_ASKS(ASK_BOT, "/stats", ["Online now:"])],
+  },
+  {
+    id: "store-add-all-away",
+    prs: [773],
+    about: "Ask to add a Store bot, then close Commy on every device in the server; when the devices open again the bot has joined and both of them show it",
+    start: "new-server",
+    needs: ["twin", "web"],
+    only: ["wide"],
+    wide: [{ on: "twin", see: "{server}", within: SYNC }, { tap: "Store" }, { tap: AWAY_BOT }, { choose: "{server}", from: "Server" }, { tap: "Add to server" }, { see: "Request sent", within: 20000 }, { on: "twin", offline: true }, { away: 90000 }, { on: "twin", online: true }, { tap: "{server}", within: 20000 }, { tap: "Server Settings" }, { tap: "Bots" }, { see: AWAY_BOT, inside: ".bot-card", within: 300000 }, { press: "Escape" }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Server Settings" }, { on: "twin", tap: "Bots" }, { on: "twin", see: AWAY_BOT, inside: ".bot-card", within: SYNC }, { on: "twin", press: "Escape" }],
+  },
+  { id: "tv-second-seat", prs: [774], about: "Apple TV joins voice as the screen while the phone keeps the voice, and the phone shows the remote", manual: "needs the Apple TV app: run on the Mac mini with the tvOS and iPhone simulators on one account (the bench pass does this each rc)" },
+  { id: "tv-echo", prs: [775], about: "The TV's movie sound is taken out of the phone's mic while the TV is the screen", manual: "needs a real room with a TV playing and a phone mic; only she can check it" },
+  { id: "tv-app", prs: [625, 761, 769], about: "Apple TV app: voice, Plex, iPhone as microphone, pictures, people and DMs", manual: "tvOS app; walked on the Mac mini simulator by the Apple TV thread, and on her real TV through TestFlight" },
+  { id: "stream-deck", prs: [735, 736], about: "Stream Deck plays shared sounds in any server and Commy keeps the plugin up to date", manual: "needs a real Stream Deck; she tests it herself" },
   {
     id: "bot-store",
     prs: [561, 595, 601, 612, 616, 620, 639],

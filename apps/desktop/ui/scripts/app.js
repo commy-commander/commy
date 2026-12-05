@@ -138,6 +138,7 @@ function mockAddStoreBot(serverId, name) {
   setTimeout(() => {
     if (server.members.some(m => m.id === id)) return;
     server.members.push({ id, name: bot.name, presence: "online", custom_status: "", bot: true, roles: [] });
+    server.bot_limits = [...(server.bot_limits || []).filter(l => l.bot !== id), ...(server.mock_scope ? [{ bot: id, channels: server.mock_scope, kept: "keys" }] : [])];
     server.commands = [...(server.commands || []).filter(g => g.bot !== id), { bot: id, bot_name: bot.name, commands: bot.commands.map(c => ({ name: c, description: c, options: [] })) }];
     onServerEvent(serverId);
   }, 1500);
@@ -946,7 +947,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
             return view;
           })
           .filter(c => c.can_view || !mock.plainMember),
-        can_manage_server: !mock.plainMember, can_add_bots: !mock.plainMember, addons: [...(s.addons || [])], can_manage_file_storage: !mock.plainMember, can_manage_channels: !mock.plainMember, can_manage_roles: !mock.plainMember, can_kick: !mock.plainMember, can_manage_messages: !mock.plainMember, can_bypass_slow_mode: !mock.plainMember,
+        can_manage_server: !mock.plainMember, can_add_bots: !mock.plainMember, addons: [...(s.addons || [])], bot_limits: [...(s.bot_limits || [])], can_manage_file_storage: !mock.plainMember, can_manage_channels: !mock.plainMember, can_manage_roles: !mock.plainMember, can_kick: !mock.plainMember, can_manage_messages: !mock.plainMember, can_bypass_slow_mode: !mock.plainMember,
         emojis: s.emojis || [], sounds: s.sounds || [], emojis_shareable: !!s.emojis_shareable, soundboard_open: !!s.soundboard_open, sounds_shareable: !!s.sounds_shareable, public: !!s.public,
         join_sounds_allowed: !s.join_sounds_off, join_sounds: mockJoinSoundClips(s), my_join_sound: (s.join_sounds || {})["me"] || null,
         server_tag: mockServerTagView(s),
@@ -993,7 +994,11 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "join_server": throw "joining requires the desktop app";
     case "get_invite": return "commy" + "x".repeat(80) + " (mock invite, browser preview)";
     case "store_crew": return { available: true, bots: STORE_BOTS.filter(b => b.ready).map(b => ({ name: b.name, slug: b.slug, user: mockStoreBotUser(b.slug), key: "ab".repeat(32) })) };
-    case "set_bot_scope": return null;
+    case "set_bot_scope": {
+      const s = mock.servers[args.serverId];
+      if (s) s.mock_scope = args.channelIds || null;
+      return null;
+    }
     case "set_addon": {
       const s = mock.servers[args.serverId];
       if (!s) throw "unknown server";

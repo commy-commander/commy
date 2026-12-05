@@ -129,3 +129,16 @@ test("the two-step code matches the standard test values", () => {
   assert.equal(totpCode("gezd gnbv gy3t qojq gezd gnbv gy3t qojq", 1234567890000), "005924");
   assert.throws(() => totpCode("not base32!"));
 });
+
+test("a see step can accept any of several texts, and the app can be closed for a while and opened again", async () => {
+  const main = await openOn(browser, ui.url, LAYOUTS.desktop);
+  const names = await mockNames(main, "Reach Test");
+  const either = await walk(main, LAYOUTS.desktop, [{ see: ["Nowhere to be found", "Rust Hangout"] }], names);
+  assert.equal(either.ok, true, `${either.step} ${either.kind}`);
+  const neither = await walk(main, LAYOUTS.desktop, [{ see: ["Nowhere to be found", "Not here either"] }], names);
+  assert.equal(neither.kind, "not-shown");
+  assert.match(neither.step, /^see "Nowhere to be found" or "Not here either"$/);
+  const back = await walk(main, LAYOUTS.desktop, [{ away: 500 }, { see: ["Rust Hangout", "Continue"], within: 20000 }], names);
+  assert.equal(back.ok, true, `${back.step} ${back.kind} ${(back.onScreen || []).slice(0, 8).join(", ")}`);
+  await main.context().close();
+});

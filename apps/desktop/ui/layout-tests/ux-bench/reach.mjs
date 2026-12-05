@@ -18,6 +18,7 @@ export function describe(step, names) {
   }
   if (step.reload) return "reload the page";
   if (step.back) return "go back";
+  if (step.away) return `close the app for ${Math.round(step.away / 1000)} s, then open it again`;
   if (step.icons) return "the tab and Home Screen icons load and draw";
   if (step.gif) return `the picture in ${step.gif} is a moving GIF`;
   if (step.picture) return `a picture shows in ${step.picture}`;
@@ -42,6 +43,7 @@ export function describe(step, names) {
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
   if (step.hold) return `press and hold "${fill(step.hold, names)}"`;
   if (step.type) return `type "${fill(step.type, names)}"`;
+  if (Array.isArray(step.see)) return `see ${step.see.map(text => `"${fill(text, names)}"`).join(" or ")}`;
   if (step.see) return `see "${fill(step.see, names)}"`;
   if (step.answer) return "the friend answers";
   if (step.press) return `press ${step.press}`;
@@ -305,8 +307,12 @@ export async function mockNames(page, server) {
 async function findWithin(page, label, step) {
   const until = Date.now() + (step.within || 1200);
   for (;;) {
-    let mark = step.inside ? { found: await shownInside(page, label, step.inside) } : await markByName(page, label);
-    if (!mark.found && step.see && !step.inside && await textOnScreen(page, label)) mark = { found: true };
+    let mark = { found: false };
+    for (const one of [label].flat()) {
+      mark = step.inside ? { found: await shownInside(page, one, step.inside) } : await markByName(page, one);
+      if (!mark.found && step.see && !step.inside && await textOnScreen(page, one)) mark = { found: true };
+      if (mark.found) break;
+    }
     if (mark.found || Date.now() > until) return mark;
     await page.waitForTimeout(step.within ? 2000 : 1200);
   }
@@ -386,6 +392,14 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       const { on, ...rest } = step;
       const done = await walk(partner.page, partner.layout, [rest], names, { answer, shots });
       if (!done.ok) return { ...done, index, step: what, partner: on, onScreen: done.onScreen || [] };
+      continue;
+    }
+    if (step.away) {
+      const here = page.url();
+      await page.goto("about:blank");
+      await page.waitForTimeout(step.away);
+      await page.goto(here);
+      await page.waitForTimeout(1500);
       continue;
     }
     if (step.reload || step.back) {
@@ -535,7 +549,7 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       await note(page, layout, what, problems);
       continue;
     }
-    const label = fill(step.tap || step.hold || step.see, names);
+    const label = Array.isArray(step.see) ? step.see.map(text => fill(text, names)) : fill(step.tap || step.hold || step.see, names);
     const mark = await findWithin(page, label, step);
     if (!mark.found) {
       return { ok: false, index, step: what, kind: step.see ? "not-shown" : "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
