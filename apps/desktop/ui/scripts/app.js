@@ -19875,12 +19875,20 @@ function updateSuggestPop(input) {
     };
     pop.appendChild(row);
   });
-  const r = input.closest(".composer").getBoundingClientRect();
-  pop.style.left = `${r.left}px`;
-  pop.style.width = `${Math.min(r.width, 420)}px`;
-  pop.style.bottom = `${window.innerHeight - r.top + 6}px`;
   pop.classList.remove("hidden");
+  placeSuggestPop(pop, input.closest(".composer").getBoundingClientRect());
   pop.querySelector(".mention-row.active")?.scrollIntoView({ block: "nearest" });
+}
+
+function placeSuggestPop(pop, anchor) {
+  pop.style.left = "0px";
+  pop.style.bottom = "0px";
+  const view = window.visualViewport;
+  const spot = suggestPopPlace({ anchor, origin: pop.getBoundingClientRect(), viewTop: view ? view.offsetTop : 0 });
+  pop.style.left = `${spot.left}px`;
+  pop.style.width = `${spot.width}px`;
+  pop.style.bottom = `${spot.bottom}px`;
+  pop.style.maxHeight = `${spot.maxHeight}px`;
 }
 
 function closeSuggestPop() {

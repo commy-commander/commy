@@ -2,6 +2,11 @@
 
 const SUGGEST_LIMIT = 8;
 const COMPOSER_COMMANDS = [{ name: "gif", needs: "gifs" }, { name: "tts", needs: "tts" }];
+const SUGGEST_GAP = 6;
+const SUGGEST_EDGE = 8;
+const SUGGEST_MOST_WIDTH = 420;
+const SUGGEST_MOST_HEIGHT = 320;
+const SUGGEST_LEAST_HEIGHT = 96;
 
 function suggestTokenAt(value, caret, names = []) {
   const text = String(value || "");
@@ -100,6 +105,16 @@ function suggestionInsert(item) {
   return `@${item.name} `;
 }
 
+function suggestPopPlace({ anchor, origin, viewTop = 0 }) {
+  const room = anchor.top - SUGGEST_GAP - SUGGEST_EDGE - Math.max(0, Number(viewTop) || 0);
+  return {
+    left: Math.round(anchor.left - origin.left),
+    width: Math.round(Math.min(anchor.width, SUGGEST_MOST_WIDTH)),
+    bottom: Math.round(origin.bottom - anchor.top + SUGGEST_GAP),
+    maxHeight: Math.round(Math.max(SUGGEST_LEAST_HEIGHT, Math.min(SUGGEST_MOST_HEIGHT, room))),
+  };
+}
+
 function composerCommandAction(item) {
   if (item.name === "gif") return "gif";
   if (item.name === "tts") return item.args ? "send" : "complete";
@@ -107,5 +122,5 @@ function composerCommandAction(item) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { SUGGEST_LIMIT, COMPOSER_COMMANDS, suggestTokenAt, emojiSuggestions, commandSuggestions, suggestionInsert, composerCommandAction };
+  module.exports = { SUGGEST_LIMIT, COMPOSER_COMMANDS, suggestTokenAt, emojiSuggestions, commandSuggestions, suggestionInsert, suggestPopPlace, composerCommandAction };
 }

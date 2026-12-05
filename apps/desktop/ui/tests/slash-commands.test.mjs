@@ -79,6 +79,8 @@ test("typed text matches a command by its first word", () => {
 test("arguments split on spaces and keep quoted text together", () => {
   assert.deepEqual(splitSlashArgs('@nova 10 "see you soon"').map(t => [t.value, t.quoted]), [["@nova", false], ["10", false], ["see you soon", true]]);
   assert.deepEqual(splitSlashArgs("").length, 0);
+  assert.deepEqual(splitSlashArgs("@nova \u201Csee you soon\u201D").map(t => [t.value, t.quoted]), [["@nova", false], ["see you soon", true]]);
+  assert.deepEqual(splitSlashArgs("\u201Etwo words\u201C 5").map(t => [t.value, t.quoted]), [["two words", true], ["5", false]]);
 });
 
 test("usage and hints follow the option being typed", () => {

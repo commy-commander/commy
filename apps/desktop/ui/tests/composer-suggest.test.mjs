@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { SUGGEST_LIMIT, suggestTokenAt, emojiSuggestions, commandSuggestions, suggestionInsert, composerCommandAction } = require("../scripts/composer-suggest.js");
+const { SUGGEST_LIMIT, suggestTokenAt, emojiSuggestions, commandSuggestions, suggestionInsert, suggestPopPlace, composerCommandAction } = require("../scripts/composer-suggest.js");
 const { playsInline, MAX_INLINE_VIDEO_BYTES } = require("../scripts/embeds.js");
 
 const STANDARD = [["\u{1F44D}", "thumbs up"], ["\u{1F525}", "fire lit"], ["\u{1F980}", "crab"], ["\u{1F389}", "party popper tada"]];
@@ -135,4 +135,20 @@ test("Enter on a typed /tts sends it, a bare /tts waits for words, /gif opens th
   assert.equal(composerCommandAction(bare), "complete");
   const gif = commandSuggestions({ kind: "command", start: 0, query: "gif", args: "cats" }, { gifs: true })[0];
   assert.equal(composerCommandAction(gif), "gif");
+});
+
+test("the suggestion list sits just above the composer in whatever box holds it", () => {
+  const anchor = { left: 16, top: 789, width: 358 };
+  assert.deepEqual(suggestPopPlace({ anchor, origin: { left: 0, bottom: 844 } }), { left: 16, width: 358, bottom: 61, maxHeight: 320 });
+  const shifted = suggestPopPlace({ anchor, origin: { left: 0, bottom: 1180 }, viewTop: 336 });
+  assert.equal(shifted.bottom, 397);
+  assert.equal(1180 - shifted.bottom, anchor.top - 6);
+  assert.equal(shifted.maxHeight, 320);
+});
+
+test("the suggestion list never grows past the visible space above the composer", () => {
+  const place = suggestPopPlace({ anchor: { left: 0, top: 300, width: 900 }, origin: { left: 0, bottom: 390 }, viewTop: 120 });
+  assert.equal(place.width, 420);
+  assert.equal(place.maxHeight, 166);
+  assert.equal(suggestPopPlace({ anchor: { left: 0, top: 60, width: 300 }, origin: { left: 0, bottom: 390 } }).maxHeight, 96);
 });

@@ -54,11 +54,18 @@ function matchSlashCommand(text, catalog) {
   return entry ? { entry, rest: m[2] || "" } : null;
 }
 
+const SLASH_QUOTE = /[\u201C\u201D\u201E\u201F]/g;
+
+function straightenQuotes(text) {
+  return String(text || "").replace(SLASH_QUOTE, '"');
+}
+
 function splitSlashArgs(rest) {
   const tokens = [];
   const re = /"([^"]*)"?|(\S+)/g;
   let m;
-  while ((m = re.exec(String(rest || "")))) tokens.push({ value: m[1] !== undefined ? m[1] : m[2], quoted: m[1] !== undefined, index: m.index });
+  const text = straightenQuotes(rest);
+  while ((m = re.exec(text))) tokens.push({ value: m[1] !== undefined ? m[1] : m[2], quoted: m[1] !== undefined, index: m.index });
   return tokens;
 }
 
