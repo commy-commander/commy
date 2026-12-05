@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fixUpgradeHead, requestHead } from "../lib.mjs";
+import http from "node:http";
+import { fixUpgradeHead, relayProbeAgent, requestHead } from "../lib.mjs";
 
 const RELAY_101 = "HTTP/1.1 101 Switching Protocols\r\nupgrade: iroh derp http\r\ndate: x\r\n\r\n";
 
@@ -26,4 +27,22 @@ test("keeps the websocket subprotocol browsers need", () => {
 test("rebuilds request heads and drops unsafe header names and newlines", () => {
   const head = requestHead("GET", "/relay", ["Host", "relay.example", "Upgrade", "iroh derp http", "Bad Name", "x", "X-Evil", "a\r\nInjected: 1"]);
   assert.equal(head, "GET /relay HTTP/1.1\r\nHost: relay.example\r\nUpgrade: iroh derp http\r\nX-Evil: aInjected: 1\r\n\r\n");
+});
+
+test("each plain request to the relay gets its own connection, so none outlives the relay's 30 s upgrade limit", async () => {
+  let connections = 0;
+  const relay = http.createServer((req, res) => res.end("pong"));
+  relay.on("connection", () => connections++);
+  await new Promise((resolve) => relay.listen(0, "127.0.0.1", resolve));
+  const agent = relayProbeAgent();
+  const ping = () =>
+    new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: relay.address().port, path: "/ping", agent }, (res) => res.resume().on("end", resolve)).on("error", reject);
+    });
+  await ping();
+  await ping();
+  await ping();
+  agent.destroy();
+  await new Promise((resolve) => relay.close(resolve));
+  assert.equal(connections, 3);
 });

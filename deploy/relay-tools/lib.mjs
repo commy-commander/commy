@@ -1,3 +1,5 @@
+import http from "node:http";
+
 export const GB = 1e9;
 
 export function parseMetrics(text) {
@@ -320,3 +322,5 @@ export class GuestLimits {
 export function guestRefusalNote(node, home, reason) {
   return `[relay-access] turned away a guest ${node.slice(0, 10)} from ${hostOf(home) || "an unknown home"}: ${reason}`;
 }
+
+export const relayProbeAgent = () => new http.Agent({ keepAlive: false });

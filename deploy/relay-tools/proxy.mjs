@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
-import { fixUpgradeHead, requestHead, ticketFrom, ticketUrl, TICKET_TIMEOUT_MS } from "./lib.mjs";
+import { fixUpgradeHead, relayProbeAgent, requestHead, ticketFrom, ticketUrl, TICKET_TIMEOUT_MS } from "./lib.mjs";
 
 const UPSTREAM_HOST = process.env.RELAY_HOST || "relay";
 const UPSTREAM_PORT = Number(process.env.RELAY_PORT || 3340);
@@ -9,12 +9,13 @@ const LISTEN_PORT = Number(process.env.PROXY_PORT || 3341);
 const FLAG_FILE = process.env.FLAG_FILE || "/flags/relay-paused";
 const MAX_HEAD = 16 * 1024;
 const TICKET_URL = ticketUrl(process.env.RELAY_ACCESS_URL);
+const PROBE_AGENT = relayProbeAgent();
 
 const paused = () => fs.existsSync(FLAG_FILE);
 
 const server = http.createServer((req, res) => {
   const upstream = http.request(
-    { host: UPSTREAM_HOST, port: UPSTREAM_PORT, method: req.method, path: req.url, headers: req.headers },
+    { host: UPSTREAM_HOST, port: UPSTREAM_PORT, method: req.method, path: req.url, headers: req.headers, agent: PROBE_AGENT },
     (up) => {
       res.writeHead(up.statusCode ?? 502, up.headers);
       up.pipe(res);
