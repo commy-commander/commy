@@ -2831,10 +2831,16 @@ function tagged(root, selector) {
   return root.matches && root.matches(selector) ? [root, ...inside] : inside;
 }
 
+function shownWords(node) {
+  if (!node.firstElementChild) return node;
+  return [...node.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim()) || node;
+}
+
 function applyTranslations(root) {
   for (const node of tagged(root, "[data-i18n]")) {
-    const shown = node.textContent;
-    retranslate(shown, node.dataset.i18n, text => { node.textContent = shown.replace(/\S[\s\S]*\S|\S/, () => text); });
+    const words = shownWords(node);
+    const shown = words.textContent;
+    retranslate(shown, node.dataset.i18n, text => { words.textContent = shown.replace(/\S[\s\S]*\S|\S/, () => text); });
   }
   for (const [attribute, field] of Object.entries(TRANSLATED_ATTRIBUTES)) {
     for (const node of tagged(root, `[data-i18n-${attribute}]`)) {
