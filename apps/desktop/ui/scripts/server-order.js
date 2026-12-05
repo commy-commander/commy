@@ -1,6 +1,7 @@
 const RAIL_LAYOUT_PREF = "rail.layout";
 const LANDING_PREF = "rail.landing";
 const MAX_KEPT_ABSENT = 200;
+const LANDING_WAIT_MS = 30000;
 
 function normalizeRailLayout(layout, serverIds) {
   const known = new Set(serverIds);
@@ -80,6 +81,17 @@ function landingServerId(openable, layout, landing) {
   return railOrder(layout).find(id => known.has(id)) || openable[0] || null;
 }
 
+function landingWait(choice, opened, now) {
+  if (!choice || choice === opened) return null;
+  return { id: choice, opened: opened || null, until: now + LANDING_WAIT_MS };
+}
+
+function lateLanding(wait, openable, shownId, now) {
+  if (!wait || now > wait.until || (shownId || null) !== wait.opened) return { go: null, keep: false };
+  if (openable.includes(wait.id)) return { go: wait.id, keep: false };
+  return { go: null, keep: true };
+}
+
 function sharedRailLayout(layout) {
   return (Array.isArray(layout) ? layout : []).filter(Boolean).map(item => (item.type === "folder"
     ? { type: "folder", id: item.id, name: item.name || "", servers: (item.servers || []).slice() }
@@ -153,11 +165,14 @@ if (typeof module !== "undefined" && module.exports) {
     RAIL_LAYOUT_PREF,
     LANDING_PREF,
     MAX_KEPT_ABSENT,
+    LANDING_WAIT_MS,
     normalizeRailLayout,
     removeFromLayout,
     applyRailDrop,
     railOrder,
     landingServerId,
+    landingWait,
+    lateLanding,
     sharedRailLayout,
     withOpenFolders,
     keepAbsentServers,

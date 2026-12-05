@@ -116,3 +116,57 @@ test("on a phone a held server can be dragged to a new place, and a hold without
     await ui.close();
   }
 });
+
+test("a chosen server that is still loading when Commy starts opens as soon as it arrives", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await openApp(context, ui.url, "");
+    await page.evaluate(async () => {
+      chooseLanding("s-art");
+      mock.loadingServer = mock.servers["s-art"];
+      delete mock.servers["s-art"];
+      await refreshServers();
+      state.currentServer = null;
+      await openFirstServer();
+    });
+    const top = await page.evaluate(() => state.currentServer.id);
+    assert.notEqual(top, "s-art");
+    await page.evaluate(async () => {
+      mock.servers["s-art"] = mock.loadingServer;
+      await refreshServers();
+    });
+    await page.waitForFunction(() => state.currentServer && state.currentServer.id === "s-art", null, { timeout: 3000 });
+    assert.deepEqual(page.uiErrors, []);
+  } finally {
+    await browser.close();
+    await ui.close();
+  }
+});
+
+test("a chosen server that arrives late does not pull someone away from a server they opened", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await openApp(context, ui.url, "");
+    await page.evaluate(async () => {
+      chooseLanding("s-art");
+      mock.loadingServer = mock.servers["s-art"];
+      delete mock.servers["s-art"];
+      await refreshServers();
+      state.currentServer = null;
+      await openFirstServer();
+      await selectServer("s-study");
+      mock.servers["s-art"] = mock.loadingServer;
+      await refreshServers();
+    });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => state.currentServer.id), "s-study");
+    assert.deepEqual(page.uiErrors, []);
+  } finally {
+    await browser.close();
+    await ui.close();
+  }
+});

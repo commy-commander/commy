@@ -3652,11 +3652,28 @@ function dropOnRail(drag, target, zone) {
   renderServerRail();
 }
 
+let landingWaiting = null;
+
+function openableServerIds() {
+  return railServers().filter(s => !s.host_removed).map(s => s.id);
+}
+
+function shownServerId() {
+  return state.view === "server" && state.currentServer ? state.currentServer.id : null;
+}
+
 async function openFirstServer() {
-  const openable = railServers().filter(s => !s.host_removed).map(s => s.id);
-  const landing = landingServerId(openable, shownRailLayout(), landingChoice());
+  landingWaiting = null;
+  const landing = landingServerId(openableServerIds(), shownRailLayout(), landingChoice());
   if (landing) await selectServer(landing);
   else await enterDmMode();
+  landingWaiting = landingWait(landingChoice(), shownServerId(), Date.now());
+}
+
+function followLateLanding() {
+  const step = lateLanding(landingWaiting, openableServerIds(), shownServerId(), Date.now());
+  if (!step.keep) landingWaiting = null;
+  if (step.go) selectServer(step.go).catch(() => {});
 }
 
 function isGroupServer(serverId) {
@@ -24935,6 +24952,7 @@ async function refreshServers() {
   }
   loadShareableEmojis();
   renderServerRail();
+  followLateLanding();
 }
 
 async function refreshServersIfChanged() {

@@ -7,10 +7,13 @@ const {
   RAIL_LAYOUT_PREF,
   LANDING_PREF,
   MAX_KEPT_ABSENT,
+  LANDING_WAIT_MS,
   normalizeRailLayout,
   applyRailDrop,
   railOrder,
   landingServerId,
+  landingWait,
+  lateLanding,
   sharedRailLayout,
   withOpenFolders,
   keepAbsentServers,
@@ -114,4 +117,21 @@ test("dragging near an edge of the list scrolls it that way", () => {
   assert.ok(edgeScrollStep(5, 0, 400) < 0);
   assert.ok(edgeScrollStep(395, 0, 400) > 0);
   assert.equal(edgeScrollStep(10, 0, 60), 0);
+});
+
+test("Commy waits a while for a chosen server that was not there at start", () => {
+  assert.equal(landingWait(null, "a", 0), null);
+  assert.equal(landingWait("a", "a", 0), null);
+  assert.deepEqual(landingWait("b", "a", 100), { id: "b", opened: "a", until: 100 + LANDING_WAIT_MS });
+  assert.deepEqual(landingWait("b", null, 0), { id: "b", opened: null, until: LANDING_WAIT_MS });
+});
+
+test("a late chosen server opens only while the first view is still showing and in time", () => {
+  const wait = landingWait("b", "a", 0);
+  assert.deepEqual(lateLanding(wait, ["a"], "a", 10), { go: null, keep: true });
+  assert.deepEqual(lateLanding(wait, ["a", "b"], "a", 10), { go: "b", keep: false });
+  assert.deepEqual(lateLanding(wait, ["a", "b"], "c", 10), { go: null, keep: false });
+  assert.deepEqual(lateLanding(wait, ["a", "b"], "a", LANDING_WAIT_MS + 1), { go: null, keep: false });
+  assert.deepEqual(lateLanding(landingWait("b", null, 0), ["b"], null, 10), { go: "b", keep: false });
+  assert.deepEqual(lateLanding(null, ["b"], "a", 10), { go: null, keep: false });
 });
