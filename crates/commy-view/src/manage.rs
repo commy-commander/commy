@@ -26,6 +26,14 @@ pub fn need(perms: Permissions, needed: Permissions, action: &str) -> Act<()> {
     }
 }
 
+pub fn need_add_bots(perms: Permissions) -> Act<()> {
+    if perms.can_add_bots() {
+        Ok(())
+    } else {
+        Err("you do not have permission to add bots".into())
+    }
+}
+
 pub fn server_name(raw: &str) -> Act<String> {
     let name = raw.trim();
     if name.is_empty() || name.len() > MAX_SERVER_NAME_BYTES {

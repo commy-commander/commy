@@ -21,6 +21,8 @@ export function describe(step, names) {
   if (step.icons) return "the tab and Home Screen icons load and draw";
   if (step.gif) return `the picture in ${step.gif} is a moving GIF`;
   if (step.picture) return `a picture shows in ${step.picture}`;
+  if (step.swipeDown) return "swipe the sheet down to close it";
+  if (step.shut) return "close the dialog with its Close key, or tap outside it";
   if (step.tapAny) return `tap ${step.about || step.tapAny}`;
   if (step.plexSignIn) return "sign in on the Plex page that opened";
   if (step.plays) return "the video plays";
@@ -50,6 +52,49 @@ export function describe(step, names) {
 }
 
 export const TWO_FRAME_GIF = "R0lGODlhAgACAPABAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAgAAA/wAAAAIChFEAOw==";
+
+async function shutDialog(page, layout) {
+  const spot = await page.evaluate(() => {
+    const card = [...document.querySelectorAll("#modal-backdrop > .modal:not(.hidden)")].pop();
+    if (!card || !card.getClientRects().length) return null;
+    const close = card.querySelector(":scope > .modal-close");
+    if (close && close.getClientRects().length && getComputedStyle(close).visibility !== "hidden") {
+      const box = close.getBoundingClientRect();
+      return { close: true, x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+    }
+    const box = card.getBoundingClientRect();
+    if (box.top < 24) return null;
+    return { close: false, x: Math.round(box.left + box.width / 2), y: Math.round(box.top / 2) };
+  });
+  if (!spot) return null;
+  if (layout.touch) await page.touchscreen.tap(spot.x, spot.y);
+  else await page.mouse.click(spot.x, spot.y);
+  await page.waitForTimeout(700);
+  return spot.close ? "close-key" : "outside";
+}
+
+async function swipeSheetDown(page) {
+  const start = await page.evaluate(() => {
+    const sheet = [...document.querySelectorAll("#modal-backdrop > .modal:not(.hidden)")].pop();
+    if (!sheet || !sheet.getClientRects().length) return null;
+    const box = sheet.getBoundingClientRect();
+    return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + 20) };
+  });
+  if (!start) return false;
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    for (let i = 1; i <= 10; i++) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: start.x, y: start.y + i * 40 }] });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+  await page.waitForTimeout(900);
+  return true;
+}
 
 async function markFirst(page, selector, within = 8000) {
   const until = Date.now() + within;
@@ -393,6 +438,14 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       if (!await videoPlaying(page, step.within)) return { ok: false, index, step: what, kind: "not-playing", onScreen: await shownNames(page), shot: await screenshotOf(page) };
       continue;
     }
+    if (step.shut) {
+      if (!await shutDialog(page, layout)) return { ok: false, index, step: what, kind: "nothing-to-close", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      continue;
+    }
+    if (step.swipeDown) {
+      if (!await swipeSheetDown(page)) return { ok: false, index, step: what, kind: "nothing-to-swipe", onScreen: await shownNames(page), shot: await screenshotOf(page) };
+      continue;
+    }
     if (step.picture) {
       if (!await gifShown(page, step.picture, step.within, true)) return { ok: false, index, step: what, kind: "no-picture", onScreen: await shownNames(page), shot: await screenshotOf(page) };
       continue;
@@ -494,6 +547,7 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
     }
     if (step.accept) page.once("dialog", dialog => dialog.accept().catch(() => {}));
     const chooser = step.file ? page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null) : null;
+    if (step.accept) page.once("dialog", dialog => dialog.accept().catch(() => {}));
     let field, found;
     try {
       ({ field, found } = await tapMarked(page, layout, label, step));

@@ -1,9 +1,9 @@
 use anyhow::{bail, Context, Result};
 use commy_bot::moderator::MAX_BAN_AFTER;
 use commy_bot::runner::{require_profile, run, status_line, Setup};
-use commy_bot::storage::{ticket_in, DataDir};
+use commy_bot::storage::{invite_in, DataDir};
 use commy_bot::webhook::{self, Webhook};
-use commy_bot::{bridge, compat, installs};
+use commy_bot::{bridge, compat, installs, sync};
 use std::net::SocketAddr;
 
 const USAGE: &str = "\
@@ -13,7 +13,7 @@ Usage:
   commy-bot [--data FOLDER] init NAME
   commy-bot [--data FOLDER] join INVITE
   commy-bot [--data FOLDER] servers
-  commy-bot [--data FOLDER] run [--log-channel NAME] [--ban-after COUNT] [--bridge [PORT]] [--webhooks [ADDRESS]] [--installs [ADDRESS]]
+  commy-bot [--data FOLDER] run [--log-channel NAME] [--ban-after COUNT] [--bridge [PORT]] [--webhooks [ADDRESS]] [--installs [ADDRESS]] [--sync ADDRESS]
   commy-bot [--data FOLDER] avatar PICTURE | --clear
   commy-bot [--data FOLDER] token [--reset]
   commy-bot [--data FOLDER] webhook add SERVER CHANNEL [NAME]
@@ -24,7 +24,9 @@ FOLDER defaults to $COMMY_BOT_DATA, then ./commy-bot-data.
 INVITE is the code from Invite People > Copy Invite Code in the app (it starts with commy).
 --bridge lets bot code in any language connect on 127.0.0.1 (port 47620 unless given) with the token.
 --webhooks accepts webhook posts on 127.0.0.1:47621 unless an address is given.
---installs answers bot store installs on 127.0.0.1:47622 unless an address is given; serve it over https.
+--installs answers store installs on 127.0.0.1:47622 unless an address is given; serve it over https.
+--sync names the sync service the bot saves to and reads from, such as commy.chat, so it works while no member is online.
+  Without it the bot uses $COMMY_SYNC_URL, and with neither it only reaches members who are online.
 PICTURE is a PNG, JPEG or GIF up to 512 KB; the bot wears it from its next start.
 ";
 
@@ -46,7 +48,7 @@ fn parse_args(mut raw: Vec<String>) -> Result<Args> {
 }
 
 fn parse_setup(mut flags: &[String]) -> Result<Setup> {
-    let mut setup = Setup::default();
+    let mut setup = Setup { sync: sync::socket_from_env(), ..Setup::default() };
     while let [flag, rest @ ..] = flags {
         let (value, after) = match rest {
             [value, after @ ..] if !value.starts_with("--") => (Some(value.as_str()), after),
@@ -76,6 +78,7 @@ fn parse_setup(mut flags: &[String]) -> Result<Setup> {
                 let addr = value.map(|text| listen_addr(text, "--installs", installs::DEFAULT_PORT)).transpose()?;
                 setup.installs = Some(addr.unwrap_or_else(installs::default_addr));
             }
+            "--sync" => setup.sync = Some(sync::socket_of(needed()?).context("--sync takes a host such as commy.chat")?),
             other => bail!("unknown option {other}\n\n{USAGE}"),
         }
         flags = after;
@@ -120,10 +123,11 @@ async fn main() -> Result<()> {
         }
         ["join", text @ ..] if !text.is_empty() => {
             require_profile(&args.data)?;
-            let ticket = ticket_in(&text.join(" "))?;
+            let (ticket, arrival) = invite_in(&text.join(" "))?;
             if args.data.has_server(ticket.server_id) {
                 println!("Already added {}.", ticket.server_name);
             } else {
+                args.data.save_arrival(&ticket, &arrival)?;
                 args.data.save_server(&ticket, None)?;
                 println!("Added {}. Start the bot with: commy-bot run", ticket.server_name);
             }

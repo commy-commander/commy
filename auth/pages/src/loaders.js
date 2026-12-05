@@ -209,7 +209,7 @@ export function createLoaders(server) {
     const page = {
       page: "bot-developer",
       title: `List your bot - ${name}`,
-      description: `How bot developers list their own bots in ${name}'s bot store.`,
+      description: `How bot developers list their own bots in ${name}'s Store.`,
     };
     const user = await sessionUser();
     if (!user) return { ...page, props: { signedIn: false, providers, bots: [], max: 0 } };

@@ -9,12 +9,15 @@ const ASK_TIMEOUT_MS = 10000;
 const INSTALL_TIMEOUT_MS = 20000;
 const MAX_ANSWER_BYTES = 64 * 1024;
 const ROSTER_CACHE_SECONDS = 30;
-const NOT_ANSWERING = "The bot store isn't answering right now. Try again in a minute.";
+const NOT_ANSWERING = "The Store isn't answering right now. Try again in a minute.";
+
+export const MAX_SEALED_CHARS = 24000;
+export const UPDATE_APP = "Update Commy to add bots from the Store.";
+const BOT_KEY = /^[0-9a-f]{64}$/;
 
 const installBody = z.object({
   bot: z.string().min(1).max(64),
-  invite: z.string().min(1).max(12000),
-  request: z.record(z.string(), z.unknown()),
+  sealed: z.string().min(1).max(MAX_SEALED_CHARS).optional(),
 });
 
 function json(status, body, cache = "no-store") {
@@ -32,6 +35,35 @@ async function ask(fetchImpl, url, init, timeout) {
     body = null;
   }
   return { status: res.status, body };
+}
+
+const NODES_KEEP_MS = 5 * 60 * 1000;
+const NODES_RETRY_MS = 30 * 1000;
+const NODE_ID = /^[0-9a-f]{64}$/;
+
+export function crewNodeLookup({ target, fetchImpl = fetch, now = () => Date.now() }) {
+  if (!target) return async () => false;
+  const url = `${target.replace(/\/+$/, "")}/nodes`;
+  let nodes = new Set();
+  let fetchedAt = -Infinity;
+  let pending = null;
+  const refresh = async () => {
+    const answer = await ask(fetchImpl, url, { method: "GET" }, ASK_TIMEOUT_MS).catch(() => null);
+    if (answer?.status === 200 && Array.isArray(answer.body?.nodes)) {
+      nodes = new Set(answer.body.nodes.filter((node) => typeof node === "string" && NODE_ID.test(node)));
+    }
+    fetchedAt = now();
+  };
+  return async (nodeId) => {
+    const age = now() - fetchedAt;
+    if (age > NODES_KEEP_MS || (!nodes.has(nodeId) && age > NODES_RETRY_MS)) {
+      pending ??= refresh().finally(() => {
+        pending = null;
+      });
+      await pending;
+    }
+    return nodes.has(nodeId);
+  };
 }
 
 export const commyCrewProxy = ({ target, fetchImpl = fetch }) => {
@@ -52,16 +84,22 @@ export const commyCrewProxy = ({ target, fetchImpl = fetch }) => {
         if (answer?.status !== 200 || !Array.isArray(answer.body?.bots)) return json(502, { error: NOT_ANSWERING });
         const bots = answer.body.bots
           .filter((bot) => bot && typeof bot.name === "string")
-          .map((bot) => ({ name: bot.name, slug: typeof bot.slug === "string" ? bot.slug : null, user: typeof bot.user === "string" ? bot.user : null }));
+          .map((bot) => ({
+            name: bot.name,
+            slug: typeof bot.slug === "string" ? bot.slug : null,
+            user: typeof bot.user === "string" ? bot.user : null,
+            key: typeof bot.key === "string" && BOT_KEY.test(bot.key) ? bot.key : null,
+          }));
         return json(200, { bots }, `public, max-age=${ROSTER_CACHE_SECONDS}`);
       }),
       crewInstall: createAuthEndpoint(CREW_INSTALL_PATH, { method: "POST", body: installBody }, async (ctx) => {
-        const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ctx.body) };
+        if (!ctx.body.sealed) return json(400, { error: UPDATE_APP });
+        const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bot: ctx.body.bot, sealed: ctx.body.sealed }) };
         const answer = await ask(fetchImpl, `${base}/install`, init, INSTALL_TIMEOUT_MS).catch(() => null);
         if (!answer) return json(502, { error: NOT_ANSWERING });
         const status = ["joining", "already"].includes(answer.body?.status) ? answer.body.status : null;
         if (answer.status >= 200 && answer.status < 300 && status) {
-          return json(answer.status, { status, bot: String(answer.body.bot ?? ctx.body.bot), server: String(answer.body.server ?? "") });
+          return json(answer.status, { status, bot: String(answer.body.bot ?? ctx.body.bot) });
         }
         const error = typeof answer.body?.error === "string" ? answer.body.error.slice(0, 200) : null;
         if (answer.status === 429) return json(429, { error: error ?? "Too many bots are being added right now. Try again in a minute." });

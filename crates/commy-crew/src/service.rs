@@ -47,7 +47,7 @@ pub async fn serve(root: PathBuf, addr: SocketAddr, origins: Vec<String>) -> Res
             let quit = async move {
                 let _ = told.changed().await;
             };
-            let setup = Setup { wait_for_servers: true, ..Setup::default() };
+            let setup = Setup { wait_for_servers: true, sync: commy_bot::sync::socket_from_env(), ..Setup::default() };
             let result = run_with(&data, setup, None, quit, |bot| bot.with(doorman).with(crewmate)).await;
             (*name, result)
         });

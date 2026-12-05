@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<radialGradient id="g" cx="30%" cy="22%" r="95%"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#0f7a3a"/></radialGradient>
+<filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".22"/></filter>
+</defs>
+<rect width="512" height="512" fill="url(#g)"/>
+<circle cx="415" cy="452" r="2.2" fill="#fff" opacity="0.44"/><circle cx="70" cy="404" r="3" fill="#fff" opacity="0.5"/><circle cx="440" cy="140" r="4" fill="#fff" opacity="0.56"/><circle cx="92" cy="122" r="3" fill="#fff" opacity="0.5"/>
+<g filter="url(#s)" fill="#ffffff">
+<path d="M206 150 L366 118 V318 H338 V178 L234 199 V350 H206 Z"/>
+<ellipse cx="178" cy="356" rx="54" ry="42"/>
+<ellipse cx="310" cy="324" rx="54" ry="42"/>
+</g>
+</svg>

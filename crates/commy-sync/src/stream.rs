@@ -83,6 +83,10 @@ impl StreamSecret {
         Self(bytes)
     }
 
+    pub fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     pub fn random() -> Self {
         Self(rand::random())
     }

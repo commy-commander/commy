@@ -160,6 +160,8 @@ pub trait Handler: Send {
     fn keeps(&self, _server: ServerId) -> Vec<MessageId> {
         Vec::new()
     }
+
+    fn forget(&mut self, _server: ServerId) {}
 }
 
 impl<F> Handler for F

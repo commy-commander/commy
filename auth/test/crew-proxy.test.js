@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { sealedAtRest } from "../src/at-rest.js";
+import { crewNodeLookup } from "../src/crew-proxy.js";
+import { anyOf } from "../src/relay-access.js";
 import { buildAuthOptions } from "../src/auth.js";
 import { discoveryDocument, loadConfig } from "../src/config.js";
 
@@ -10,6 +12,8 @@ const ORIGIN = "http://localhost:3001";
 const SECRET = "test-secret-".repeat(4);
 const BASE = { BETTER_AUTH_SECRET: SECRET, DATABASE_URL: "postgres://unused", BETTER_AUTH_URL: ORIGIN };
 const CREW = { ...BASE, CREW_URL: "https://commy.test/crew", CREW_INTERNAL_URL: "http://crew:47700" };
+
+const BOT_KEY = "a1".repeat(32);
 
 function fakeCrew(answers = {}) {
   const asked = [];
@@ -21,7 +25,7 @@ function fakeCrew(answers = {}) {
     if (answer instanceof Error) throw answer;
     if (answer) return reply(...answer);
     if (path === "/healthz") return reply(200, { ok: true });
-    if (path === "/bots") return reply(200, { bots: [{ name: "Airlock", slug: "airlock", user: "u-airlock" }, { name: 5 }] });
+    if (path === "/bots") return reply(200, { bots: [{ name: "Airlock", slug: "airlock", user: "u-airlock", key: BOT_KEY }, { name: "Hatch", slug: "hatch", user: "u-hatch", key: "nonsense" }, { name: 5 }] });
     if (path === "/install") return reply(202, { status: "joining", bot: "Airlock", server: "s-1" });
     return reply(404, { error: "not found" });
   };
@@ -43,7 +47,8 @@ function server(env, crew = fakeCrew()) {
   return { config, call, crew };
 }
 
-const INSTALL = { bot: "Airlock", invite: `commy${"b".repeat(640)}`, request: { bot: "Airlock", server: "s-1", by: "u-1", at: 1, signature: "x" } };
+const INSTALL = { bot: "Airlock", sealed: "b".repeat(900) };
+const OPEN = { bot: "Airlock", invite: `commy${"b".repeat(640)}`, request: { bot: "Airlock", server: "s-1", by: "u-1", at: 1, signature: "x" } };
 
 test("the apps reach the store's bots through the account server, not the public crew address", () => {
   const { config } = server(CREW);
@@ -64,12 +69,20 @@ test("the roster and installs are passed to the crew service and its answers com
   assert.deepEqual((await call("GET", "/commy/crew/healthz")).json, { ok: true });
   const roster = await call("GET", "/commy/crew/bots");
   assert.equal(roster.status, 200);
-  assert.deepEqual(roster.json, { bots: [{ name: "Airlock", slug: "airlock", user: "u-airlock" }] });
+  assert.deepEqual(roster.json, { bots: [{ name: "Airlock", slug: "airlock", user: "u-airlock", key: BOT_KEY }, { name: "Hatch", slug: "hatch", user: "u-hatch", key: null }] });
   const added = await call("POST", "/commy/crew/install", INSTALL);
   assert.equal(added.status, 202);
-  assert.deepEqual(added.json, { status: "joining", bot: "Airlock", server: "s-1" });
+  assert.deepEqual(added.json, { status: "joining", bot: "Airlock" }, "the answer does not name the server");
   const sent = crew.asked.find((a) => a.url === "http://crew:47700/install");
   assert.deepEqual(sent.body, INSTALL);
+  const before = crew.asked.length;
+  const open = await call("POST", "/commy/crew/install", OPEN);
+  assert.equal(open.status, 400);
+  assert.match(open.json.error, /Update Commy/);
+  assert.equal(crew.asked.length, before, "an invite that is not locked for the bot is never passed on");
+  await call("POST", "/commy/crew/install", { ...OPEN, ...INSTALL });
+  assert.deepEqual(crew.asked.at(-1).body, INSTALL, "nothing readable rides along with a locked request");
+  assert.equal((await call("POST", "/commy/crew/install", { bot: "Airlock", sealed: "b".repeat(24001) })).status, 400);
   assert.ok(crew.asked.every((a) => a.redirect === "manual"), "a sign-in page in front of the crew is never followed");
 });
 
@@ -94,4 +107,28 @@ test("without CREW_URL there is no crew route", async () => {
   const { call, crew } = server(BASE);
   assert.equal((await call("GET", "/commy/crew/bots")).status, 404);
   assert.equal(crew.asked.length, 0);
+});
+
+test("the store's own bots are let onto the relay, and nothing else the crew says is", async () => {
+  const bot = "9a".repeat(32);
+  let clock = 0;
+  let calls = 0;
+  const crew = fakeCrew({ "/nodes": [200, { nodes: [bot, "not-a-node", 7, "AB".repeat(32)] }] });
+  const counted = async (url, init) => {
+    calls += 1;
+    return crew.fetchImpl(url, init);
+  };
+  const isCrew = crewNodeLookup({ target: "http://crew:47700/", fetchImpl: counted, now: () => clock });
+  assert.equal(await isCrew(bot), true);
+  assert.equal(await isCrew("ab".repeat(32)), false, "ids are taken exactly as the crew lists them");
+  assert.equal(crew.asked[0].url, "http://crew:47700/nodes");
+  assert.equal(crew.asked[0].redirect, "manual");
+  assert.equal(calls, 1, "a stranger right after a fetch does not ask again");
+  clock += 31_000;
+  await isCrew("cd".repeat(32));
+  assert.equal(calls, 2);
+  assert.equal(await anyOf(async () => false, isCrew)(bot), true);
+  assert.equal(await crewNodeLookup({ target: null })(bot), false);
+  const down = crewNodeLookup({ target: "http://crew:47700", fetchImpl: fakeCrew({ "/nodes": new Error("down") }).fetchImpl });
+  assert.equal(await down(bot), false);
 });

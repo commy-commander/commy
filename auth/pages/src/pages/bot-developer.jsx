@@ -6,7 +6,7 @@ import { BOT_CHECK_NAMES, BOT_GUIDE, CATEGORY_NAMES, commandList, DEVELOPER_PAGE
 import { useAction } from "../lib/use-action.js";
 import { useSite } from "../site.jsx";
 
-const EMPTY = { name: "", maker: "", tagline: "", about: "", category: "utilities", commands: [], needs: "", installUrl: "", support: "", privacy: "" };
+const EMPTY = { name: "", maker: "", tagline: "", about: "", category: "utilities", commands: [], needs: "", keeps: "", installUrl: "", support: "", privacy: "" };
 
 function readPicture(file) {
   return new Promise((resolve, reject) => {
@@ -48,6 +48,7 @@ function Editor({ bot, onSaved, onCancel }) {
         category: value("category"),
         commands: commandList(value("commands")),
         needs: value("needs") || undefined,
+        keeps: value("keeps"),
         installUrl: value("installUrl"),
         support: value("support"),
         privacy: value("privacy"),
@@ -87,7 +88,12 @@ function Editor({ bot, onSaved, onCancel }) {
         hint="Where your bot answers store installs: /healthz, /bots and /install. People's apps never see it."
       />
       <Text label="Support contact" name="support" value={start.support} maxLength={300} placeholder="help@example.org or https://example.org/help" />
-      <Text label="Privacy page" name="privacy" type="url" value={start.privacy} maxLength={300} placeholder="https://example.org/privacy" hint="Say what the bot keeps and for how long." />
+      <label>
+        <span>What it keeps, and for how long</span>
+        <textarea name="keeps" defaultValue={start.keeps ?? ""} maxLength={300} rows={3} required placeholder="Each member's score, until the bot is removed. No message text." />
+        <small className="muted">Shown on your listing before anyone adds the bot. If it keeps nothing, say so.</small>
+      </label>
+      <Text label="Privacy page" name="privacy" type="url" value={start.privacy} maxLength={300} placeholder="https://example.org/privacy" hint="The full details of what the bot keeps and who can see it." />
       <label>
         <span>Picture</span>
         <input name="picture" type="file" accept="image/png,image/jpeg" />

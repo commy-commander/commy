@@ -73,6 +73,10 @@ impl CaseBook {
         self.servers.get(&server.to_string())
     }
 
+    pub fn forget(&mut self, server: ServerId) -> bool {
+        self.servers.remove(&server.to_string()).is_some()
+    }
+
     fn server_mut(&mut self, server: ServerId) -> &mut ServerCases {
         self.servers.entry(server.to_string()).or_default()
     }

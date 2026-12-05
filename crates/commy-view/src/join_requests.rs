@@ -7,6 +7,8 @@ use crate::manage::need;
 
 pub const NOT_ASKING: &str = "That person is no longer waiting to join";
 pub const NOTE_TOO_LONG: &str = "Keep your note to 300 characters";
+pub const BOT_NEEDS_APPROVER: &str = "This server has Ask to join on. Ask someone who lets new people in to add this bot.";
+pub const BOT_NOT_KNOWN: &str = "This server has Ask to join on, and the Store could not tell which bot this is. Try again in a moment.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JoinRequestView {
@@ -59,6 +61,20 @@ pub fn answer(state: &ServerState, perms: Permissions, user: UserId, admit: bool
     Ok(ServerEvent::JoinAnswer { server: state.server.id, user, admit })
 }
 
+pub fn admit_bot(state: &ServerState, perms: Permissions, me: UserId, bot: Option<UserId>) -> Act<Option<ServerEvent>> {
+    if !state.server.join_approval {
+        return Ok(None);
+    }
+    let bot = bot.ok_or(BOT_NOT_KNOWN)?;
+    if state.server.is_member(bot) {
+        return Ok(None);
+    }
+    if bot == me || !perms.allows(Permissions::KICK_MEMBERS) {
+        return Err(BOT_NEEDS_APPROVER.into());
+    }
+    Ok(Some(ServerEvent::JoinAnswer { server: state.server.id, user: bot, admit: true }))
+}
+
 pub fn ask(server: commy_core::ServerId, me: &UserProfile, note: &str, at: i64) -> Act<ServerEvent> {
     let note = join_request::clean_note(note).ok_or(NOTE_TOO_LONG)?;
     Ok(ServerEvent::JoinAsk { server, profile: me.as_seen_by_others(), note, at })
@@ -102,6 +118,23 @@ mod tests {
         assert_eq!(list[0].name, "early");
         assert!(queue(&state, Some(friend)).is_empty());
         assert!(queue(&state, None).is_empty());
+    }
+
+    #[test]
+    fn adding_a_bot_lets_it_in_only_where_people_ask_to_join_and_only_by_someone_who_answers() {
+        let (mut state, owner) = fixture();
+        let sid = state.server.id;
+        let bot = UserId::new();
+        assert_eq!(admit_bot(&state, Permissions::all(), owner, Some(bot)), Ok(None), "an open server needs no answer");
+        assert_eq!(admit_bot(&state, Permissions::all(), owner, None), Ok(None));
+        state.apply(ServerEvent::JoinApprovalSet { server: sid, on: true, at: 1 }).unwrap();
+        assert_eq!(admit_bot(&state, Permissions::all(), owner, None), Err(BOT_NOT_KNOWN.to_string()));
+        assert_eq!(admit_bot(&state, Permissions::ADD_BOTS, owner, Some(bot)), Err(BOT_NEEDS_APPROVER.to_string()));
+        assert_eq!(admit_bot(&state, Permissions::all(), owner, Some(owner)), Ok(None), "a member is already in");
+        let answer = admit_bot(&state, Permissions::KICK_MEMBERS, owner, Some(bot)).unwrap().unwrap();
+        assert_eq!(answer, ServerEvent::JoinAnswer { server: sid, user: bot, admit: true });
+        state.apply(answer).unwrap();
+        assert_eq!(admit_bot(&state, Permissions::ADD_BOTS, owner, Some(bot)), Ok(None), "a bot that was let in can be sent its invite again");
     }
 
     #[test]

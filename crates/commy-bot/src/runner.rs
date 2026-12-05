@@ -2,15 +2,18 @@ use crate::bridge::{self, Bridge, Tap};
 use crate::installs;
 use crate::moderator::{can_ban, can_remove};
 use crate::storage::{DataDir, MAX_AVATAR_BYTES};
+use crate::sync::{Heard, Syncer};
 use crate::voice::{self, Rooms, REDIAL_EVERY};
 use crate::webhook::{self, Webhooks};
 use crate::{Bot, BotStore, Moderator, Outgoing, PictureJob, Policy, Replica};
 use anyhow::{bail, Context, Result};
 use chrono::Utc;
 use commy_core::{Permissions, Presence, ServerEvent, ServerId, ServerState, UserId, UserProfile};
+use commy_net::catchup::CatchupStore;
+use commy_net::community_streams as streams;
 use commy_net::node::{blob_sources, is_blob_of};
 use commy_net::{CommyNode, NetEvent, WirePayload};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -22,6 +25,7 @@ pub const SAVE_EVERY: Duration = Duration::from_secs(30);
 pub const HIGHER_NODE_WAIT: Duration = Duration::from_secs(15);
 pub const RECENT_SESSION: Duration = Duration::from_secs(60);
 const FAREWELL_LINGER: Duration = Duration::from_millis(300);
+const TEND_SYNC: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Setup {
@@ -30,6 +34,7 @@ pub struct Setup {
     pub webhooks: Option<SocketAddr>,
     pub installs: Option<SocketAddr>,
     pub wait_for_servers: bool,
+    pub sync: Option<String>,
 }
 
 impl From<Policy> for Setup {
@@ -51,6 +56,21 @@ pub fn status_line(state: &ServerState, me: Option<UserId>) -> String {
         (true, false) => "removes held messages".into(),
         (true, true) => "removes held messages and can ban".into(),
     }
+}
+
+pub const DATA_ENV: &str = "COMMY_BOT_DATA";
+pub const DEFAULT_DATA: &str = "commy-bot-data";
+
+pub fn data_folder() -> DataDir {
+    DataDir::new(std::env::var(DATA_ENV).unwrap_or_else(|_| DEFAULT_DATA.into()))
+}
+
+pub async fn start(handler: impl crate::Handler + 'static) -> Result<()> {
+    let setup = Setup { sync: crate::sync::socket_from_env(), ..Setup::default() };
+    let stop = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    run_with(&data_folder(), setup, None, stop, |bot| bot.with(handler)).await
 }
 
 pub async fn run(data: &DataDir, setup: Setup, relays: Option<iroh::RelayMap>, stop: impl Future<Output = ()>) -> Result<()> {
@@ -92,6 +112,11 @@ pub async fn run_with(
         }
     }
     let name = profile.username.clone();
+    let (mut sync, mut inbox) = Syncer::new(setup.sync.clone(), profile.id, node.node_id_bytes(), data.sync_state());
+    match &setup.sync {
+        Some(url) => tracing::info!("saving to and reading from the sync service at {url}"),
+        None => tracing::info!("no sync service set, so this bot only reaches members who are online; see --sync"),
+    }
     let mut bot = build(Bot::new(identity, profile, Moderator::new(setup.policy)));
     if setup.installs.is_some() {
         bot = bot.with(installs::Doorman::new(name.clone(), data.root()));
@@ -101,7 +126,8 @@ pub async fn run_with(
         bot = bot.with(Tap::new(taps.clone()));
     }
     for (ticket, state) in servers {
-        bot.add(Replica::new(ticket, state));
+        let arrival = data.arrival(ticket.server_id);
+        bot.add(Replica::new(ticket, state).arriving(arrival));
     }
 
     tokio::spawn(async move { while dms.recv().await.is_some() {} });
@@ -145,18 +171,49 @@ pub async fn run_with(
     let mut ask = tokio::time::interval(ASK_AGAIN);
     let mut saving = tokio::time::interval(SAVE_EVERY);
     let mut redial = tokio::time::interval(REDIAL_EVERY);
+    let mut tending = tokio::time::interval(TEND_SYNC);
     let mut dirty = BTreeSet::new();
     tokio::pin!(stop);
     loop {
         tokio::select! {
             event = events.recv() => {
                 let Some(event) = event else { break };
-                if let Some(server) = handle(&store, &node, event).await {
+                if let Some(server) = handle(&store, &node, &mut sync, event).await {
                     dirty.insert(server);
                 }
             }
+            Some(event) = inbox.events.recv() => {
+                let heard = sync.on_event(event);
+                dirty.extend(hear(&store, &node, &mut sync, heard).await);
+            }
+            Some(held) = inbox.unsent.recv() => sync.hold(held),
+            _ = tending.tick() => {
+                let left = store.bot().take_left();
+                for server in left {
+                    dirty.remove(&server);
+                    sync.mark_stale();
+                    node.leave_server(server);
+                    match data.remove_server(server) {
+                        Ok(()) => tracing::info!("left {server}"),
+                        Err(e) => tracing::warn!("left {server} but {e:#}"),
+                    }
+                }
+                let added = pick_up_new_servers(data, &store);
+                for ticket in added {
+                    sync.mark_stale();
+                    match node.rejoin_server(&ticket).await {
+                        Ok(_) => tracing::info!("connecting to {}", ticket.server_name),
+                        Err(e) => tracing::warn!("could not join {}: {e:#}", ticket.server_name),
+                    }
+                }
+                if sync.due() {
+                    let heard = sync.refresh(&store.bot(), now_ms());
+                    dirty.extend(hear(&store, &node, &mut sync, heard).await);
+                }
+                sync.doze();
+            }
             Some(item) = outgoing.recv() => match item {
-                Outgoing::Send(server, payload) => send(&node, server, *payload).await,
+                Outgoing::Send(server, payload) => send(&node, &mut sync, server, *payload).await,
                 Outgoing::Changed(server) => {
                     dirty.insert(server);
                 }
@@ -166,47 +223,33 @@ pub async fn run_with(
                     let mut bot = store.bot();
                     let wall = Utc::now();
                     bot.tidy(wall);
-                    let servers = joined(&bot, &node);
+                    let servers = joined(&bot, &node, &sync);
                     let mut beats: Vec<_> = servers.iter().filter_map(|&s| Some((s, bot.presence(s, Presence::Online, now_ms())?))).collect();
                     beats.extend(bot.tick(&servers, wall));
                     beats
                 };
                 for (server, payload) in beats {
-                    send(&node, server, payload).await;
+                    send(&node, &mut sync, server, payload).await;
                 }
             }
             _ = ask.tick() => {
-                for ticket in pick_up_new_servers(data, &store) {
-                    match node.rejoin_server(&ticket).await {
-                        Ok(_) => tracing::info!("connecting to {}", ticket.server_name),
-                        Err(e) => tracing::warn!("could not join {}: {e:#}", ticket.server_name),
-                    }
-                }
                 let waiting: Vec<ServerId> = store.bot().replicas().filter(|r| r.state.is_none()).map(|r| r.server()).collect();
                 for server in waiting.into_iter().filter(|s| node.neighbor_count(*s) > 0) {
-                    send(&node, server, WirePayload::SyncRequest).await;
+                    send(&node, &mut sync, server, WirePayload::SyncRequest).await;
                 }
             }
             _ = saving.tick() => {
-                let left = store.bot().take_left();
-                for server in left {
-                    dirty.remove(&server);
-                    node.leave_server(server);
-                    match data.remove_server(server) {
-                        Ok(()) => tracing::info!("left {server}"),
-                        Err(e) => tracing::warn!("left {server} but {e:#}"),
-                    }
-                }
                 for server in std::mem::take(&mut dirty) {
                     save(data, &store.bot(), server);
                 }
+                save_sync(data, &mut sync);
             }
             Some(channel) = media.recv() => rooms.attach(channel),
             Some(done) = finished.recv() => {
                 if rooms.finished(&done) {
                     let out = store.bot().on_track_ended(done.server, done.id, done.error, Utc::now());
                     for payload in out {
-                        send(&node, done.server, payload).await;
+                        send(&node, &mut sync, done.server, payload).await;
                     }
                 }
             }
@@ -228,13 +271,14 @@ pub async fn run_with(
     let farewells: Vec<_> = {
         let mut bot = store.bot();
         let mut farewells = bot.stand_up(Utc::now());
-        farewells.extend(joined(&bot, &node).into_iter().filter_map(|s| Some((s, bot.presence(s, Presence::Offline, now_ms())?))));
+        farewells.extend(joined(&bot, &node, &sync).into_iter().filter_map(|s| Some((s, bot.presence(s, Presence::Offline, now_ms())?))));
         farewells
     };
     for (server, payload) in farewells {
-        send(&node, server, payload).await;
+        send(&node, &mut sync, server, payload).await;
     }
     tokio::time::sleep(FAREWELL_LINGER).await;
+    save_sync(data, &mut sync);
     {
         let bot = store.bot();
         for server in bot.replicas().map(|r| r.server()).collect::<Vec<_>>() {
@@ -244,13 +288,20 @@ pub async fn run_with(
     node.shutdown().await
 }
 
-async fn handle(store: &Arc<BotStore>, node: &CommyNode, event: NetEvent) -> Option<ServerId> {
+async fn handle(store: &Arc<BotStore>, node: &CommyNode, sync: &mut Syncer, event: NetEvent) -> Option<ServerId> {
     match event {
         NetEvent::Event { server, event, action, .. } => {
             let fleeting = matches!(event, ServerEvent::PresenceUpdate { .. } | ServerEvent::TypingStart { .. });
+            let moves = matches!(
+                event,
+                ServerEvent::SyncHostSet { .. } | ServerEvent::MemberLeave { .. } | ServerEvent::MemberBan { .. } | ServerEvent::BotScopeSet { .. } | ServerEvent::JoinAnswer { .. }
+            );
+            if moves || streams::changes_lanes(&event) {
+                sync.mark_stale();
+            }
             let out = store.bot().on_event(server, event, action, Instant::now(), Utc::now());
             for payload in out {
-                send(node, server, payload).await;
+                send(node, sync, server, payload).await;
             }
             (!fleeting).then_some(server)
         }
@@ -258,14 +309,12 @@ async fn handle(store: &Arc<BotStore>, node: &CommyNode, event: NetEvent) -> Opt
             let out = {
                 let mut bot = store.bot();
                 let out = bot.on_snapshot(server, payload, Instant::now(), Utc::now())?;
-                if let Some(state) = bot.replica(server).and_then(|r| r.state.as_ref()) {
-                    tracing::info!("joined {}: {}", state.server.name, status_line(state, Some(bot.profile().id)));
-                    warn_missing_permissions(&bot, state);
-                }
+                welcome(&bot, server);
                 out
             };
+            sync.mark_stale();
             for payload in out {
-                send(node, server, payload).await;
+                send(node, sync, server, payload).await;
             }
             for peer in node.neighbors(server) {
                 catch_up(store, node, server, peer);
@@ -275,7 +324,7 @@ async fn handle(store: &Arc<BotStore>, node: &CommyNode, event: NetEvent) -> Opt
         NetEvent::NeighborUp { server, peer } => {
             let out = store.bot().announcements(server, now_ms());
             for payload in out {
-                send(node, server, payload).await;
+                send(node, sync, server, payload).await;
             }
             catch_up(store, node, server, peer);
             None
@@ -286,6 +335,79 @@ async fn handle(store: &Arc<BotStore>, node: &CommyNode, event: NetEvent) -> Opt
             None
         }
         _ => None,
+    }
+}
+
+fn welcome(bot: &Bot, server: ServerId) {
+    if let Some(state) = bot.replica(server).and_then(|r| r.state.as_ref()) {
+        tracing::info!("joined {}: {}", state.server.name, status_line(state, Some(bot.profile().id)));
+        warn_missing_permissions(bot, state);
+    }
+}
+
+async fn hear(store: &Arc<BotStore>, node: &CommyNode, sync: &mut Syncer, heard: Vec<Heard>) -> Vec<ServerId> {
+    let mut changed = Vec::new();
+    let mut queue: VecDeque<Heard> = heard.into();
+    while let Some(item) = queue.pop_front() {
+        match item {
+            Heard::Entry { server, payload: payload @ WirePayload::SyncResponse { .. }, .. } => {
+                let out = store.bot().on_service_snapshot(server, payload, Instant::now(), Utc::now());
+                for payload in out.into_iter().flatten() {
+                    send(node, sync, server, payload).await;
+                }
+            }
+            Heard::Entry { server, payload, live } => {
+                let Some((event, action)) = streams::event_of(&payload).map(|(event, action)| (event.clone(), action)) else { continue };
+                match event {
+                    ServerEvent::MessageCreate { message } if !streams::rings(live, message.created_at, Utc::now()) => {
+                        if !store.apply(server, vec![message], Vec::new()).applied.is_empty() {
+                            changed.push(server);
+                        }
+                    }
+                    event => changed.extend(handle(store, node, sync, NetEvent::Event { server, sender: streams::SERVICE_SENDER, event, action }).await),
+                }
+            }
+            Heard::Signal { server, node: sender, payload } => {
+                let Some((event, action)) = streams::event_of(&payload).map(|(event, action)| (event.clone(), action)) else { continue };
+                handle(store, node, sync, NetEvent::Event { server, sender, event, action }).await;
+            }
+            Heard::Copy { server, snapshot } => {
+                let out = {
+                    let mut bot = store.bot();
+                    let out = bot.on_service_snapshot(server, snapshot, Instant::now(), Utc::now());
+                    if out.is_some() {
+                        welcome(&bot, server);
+                    }
+                    out
+                };
+                let Some(out) = out else {
+                    tracing::warn!("dropping a copy of {server} that its owner did not sign");
+                    continue;
+                };
+                let parked = sync.settled(server);
+                queue.extend(sync.refresh(&store.bot(), now_ms()));
+                for payload in out {
+                    send(node, sync, server, payload).await;
+                }
+                queue.extend(parked.into_iter().map(|payload| Heard::Entry { server, payload, live: false }));
+                changed.push(server);
+            }
+            Heard::Linked { server } => {
+                let out = store.bot().introductions(server, now_ms());
+                for payload in out {
+                    sync.publish(server, &payload);
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn save_sync(data: &DataDir, sync: &mut Syncer) {
+    if let Some(saved) = sync.take_unsaved() {
+        if let Err(e) = data.save_sync_state(&saved) {
+            tracing::warn!("{e:#}");
+        }
     }
 }
 
@@ -365,18 +487,19 @@ pub fn pick_up_new_servers(data: &DataDir, store: &BotStore) -> Vec<commy_net::S
     let mut added = Vec::new();
     for server in data.server_ids().into_iter().filter(|s| !known.contains(s)) {
         if let Some((ticket, state)) = data.server(server) {
-            store.bot().add(Replica::new(ticket.clone(), state));
+            store.bot().add(Replica::new(ticket.clone(), state).arriving(data.arrival(server)));
             added.push(ticket);
         }
     }
     added
 }
 
-fn joined(bot: &Bot, node: &CommyNode) -> Vec<ServerId> {
-    bot.replicas().map(|r| r.server()).filter(|s| node.neighbor_count(*s) > 0).collect()
+fn joined(bot: &Bot, node: &CommyNode, sync: &Syncer) -> Vec<ServerId> {
+    bot.replicas().map(|r| r.server()).filter(|s| node.neighbor_count(*s) > 0 || sync.linked(*s)).collect()
 }
 
-async fn send(node: &CommyNode, server: ServerId, payload: WirePayload) {
+async fn send(node: &CommyNode, sync: &mut Syncer, server: ServerId, payload: WirePayload) {
+    sync.publish(server, &payload);
     if let Err(e) = node.broadcast(server, payload).await {
         tracing::debug!("broadcast failed: {e:#}");
     }
@@ -384,7 +507,7 @@ async fn send(node: &CommyNode, server: ServerId, payload: WirePayload) {
 
 fn save(data: &DataDir, bot: &Bot, server: ServerId) {
     let Some(replica) = bot.replica(server) else { return };
-    if let Err(e) = data.save_server(&replica.ticket, replica.state.as_ref()) {
+    if let Err(e) = data.save_copy(&replica.ticket, replica.copy_to_keep(bot.profile().id)) {
         tracing::warn!("{e:#}");
     }
 }

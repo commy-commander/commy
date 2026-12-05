@@ -369,7 +369,7 @@ test("a window with its own close key in its header never gets the round one too
   const withOwnKey = [...html.matchAll(/<div class="modal[ "][^>]*id="([^"]+)"/g)]
     .filter(match => /<button class="icon-btn"[^>]*title="Close"/.test(modalMarkup(match.index)))
     .map(match => match[1]);
-  assert.deepEqual(withOwnKey, ["modal-catalog"]);
+  assert.deepEqual(withOwnKey, ["modal-bot-store", "modal-catalog"]);
   assert.deepEqual(own, withOwnKey);
 });
 

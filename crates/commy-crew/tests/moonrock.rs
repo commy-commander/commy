@@ -1,7 +1,7 @@
 mod common;
 
 use chrono::{Duration, Utc};
-use commy_bot::{Act, BotEvent, CommandInvoked};
+use commy_bot::{Act, BotEvent, CommandInvoked, Handler};
 use commy_core::command::valid_commands;
 use commy_core::Permissions;
 use commy_crew::moonrock::{commands, Moonrock, MoonrockFile, DAILY};
@@ -50,6 +50,36 @@ fn dailies_gifts_and_bets_move_moonrocks() {
 
     let reloaded = Moonrock::new(Some(MoonrockFile::new(&path))).unwrap();
     assert_eq!(reloaded.balance(server, member), after_dice);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_removed_bot_deletes_what_it_saved_for_the_server_thirty_days_later() {
+    let mut room = room();
+    let dir = std::env::temp_dir().join(format!("commy-crew-removed-{}", commy_core::UserId::new()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (member, server) = (room.member, room.state.server.id);
+    let saved = || std::fs::read_to_string(dir.join("moonrock.json")).unwrap_or_default().contains(&server.to_string());
+    let mut crewmate = commy_crew::hire("Moonrock", Some(&dir)).unwrap();
+    room.by(&mut crewmate, member, "daily", &[]);
+    assert!(saved());
+
+    crewmate.forget(server);
+    assert!(crewmate.removed_from(server).is_some());
+    crewmate.tidy(Utc::now() + Duration::days(29));
+    assert!(saved(), "kept for thirty days in case the bot is added back");
+    room.event(&mut crewmate, BotEvent::Ready);
+    assert!(crewmate.removed_from(server).is_none(), "added back, so nothing is due to be deleted");
+    crewmate.tidy(Utc::now() + Duration::days(60));
+    assert!(saved());
+
+    crewmate.forget(server);
+    drop(crewmate);
+    let mut restarted = commy_crew::hire("Moonrock", Some(&dir)).unwrap();
+    assert!(restarted.removed_from(server).is_some(), "a restart does not lose track of the removal");
+    restarted.tidy(Utc::now() + Duration::days(31));
+    assert!(!saved(), "thirty days after it was removed, what it saved for the server is gone");
+    assert!(restarted.removed_from(server).is_none());
     std::fs::remove_dir_all(dir).unwrap();
 }
 

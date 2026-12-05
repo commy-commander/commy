@@ -36,6 +36,7 @@ function start(env) {
     twoFactor: [],
     passkey: [],
     commyMove: [],
+    listedBot: [],
   };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
@@ -229,4 +230,30 @@ test("the discovery document names the deletion endpoints", () => {
   const doc = discoveryDocument(start(MAIL));
   assert.equal(doc.endpoints.accountDeleteStart, `${ORIGIN}/api/auth/commy/account/delete/start`);
   assert.equal(doc.endpoints.accountDeleteFinish, `${ORIGIN}/api/auth/commy/account/delete/finish`);
+});
+
+test("deleting an account takes its Store listings with it, and they leave the Store", async () => {
+  start({ ...MAIL, BOT_LISTING: "on", LISTING_REVIEW_EMAIL: "review@commy.test" });
+  const me = await signedUp("maker@example.test");
+  const other = await signedUp("other-maker@example.test");
+  const listing = (owner, slug) => {
+    const entry = { slug, name: slug, maker: "Nebula Labs", tagline: "Star charts", about: "Stars.", category: "fun", commands: [], needs: "", keeps: "Nothing.", support: "help@nebula.example.org", privacy: "https://nebula.example.org/privacy" };
+    return { id: `bot-${slug}`, ...entry, commands: "[]", ownerId: owner, installUrl: "https://bots.example.org/stellar", status: "approved", live: JSON.stringify(entry), createdAt: new Date(), listedAt: new Date() };
+  };
+  db.listedBot.push(listing(me.user.id, "stellar"), listing(other.user.id, "comet"));
+  const listed = async () => (await call("GET", "/commy/bot-list")).json.bots.map((bot) => bot.slug).sort();
+  assert.deepEqual(await listed(), ["comet", "stellar"]);
+
+  const done = await call("POST", "/commy/account/delete/finish", { cookie: me.cookie, body: { password: PASSWORD } });
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.deepEqual(db.listedBot.map((row) => row.slug), ["comet"]);
+  assert.deepEqual(await listed(), ["comet"]);
+});
+
+test("an account server that lists no bots still deletes accounts", async () => {
+  delete db.listedBot;
+  const me = await signedUp("plain@example.test");
+  const done = await call("POST", "/commy/account/delete/finish", { cookie: me.cookie, body: { password: PASSWORD } });
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.ok(!db.user.some((u) => u.id === me.user.id));
 });

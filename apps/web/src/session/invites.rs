@@ -51,10 +51,7 @@ impl Session {
             "get_invite" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 self.need_permission(server, Permissions::CREATE_INVITES, "invite people")?;
-                let (ticket, community) = self.client.borrow().invite_ticket(server, None)?;
-                let asks_to_join = self.client.borrow().servers.lock().unwrap().get(&server).is_some_and(|s| s.server.join_approval);
-                let community = community.filter(|_| !asks_to_join);
-                Ok(Value::String(self.reachable(ticket).await.encode_with_key(community.as_ref().map(|(key, secret)| (*key, secret)))))
+                Ok(Value::String(self.invite_text(server).await?))
             }
             "create_invite_link" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
@@ -86,6 +83,29 @@ impl Session {
             }
             _ => Err(format!("{cmd} is not available in the web app yet")),
         }
+    }
+
+    pub(super) async fn invite_text(&self, server: ServerId) -> Result<String, String> {
+        let asks_to_join = self.client.borrow().servers.lock().unwrap().get(&server).is_some_and(|s| s.server.join_approval);
+        self.invite_code(server, !asks_to_join).await
+    }
+
+    pub(super) async fn invite_code(&self, server: ServerId, keyed: bool) -> Result<String, String> {
+        let (ticket, community) = self.client.borrow().invite_ticket(server, None)?;
+        let community = community.filter(|_| keyed);
+        Ok(self.reachable(ticket).await.encode_with_key(community.as_ref().map(|(key, secret)| (*key, secret))))
+    }
+
+    pub(super) fn sync_host_of(&self, server: ServerId) -> Option<String> {
+        self.client.borrow().servers.lock().unwrap().get(&server).and_then(|state| state.server.sync_host.clone())
+    }
+
+    pub(super) fn need_add_bots(&self, server: ServerId) -> Result<(), String> {
+        let me = self.client.borrow().profile().ok_or("Your servers are not unlocked yet")?.id;
+        let client = self.client.borrow();
+        let servers = client.servers.lock().unwrap();
+        let state = servers.get(&server).ok_or("This server is still loading")?;
+        commy_view::manage::need_add_bots(state.server.permissions_for(me))
     }
 
     pub(super) fn need_permission(&self, server: ServerId, needed: Permissions, action: &str) -> Result<(), String> {

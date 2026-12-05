@@ -129,3 +129,18 @@ test("a drag on the picture crop moves the picture instead of pulling the sheet 
   assert.match(glue, /if \(e\.target\.closest\(PHONE_DIALOG_OWN_TOUCH\)\) return;/);
   assert.match(html, /class="avatar-crop-stage" id="avatar-crop-stage"/);
 });
+
+test("the Store closes with its own key, and Back steps out of a bot page before closing", () => {
+  assert.match(html, /id="modal-bot-store"[^>]*>\s*<button class="icon-btn" id="store-close"/);
+  assert.match(html, /id="store-close"[^>]*aria-label="Close"/);
+  assert.match(glue, /const open = Boolean\(phoneDialogShown\(\) \|\| phoneStoreShown\(\)\);/, "the store gets a history entry like a phone dialog");
+  const back = glue.slice(glue.indexOf("function phoneStoreBack"), glue.indexOf("function phoneDialogSheet"));
+  assert.match(back, /#store-detail/);
+  assert.match(back, /#store-back/);
+  assert.match(back, /hideModals\(\)/);
+  const app = read("scripts", "app.js");
+  assert.match(app, /const MODALS_WITH_OWN_CLOSE = \[[^\]]*"modal-bot-store"/);
+  const removal = app.slice(app.indexOf("function removeBot("), app.indexOf("const addBot = {"));
+  assert.doesNotMatch(removal, /confirm\(/, "removing a bot asks in the app, not with the browser's confirm");
+  assert.match(removal, /askModeration\(/);
+});

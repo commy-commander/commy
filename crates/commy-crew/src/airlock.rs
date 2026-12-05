@@ -4,7 +4,7 @@ use chrono::Duration;
 use commy_bot::{Act, BotEvent, CommandInvoked, Ctx, Handler};
 use commy_core::automod::moderates;
 use commy_core::command::{BotCommand, OptionKind};
-use commy_core::{ChannelId, Message, Permissions, UserId};
+use commy_core::{ChannelId, Message, Permissions, ServerId, UserId};
 
 pub const NAME: &str = "Airlock";
 pub const MAX_TIMEOUT_MINUTES: i64 = 28 * 24 * 60;
@@ -159,6 +159,12 @@ impl Handler for Airlock {
             BotEvent::Ready => vec![Act::SetCommands { commands: commands() }],
             BotEvent::CommandInvoked(used) if !ctx.is_late(&used.message) => self.run(ctx, used),
             _ => Vec::new(),
+        }
+    }
+
+    fn forget(&mut self, server: ServerId) {
+        if self.book.forget(server) {
+            self.keep();
         }
     }
 }

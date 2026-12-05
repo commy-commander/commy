@@ -1,7 +1,7 @@
-use crate::storage::{ticket_in, DataDir};
+use crate::storage::{invite_in, DataDir};
 use crate::{Act, BotEvent, Ctx, Handler};
 use anyhow::{Context, Result};
-use commy_core::bot_install::{BotInstall, InstallRefused, INSTALL_GOOD_FOR_MS};
+use commy_core::bot_install::{BotInstall, InstallLetter, InstallRefused, INSTALL_GOOD_FOR_MS};
 use commy_core::ServerId;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
@@ -24,7 +24,7 @@ use tokio::task::JoinSet;
 pub const DEFAULT_PORT: u16 = 47622;
 pub const PENDING_DIR: &str = "installs";
 pub const MAX_PENDING: usize = 500;
-pub const MAX_BODY_BYTES: usize = 16 * 1024;
+pub const MAX_BODY_BYTES: usize = 32 * 1024;
 pub const INSTALLS_PER_MINUTE: usize = 30;
 pub const MAX_CONNECTIONS: usize = 64;
 const MINUTE: Duration = Duration::from_secs(60);
@@ -113,9 +113,12 @@ impl Handler for Doorman {
 #[derive(Debug, Deserialize)]
 pub struct Asked {
     pub bot: String,
-    pub invite: String,
-    pub request: BotInstall,
+    #[serde(default)]
+    pub sealed: Option<String>,
 }
+
+pub const NOT_SEALED: &str = "this request was not locked for the bot; update Commy and try again";
+pub const CANNOT_OPEN: &str = "this bot can't open that request; try again";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Taken {
@@ -131,24 +134,30 @@ pub fn take(bots: &[Listed], body: &[u8], now_ms: i64) -> Result<Taken, String> 
         .find(|b| b.name.eq_ignore_ascii_case(wanted) || slug(&b.name) == wanted.to_lowercase())
         .ok_or("no bot by that name")?;
     let bot = listed.name.clone();
+    let data = DataDir::new(&listed.folder);
+    let sealed = asked.sealed.as_deref().ok_or(NOT_SEALED)?;
+    let identity = data.identity().map_err(|e| format!("{e:#}"))?;
+    let asked = InstallLetter::open(sealed, &identity).ok_or(CANNOT_OPEN)?;
     if !asked.request.bot.eq_ignore_ascii_case(&bot) {
         return Err("the request is for another bot".into());
     }
     if (now_ms - asked.request.at).abs() > INSTALL_GOOD_FOR_MS {
         return Err("the request is too old".into());
     }
-    let ticket = ticket_in(&asked.invite).map_err(|_| "that invite code doesn't work".to_string())?;
+    let (ticket, mut arrival) = invite_in(&asked.invite).map_err(|_| "that invite code doesn't work".to_string())?;
+    arrival.sync_host = asked.sync.as_deref().and_then(commy_core::sync_host::clean_sync_host);
+    arrival.lanes = asked.keys.clone();
     if ticket.server_id != asked.request.server {
         return Err("the invite is for another server".into());
     }
-    let data = DataDir::new(&listed.folder);
-    if data.has_server(ticket.server_id) {
+    if data.server(ticket.server_id).is_some_and(|(_, state)| state.is_some()) {
         return Ok(Taken::Already { bot, server: ticket.server_id });
     }
     if pending_count(&listed.folder) >= MAX_PENDING {
         return Err("too many bots are joining right now; try again in a few minutes".into());
     }
     write_pending(&listed.folder, &asked.request).map_err(|e| format!("{e:#}"))?;
+    data.save_arrival(&ticket, &arrival).map_err(|e| format!("{e:#}"))?;
     data.save_server(&ticket, None).map_err(|e| format!("{e:#}"))?;
     Ok(Taken::Joining { bot, server: ticket.server_id })
 }
@@ -169,11 +178,23 @@ impl Desk {
             .bots
             .iter()
             .map(|bot| {
-                let user = DataDir::new(&bot.folder).profile().ok().flatten().map(|p| p.id.to_string());
-                json!({ "name": bot.name, "slug": slug(&bot.name), "user": user })
+                let profile = DataDir::new(&bot.folder).profile().ok().flatten();
+                let user = profile.as_ref().map(|p| p.id.to_string());
+                let key = profile.and_then(|p| p.identity).map(|key| key.to_hex());
+                json!({ "name": bot.name, "slug": slug(&bot.name), "user": user, "key": key })
             })
             .collect();
         json!({ "bots": bots })
+    }
+
+    pub fn nodes(&self) -> Value {
+        let nodes: Vec<String> = self
+            .bots
+            .iter()
+            .filter_map(|bot| DataDir::new(&bot.folder).node_secret().ok())
+            .map(|secret| data_encoding::HEXLOWER.encode(&commy_net::CommyNode::id_of_secret(&secret)))
+            .collect();
+        json!({ "nodes": nodes })
     }
 
     fn allowed(&self) -> bool {
@@ -194,8 +215,8 @@ impl Desk {
             return (StatusCode::TOO_MANY_REQUESTS, json!({ "error": "too many requests; try again in a minute" }));
         }
         match take(&self.bots, body, now_ms) {
-            Ok(Taken::Joining { bot, server }) => (StatusCode::ACCEPTED, json!({ "status": "joining", "bot": bot, "server": server.to_string() })),
-            Ok(Taken::Already { bot, server }) => (StatusCode::OK, json!({ "status": "already", "bot": bot, "server": server.to_string() })),
+            Ok(Taken::Joining { bot, .. }) => (StatusCode::ACCEPTED, json!({ "status": "joining", "bot": bot })),
+            Ok(Taken::Already { bot, .. }) => (StatusCode::OK, json!({ "status": "already", "bot": bot })),
             Err(error) => (StatusCode::BAD_REQUEST, json!({ "error": error })),
         }
     }
@@ -210,6 +231,7 @@ impl Desk {
         let (status, body) = match (request.method(), request.uri().path()) {
             (&Method::OPTIONS, _) => (StatusCode::NO_CONTENT, Value::Null),
             (&Method::GET, "/bots") => (StatusCode::OK, self.roster()),
+            (&Method::GET, "/nodes") => (StatusCode::OK, self.nodes()),
             (&Method::GET, "/healthz") => (StatusCode::OK, json!({ "ok": true })),
             (&Method::POST, "/install") => match Limited::new(request.into_body(), MAX_BODY_BYTES).collect().await {
                 Ok(collected) => self.install(&collected.to_bytes(), chrono::Utc::now().timestamp_millis()),

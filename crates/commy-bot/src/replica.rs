@@ -1,4 +1,5 @@
 use crate::handler::BotEvent;
+use crate::storage::Arrival;
 use commy_core::{
     action, Action, Identity, Message, MessageId, ServerEvent, ServerId, ServerState, SignedEvent, StoreError,
     TombstoneProof, UserId, UserProfile,
@@ -18,13 +19,19 @@ type Pending = (Instant, ServerEvent, Option<Action>);
 pub struct Replica {
     pub ticket: ServerTicket,
     pub state: Option<ServerState>,
+    pub arrival: Arrival,
     pending: VecDeque<Pending>,
     early: VecDeque<Pending>,
 }
 
 impl Replica {
     pub fn new(ticket: ServerTicket, state: Option<ServerState>) -> Self {
-        Self { ticket, state, pending: VecDeque::new(), early: VecDeque::new() }
+        Self { ticket, state, arrival: Arrival::default(), pending: VecDeque::new(), early: VecDeque::new() }
+    }
+
+    pub fn arriving(mut self, arrival: Arrival) -> Self {
+        self.arrival = arrival;
+        self
     }
 
     pub fn server(&self) -> ServerId {
@@ -35,13 +42,29 @@ impl Replica {
         self.state.as_ref().map_or(&self.ticket.server_name, |s| &s.server.name)
     }
 
+    pub fn in_limit(&self, me: UserId, channel: commy_core::ChannelId) -> bool {
+        self.state.as_ref().is_none_or(|state| commy_core::bot_scope::in_scope(&state.server, me, channel))
+    }
+
+    pub fn copy_to_keep(&self, me: UserId) -> Option<commy_core::Snapshot> {
+        let state = self.state.as_ref()?;
+        let mut copy = state.snapshot();
+        copy.messages.retain(|(channel, _)| commy_core::bot_scope::in_scope(&state.server, me, *channel));
+        Some(copy)
+    }
+
     pub fn vouched(&self, payload: &WirePayload, now_ms: i64) -> bool {
+        self.vouched_within(payload, now_ms, SNAPSHOT_MAX_AGE_MS)
+    }
+
+    pub fn vouched_within(&self, payload: &WirePayload, now_ms: i64, max_age_ms: i64) -> bool {
         let WirePayload::SyncResponse { server, by, at, .. } = payload else { return false };
         let Some((owner, key)) = self.ticket.owner else { return false };
         server.id == self.server()
             && *by == owner
             && server.owner == owner
-            && (now_ms - at).abs() <= SNAPSHOT_MAX_AGE_MS
+            && now_ms - at <= max_age_ms
+            && at - now_ms <= SNAPSHOT_MAX_AGE_MS
             && verify_sync_response(payload, &key)
     }
 
@@ -52,7 +75,18 @@ impl Replica {
         now: Instant,
         now_ms: i64,
     ) -> Option<Vec<BotEvent>> {
-        if self.state.is_some() || !self.vouched(&payload, now_ms) {
+        self.accept_snapshot_within(payload, me, now, now_ms, SNAPSHOT_MAX_AGE_MS)
+    }
+
+    pub fn accept_snapshot_within(
+        &mut self,
+        payload: WirePayload,
+        me: &UserProfile,
+        now: Instant,
+        now_ms: i64,
+        max_age_ms: i64,
+    ) -> Option<Vec<BotEvent>> {
+        if self.state.is_some() || !self.vouched_within(&payload, now_ms, max_age_ms) {
             return None;
         }
         let WirePayload::SyncResponse { server: mut remote, members, profiles, recent_messages, voice, at, .. } = payload else {
@@ -72,6 +106,9 @@ impl Replica {
         }
         let mut fresh_ids = Vec::new();
         for message in recent_messages {
+            if !commy_core::bot_scope::in_scope(&state.server, me.id, message.channel) {
+                continue;
+            }
             let id = message.id;
             if state.apply(ServerEvent::MessageCreate { message }) == Ok(true) {
                 fresh_ids.push(id);

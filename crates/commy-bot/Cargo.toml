@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 commy-core = { workspace = true }
 commy-net = { workspace = true }
+commy-sync = { workspace = true, features = ["client"] }
+sha2 = "0.11"
 iroh = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -31,4 +33,5 @@ symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "a
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
 
 [dev-dependencies]
+commy-sync-server = { path = "../commy-sync-server" }
 commy-core = { workspace = true, features = ["test-support"] }

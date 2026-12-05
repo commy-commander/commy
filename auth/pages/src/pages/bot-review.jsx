@@ -56,6 +56,7 @@ export default function BotReviewPage({ token, review }) {
           <Row label="What it does" value={bot.about} />
           <Row label="Commands" value={(bot.commands ?? []).map((c) => `/${c}`).join(" ")} />
           <Row label="Needs" value={bot.needs} />
+          <Row label="Keeps" value={bot.keeps} />
           <Row label="Install address" value={bot.installUrl} />
           <Row label="Support" value={bot.support} />
           <Row label="Privacy" value={bot.privacy} />

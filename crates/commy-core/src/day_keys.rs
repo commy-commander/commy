@@ -391,8 +391,18 @@ impl DaySealer {
     }
 }
 
+pub fn seal_with_entry_key(key: &[u8; 32], server: ServerId, epoch: KeyId, day: u32, label: &str, place: &[u8], plain: &[u8]) -> DaySealed {
+    let (nonce, body) = seal_with(key, &sealed_aad(server, epoch, day, label, place), plain);
+    DaySealed { epoch, day, nonce, body }
+}
+
+pub fn open_with_entry_key(key: &[u8; 32], server: ServerId, sealed: &DaySealed, label: &str, place: &[u8]) -> Option<Vec<u8>> {
+    open_with(key, sealed.nonce, &sealed_aad(server, sealed.epoch, sealed.day, label, place), &sealed.body)
+}
+
 fn members(state: &ServerState) -> Vec<UserId> {
-    state.server.members.iter().map(|m| m.user).filter(|u| state.server.is_current_member(*u)).collect()
+    let server = &state.server;
+    server.members.iter().map(|m| m.user).filter(|u| server.is_current_member(*u) && !crate::bot_scope::limited(server, *u)).collect()
 }
 
 fn latest_grant_time(state: &ServerState) -> i64 {
@@ -400,7 +410,7 @@ fn latest_grant_time(state: &ServerState) -> i64 {
 }
 
 pub fn rotation_time(state: &ServerState, now_ms: i64) -> i64 {
-    now_ms.max(latest_grant_time(state).saturating_add(1))
+    crate::bot_keys::after_limit_changes(state, now_ms.max(latest_grant_time(state).saturating_add(1)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -427,10 +437,12 @@ pub fn day_key_task(state: &ServerState, me: UserId, ring: &DayKeyring, now_ms: 
     };
     let history = day_chain::history_days(server);
     if rotates && ring.holds(newest.id) {
-        let exposed = chain.grants.iter().any(|(user, grant)| {
+        let closed = chain.grants.iter().any(|(user, grant)| {
             let written = state.action_time(&grant_subject(*user)).unwrap_or(i64::MIN);
             channel_key::community_closed_to(server, *user) && (grant.key == newest.id || written >= newest.at)
         });
+        let relimited = crate::bot_keys::limit_changed_since(state, newest.at);
+        let exposed = closed || relimited || crate::bot_keys::day_share_overheld(state) || crate::bot_keys::day_keys_exposed(state);
         let stale = now_ms - newest.at >= FRESH_EPOCH_DAYS * DAY_MS;
         let before_approval = server.join_approval && newest.at < server.join_approval_since;
         if exposed || stale || before_approval {

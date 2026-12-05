@@ -19,14 +19,14 @@ test("the bot store opens from the rail, lists the crew and adds a bot to a serv
   try {
     await page.click("#store-btn");
     await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
-    await page.waitForFunction(() => document.querySelectorAll(".store-card").length === 12);
+    await page.waitForFunction(() => document.querySelectorAll(".store-card").length === 13);
     assert.equal(await page.locator(".store-card.soon").count(), 0);
     await page.locator(".store-card", { hasText: "Airlock" }).click();
     await page.waitForFunction(() => !document.getElementById("store-server").disabled);
     assert.equal(await page.isChecked("#store-run-commy"), true);
     await page.click("#store-add-btn");
-    await page.waitForFunction(() => !document.getElementById("store-result").classList.contains("hidden"));
-    assert.match(await page.textContent("#store-result"), /^Airlock is joining /);
+    await page.waitForSelector("#store-join:not(.hidden)");
+    assert.match(await page.textContent("#store-join-title"), /^Airlock is joining /);
     await page.check("#store-run-self");
     await page.click("#store-add-btn");
     await page.waitForSelector("#store-self-commands:not(.hidden) .bot-code");
@@ -54,8 +54,8 @@ test("a developer's bot shows its maker's links, joins through the store and can
     assert.equal(await page.isVisible("#store-listed-runs"), true);
     assert.deepEqual(await page.locator("#store-maker-links .store-link").allTextContents(), ["help@example.org", "Privacy page"]);
     await page.click("#store-add-btn");
-    await page.waitForFunction(() => !document.getElementById("store-result").classList.contains("hidden"));
-    assert.match(await page.textContent("#store-result"), /^Stellar is joining /);
+    await page.waitForSelector("#store-join:not(.hidden)");
+    assert.match(await page.textContent("#store-join-title"), /^Stellar is joining /);
     await page.click("#store-report-open");
     await page.click("#store-report-send");
     assert.match(await page.textContent("#store-report-result"), /Say what is wrong/);

@@ -104,8 +104,8 @@ test("the row of servers gives way to the name on Home, and the sheet borrows th
   assert.match(rule(".pt-servers-slot > #server-list"), /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
 });
 
-test("the sheet keeps Add a server, Discover, the Bot Store and the server's own options in reach", () => {
-  assert.match(glue, /switcherKey\("plus", "Add a server", "add-server-btn"\), switcherKey\("compass", "Discover", "discover-btn"\), switcherKey\("bot", "Bot Store", "store-btn"\), acts\)/);
+test("the sheet keeps Add a server, Discover, the Store and the server's own options in reach", () => {
+  assert.match(glue, /switcherKey\("plus", "Add a server", "add-server-btn"\), switcherKey\("compass", "Discover", "discover-btn"\), switcherKey\("bot", "Store", "store-btn"\), acts\)/);
   assert.match(glue, /options\.setAttribute\("aria-label", "Server options"\);/);
   assert.match(glue, /closeServerSwitcher\(\(\) => openServerMenu\(state\.currentServer, 0, 0\)\)/);
   assert.match(rule(".pt-servers-keys > .pt-servers-key"), /height: 64px;/);

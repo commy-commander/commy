@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  botPermissions, botAbilityText, botCommandsFor, serverBots, canSeeBotsPage, cleanBotName, botSetupCommands, newBots, BOT_PORTING_URL, BOT_DOWNLOAD_URL,
+  botPermissions, botAbilityText, botCommandsFor, botLimitFor, serverBots, canSeeBotsPage, cleanBotName, botSetupCommands, newBots, BOT_PORTING_URL, BOT_DOWNLOAD_URL,
 } = require("../scripts/bots.js");
 
 const server = {
@@ -69,4 +69,30 @@ test("setup commands use a safe bot name and the invite", () => {
 test("new bots are the ones not seen when the sheet opened", () => {
   assert.deepEqual(newBots(["b-tidy"], server).map(b => b.member.id), ["b-dice"]);
   assert.deepEqual(newBots(["b-tidy", "b-dice"], server), []);
+});
+
+test("a bot's card says where it works and how that limit is kept", () => {
+  const limited = {
+    ...server,
+    channels: [{ id: "c-general", name: "general" }, { id: "c-games", name: "games" }],
+    bot_limits: [{ bot: "b-dice", channels: ["c-games", "c-gone"], kept: "keys", older_apps: 0, given_by: null }],
+  };
+  assert.deepEqual(botLimitFor(limited, "b-tidy"), { limited: false, channels: [], note: "", tone: "" });
+  const kept = botLimitFor(limited, "b-dice");
+  assert.deepEqual([kept.limited, kept.channels, kept.tone], [true, ["games"], "ok"]);
+  assert.match(kept.note, /^Kept by keys\. It cannot open any other channel\.$/);
+  assert.equal(serverBots(limited).find(b => b.member.id === "b-dice").limit.tone, "ok");
+
+  const one = botLimitFor({ ...limited, bot_limits: [{ ...limited.bot_limits[0], kept: "updating", older_apps: 1 }] }, "b-dice");
+  assert.equal(one.tone, "wait");
+  assert.match(one.note, /right now\. 1 member still uses an older Commy/);
+  const many = botLimitFor({ ...limited, bot_limits: [{ ...limited.bot_limits[0], kept: "updating", older_apps: 12 }] }, "b-dice");
+  assert.match(many.note, /12 members still use an older Commy/);
+
+  const held = botLimitFor({ ...limited, bot_limits: [{ ...limited.bot_limits[0], kept: "server-key", given_by: "ana" }] }, "b-dice");
+  assert.equal(held.tone, "warn");
+  assert.match(held.note, /^ana's older Commy app handed this bot the server key/);
+  assert.match(held.note, /once ana updates/);
+  const unknown = botLimitFor({ ...limited, bot_limits: [{ ...limited.bot_limits[0], kept: "server-key", given_by: null }] }, "b-dice");
+  assert.match(unknown.note, /once that member updates/);
 });

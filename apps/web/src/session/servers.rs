@@ -271,6 +271,16 @@ impl Session {
                 reply = made.map_or(Value::Null, |id| json!(id.to_string()));
                 vec![payload]
             }
+            "set_addon" => {
+                let (slug, on) = (args.slug.clone().ok_or("missing add-on")?, args.on.ok_or("missing choice")?);
+                vec![client().act(server, |state, me, _, _| commy_view::addon::set_addon(state, me.user, &slug, on))?]
+            }
+            "set_bot_scope" => {
+                let bot = parse::<UserId>(args.bot.as_ref(), "bot")?;
+                let channels = args.channel_ids.clone().unwrap_or_default().iter().map(|c| c.parse()).collect::<Result<Vec<ChannelId>, _>>().map_err(|_| "unknown channel".to_string())?;
+                let role = args.role_id.as_deref().map(str::parse::<RoleId>).transpose().map_err(|_| "unknown role".to_string())?;
+                vec![client().act(server, |state, me, _, _| commy_view::bot_scope::set_bot_scope(state, me.user, bot, &channels, role))?]
+            }
             "update_role" => {
                 let (role, form) = (role()?, role_form(&args));
                 vec![client().act(server, |state, me, _, _| roles::update_role(state, me.user, me.perms, role, form))?]

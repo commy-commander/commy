@@ -25,6 +25,7 @@ pub const MAX_QUEUE_TITLE_CHARS: usize = 120;
 pub const MAX_MEDIA_PROVIDER_CHARS: usize = 16;
 pub const MAX_MEDIA_KEY_CHARS: usize = 64;
 pub const PLEX_PROVIDER: &str = "plex";
+pub const MAX_MEDIA_SUBTITLE_CHARS: usize = 120;
 const CELL_EMPTY: u8 = 0;
 const CELL_O: u8 = 2;
 
@@ -141,6 +142,22 @@ pub struct MediaWatch {
     pub started_at: i64,
     #[serde(default, with = "crate::wire_layout::later::media_listen")]
     pub listen: bool,
+    #[serde(default, with = "crate::wire_layout::later::media_note")]
+    pub note: Option<MediaNote>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MediaNote {
+    pub subtitle: String,
+    pub join: Option<String>,
+}
+
+impl MediaNote {
+    fn fits_spotify(&self) -> bool {
+        self.subtitle.chars().count() <= MAX_MEDIA_SUBTITLE_CHARS
+            && !self.subtitle.chars().any(char::is_control)
+            && self.join.as_deref().is_none_or(crate::spotify::is_jam_link)
+    }
 }
 
 pub fn is_video_link(url: &str) -> bool {
@@ -214,17 +231,33 @@ impl MediaItem {
             && plain_media_key(&self.item, MAX_MEDIA_KEY_CHARS)
             && !self.title.trim().is_empty()
             && plain_title(&self.title)
+            && (!self.is_spotify() || crate::spotify::valid_item(&self.library, &self.item))
     }
 
     pub fn is_plex(&self) -> bool {
         self.provider == PLEX_PROVIDER
     }
+
+    pub fn is_spotify(&self) -> bool {
+        self.provider == crate::spotify::PROVIDER
+    }
 }
 
 impl MediaWatch {
     pub fn valid(&self) -> bool {
-        plain_run_id(&self.id) && self.media.valid()
+        plain_run_id(&self.id) && self.media.valid() && self.note_fits()
     }
+
+    fn note_fits(&self) -> bool {
+        if !self.media.is_spotify() {
+            return self.note.is_none();
+        }
+        self.listen && self.note.as_ref().is_none_or(MediaNote::fits_spotify)
+    }
+}
+
+fn provider_turned_on(state: &ServerState, watch: &MediaWatch) -> bool {
+    !watch.media.is_spotify() || crate::addon::is_on(&state.server, crate::spotify::ADDON)
 }
 
 impl ActivityKind {
@@ -530,7 +563,7 @@ pub fn admits_set(state: &ServerState, by: UserId, channel: ChannelId, activity:
 }
 
 pub fn admits_media_set(state: &ServerState, by: UserId, channel: ChannelId, watch: Option<&MediaWatch>) -> bool {
-    if !present(state, by, channel) || watch.is_some_and(|w| !media_fits_channel(state, channel, w)) {
+    if !present(state, by, channel) || watch.is_some_and(|w| !media_fits_channel(state, channel, w) || !provider_turned_on(state, w)) {
         return false;
     }
     match watch {
@@ -827,7 +860,7 @@ mod tests {
 
     fn plex(starter: UserId, item: &str) -> MediaWatch {
         let media = MediaItem { provider: PLEX_PROVIDER.into(), library: "5f2c9e1a7b".into(), item: item.into(), title: "Night Train".into() };
-        MediaWatch { id: "run-3".into(), media, starter, started_at: 1_000, listen: false }
+        MediaWatch { id: "run-3".into(), media, starter, started_at: 1_000, listen: false, note: None }
     }
 
     #[test]
@@ -849,6 +882,64 @@ mod tests {
         assert!(!with(|m| m.title = "line\nbreak".into()));
         assert!(with(|m| m.provider = "jellyfin".into()));
         assert!(!MediaWatch { id: "run 3".into(), ..plex(user, "4512") }.valid());
+    }
+
+    const SPOTIFY_ALBUM: &str = "4hT2abcdefghijklmnopqR";
+
+    fn spotify(starter: UserId, join: Option<&str>) -> MediaWatch {
+        let media = MediaItem { provider: crate::spotify::PROVIDER.into(), library: "album".into(), item: SPOTIFY_ALBUM.into(), title: "Night Swim".into() };
+        let note = Some(MediaNote { subtitle: "Paper Comets".into(), join: join.map(str::to_string) });
+        MediaWatch { id: "run-4".into(), media, starter, started_at: 1_000, listen: true, note }
+    }
+
+    #[test]
+    fn a_spotify_share_names_a_real_item_and_maybe_a_jam() {
+        let user = UserId::new();
+        assert!(spotify(user, None).valid());
+        assert!(spotify(user, Some("https://spotify.link/jT8kQ4aB")).valid());
+        assert!(!spotify(user, Some("https://evil.example/jam")).valid(), "only a Spotify Jam link joins");
+        assert!(!MediaWatch { listen: false, ..spotify(user, None) }.valid(), "Spotify is for listening");
+        let mut artist = spotify(user, None);
+        artist.media.library = "artist".into();
+        assert!(!artist.valid());
+        let mut short = spotify(user, None);
+        short.media.item = "abc".into();
+        assert!(!short.valid());
+        let mut long = spotify(user, None);
+        long.note = Some(MediaNote { subtitle: "x".repeat(MAX_MEDIA_SUBTITLE_CHARS + 1), join: None });
+        assert!(!long.valid());
+        assert!(!MediaWatch { note: Some(MediaNote::default()), ..plex(user, "1") }.valid(), "only Spotify shares carry a note");
+    }
+
+    #[test]
+    fn a_spotify_share_starts_only_where_the_add_on_is_on_and_ends_when_it_goes_off() {
+        let (mut state, _, _) = fixture();
+        state.server.activities_enabled = true;
+        let sid = state.server.id;
+        let voice = state.server.channels.iter().find(|c| c.kind == crate::server::ChannelKind::Voice).map(|c| c.id).unwrap();
+        let user = join(&mut state, "user");
+        enter_voice(&mut state, user, voice);
+        let share = spotify(user, Some("https://spotify.link/jT8kQ4aB"));
+        assert!(!admits_media_set(&state, user, voice, Some(&share)), "the add-on is off");
+        state.server.addons.insert(crate::spotify::ADDON.into());
+        assert!(admits_media_set(&state, user, voice, Some(&share)));
+        let start = ServerEvent::MediaWatchSet { server: sid, channel: voice, watch: Some(share.clone()), by: user };
+        assert_eq!(state.apply(start), Ok(true));
+        let queued = QueueChange::Add { source: WatchSource::media_stand_in(), title: "Night Swim".into(), media: Some(share.media.clone()) };
+        assert!(!admits_queue(&state, user, voice, &queued), "the queue lives in the Jam");
+        assert_eq!(state.apply(ServerEvent::AddonSet { server: sid, addon: crate::spotify::ADDON.into(), on: false }), Ok(true));
+        assert!(state.media_watches.get(&voice).is_none(), "turning it off ends the share");
+    }
+
+    #[test]
+    fn older_apps_read_a_spotify_share_without_its_note() {
+        let user = UserId::new();
+        let share = spotify(user, Some("https://spotify.link/jT8kQ4aB"));
+        let bytes = crate::wire_layout::encode(&share).unwrap();
+        assert_eq!(crate::wire_layout::decode::<MediaWatch>(&bytes).unwrap(), share);
+        let older: MediaWatch = crate::wire_layout::read_as_first_layout(&bytes).unwrap();
+        assert_eq!(older.note, None);
+        assert_eq!(older.media, share.media);
     }
 
     #[test]

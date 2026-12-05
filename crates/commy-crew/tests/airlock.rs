@@ -148,6 +148,9 @@ fn bans_for_a_while_keep_a_case_and_go_to_the_log() {
     let listed = room.by(moderator, "cases", &[("member", member.to_string())]);
     assert!(replies(&listed)[0].starts_with("Latest cases for loud:\nCase 1 · Ban"));
     assert_eq!(room.airlock.book().latest_for(server, member, 10).len(), 2);
+
+    commy_bot::Handler::forget(&mut room.airlock, server);
+    assert!(room.airlock.book().server(server).is_none(), "forgetting a server drops its cases and its log channel");
 }
 
 #[test]

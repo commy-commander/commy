@@ -110,7 +110,7 @@
         <button class="rail-btn rail-add rail-discover" id="discover-btn" title="Discover Servers" data-i18n-title="nav.discover" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19zM12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
         </button>
-        <button class="rail-btn rail-add rail-discover rail-store" id="store-btn" title="Bot Store" data-i18n-title="store.title" aria-pressed="false">
+        <button class="rail-btn rail-add rail-discover rail-store" id="store-btn" title="Store" data-i18n-title="store.title" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zm-2 10H6V7h12v12zm-9-6c-.83 0-1.5-.67-1.5-1.5S8.17 10 9 10s1.5.67 1.5 1.5S9.83 13 9 13zm7.5-1.5c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5zM8 15h8v2H8v-2z"/></svg>
         </button>
         <button class="rail-btn rail-add rail-discover rail-activities hidden" id="rail-activities-btn" title="Activities" data-i18n-title="ui.activities"></button>
@@ -405,6 +405,20 @@
             <div class="activity-screen" id="activity-screen">
               <video id="activity-video" playsinline preload="metadata"></video>
               <div class="activity-youtube hidden" id="activity-youtube"></div>
+              <div class="activity-spotify hidden" id="activity-spotify">
+                <span class="spotify-art" id="activity-spotify-art"></span>
+                <div class="spotify-text">
+                  <div class="spotify-kind" id="activity-spotify-kind"></div>
+                  <h3 class="spotify-title" id="activity-spotify-title"></h3>
+                  <div class="spotify-by" id="activity-spotify-by"></div>
+                  <div class="spotify-keys">
+                    <button class="spotify-key go hidden" id="activity-spotify-join" type="button"><span data-i18n="ui.join-the-jam">Join the Jam</span></button>
+                    <button class="spotify-key" id="activity-spotify-open" type="button"><span data-i18n="ui.open-in-spotify">Open in Spotify</span></button>
+                  </div>
+                  <div class="spotify-note" id="activity-spotify-note"></div>
+                  <button class="btn-link spotify-cover-key hidden" id="activity-spotify-cover" type="button" data-i18n="ui.show-the-cover">Show the cover (loads it from Spotify)</button>
+                </div>
+              </div>
               <div class="watch-thin" id="watch-thin" aria-hidden="true"><i></i></div>
               <div class="watch-tools hidden" id="watch-tools">
                 <div class="wt-row wt-top">
@@ -935,6 +949,28 @@
             </div>
             <button class="activity-plex-wide hidden" id="activity-plex-wide" type="button" title="Bigger view" aria-label="Bigger view" aria-pressed="false" data-i18n-title="ui.bigger-view" data-i18n-aria-label="ui.bigger-view"></button>
           </div>
+          <div class="activity-watch-tabs activity-listen-tabs hidden" id="activity-listen-tabs" role="tablist" aria-label="Listen from" data-i18n-aria-label="ui.listen-from">
+            <button class="activity-watch-tab" id="activity-listen-tab-links" type="button" role="tab" data-listen="links" aria-selected="true" data-i18n="ui.links-and-files">Links and files</button>
+            <button class="activity-watch-tab" id="activity-listen-tab-spotify" type="button" role="tab" data-listen="spotify" aria-selected="false" data-i18n="ui.spotify">Spotify</button>
+          </div>
+          <div class="activity-spotify-setup hidden" id="activity-spotify-setup">
+            <label class="field-label"><span data-i18n="ui.spotify-link">Spotify link</span>
+              <input id="activity-spotify-link" type="text" placeholder="A Spotify song, album or playlist link" data-i18n-placeholder="ui.a-spotify-song-album-or-playlist-link" spellcheck="false" autocomplete="off" />
+            </label>
+            <div class="spotify-pick hidden" id="activity-spotify-pick">
+              <span class="spotify-pick-art" id="activity-spotify-pick-art" aria-hidden="true"></span>
+              <span class="spotify-pick-text">
+                <span class="spotify-pick-title" id="activity-spotify-pick-title"></span>
+                <span class="spotify-pick-sub" id="activity-spotify-pick-sub"></span>
+              </span>
+              <button class="spotify-pick-clear" id="activity-spotify-clear" type="button" title="Clear" aria-label="Clear" data-i18n-title="ui.clear" data-i18n-aria-label="ui.clear"></button>
+            </div>
+            <label class="field-label"><span data-i18n="ui.your-jam-link-optional">Your Jam link (optional)</span>
+              <input id="activity-spotify-jam" type="text" placeholder="A link from Start a Jam, then Share" data-i18n-placeholder="ui.a-link-from-start-a-jam-then-share" spellcheck="false" autocomplete="off" />
+            </label>
+            <div class="setting-sub" data-i18n="ui.spotify-jam-help">In Spotify, tap Start a Jam, then Share, and paste the link here. Everyone who joins hears the same song at the same time and can add songs.</div>
+            <div class="setting-sub" data-i18n="ui.spotify-plays-in-each-app">Music plays in each person's own Spotify app. The picture and title come from Spotify.</div>
+          </div>
           <label class="field-label" id="activity-link-field"><span id="activity-link-label" data-i18n="ui.video-link">Video link</span>
             <input id="activity-link-input" type="text" placeholder="A YouTube link, or https://… ending in .mp4, .webm or .ogg" data-i18n-placeholder="ui.a-youtube-link-or-https-ending-in-mp4" spellcheck="false" autocomplete="off" />
           </label>
@@ -1101,9 +1137,10 @@
     </div>
 
     <div class="modal modal-wide modal-store hidden" id="modal-bot-store" role="dialog" aria-labelledby="store-title">
+      <button class="icon-btn" id="store-close" type="button" title="Close" aria-label="Close" data-i18n-title="settings.close" data-i18n-aria-label="settings.close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
       <div class="store-pane" id="store-list">
-        <h2 id="store-title" data-i18n="store.title">Bot Store</h2>
-        <p class="store-sub" id="store-sub" data-i18n="store.sub">Bots made by Commy. Pick one, choose a server you manage, and it joins with an invite like any member.</p>
+        <h2 id="store-title" data-i18n="store.title">Store</h2>
+        <p class="store-sub" id="store-sub" data-i18n="store.sub">Made by Commy. Pick one, choose a server you manage, and add it.</p>
         <div class="discover-chips store-chips" id="store-chips" role="group" aria-label="Category" data-i18n-aria-label="ui.category"></div>
         <div class="store-grid" id="store-grid"></div>
         <div class="store-own">
@@ -1118,7 +1155,7 @@
         </div>
       </div>
       <div class="store-pane hidden" id="store-detail">
-        <button class="btn-link store-back" id="store-back" type="button" data-i18n="store.all-bots">All bots</button>
+        <button class="btn-link store-back" id="store-back" type="button" data-i18n="store.all-bots">Back to the Store</button>
         <div class="store-head">
           <div class="store-badge" id="store-detail-badge" aria-hidden="true"></div>
           <div>
@@ -1132,7 +1169,7 @@
           <div class="bot-card-commands store-commands" id="store-detail-commands"></div>
         </div>
         <div class="store-section" id="store-detail-needs-box">
-          <div class="store-label" data-i18n="store.needs">Role it needs</div>
+          <div class="store-label" id="store-detail-needs-label" data-i18n="store.needs">Role it needs</div>
           <div class="setting-sub" id="store-detail-needs"></div>
         </div>
         <div class="store-section hidden" id="store-maker-box">
@@ -1144,7 +1181,7 @@
           <label class="field-label"><span data-i18n="store.server">Server</span>
             <select id="store-server" class="compact-select"></select>
           </label>
-          <div class="setting-sub hidden" id="store-no-servers" data-i18n="store.no-servers">You don't manage any servers yet. Adding a bot needs Manage Server.</div>
+          <div class="setting-sub hidden" id="store-no-servers" data-i18n="store.no-servers">None of your servers let you add bots yet. Adding a bot needs Add Bots or Manage Server.</div>
           <div class="store-label" id="store-who-runs" data-i18n="store.who-runs">Who runs it</div>
           <div class="setting-sub hidden" id="store-listed-runs" data-i18n="store.listed-runs">Its maker keeps it online on their own computers. Read its privacy page to see what it keeps.</div>
           <div class="store-runs" id="store-runs" role="radiogroup" aria-label="Who runs it" data-i18n-aria-label="store.who-runs">
@@ -1157,10 +1194,52 @@
               <span><span class="store-run-title" data-i18n="store.self-runs">I run it myself</span><span class="setting-sub" data-i18n="store.self-runs-sub">Run it on a computer of yours that stays on, such as a PC, a home server or a small VPS.</span></span>
             </label>
           </div>
+          <div class="store-where hidden" id="store-where">
+            <div class="store-label" data-i18n="store.where">Where it works</div>
+            <div class="store-runs" role="radiogroup" aria-label="Where it works" data-i18n-aria-label="store.where">
+              <label class="store-run">
+                <input type="radio" name="store-where" id="store-where-all" value="all" checked />
+                <span><span class="store-run-title" data-i18n="store.where-all">Every channel</span><span class="setting-sub" data-i18n="store.where-all-sub">It sees the channels everyone can see.</span></span>
+              </label>
+              <label class="store-run">
+                <input type="radio" name="store-where" id="store-where-some" value="some" />
+                <span><span class="store-run-title" data-i18n="store.where-some">Only channels I pick</span><span class="setting-sub" data-i18n="store.where-some-sub">It works only in those channels.</span></span>
+              </label>
+            </div>
+            <div class="store-channels hidden" id="store-channels" role="group" aria-label="Channels it can use" data-i18n-aria-label="store.where-channels"></div>
+            <div class="setting-sub hidden" id="store-role-note"></div>
+          </div>
+          <div class="store-label" id="store-facts-label" data-i18n="store.facts-title">What it can see and keep</div>
+          <ul class="store-facts" id="store-facts" aria-labelledby="store-facts-label"></ul>
           <div class="store-result hidden" id="store-result"></div>
+          <div class="store-join hidden" id="store-join" role="status" aria-live="polite">
+            <div class="store-join-head">
+              <div class="store-badge store-join-badge" id="store-join-badge" aria-hidden="true"></div>
+              <div class="store-join-title" id="store-join-title"></div>
+            </div>
+            <ol class="store-join-steps" id="store-join-steps"></ol>
+            <div class="setting-sub" id="store-join-note"></div>
+            <div class="store-join-actions">
+              <button class="btn-primary hidden" id="store-join-retry" type="button" data-i18n="store.try-again">Try again</button>
+              <button class="btn-secondary" id="store-join-settings" type="button" data-i18n="store.bot-settings">Bot settings</button>
+              <button class="btn-primary" id="store-join-go" type="button" data-i18n="store.go-to-server">Go to server</button>
+            </div>
+          </div>
           <div class="bot-commands hidden" id="store-self-commands"></div>
           <div class="modal-actions">
             <button class="btn-primary" id="store-add-btn" data-i18n="store.add">Add to server</button>
+          </div>
+        </div>
+        <div class="store-section store-add hidden" id="store-addon">
+          <div class="store-label" data-i18n="store.addon-title">Turn it on for a server</div>
+          <label class="field-label"><span data-i18n="store.server">Server</span>
+            <select id="store-addon-server" class="compact-select"></select>
+          </label>
+          <div class="setting-sub hidden" id="store-addon-no-servers" data-i18n="store.addon-no-servers">None of your servers let you change add-ons yet. That needs Add Bots or Manage Server.</div>
+          <div class="setting-sub" data-i18n="store.addon-note">Nothing joins your server. Turning it on adds this for everyone here, and you can turn it off again at any time.</div>
+          <div class="store-result hidden" id="store-addon-result" role="status" aria-live="polite"></div>
+          <div class="modal-actions">
+            <button class="btn-primary" id="store-addon-btn" type="button" data-i18n="store.addon-turn-on">Turn on</button>
           </div>
         </div>
         <div class="store-section store-report hidden" id="store-report">
@@ -3907,7 +3986,7 @@
           <div class="setting-sub expr-intro" data-i18n="ui.bots-are-members-that-run-on-their-own">Bots are members that run on their own, on a computer or server someone keeps online. They join with an invite like anyone else, wear a BOT badge, and can only do what their roles allow.</div>
           <div class="bots-actions">
             <button class="btn-primary" id="bots-add" data-i18n="ui.add-a-bot">Add a Bot</button>
-            <button class="btn-secondary" id="bots-store" data-i18n="store.browse">Browse the Bot Store</button>
+            <button class="btn-secondary" id="bots-store" data-i18n="store.browse">Browse the Store</button>
             <button class="btn-link" id="bots-guide" data-i18n="ui.bot-guide-2">Bot guide</button>
           </div>
           <h2 class="settings-subhead" id="bots-count" data-i18n="ui.installed">Installed</h2>

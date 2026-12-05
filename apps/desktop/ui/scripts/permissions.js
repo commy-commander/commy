@@ -9,6 +9,7 @@ const PERMISSION_HINTS = {
   get manage_events() { return t("ui.edit-or-delete-any-scheduled-event"); },
   get view_audit_log() { return t("ui.read-who-changed-what-in-the-server"); },
   get manage_file_storage() { return t("ui.turn-file-backup-on-or-off-and-keep-its"); },
+  get add_bots() { return t("ui.add-bots-hint"); },
   get manage_messages() { return t("ui.delete-or-pin-anyone-s-messages-and-tend"); },
   get pin_messages() { return t("ui.pin-and-unpin-messages-in-channels-they"); },
   get attach_files() { return t("ui.upload-files-and-images-and-paste"); },

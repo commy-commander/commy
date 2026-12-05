@@ -10,6 +10,10 @@ check bans and role changes against its roles; message removal is not yet
 checked by other members (any member's signed removal is honored today), so
 keep the data folder as private as an account password.
 
+New here? Start with [Build for Commy](../../docs/developers/README.md): a
+first bot in ten minutes, a worked example for each common job, and the rules
+for bots in the Store. This page is the full reference.
+
 Out of the box it enforces the server's **Auto Moderation** rules
 (Server Settings > Auto Moderation). Auto moderation already hides messages
 that break the rules from members; the bot removes them for everyone, can post
@@ -31,6 +35,34 @@ removals. On top of that:
 Commy does not host bots. A bot is online only while the computer running it
 is, so run it on a machine that stays on: your own PC, a home server or a small
 VPS. It needs no open ports; it connects out like the desktop app.
+
+Start it with `--sync` and it also saves to and reads from the sync service,
+as the apps do. Then it joins a server while nobody there is online, members
+who were away see what it posted, and after a restart it answers what it
+missed. Without `--sync` it only reaches members who are online at the same
+time. What it saves is sealed with the server's keys, so the sync service
+cannot read it.
+
+A bot that was limited to some channels in the Store is held to them by keys.
+It is never given the server's key. Members' apps hand it one key for the
+server's settings and one for each channel in its limit, and the Store invite
+carries the same keys so it can start while nobody is online. With those it
+follows and writes only its own channels on the sync service. It still sees
+member names, roles and channel names, because those are in the settings.
+
+What this means for a bot you build on this kit:
+
+- A limited bot needs `--sync`. Sending straight to members' devices is
+  locked with the server's key, which it does not hold.
+- You change nothing in your code. `commy-bot` picks up the keys, moves to new
+  ones when the server's key changes, and handlers only ever see messages from
+  the bot's channels.
+- If the bot is off while the server's key changes twice, or for more than two
+  weeks, it can no longer find its new keys. Add it again from the Store.
+- Until every member has updated Commy, an older app can still hand a limited
+  bot the server's key. Server settings, Bots shows whether a bot's limit is
+  kept by keys right now. Once the member updates, the key is changed and the
+  bot is back to its own channels.
 
 ## Set up
 
@@ -75,9 +107,16 @@ The binary is `target/release/commy-bot` (`commy-bot.exe` on Windows).
    commy-bot run --log-channel mod-log --ban-after 3
    ```
 
-   The first time, it waits until the server owner's app is online, because it
-   only trusts a copy of the server signed by the owner. After that it
+   The bot only trusts a copy of the server signed by the owner. With `--sync`
+   it takes that copy from the sync service, so it joins at once. Without it,
+   the first start waits until the owner's app is online. After that it
    remembers the server.
+
+   A server with **Ask to join** on does not let a bot in from an invite.
+   Adding the bot from the Store lets it in, when the person adding it is
+   someone who lets new people in. A bot you start yourself cannot join such
+   a server yet. Turning Ask to join off while it joins works, but people who
+   are waiting then have to ask again.
 
 4. **Give it a role.** In Server Settings > Roles, create a role with
    **Manage Messages** (and **Ban Members** if you use `--ban-after`), and assign
@@ -105,7 +144,8 @@ keep it running for the picture to load. `commy-bot avatar --clear` removes it.
 | `--ban-after COUNT` | Bans a member after COUNT removed messages within an hour. Needs Ban Members. Moderators and the owner are never banned. |
 | `--bridge [PORT]` | Lets bot code connect on 127.0.0.1 (port 47620 unless given). Only programs on the same machine that know the token can connect. |
 | `--webhooks [ADDRESS]` | Accepts webhook posts on 127.0.0.1:47621, or on the port or address given. |
-| `--installs [ADDRESS]` | Answers bot store installs on 127.0.0.1:47622, or on the port or address given. See [List it in the bot store](#list-it-in-the-bot-store). |
+| `--sync ADDRESS` | The sync service to save to and read from, such as `commy.chat`. Defaults to `$COMMY_SYNC_URL`. A server that picked its own sync host is read from that host instead. |
+| `--installs [ADDRESS]` | Answers Store installs on 127.0.0.1:47622, or on the port or address given. See [List it in the Store](#list-it-in-the-store). |
 
 `COMMY_RELAY_URLS` picks relays the same way as the desktop app.
 
@@ -153,8 +193,8 @@ talks to it over the bridge, a newline-delimited JSON connection on 127.0.0.1.
    ```
 
    Other languages speak the protocol directly; see [The bridge protocol](#the-bridge-protocol).
-   Rust code can skip the bridge: implement `commy_bot::Handler` (or pass a
-   closure) and add it with `Bot::with`.
+   Rust code can skip the bridge: write a function or implement
+   `commy_bot::Handler`, and run it with `commy_bot::start(handler)`.
 
 3. Give the bot the roles its actions need: Send Messages to post, Manage
    Messages to delete other people's messages, Kick Members, Ban Members,
@@ -298,6 +338,11 @@ on, use `Act::Post { id: ctx.message_id(), .. }` and remember the id. The bot
 keeps one day of messages; a handler that returns ids from `Handler::keeps`
 keeps those messages longer, so it can still edit them and see reactions.
 
+When the bot leaves a server or is removed from it, the bot deletes its copy
+of that server at once and calls `Handler::forget(server)`. If your handler
+saves anything of its own for a server, such as scores or settings, delete it
+there, or keep it only for a set time that your listing states.
+
 ## Voice
 
 A Rust handler can take a seat in a voice channel and play audio to everyone
@@ -349,9 +394,9 @@ working at once. Webhooks listen on 127.0.0.1 only unless you pass an address.
 For a service on the internet to reach one, put the port behind a reverse proxy
 with HTTPS on the machine that runs the bot, and treat each URL like a password.
 
-## List it in the bot store
+## List it in the Store
 
-The bot store in the apps can list your bot next to Commy's own. When a server
+The Store in the apps can list your bot next to Commy's own. When a server
 owner picks **Add**, the account server asks your bot to join their server.
 Your bot keeps running on your computer as before.
 
@@ -366,13 +411,15 @@ Your bot keeps running on your computer as before.
    | Request | Answer |
    |---|---|
    | `GET /healthz` | `{"ok": true}` |
-   | `GET /bots` | The bot's name and member id |
-   | `POST /install` | Takes a signed install request and an invite, and joins that server |
+   | `GET /bots` | The bot's name, member id and public key |
+   | `POST /install` | Takes a locked install request, and joins the server it names |
 
-   The bot checks that the request is signed by someone in that server who
-   may add bots. If not, it leaves again. It takes 30 installs a minute at most.
+   The app of the person adding the bot locks the invite with the bot's
+   public key, so nothing that passes the request on can read it. The bot
+   checks that the request is signed by someone in that server who may add
+   bots. If not, it leaves again. It takes 30 installs a minute at most.
 
-2. **Serve it over HTTPS.** The store only calls an `https://` address with no
+2. **Serve it over HTTPS.** The Store only calls an `https://` address with no
    port, so put the bot behind a reverse proxy on the same machine. With Caddy:
 
    ```
@@ -389,14 +436,16 @@ Your bot keeps running on your computer as before.
 3. **Add the listing.** Sign in on the account server's website and open
    **/bots/developer**. Fill in the bot's name exactly as `commy-bot init` set
    it, a description, its commands, the install address, a support contact
-   and a privacy page that says what the bot keeps. Add a square PNG or JPEG
-   picture if you like.
+   and a privacy page that says what the bot keeps. Also say in one or two
+   plain sentences what the bot keeps and for how long, or that it keeps
+   nothing. The Store shows those words on the bot's page before someone adds
+   it, next to who runs the bot. Add a square PNG or JPEG picture if you like.
 
 4. **Send it for review.** **Check and send for review** checks that the
    address answers, that `/bots` lists a bot with that name, and that the
    support and privacy links work. A person then reviews the listing, and you
    get an email with the result. Each later change is reviewed again, and the
-   store keeps showing the last approved version until then.
+   Store keeps showing the last approved version until then.
 
-People can report a listed bot from the store. A reviewer can then take it out
-of the store, and you get an email with the reviewer's note if they left one.
+People can report a listed bot from the Store. A reviewer can then take it out
+of the Store, and you get an email with the reviewer's note if they left one.

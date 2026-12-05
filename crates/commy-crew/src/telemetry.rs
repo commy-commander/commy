@@ -152,6 +152,10 @@ impl Handler for Telemetry {
     fn keeps(&self, server: ServerId) -> Vec<MessageId> {
         self.card(server).map(|c| c.message).into_iter().collect()
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.stations.forget(server);
+    }
 }
 
 pub fn commands() -> Vec<BotCommand> {

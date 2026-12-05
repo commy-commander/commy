@@ -209,6 +209,10 @@ impl Handler for Altitude {
     fn tidy(&mut self, _now: DateTime<Utc>) {
         self.flights.save();
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.flights.forget(server);
+    }
 }
 
 pub fn commands() -> Vec<BotCommand> {

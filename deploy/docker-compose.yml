@@ -197,6 +197,7 @@ services:
     restart: unless-stopped
     environment:
       COMMY_RELAY_URLS: ${COMMY_RELAY_URLS:-}
+      COMMY_SYNC_URL: ${CREW_SYNC_URL:-ws://sync:3002/sync}
       RUST_LOG: ${CREW_LOG:-commy_crew=info,commy_bot=info,warn}
     volumes:
       - crewdata:/data

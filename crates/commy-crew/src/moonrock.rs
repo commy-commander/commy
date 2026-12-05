@@ -193,6 +193,10 @@ impl Handler for Moonrock {
             _ => Vec::new(),
         }
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.banks.forget(server);
+    }
 }
 
 pub fn commands() -> Vec<BotCommand> {

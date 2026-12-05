@@ -197,6 +197,10 @@ impl Handler for Patches {
     fn keeps(&self, server: ServerId) -> Vec<MessageId> {
         self.locker(server).and_then(|l| l.board).map(|b| b.message).into_iter().collect()
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.lockers.forget(server);
+    }
 }
 
 fn lines(ctx: &Ctx, patches: &[Patch]) -> String {

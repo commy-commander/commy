@@ -456,3 +456,43 @@ fn a_bot_keeps_one_picture_in_its_folder_and_members_see_it() {
     assert_eq!(seen.avatar.as_deref(), Some("blob:abc123"));
     assert_eq!(seen.node.as_deref(), Some("0f".repeat(32).as_str()));
 }
+
+#[test]
+fn a_server_the_bot_was_removed_from_leaves_nothing_in_its_data_folder() {
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            match entry.path() {
+                path if path.is_dir() => files(&path, out),
+                path => out.push(path),
+            }
+        }
+    }
+    let listed = |dir: &std::path::Path| {
+        let mut out = Vec::new();
+        files(dir, &mut out);
+        out.sort();
+        out
+    };
+    let dir = std::env::temp_dir().join(format!("commy-bot-removed-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    data.create_profile("Tidy").unwrap();
+    data.identity().unwrap();
+    data.node_secret().unwrap();
+    let before = listed(&dir);
+
+    let (mut state, channel, owner) = fixture();
+    let message = post(&state, channel, owner, "said while the bot was a member");
+    state.apply(ServerEvent::MessageCreate { message: message.clone() }).unwrap();
+    let ticket = ticket(&state, owner);
+    data.save_server(&ticket, Some(&state)).unwrap();
+    let saved = data.servers().unwrap();
+    assert!(saved[0].1.as_ref().unwrap().messages(channel).iter().any(|m| m.id == message.id), "the bot's copy holds the message");
+    assert!(listed(&dir).len() > before.len());
+
+    data.remove_server(ticket.server_id).unwrap();
+    assert!(!data.has_server(ticket.server_id));
+    assert!(data.servers().unwrap().is_empty());
+    assert_eq!(listed(&dir), before, "only the bot's own name and keys are left");
+    data.remove_server(ticket.server_id).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}

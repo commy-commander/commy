@@ -272,6 +272,11 @@ impl Handler for Holo {
         let since = now - Duration::hours(commy_bot::KEEP_HOURS);
         self.spoken.retain(|_, (_, at)| *at >= since);
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.casts.forget(server);
+        self.waiting.retain(|w| w.server != server);
+    }
 }
 
 pub fn commands() -> Vec<BotCommand> {

@@ -214,6 +214,10 @@ later_fields! {
     activity_quiz = 21,
     call_quiz = 22,
     queue_media = 23,
+    server_bot_scopes = 24,
+    server_addons = 27,
+    snapshot_bot_keys = 28,
+    media_note = 29,
 }
 
 pub fn last_key() -> u16 {

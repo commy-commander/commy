@@ -1,3 +1,4 @@
+use commy_core::bot_keys;
 use commy_core::channel_key::{self, ChannelSecret, DriveField, KeyId, KeyScope, Keyring};
 use commy_core::day_keys::{self, DayKeyring};
 use commy_core::day_chain;
@@ -299,6 +300,30 @@ impl KeyHolder {
         }
     }
 
+    pub fn bot_keys_owed(&self, state: &ServerState, lanes: &impl bot_keys::LaneSecrets) -> bool {
+        let Some((me, identity)) = &self.me else { return false };
+        if !bot_keys::has_limited_bots(&state.server) {
+            return false;
+        }
+        let ring = Keyring::unlock_community(state, *me, identity);
+        !bot_keys::owed(state, *me, &ring, &self.day_ring(state), lanes, chrono::Utc::now().timestamp_millis()).is_empty()
+    }
+
+    pub fn bot_key_events(&self, state: &ServerState, lanes: &impl bot_keys::LaneSecrets) -> Vec<ServerEvent> {
+        let Some((me, identity)) = &self.me else { return Vec::new() };
+        if !bot_keys::has_limited_bots(&state.server) {
+            return Vec::new();
+        }
+        let ring = Keyring::unlock_community(state, *me, identity);
+        bot_keys::bot_key_events(state, *me, &ring, &self.day_ring(state), lanes, chrono::Utc::now().timestamp_millis())
+    }
+
+    pub fn arrival_keys(&self, state: &ServerState, bot: UserId, lanes: &impl bot_keys::LaneSecrets) -> Vec<bot_keys::Owed> {
+        let Some((me, identity)) = &self.me else { return Vec::new() };
+        let ring = Keyring::unlock_community(state, *me, identity);
+        bot_keys::keys_for_arrival(state, bot, &ring, &self.day_ring(state), lanes, chrono::Utc::now().timestamp_millis())
+    }
+
     pub fn rotation_events(&self, state: &ServerState, scope: KeyScope) -> Vec<ServerEvent> {
         let Some((me, identity)) = &self.me else { return Vec::new() };
         let mut ring = Keyring::unlock_scope(state, scope, *me, identity);
@@ -401,6 +426,69 @@ mod tests {
         let mut elsewhere = Message::new(plain.server.channels[0].id, owner, "hello");
         keys.seal_outgoing(&plain, &mut elsewhere).unwrap();
         assert_eq!(elsewhere.content, "hello");
+    }
+
+    struct Lanes;
+
+    impl bot_keys::LaneSecrets for Lanes {
+        fn lane(&self, epoch: &ChannelSecret, lane: Option<ChannelId>) -> [u8; 32] {
+            let mut out = *epoch.bytes();
+            out[0] ^= u8::from(lane.is_some());
+            out
+        }
+
+        fn day_lane(&self, addressing: &ChannelSecret, _: ChannelId) -> [u8; 32] {
+            *addressing.bytes()
+        }
+
+        fn day_entry(&self, step: &commy_core::day_chain::DayStep, _: ChannelId) -> [u8; 32] {
+            *step.key_bytes()
+        }
+    }
+
+    #[test]
+    fn a_member_hands_a_limited_bot_its_channel_keys_and_then_has_nothing_left_to_do() {
+        let identity = Identity::generate();
+        let mut profile = UserProfile::new("owner");
+        profile.identity = Some(identity.public());
+        let owner = profile.id;
+        let mut state = ServerState::new(Server::new("s", owner));
+        state.profiles.insert(owner, profile);
+        let general = state.server.channels[0].id;
+        let server = state.server.id;
+        let holder = KeyHolder::as_user(owner, identity);
+        let settle = |state: &mut ServerState| {
+            for _ in 0..8 {
+                for event in holder.scope_events(state, KeyScope::Community) {
+                    state.apply(event).unwrap();
+                }
+            }
+        };
+        settle(&mut state);
+        assert!(!holder.bot_keys_owed(&state, &Lanes) && holder.bot_key_events(&state, &Lanes).is_empty(), "no limited bot, no work");
+
+        let bot_identity = Identity::generate();
+        let mut bot = UserProfile::new("orbit");
+        bot.identity = Some(bot_identity.public());
+        let scope = commy_core::bot_scope::BotScope { channels: vec![general], role: None };
+        state.apply(ServerEvent::BotScopeSet { server, bot: bot.id, scope: Some(scope) }).unwrap();
+        let arriving = holder.arrival_keys(&state, bot.id, &Lanes);
+        assert_eq!(arriving.iter().map(|owed| owed.lane).collect::<Vec<_>>(), vec![None, Some(general), Some(general)], "the settings lane, the channel, and the channel's days");
+        assert!(holder.arrival_keys(&state, owner, &Lanes).is_empty());
+        state.apply(ServerEvent::MemberJoin { server, profile: bot.clone() }).unwrap();
+        settle(&mut state);
+        assert!(state.community_keys().grant_for(bot.id).is_none() && state.day_chain().grant_for(bot.id).is_none());
+
+        assert!(holder.bot_keys_owed(&state, &Lanes));
+        let grants = holder.bot_key_events(&state, &Lanes);
+        assert_eq!(grants.len(), 3);
+        for event in grants {
+            state.apply(event).unwrap();
+        }
+        assert!(!holder.bot_keys_owed(&state, &Lanes) && holder.bot_key_events(&state, &Lanes).is_empty());
+        let held = state.bot_keys().get(bot.id, Some(general), false).unwrap();
+        assert_eq!(held.open(server, bot.id, Some(general), &bot_identity).map(|keys| keys.stream), arriving.get(1).map(|owed| owed.keys.stream));
+        assert!(!KeyHolder::new(None).bot_keys_owed(&state, &Lanes));
     }
 
     #[test]

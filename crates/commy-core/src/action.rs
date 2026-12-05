@@ -172,11 +172,14 @@ pub fn subject(event: &ServerEvent) -> Option<String> {
         E::UploadLimitSet { .. } => "upload_limit".into(),
         E::TtsAllowed { .. } => "tts".into(),
         E::FileStoreSet { .. } => "file_store".into(),
+        E::BotScopeSet { bot, .. } => crate::bot_keys::scope_subject(*bot),
+        E::BotKeyGrant { bot, lane, grant, .. } => crate::bot_keys::subject(*bot, *lane, grant.days.is_some()),
+        E::AddonSet { addon, .. } => format!("addon:{addon}"),
         E::GifKeySet { .. } => "gif_key".into(),
         E::GameDbSet { .. } => "game_db".into(),
         E::SyncHostSet { .. } => "sync_host".into(),
         E::HomesBlocked { .. } => "blocked_homes".into(),
-        E::DayKeysReady { user, .. } => format!("day_keys_ready:{user}"),
+        E::DayKeysReady { user, .. } => crate::day_chain::ready_subject(*user),
         E::DayKeysSet { .. } => "day_keys".into(),
         E::DayEpochAdd { epoch, .. } => format!("day.epoch:{}", epoch.id.to_hex()),
         E::DayKeyGrant { user, .. } => crate::day_keys::grant_subject(*user),
@@ -251,8 +254,8 @@ pub fn settles_authority(subject: &str) -> bool {
 }
 
 pub fn snapshot_omits(subject: &str) -> bool {
-    const OMITTED: [&str; 21] = [
-        "emoji:", "sticker:", "emoticon:", "sound:", "event:", "pin:", "bot:", "bot_commands:", "invite:", "channel.key:", "channel.grant:", "community.key:", "community.grant:", "day.epoch:", "day.grant:", "timeout:", "vote:", "poll:", "drive:", "drive.edit:", "drive.hold:",
+    const OMITTED: [&str; 22] = [
+        "emoji:", "sticker:", "emoticon:", "sound:", "event:", "pin:", "bot:", "bot_commands:", "invite:", "channel.key:", "channel.grant:", "community.key:", "community.grant:", "day.epoch:", "day.grant:", "bot.key:", "timeout:", "vote:", "poll:", "drive:", "drive.edit:", "drive.hold:",
     ];
     const SINGLE: [&str; 4] = ["rules", "automod", "deleted", "invite_background"];
     SINGLE.contains(&subject) || OMITTED.iter().any(|p| subject.starts_with(p))
@@ -407,6 +410,9 @@ pub fn authorized(server: &Server, by: UserId, event: &ServerEvent) -> bool {
         | E::GameDbSet { .. }
         | E::PetSet { .. } => allows(Permissions::MANAGE_SERVER),
         E::FileStoreSet { .. } => allows(Permissions::MANAGE_FILE_STORAGE),
+        E::BotScopeSet { bot, scope, .. } => crate::bot_scope::may_set(server, by, *bot, scope.as_ref()),
+        E::BotKeyGrant { bot, .. } => server.is_current_member(by) && !crate::bot_scope::limited(server, by) && !server.is_banned(*bot),
+        E::AddonSet { addon, .. } => crate::addon::may_set(server, by, addon),
         E::PetCare { .. } => member && actor(event) == Some(by) && server.pet.is_some(),
         E::DriveAdd { item, .. } => {
             let drive = server.channel(item.channel).is_some_and(|c| c.is_drive());

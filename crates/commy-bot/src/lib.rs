@@ -11,18 +11,22 @@ pub mod runner;
 pub mod storage;
 pub mod voice;
 pub mod store;
+pub mod sync;
 pub mod webhook;
 
 pub use actions::ActError;
 pub use handler::{Act, BotEvent, CommandInvoked, Ctx, Handler, PictureJob, Track, TrackSource, VoiceJob};
 pub use moderator::{Moderator, Policy};
 pub use replica::Replica;
+pub use runner::start;
 pub use store::{BotStore, Outgoing};
 
 use chrono::{DateTime, Utc};
 use commy_core::channel_key::{self, KeyScope, Keyring};
 use commy_core::{action, Action, BotCommand, ChannelId, Identity, Message, MessageId, Presence, ServerEvent, ServerId, ServerState, SignedEvent, TombstoneProof, UserId, UserProfile};
+use commy_net::bot_lanes::BotLanes;
 use commy_net::catchup::ApplyReport;
+use commy_net::community_streams::CommunityLanes;
 use commy_net::WirePayload;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
@@ -163,17 +167,19 @@ impl Bot {
         self.perform(server, Act::SetCommands { commands }, wall)
     }
 
-    pub fn announcements(&mut self, server: ServerId, now_ms: i64) -> Vec<WirePayload> {
+    pub fn introductions(&mut self, server: ServerId, now_ms: i64) -> Vec<WirePayload> {
         let me = self.profile.as_seen_by_others();
         let Some(replica) = self.replicas.get_mut(&server).filter(|r| !r.banned(me.id)) else { return Vec::new() };
         let commands = self.commands.get(&server).filter(|c| !c.is_empty()).cloned();
+        let limited_at = replica.state.as_ref().and_then(|state| state.action_time(&commy_core::bot_keys::scope_subject(me.id)));
+        let now_ms = limited_at.map_or(now_ms, |at| now_ms.max(at.saturating_add(1)));
         let events = [
             Some(ServerEvent::MemberJoin { server, profile: me.clone() }),
             Some(ServerEvent::BotSet { server, user: me.id, bot: true }),
             commands.map(|commands| ServerEvent::BotCommandsSet { server, bot: me.id, commands, by: me.id }),
             Some(ServerEvent::PresenceUpdate { user: me.id, presence: Presence::Online }),
         ];
-        let mut out: Vec<WirePayload> = events
+        events
             .into_iter()
             .flatten()
             .map(|event| {
@@ -181,15 +187,39 @@ impl Bot {
                 replica.apply_own(&payload);
                 payload
             })
-            .collect();
+            .collect()
+    }
+
+    pub fn announcements(&mut self, server: ServerId, now_ms: i64) -> Vec<WirePayload> {
+        let me = self.profile.id;
+        let mut out = self.introductions(server, now_ms);
+        let Some(replica) = self.replicas.get(&server).filter(|r| !r.banned(me)) else { return out };
         match &replica.state {
             Some(state) => {
-                let relayed = state.signed_actions().into_iter().filter(|s| s.action.by != me.id);
+                let relayed = state.signed_actions().into_iter().filter(|s| s.action.by != me);
                 out.extend(relayed.cloned().map(WirePayload::Signed));
             }
             None => out.push(WirePayload::SyncRequest),
         }
         out
+    }
+
+    pub fn community_ring(&self, server: ServerId) -> Option<Keyring> {
+        let replica = self.replicas.get(&server)?;
+        let state = replica.state.as_ref()?;
+        let mut ring = Keyring::unlock_community(state, self.profile.id, &self.identity);
+        if let Some((id, secret)) = &replica.arrival.key {
+            ring.admit(state, KeyScope::Community, *id, secret.clone());
+        }
+        Some(ring)
+    }
+
+    pub fn lanes(&self, server: ServerId) -> BotLanes {
+        let Some(replica) = self.replicas.get(&server) else { return BotLanes::default() };
+        match replica.state.as_ref() {
+            Some(state) => BotLanes::unlock(state, self.profile.id, &self.identity, &replica.arrival.lanes),
+            None => BotLanes::from_letter(&replica.arrival.lanes),
+        }
     }
 
     pub fn presence(&mut self, server: ServerId, presence: Presence, now_ms: i64) -> Option<WirePayload> {
@@ -207,8 +237,37 @@ impl Bot {
         now: Instant,
         wall: DateTime<Utc>,
     ) -> Option<Vec<WirePayload>> {
+        self.on_snapshot_within(server, payload, now, wall, replica::SNAPSHOT_MAX_AGE_MS)
+    }
+
+    pub fn on_service_snapshot(
+        &mut self,
+        server: ServerId,
+        payload: WirePayload,
+        now: Instant,
+        wall: DateTime<Utc>,
+    ) -> Option<Vec<WirePayload>> {
+        let replica = self.replicas.get_mut(&server)?;
+        if replica.state.is_none() {
+            return self.on_snapshot_within(server, payload, now, wall, commy_net::community_streams::RETENTION_MS);
+        }
+        if !replica.vouched_within(&payload, wall.timestamp_millis(), commy_net::community_streams::RETENTION_MS) {
+            return None;
+        }
+        let WirePayload::SyncResponse { profiles, .. } = payload else { return None };
+        Some(self.on_profiles(server, profiles, now, wall))
+    }
+
+    fn on_snapshot_within(
+        &mut self,
+        server: ServerId,
+        payload: WirePayload,
+        now: Instant,
+        wall: DateTime<Utc>,
+        max_age_ms: i64,
+    ) -> Option<Vec<WirePayload>> {
         let me = self.profile.as_seen_by_others();
-        let fresh = self.replicas.get_mut(&server)?.accept_snapshot(payload, &me, now, wall.timestamp_millis())?;
+        let fresh = self.replicas.get_mut(&server)?.accept_snapshot_within(payload, &me, now, wall.timestamp_millis(), max_age_ms)?;
         let mut out = self.announcements(server, wall.timestamp_millis());
         out.extend(self.review(server, fresh, wall));
         out.extend(self.tend_community_key(server, wall));
@@ -226,6 +285,9 @@ impl Bot {
         wall: DateTime<Utc>,
     ) -> Vec<WirePayload> {
         let Some(replica) = self.replicas.get_mut(&server) else { return Vec::new() };
+        if matches!(&event, ServerEvent::MessageCreate { message } if !replica.in_limit(self.profile.id, message.channel)) {
+            return Vec::new();
+        }
         let banned = matches!(event, ServerEvent::MemberBan { .. });
         if let Some(message) = arriving(&event) {
             note_arrival(&mut self.arrivals, message, wall);
@@ -234,7 +296,13 @@ impl Bot {
             ServerEvent::VoiceMove { user, channel, .. } if *user == self.profile.id => Some(*channel),
             _ => None,
         };
+        let me = self.profile.id;
+        let removes_me = matches!(&event, ServerEvent::MemberLeave { user, .. } | ServerEvent::MemberBan { user, .. } if *user == me);
         let fresh = replica.apply(event, action, now);
+        if removes_me && replica.state.as_ref().is_some_and(|state| !state.server.is_current_member(me)) {
+            tracing::info!("removed from {}, so the bot forgets it", replica.name());
+            self.left.insert(server);
+        }
         let mut out = self.review(server, fresh, wall);
         if banned {
             out.extend(self.tend_community_key(server, wall));
@@ -262,7 +330,7 @@ impl Bot {
 
     pub fn gossip_keys(&self, server: ServerId) -> Option<commy_net::gossip_seal::ServerKeys> {
         let state = self.replicas.get(&server)?.state.as_ref()?;
-        let ring = Keyring::unlock_community(state, self.profile.id, &self.identity);
+        let ring = self.community_ring(server)?;
         let days = commy_core::day_keys::DayKeyring::unlock(state, self.profile.id, &self.identity);
         Some(commy_net::gossip_seal::server_keys_with_days(state, &ring, &days))
     }
@@ -282,11 +350,20 @@ impl Bot {
     pub fn tend_community_key(&mut self, server: ServerId, wall: DateTime<Utc>) -> Vec<WirePayload> {
         let me = self.profile.id;
         let Some(state) = self.replicas.get_mut(&server).and_then(|r| r.state.as_mut()) else { return Vec::new() };
+        if commy_core::bot_scope::limited(&state.server, me) {
+            return Vec::new();
+        }
         let mut ring = Keyring::unlock_community(state, me, &self.identity);
-        let Some(task) = channel_key::community_key_task(state, me, &ring) else { return Vec::new() };
         let at = wall.timestamp_millis();
+        let events = match channel_key::community_key_task(state, me, &ring) {
+            Some(task) => ring.task_events(state, KeyScope::Community, task, at),
+            None => {
+                let days = commy_core::day_keys::DayKeyring::unlock(state, me, &self.identity);
+                commy_core::bot_keys::bot_key_events(state, me, &ring, &days, &CommunityLanes(server), at)
+            }
+        };
         let mut out = Vec::new();
-        for event in ring.task_events(state, KeyScope::Community, task, at) {
+        for event in events {
             let signed = SignedEvent::sign(server, me, state.signing_time(&event, at), event, &self.identity);
             if !action::authorized(&state.server, me, &signed.event) || state.apply_signed(&signed).is_err() {
                 break;
@@ -332,6 +409,8 @@ impl Bot {
             let rejected = messages.iter().map(|m| m.id).chain(tombstones.iter().map(|p| p.message)).collect();
             return (ApplyReport { rejected, ..ApplyReport::default() }, Vec::new());
         };
+        let me = self.profile.id;
+        let messages = messages.into_iter().filter(|message| replica.in_limit(me, message.channel)).collect();
         let (report, fresh) = replica.apply_caught_up(messages, tombstones, now);
         (report, self.review(server, fresh, wall))
     }
@@ -416,6 +495,9 @@ impl Bot {
         for server in &left {
             self.replicas.remove(server);
             self.commands.remove(server);
+            for handler in &mut self.handlers {
+                handler.forget(*server);
+            }
         }
         left.into_iter().collect()
     }

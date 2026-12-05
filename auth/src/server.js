@@ -16,7 +16,8 @@ import { startListingRechecks } from "./listing-rechecks.js";
 import { createServerBlocklist } from "./server-blocklist.js";
 import { createServerList } from "./server-list.js";
 import { createPages } from "./pages.js";
-import { createRelayAccess, linkedDeviceLookup, relayAccessToken } from "./relay-access.js";
+import { anyOf, createRelayAccess, linkedDeviceLookup, relayAccessToken } from "./relay-access.js";
+import { crewNodeLookup } from "./crew-proxy.js";
 import { checkTicket } from "./relay-ticket.js";
 import { createWebClient, WEB_PATH } from "./web-client.js";
 import { connectRedis } from "./redis.js";
@@ -95,7 +96,7 @@ else config.warnings.push(pages.reason);
 const ticketHomes = createHomeKeys({ ownHome: config.baseURL, ownKey: config.serverKey.published, ownSync: config.syncUrl });
 const relayAccess = createRelayAccess({
   token: relayAccessToken(process.env),
-  isLinked: linkedDeviceLookup(auth.$context),
+  isLinked: anyOf(linkedDeviceLookup(auth.$context), crewNodeLookup({ target: config.crewTarget })),
   checkTicket: (ticket) => checkTicket(ticket, { ownHome: config.baseURL, keyOf: ticketHomes.keyOf, blocks: serverBlocklist.blocks }),
 });
 if (!webClient.enabled) config.warnings.push(webClient.reason);

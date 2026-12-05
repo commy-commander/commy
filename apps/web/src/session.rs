@@ -141,6 +141,8 @@ pub struct Session {
 struct Args {
     server_id: Option<String>,
     bot: Option<String>,
+    bot_user: Option<String>,
+    bot_key: Option<String>,
     slug: Option<String>,
     version: Option<u64>,
     letters: Option<String>,
@@ -627,6 +629,8 @@ impl Session {
             "set_sync_host" => self.server_command(cmd, args).await,
             "test_sync_host" | "sync_host_release" => self.server_command(cmd, args).await,
             "create_role" => self.server_command(cmd, args).await,
+            "set_bot_scope" => self.server_command(cmd, args).await,
+            "set_addon" => self.server_command(cmd, args).await,
             "update_role" => self.server_command(cmd, args).await,
             "delete_role" => self.server_command(cmd, args).await,
             "set_member_role" => self.server_command(cmd, args).await,

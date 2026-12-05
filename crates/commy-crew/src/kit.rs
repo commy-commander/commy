@@ -98,6 +98,21 @@ impl<T: Default> PerServer<T> {
     }
 }
 
+impl<T> PerServer<T> {
+    pub fn forget(&mut self, server: ServerId) -> bool {
+        self.servers.remove(&server.to_string()).is_some()
+    }
+}
+
+impl<T: Serialize + DeserializeOwned + Default> Kept<PerServer<T>> {
+    pub fn forget(&mut self, server: ServerId) {
+        if self.value.forget(server) {
+            self.dirty = true;
+            self.save();
+        }
+    }
+}
+
 pub fn command(name: &str, description: &str, options: Vec<CommandOption>) -> BotCommand {
     BotCommand { name: name.into(), description: description.into(), options }
 }

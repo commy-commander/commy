@@ -242,7 +242,7 @@ export function loadConfig(env = process.env) {
 
   const crewUrl = (env.CREW_URL ?? "").trim().replace(/\/+$/, "") || null;
   if (crewUrl && !/^https:\/\/[^/\s]+(\/\S*)?$/.test(crewUrl)) {
-    throw new Error("Invalid auth server configuration:\n- CREW_URL must be the bot store service's https address, for example https://commy.chat/crew");
+    throw new Error("Invalid auth server configuration:\n- CREW_URL must be the Store's bot service's https address, for example https://commy.chat/crew");
   }
   const crewInternal = (env.CREW_INTERNAL_URL ?? "").trim().replace(/\/+$/, "") || null;
   if (crewInternal && !/^https?:\/\/[^/\s]+(\/\S*)?$/.test(crewInternal)) {

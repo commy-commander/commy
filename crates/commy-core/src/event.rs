@@ -516,6 +516,22 @@ pub enum ServerEvent {
         on: bool,
         by: UserId,
     },
+    BotScopeSet {
+        server: ServerId,
+        bot: UserId,
+        scope: Option<crate::bot_scope::BotScope>,
+    },
+    AddonSet {
+        server: ServerId,
+        addon: String,
+        on: bool,
+    },
+    BotKeyGrant {
+        server: ServerId,
+        bot: UserId,
+        lane: Option<ChannelId>,
+        grant: crate::bot_keys::BotKey,
+    },
 }
 
 #[cfg(test)]
@@ -630,6 +646,10 @@ mod tests {
         assert_eq!(wire_tag(ServerEvent::MediaWatchSet { server, channel, watch: None, by: user }), 113);
         assert_eq!(wire_tag(ServerEvent::ChannelActivitySet { server, channel, activity: None }), 114);
         assert_eq!(wire_tag(ServerEvent::ChannelAutoplaySet { server, channel, on: true, by: user }), 115);
+        assert_eq!(wire_tag(ServerEvent::BotScopeSet { server, bot: user, scope: None }), 116);
+        assert_eq!(wire_tag(ServerEvent::AddonSet { server, addon: "spotify".into(), on: true }), 117);
+        let grant = crate::bot_keys::BotKey { key: crate::channel_key::KeyId::random(), days: None, check: [0; 8], ephemeral: [0; 32], nonce: [0; 12], sealed: vec![] };
+        assert_eq!(wire_tag(ServerEvent::BotKeyGrant { server, bot: user, lane: None, grant }), 118);
     }
 
     #[test]

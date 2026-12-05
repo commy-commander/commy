@@ -438,15 +438,25 @@ impl Keyring {
     }
 }
 
+pub(crate) fn community_grant_subject(user: UserId) -> String {
+    KeyScope::Community.grant_subject(user)
+}
+
 pub fn rotation_time(state: &ServerState, scope: KeyScope, now: i64) -> i64 {
     let after_grants = state.key_chain(scope).map_or(i64::MIN, |keys| keys.latest_grant_time(state, scope)).saturating_add(1);
-    now.max(after_grants)
+    match scope {
+        KeyScope::Community => crate::bot_keys::after_limit_changes(state, now.max(after_grants)),
+        KeyScope::Channel(_) => now.max(after_grants),
+    }
 }
 
 fn recipients(state: &ServerState, scope: KeyScope) -> Vec<UserId> {
     match scope {
         KeyScope::Channel(channel) => state.server.readers_of(channel),
-        KeyScope::Community => state.server.members.iter().map(|m| m.user).filter(|u| state.server.is_current_member(*u)).collect(),
+        KeyScope::Community => {
+            let server = &state.server;
+            server.members.iter().map(|m| m.user).filter(|u| server.is_current_member(*u) && !crate::bot_scope::limited(server, *u)).collect()
+        }
     }
 }
 
@@ -525,7 +535,9 @@ pub fn community_key_task(state: &ServerState, me: UserId, ring: &Keyring) -> Op
         return (rotates && !server.channels.is_empty()).then_some(KeyTask::Rotate { links: Vec::new() });
     }
     let held: Vec<KeyId> = heads.iter().copied().filter(|k| ring.holds(*k)).collect();
-    let exposed = keys.exposed_to(state, KeyScope::Community, |user| community_closed_to(server, user));
+    let closed = keys.exposed_to(state, KeyScope::Community, |user| community_closed_to(server, user));
+    let relimited = keys.newest().is_some_and(|newest| crate::bot_keys::limit_changed_since(state, newest.at));
+    let exposed = closed || relimited || crate::bot_keys::server_key_overheld(state) || crate::bot_keys::lane_keys_exposed(state);
     let forked = heads.len() > 1 && held.len() == heads.len();
     let shared_before_approval = server.join_approval && keys.newest().is_some_and(|k| k.at < server.join_approval_since);
     if rotates && (exposed || forked || shared_before_approval) && !held.is_empty() {

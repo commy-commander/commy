@@ -138,6 +138,75 @@ fn a_bot_can_leave_and_then_forgets_the_server() {
     assert!(world.bot.take_left().is_empty());
 }
 
+#[test]
+fn a_bot_that_is_removed_forgets_the_server() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot);
+    let sid = world.sid();
+    world.clock = Utc::now().timestamp_millis() + 1_000;
+    world.by_owner(ServerEvent::MemberLeave { server: sid, user: world.member });
+    assert!(world.bot.take_left().is_empty(), "someone else leaving changes nothing for the bot");
+    world.by_owner(ServerEvent::MemberLeave { server: sid, user: world.bot_id });
+    assert!(!world.owner_state.server.is_current_member(world.bot_id));
+    assert_eq!(world.bot.take_left(), vec![sid], "a removed bot keeps no copy of the server");
+    assert!(world.bot.replica(sid).is_none());
+}
+
+#[test]
+fn a_limited_bot_takes_in_and_keeps_nothing_from_channels_outside_its_limit() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot.with(pong));
+    let sid = world.sid();
+    world.clock = Utc::now().timestamp_millis() + 1_000;
+    let side = commy_core::Channel::new("side", commy_core::ChannelKind::Text, 5);
+    let side_id = side.id;
+    world.by_owner(ServerEvent::ChannelCreate { server: sid, channel: side });
+    let before = post(&world.owner_state, side_id, world.member, "said before the limit");
+    world.posted(before.clone());
+    assert!(world.bot.replica(sid).unwrap().has(before.id));
+
+    let scope = commy_core::bot_scope::BotScope { channels: vec![world.channel], role: None };
+    world.by_owner(ServerEvent::BotScopeSet { server: sid, bot: world.bot_id, scope: Some(scope) });
+    let outside = post(&world.owner_state, side_id, world.member, "!ping");
+    assert!(world.posted(outside.clone()).is_empty(), "nothing outside its limit reaches the bot");
+    assert!(!world.bot.replica(sid).unwrap().has(outside.id));
+    let missed = post(&world.owner_state, side_id, world.member, "said while it was away");
+    let (report, _) = world.bot.on_caught_up(sid, vec![missed.clone()], Vec::new(), Instant::now(), Utc::now());
+    assert!(report.applied.is_empty() && !world.bot.replica(sid).unwrap().has(missed.id));
+
+    let kept = world.bot.replica(sid).unwrap().copy_to_keep(world.bot_id).unwrap();
+    assert!(kept.messages.iter().all(|(channel, _)| *channel != side_id), "what it read before the limit is not kept either");
+    assert!(kept.messages.iter().any(|(channel, _)| *channel == world.channel));
+
+    let inside = post(&world.owner_state, world.channel, world.member, "!ping");
+    assert_eq!(sent(&world.posted(inside)).len(), 1, "inside its limit it works as before");
+}
+
+struct Notebook(Arc<Mutex<Vec<commy_core::ServerId>>>);
+
+impl commy_bot::Handler for Notebook {
+    fn handle(&mut self, _: &Ctx, _: &BotEvent) -> Vec<Act> {
+        Vec::new()
+    }
+
+    fn forget(&mut self, server: commy_core::ServerId) {
+        self.0.lock().unwrap().push(server);
+    }
+}
+
+#[test]
+fn handlers_are_told_to_forget_a_server_the_bot_is_no_longer_in() {
+    let forgotten = Arc::new(Mutex::new(Vec::new()));
+    let notebook = Notebook(forgotten.clone());
+    let mut world = World::joined_with(Policy::default(), |bot| bot.with(notebook));
+    let sid = world.sid();
+    world.clock = Utc::now().timestamp_millis() + 1_000;
+    world.by_owner(ServerEvent::MemberLeave { server: sid, user: world.member });
+    world.bot.take_left();
+    assert!(forgotten.lock().unwrap().is_empty());
+    world.by_owner(ServerEvent::MemberLeave { server: sid, user: world.bot_id });
+    assert_eq!(world.bot.take_left(), vec![sid]);
+    assert_eq!(*forgotten.lock().unwrap(), vec![sid]);
+}
+
 fn dice() -> Vec<BotCommand> {
     vec![
         BotCommand {

@@ -12,6 +12,7 @@ pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 pub const HISTORY_DAYS: [u32; 4] = [1, 7, 30, 90];
 pub const DEFAULT_HISTORY_DAYS: u32 = 30;
 pub const READS_DAY_KEYS: u32 = 1;
+pub const KEEPS_BOT_KEYS: u32 = 2;
 
 const SALT: &[u8] = b"commy-day-chain/v1";
 const ADDRESS_INFO: &[u8] = b"address";
@@ -157,8 +158,13 @@ pub fn waiting_on(server: &Server) -> Vec<UserId> {
     server.members.iter().map(|m| m.user).filter(|user| server.is_current_member(*user) && !reads_day_keys(server, *user)).collect()
 }
 
+pub fn ready_subject(user: UserId) -> String {
+    format!("day_keys_ready:{user}")
+}
+
 pub fn ready_event(server: &Server, me: UserId) -> Option<ServerEvent> {
-    (server.is_current_member(me) && !reads_day_keys(server, me)).then_some(ServerEvent::DayKeysReady { server: server.id, user: me, level: READS_DAY_KEYS })
+    let announced = server.day_keys_ready.get(&me).is_some_and(|level| *level >= KEEPS_BOT_KEYS);
+    (server.is_current_member(me) && !announced).then_some(ServerEvent::DayKeysReady { server: server.id, user: me, level: KEEPS_BOT_KEYS })
 }
 
 pub fn switch_event(server: &Server, on: bool, history_days: u32, now_ms: i64) -> ServerEvent {

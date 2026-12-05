@@ -38,6 +38,15 @@ export function linkedDeviceLookup(authContext) {
   };
 }
 
+export function anyOf(...lookups) {
+  return async (nodeId) => {
+    for (const lookup of lookups) {
+      if (await lookup(nodeId)) return true;
+    }
+    return false;
+  };
+}
+
 const pathOf = (req) => (req.url ?? "").split("?")[0];
 
 export function createRelayAccess({ token, isLinked, checkTicket = async () => ({ admit: false, reason: "tickets are off" }) }) {

@@ -131,6 +131,7 @@ pub struct ServerState {
     channel_keys: HashMap<ChannelId, ChannelKeys>,
     community_keys: ChannelKeys,
     day_chain: crate::day_keys::DayChain,
+    bot_keys: crate::bot_keys::BotKeys,
     automod: AutoMod,
     bots: BTreeSet<UserId>,
     bot_commands: BTreeMap<UserId, Vec<BotCommand>>,
@@ -204,6 +205,8 @@ pub struct Snapshot {
     pub newer_actions: Vec<Vec<u8>>,
     #[serde(default, with = "crate::wire_layout::later::snapshot_newer_audit")]
     pub newer_audit: Vec<Vec<u8>>,
+    #[serde(default, with = "crate::wire_layout::later::snapshot_bot_keys")]
+    pub bot_keys: crate::bot_keys::BotKeys,
 }
 
 pub const FIRST_NEWER_EVENT_TAG: u32 = 109;
@@ -271,6 +274,7 @@ impl ServerState {
             channel_keys: HashMap::new(),
             community_keys: ChannelKeys::default(),
             day_chain: Default::default(),
+            bot_keys: Default::default(),
             automod: AutoMod::default(),
             bots: BTreeSet::new(),
             bot_commands: BTreeMap::new(),
@@ -325,6 +329,7 @@ impl ServerState {
             day_chain: self.day_chain.clone(),
             newer_actions: Vec::new(),
             newer_audit: Vec::new(),
+            bot_keys: self.bot_keys.clone(),
         }
         .with_split_lists(self.signed_actions.values().cloned().collect(), self.audit.clone())
     }
@@ -371,6 +376,8 @@ impl ServerState {
             .collect();
         state.community_keys = snapshot.community_keys;
         state.day_chain = snapshot.day_chain;
+        state.bot_keys = snapshot.bot_keys;
+        state.bot_keys.retain(|entry| entry.grant.well_formed(entry.lane));
         state.action_times = snapshot.action_times.into_iter().collect();
         state.action_floor = snapshot.action_floor;
         state.automod = snapshot.automod;
@@ -531,6 +538,24 @@ impl ServerState {
 
     pub fn day_chain(&self) -> &crate::day_keys::DayChain {
         &self.day_chain
+    }
+
+    pub fn bot_keys(&self) -> &crate::bot_keys::BotKeys {
+        &self.bot_keys
+    }
+
+    pub fn signer_of(&self, subject: &str) -> Option<UserId> {
+        self.signed_actions.get(subject).map(|signed| signed.action.by)
+    }
+
+    fn drop_spent_bot_keys(&mut self) {
+        let heads = self.community_keys.heads();
+        let newest_days = self.day_chain.newest().map(|epoch| epoch.id);
+        let server = &self.server;
+        self.bot_keys.retain(|entry| {
+            let current = if entry.grant.days.is_some() { Some(entry.grant.key) == newest_days } else { heads.contains(&entry.grant.key) };
+            current || crate::bot_keys::may_hold(server, entry.bot, entry.lane)
+        });
     }
 
     pub fn key_chain(&self, scope: KeyScope) -> Option<&ChannelKeys> {
@@ -742,6 +767,11 @@ impl ServerState {
 
     pub fn automod(&self) -> &AutoMod {
         &self.automod
+    }
+
+    fn scoped_role(&self, bot: UserId) -> Option<crate::ids::RoleId> {
+        let role = self.server.bot_scopes.get(&bot)?.role?;
+        self.server.roles.iter().any(|r| r.id == role && !r.is_everyone()).then_some(role)
     }
 
     pub fn is_bot(&self, user: UserId) -> bool {
@@ -1367,10 +1397,11 @@ impl ServerState {
                 }
                 self.make_profile_room(profile.id)?;
                 crate::removals::forget_kick(&mut self.server, profile.id);
+                let roles = self.scoped_role(profile.id).into_iter().collect();
                 self.server.members.push(Member {
                     user: profile.id,
                     nickname: None,
-                    roles: vec![],
+                    roles,
                     joined_at: Utc::now(),
                     timeout: None,
                 });
@@ -1794,6 +1825,37 @@ impl ServerState {
                 self.same_server(server)?;
                 Ok(replace(&mut self.server.tts_off, !allowed))
             }
+            ServerEvent::AddonSet { server, addon, on } => {
+                self.same_server(server)?;
+                if !on {
+                    self.media_watches.retain(|_, watch| watch.media.provider != addon);
+                    return Ok(self.server.addons.remove(&addon));
+                }
+                if !crate::addon::valid_slug(&addon) || self.server.addons.len() >= crate::addon::MAX_ADDONS {
+                    return Ok(false);
+                }
+                Ok(self.server.addons.insert(addon))
+            }
+            ServerEvent::BotScopeSet { server, bot, scope } => {
+                self.same_server(server)?;
+                let Some(scope) = scope.map(crate::bot_scope::BotScope::cleaned) else {
+                    return Ok(self.server.bot_scopes.remove(&bot).is_some());
+                };
+                if self.server.is_current_member(bot) && !self.is_bot(bot) {
+                    return Ok(false);
+                }
+                let full = self.server.bot_scopes.len() >= crate::bot_scope::MAX_SCOPED_BOTS && !self.server.bot_scopes.contains_key(&bot);
+                if !scope.valid() || full || self.server.bot_scopes.get(&bot) == Some(&scope) {
+                    return Ok(false);
+                }
+                self.server.bot_scopes.insert(bot, scope);
+                if let Some(role) = self.scoped_role(bot) {
+                    if let Some(member) = self.server.member_mut(bot).filter(|m| !m.roles.contains(&role)) {
+                        member.roles.push(role);
+                    }
+                }
+                Ok(true)
+            }
             ServerEvent::FileStoreSet { server, url } => {
                 self.same_server(server)?;
                 if url.as_deref().is_some_and(|u| !crate::file_store::is_file_store(u)) {
@@ -1900,7 +1962,8 @@ impl ServerState {
                 }
                 self.make_profile_room(user)?;
                 crate::removals::forget_kick(&mut self.server, user);
-                self.server.members.push(Member { user, nickname: None, roles: vec![], joined_at: Utc::now(), timeout: None });
+                let roles = self.scoped_role(user).into_iter().collect();
+                self.server.members.push(Member { user, nickname: None, roles, joined_at: Utc::now(), timeout: None });
                 if let Some(profile) = asked.filter(|_| !self.profiles.contains_key(&user)) {
                     self.profiles.insert(user, profile);
                 }
@@ -2381,7 +2444,23 @@ impl ServerState {
             }
             ServerEvent::CommunityKeyAdd { server, key } => {
                 self.same_server(server)?;
-                Ok(self.community_keys.add_key(key))
+                let added = self.community_keys.add_key(key);
+                self.drop_spent_bot_keys();
+                Ok(added)
+            }
+            ServerEvent::BotKeyGrant { server, bot, lane, grant } => {
+                self.same_server(server)?;
+                if lane.is_some_and(|channel| self.server.channel(channel).is_none()) {
+                    return Err(StoreError::UnknownChannel);
+                }
+                let known = if grant.days.is_some() { self.day_chain.epoch(grant.key).is_some() } else { self.community_keys.record(grant.key).is_some() };
+                if !known || !grant.well_formed(lane) || !crate::bot_keys::may_hold(&self.server, bot, lane) {
+                    return Ok(false);
+                }
+                if self.bot_keys.entries.len() >= crate::bot_keys::MAX_BOT_KEYS {
+                    self.drop_spent_bot_keys();
+                }
+                self.bot_keys.set(crate::bot_keys::BotKeyEntry { bot, lane, grant }).ok_or(StoreError::Limit)
             }
             ServerEvent::CommunityKeyGrant { server, user, grant } => {
                 self.same_server(server)?;
@@ -2394,7 +2473,9 @@ impl ServerState {
             }
             ServerEvent::DayEpochAdd { server, epoch } => {
                 self.same_server(server)?;
-                Ok(self.day_chain.add_epoch(epoch))
+                let added = self.day_chain.add_epoch(epoch);
+                self.drop_spent_bot_keys();
+                Ok(added)
             }
             ServerEvent::DayKeyGrant { server, user, grant } => {
                 self.same_server(server)?;
@@ -3348,7 +3429,7 @@ pub const MAX_GRANT_AHEAD_MS: i64 = 120_000;
 pub const MAX_DEVICE_SIGNAL_AGE_MS: i64 = 5 * 60 * 1000;
 
 fn is_key_grant(event: &ServerEvent) -> bool {
-    matches!(event, ServerEvent::ChannelKeyGrant { .. } | ServerEvent::CommunityKeyGrant { .. } | ServerEvent::DayKeyGrant { .. })
+    matches!(event, ServerEvent::ChannelKeyGrant { .. } | ServerEvent::CommunityKeyGrant { .. } | ServerEvent::DayKeyGrant { .. } | ServerEvent::BotKeyGrant { .. })
 }
 
 fn too_far_ahead(t: DateTime<Utc>, now: DateTime<Utc>) -> bool {

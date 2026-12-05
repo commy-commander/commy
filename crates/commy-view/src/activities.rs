@@ -227,7 +227,7 @@ mod tests {
 
     fn plex_film(starter: UserId) -> MediaWatch {
         let media = commy_core::MediaItem { provider: "plex".into(), library: "a1b2c3d4e5".into(), item: "4512".into(), title: "Night Train".into() };
-        MediaWatch { id: "run-9".into(), media, starter, started_at: 1, listen: false }
+        MediaWatch { id: "run-9".into(), media, starter, started_at: 1, listen: false, note: None }
     }
 
     #[test]

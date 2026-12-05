@@ -50,6 +50,15 @@ const YOUTUBE_SEEK_JUMP_SECS = 2;
 const PLEX_PROVIDER = "plex";
 const MEDIA_TITLE_MAX_CHARS = 120;
 const MEDIA_KEY = /^[A-Za-z0-9_-]{1,64}$/;
+const SPOTIFY_PROVIDER = "spotify";
+const SPOTIFY_ADDON = "spotify";
+const SPOTIFY_KINDS = ["track", "album", "playlist", "episode", "show"];
+const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;
+const SPOTIFY_OPEN_HOST = "open.spotify.com";
+const SPOTIFY_SHORT_HOST = "spotify.link";
+const SPOTIFY_JAM_CODE = /^[A-Za-z0-9_-]{1,64}$/;
+const SPOTIFY_JAM_MAX_CHARS = 200;
+const MEDIA_SUBTITLE_MAX_CHARS = 120;
 
 function activityKindKey(activity) {
   const kind = activity && activity.kind;
@@ -229,10 +238,69 @@ function watchPlexSource(library, item, title) {
   return { plex: { library: String(library), item: String(item), title: plainMediaTitle(title) } };
 }
 
+function spotifyParts(url) {
+  const text = String(url || "").trim();
+  if (!text || /\s/.test(text)) return null;
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return null;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  const plain = parts[0] && parts[0].startsWith("intl-") ? parts.slice(1) : parts;
+  return { host: parsed.hostname.toLowerCase(), parts: plain };
+}
+
+function spotifyShareOf(url) {
+  const found = spotifyParts(url);
+  if (!found || found.host !== SPOTIFY_OPEN_HOST || found.parts.length !== 2) return null;
+  const [kind, id] = found.parts;
+  return SPOTIFY_KINDS.includes(kind) && SPOTIFY_ID.test(id) ? { kind, id } : null;
+}
+
+function spotifyShareLink(kind, id) {
+  return SPOTIFY_KINDS.includes(kind) && SPOTIFY_ID.test(id) ? `https://${SPOTIFY_OPEN_HOST}/${kind}/${id}` : null;
+}
+
+function isSpotifyJamLink(url) {
+  if (String(url || "").length > SPOTIFY_JAM_MAX_CHARS) return false;
+  const found = spotifyParts(url);
+  if (!found) return false;
+  if (found.host === SPOTIFY_SHORT_HOST) return found.parts.length === 1 && SPOTIFY_JAM_CODE.test(found.parts[0]);
+  return found.host === SPOTIFY_OPEN_HOST && found.parts.length === 2 && found.parts[0] === "socialsession" && SPOTIFY_JAM_CODE.test(found.parts[1]);
+}
+
+function plainMediaSubtitle(text) {
+  return Array.from(String(text || "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim()).slice(0, MEDIA_SUBTITLE_MAX_CHARS).join("");
+}
+
+function watchSpotifySource(kind, id, title, subtitle = "", join = null) {
+  return { spotify: { kind, id, title: plainMediaTitle(title), subtitle: plainMediaSubtitle(subtitle), join: isSpotifyJamLink(join) ? String(join).trim() : null } };
+}
+
 function mediaActivity(watch) {
   const media = watch && watch.media;
-  if (!media || media.provider !== PLEX_PROVIDER) return null;
+  if (!media) return null;
+  if (media.provider === SPOTIFY_PROVIDER) {
+    const note = watch.note || {};
+    return makeActivity("listen", watch.starter, watch.started_at, watch.id, watchSpotifySource(media.library, media.item, media.title, note.subtitle, note.join));
+  }
+  if (media.provider !== PLEX_PROVIDER) return null;
   return makeActivity(watch.listen ? "listen" : "watch", watch.starter, watch.started_at, watch.id, watchPlexSource(media.library, media.item, media.title));
+}
+
+function watchSpotify(activity) {
+  const source = watchSource(activity);
+  const spotify = source && source.spotify;
+  return spotify && SPOTIFY_KINDS.includes(spotify.kind) && SPOTIFY_ID.test(spotify.id) ? spotify : null;
+}
+
+function spotifyMediaWatch(activity, spotify) {
+  const media = { provider: SPOTIFY_PROVIDER, library: spotify.kind, item: spotify.id, title: spotify.title };
+  const note = { subtitle: spotify.subtitle || "", join: spotify.join || null };
+  return { id: activity.id, media, starter: activity.starter, started_at: activity.started_at, listen: true, note };
 }
 
 function watchPlex(activity) {
@@ -242,6 +310,8 @@ function watchPlex(activity) {
 }
 
 function mediaWatchOf(activity) {
+  const spotify = watchSpotify(activity);
+  if (spotify) return spotifyMediaWatch(activity, spotify);
   const plex = watchPlex(activity);
   if (!plex) return null;
   const media = { provider: PLEX_PROVIDER, library: plex.library, item: plex.item, title: plex.title };
@@ -279,10 +349,13 @@ function watchSourceKind(activity) {
   if (source.attachment) return "attachment";
   if (source.youtube) return "youtube";
   if (source.plex) return "plex";
+  if (source.spotify) return "spotify";
   return null;
 }
 
 function watchTitle(activity) {
+  const spotify = watchSpotify(activity);
+  if (spotify) return spotify.title || t("ui.song");
   const plex = watchPlex(activity);
   if (plex) return plex.title || t("ui.video-2");
   if (watchYouTubeId(activity)) return t("ui.youtube-video");
@@ -680,6 +753,7 @@ if (typeof module !== "undefined" && module.exports) {
     channelSharedVideos, rememberRecentVideo, MAX_SHARED_VIDEOS, MAX_RECENT_VIDEOS,
     makeActivity, watchSource, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
     PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,
+    SPOTIFY_PROVIDER, SPOTIFY_ADDON, spotifyShareOf, spotifyShareLink, isSpotifyJamLink, watchSpotifySource, watchSpotify,
     YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl,
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,

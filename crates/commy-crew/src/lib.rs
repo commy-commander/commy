@@ -52,19 +52,53 @@ pub fn dress(data: &commy_bot::storage::DataDir, name: &str) -> anyhow::Result<b
     Ok(true)
 }
 
-pub struct Crewmate(Box<dyn Handler>);
+pub const KEPT_AFTER_REMOVAL_DAYS: i64 = 30;
+
+pub type Departures = std::collections::BTreeMap<String, chrono::DateTime<chrono::Utc>>;
+
+pub struct Crewmate {
+    handler: Box<dyn Handler>,
+    removed: kit::Kept<Departures>,
+}
+
+impl Crewmate {
+    pub fn removed_from(&self, server: ServerId) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.removed.get().get(&server.to_string()).copied()
+    }
+
+    pub fn note_removal(&mut self, server: ServerId, at: chrono::DateTime<chrono::Utc>) {
+        self.removed.change().insert(server.to_string(), at);
+        self.removed.save();
+    }
+}
 
 impl Handler for Crewmate {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
-        self.0.handle(ctx, event)
+        if self.removed.get().contains_key(&ctx.server.to_string()) {
+            self.removed.change().remove(&ctx.server.to_string());
+            self.removed.save();
+        }
+        self.handler.handle(ctx, event)
     }
 
     fn tidy(&mut self, now: chrono::DateTime<chrono::Utc>) {
-        self.0.tidy(now)
+        let due: Vec<String> = self.removed.get().iter().filter(|(_, at)| now - **at >= chrono::Duration::days(KEPT_AFTER_REMOVAL_DAYS)).map(|(server, _)| server.clone()).collect();
+        for server in due {
+            if let Ok(id) = server.parse::<ServerId>() {
+                self.handler.forget(id);
+            }
+            self.removed.change().remove(&server);
+        }
+        self.removed.save();
+        self.handler.tidy(now)
     }
 
     fn keeps(&self, server: ServerId) -> Vec<MessageId> {
-        self.0.keeps(server)
+        self.handler.keeps(server)
+    }
+
+    fn forget(&mut self, server: ServerId) {
+        self.note_removal(server, chrono::Utc::now());
     }
 }
 
@@ -83,7 +117,7 @@ pub fn hire(name: &str, folder: Option<&Path>) -> anyhow::Result<Crewmate> {
         Some(orbit_fm::NAME) => Box::new(orbit_fm::OrbitFm::new()),
         _ => anyhow::bail!("{name} is not one of the crew ({})", CREW.join(", ")),
     };
-    Ok(Crewmate(handler))
+    Ok(Crewmate { handler, removed: kit::Kept::open(path("removed").map(kit::JsonFile::new))? })
 }
 
 #[cfg(test)]

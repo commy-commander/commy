@@ -386,6 +386,10 @@ impl Handler for OrbitFm {
     fn tidy(&mut self, _now: DateTime<Utc>) {
         self.stations.retain(|_, s| s.room.is_some() || !s.files.is_empty());
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.stations.remove(&server);
+    }
 }
 
 pub fn commands() -> Vec<BotCommand> {

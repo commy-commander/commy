@@ -733,9 +733,17 @@ async fn get_invite(app: tauri::State<'_, App>, server_id: String) -> CmdResult<
 
 pub(crate) async fn invite_code(app: &App, id: ServerId) -> CmdResult<String> {
     require_invite_permission(app, id)?;
-    let ticket = owner_vouched_ticket(app, id)?;
+    ticket_code(app, id).await
+}
+
+pub(crate) async fn ticket_code(app: &App, id: ServerId) -> CmdResult<String> {
     let asks_to_join = app.servers.lock_or_recover().get(&id).is_some_and(|s| s.server.join_approval);
-    let community = (!asks_to_join).then(|| community_sync::invite_key(app, id)).flatten();
+    ticket_code_keyed(app, id, !asks_to_join).await
+}
+
+pub(crate) async fn ticket_code_keyed(app: &App, id: ServerId, keyed: bool) -> CmdResult<String> {
+    let ticket = owner_vouched_ticket(app, id)?;
+    let community = keyed.then(|| community_sync::invite_key(app, id)).flatten();
     Ok(reachable_ticket(app, ticket).await.encode_with_key(community.as_ref().map(|(key, secret)| (*key, secret))))
 }
 
@@ -3889,6 +3897,13 @@ fn invite_names_me_owner(app: &App, sid: ServerId, me: UserId) -> bool {
 pub(crate) fn require_invite_permission(app: &App, sid: ServerId) -> CmdResult<()> {
     let me = current_profile(app)?;
     manage_check(app, sid, me.id, Permissions::CREATE_INVITES, "invite people")
+}
+
+pub(crate) fn require_add_bots(app: &App, sid: ServerId) -> CmdResult<()> {
+    let me = current_profile(app)?;
+    let servers = app.servers.lock_or_recover();
+    let state = servers.get(&sid).ok_or("unknown server")?;
+    commy_view::manage::need_add_bots(our_permissions(app, state, me.id))
 }
 
 pub(crate) fn require_manage_server(app: &App, sid: ServerId, action: &str) -> CmdResult<()> {
@@ -9550,6 +9565,8 @@ pub fn run() {
             get_invite,
             bot_store::store_crew,
             bot_store::add_store_bot,
+            bot_store::set_bot_scope,
+            bot_store::set_addon,
             bot_store::store_listings,
             bot_store::add_listed_bot,
             bot_store::report_listed_bot,

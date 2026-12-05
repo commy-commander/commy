@@ -125,10 +125,39 @@ function mockAuditLog() {
   ];
 }
 
+function mockStoreBotUser(slug) {
+  return `bot-${slug}`;
+}
+
+function mockAddStoreBot(serverId, name) {
+  const server = mock.servers[serverId];
+  const bot = STORE_BOTS.find(b => b.name === name);
+  if (!server || !bot) throw "that bot is not in the store";
+  const id = mockStoreBotUser(bot.slug);
+  if (server.members.some(m => m.id === id)) return { status: "already", bot: name };
+  setTimeout(() => {
+    if (server.members.some(m => m.id === id)) return;
+    server.members.push({ id, name: bot.name, presence: "online", custom_status: "", bot: true, roles: [] });
+    server.commands = [...(server.commands || []).filter(g => g.bot !== id), { bot: id, bot_name: bot.name, commands: bot.commands.map(c => ({ name: c, description: c, options: [] })) }];
+    onServerEvent(serverId);
+  }, 1500);
+  return { status: "joining", bot: name };
+}
+
+function mockStoreBotReply(server, msg) {
+  const bot = STORE_BOTS.find(b => mockStoreBotUser(b.slug) === msg.command.bot);
+  if (!bot) return;
+  const content = bot.slug === "orbit-fm" && msg.command.name === "queue" ? "Nothing is playing. Start something with /play or /radio." : `${bot.name} heard /${msg.command.name}`;
+  setTimeout(() => {
+    (mock.messages[msg.channel] ||= []).push({ id: crypto.randomUUID(), channel: msg.channel, author_id: msg.command.bot, author_name: bot.name, content, created_at: new Date().toISOString(), edited: false, attachments: [], reactions: [], reply_to: msg.id, reply_preview: { author_id: msg.author_id, author_name: msg.author_name, excerpt: msg.content.slice(0, 120) } });
+    onServerEvent(server.id);
+  }, 800);
+}
+
 function mockListedBots() {
   return [
-    { slug: "stellar", name: "Stellar", maker: "Night Sky Club", tagline: "Tonight's sky for your town, every evening.", about: "Stellar posts what you can see in the sky tonight: planets, the moon, and passes of the space station.", category: "fun", commands: ["sky", "planet", "moon"], needs: "Send Messages in the channel it posts to.", support: "help@example.org", privacy: "https://example.org/privacy", user: null, picture: null },
-    { slug: "quizzard", name: "Quizzard", maker: "Trivia Works", tagline: "Quick trivia rounds with a server scoreboard.", about: "Start a round, answer in chat, and see who tops the board each week.", category: "fun", commands: ["quiz", "scores"], needs: null, support: "https://example.org/help", privacy: "https://example.org/privacy", user: null, picture: null },
+    { slug: "stellar", name: "Stellar", maker: "Night Sky Club", tagline: "Tonight's sky for your town, every evening.", about: "Stellar posts what you can see in the sky tonight: planets, the moon, and passes of the space station.", category: "fun", commands: ["sky", "planet", "moon"], needs: "Send Messages in the channel it posts to.", support: "help@example.org", privacy: "https://example.org/privacy", keeps: "The town you set for a server, until you remove the bot. No messages.", user: null, key: "cd".repeat(32), picture: null },
+    { slug: "quizzard", name: "Quizzard", maker: "Trivia Works", tagline: "Quick trivia rounds with a server scoreboard.", about: "Start a round, answer in chat, and see who tops the board each week.", category: "fun", commands: ["quiz", "scores"], needs: null, support: "https://example.org/help", privacy: "https://example.org/privacy", user: null, key: "cd".repeat(32), picture: null },
   ];
 }
 
@@ -222,6 +251,12 @@ function mockPoster(title, hue) {
   const text = lines.map((line, i) => `<text x="120" y="${280 + i * 34}" font-family="sans-serif" font-size="26" font-weight="800" fill="#fff" text-anchor="middle">${line}</text>`).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 58%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360} 60% 18%)"/></linearGradient></defs><rect width="240" height="360" fill="url(#g)"/><circle cx="170" cy="110" r="64" fill="hsl(${(hue + 180) % 360} 80% 75%)" opacity=".35"/>${text}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+function mockLinkPreview(url) {
+  const share = spotifyShareOf(url);
+  if (!share) throw "link previews need the desktop app";
+  return { url, site: "Spotify", title: "Night Swim", description: "Paper Comets · Album · 2026 · 11 songs", image: null, width: 0, height: 0 };
 }
 
 function mockPlexBrowse(place) {
@@ -911,7 +946,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
             return view;
           })
           .filter(c => c.can_view || !mock.plainMember),
-        can_manage_server: !mock.plainMember, can_manage_file_storage: !mock.plainMember, can_manage_channels: !mock.plainMember, can_manage_roles: !mock.plainMember, can_kick: !mock.plainMember, can_manage_messages: !mock.plainMember, can_bypass_slow_mode: !mock.plainMember,
+        can_manage_server: !mock.plainMember, can_add_bots: !mock.plainMember, addons: [...(s.addons || [])], can_manage_file_storage: !mock.plainMember, can_manage_channels: !mock.plainMember, can_manage_roles: !mock.plainMember, can_kick: !mock.plainMember, can_manage_messages: !mock.plainMember, can_bypass_slow_mode: !mock.plainMember,
         emojis: s.emojis || [], sounds: s.sounds || [], emojis_shareable: !!s.emojis_shareable, soundboard_open: !!s.soundboard_open, sounds_shareable: !!s.sounds_shareable, public: !!s.public,
         join_sounds_allowed: !s.join_sounds_off, join_sounds: mockJoinSoundClips(s), my_join_sound: (s.join_sounds || {})["me"] || null,
         server_tag: mockServerTagView(s),
@@ -957,8 +992,15 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "join_server": throw "joining requires the desktop app";
     case "get_invite": return "commy" + "x".repeat(80) + " (mock invite, browser preview)";
-    case "store_crew": return { available: true, bots: STORE_BOTS.filter(b => b.ready).map(b => ({ name: b.name, slug: b.slug, user: null })) };
-    case "add_store_bot": return { status: "joining", bot: args.bot, server: args.serverId };
+    case "store_crew": return { available: true, bots: STORE_BOTS.filter(b => b.ready).map(b => ({ name: b.name, slug: b.slug, user: mockStoreBotUser(b.slug), key: "ab".repeat(32) })) };
+    case "set_bot_scope": return null;
+    case "set_addon": {
+      const s = mock.servers[args.serverId];
+      if (!s) throw "unknown server";
+      s.addons = args.on ? [...new Set([...(s.addons || []), args.slug])] : (s.addons || []).filter(slug => slug !== args.slug);
+      return null;
+    }
+    case "add_store_bot": return mockAddStoreBot(args.serverId, args.bot);
     case "store_listings": return { available: true, bots: mockListedBots() };
     case "add_listed_bot": return { status: "joining", bot: args.bot };
     case "report_listed_bot": return { ok: true };
@@ -1192,6 +1234,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
         msg.command = { bot: args.command.bot, bot_name: group.bot_name, name: args.command.command, options: args.command.options || {} };
       }
       (mock.messages[args.channelId] ||= []).push(msg);
+      if (msg.command) mockStoreBotReply(Object.values(mock.servers).find(s => s.channels.some(c => c.id === args.channelId)), msg);
       return msg;
     }
     case "get_voice_settings": return mock.voice;
@@ -2319,6 +2362,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const s = mock.servers[args.serverId];
       const m = s.members.find(x => x.id === args.userId);
       s.members = s.members.filter(x => x.id !== args.userId);
+      s.commands = (s.commands || []).filter(g => g.bot !== args.userId);
       if (m) s.kicked = [{ id: m.id, name: m.name, by: "me", by_name: "You", at: Date.now() }, ...(s.kicked || []).filter(k => k.id !== m.id)];
       return null;
     }
@@ -2335,6 +2379,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "open_url":
       window.open(args.url, "_blank");
       return null;
+    case "prepare_link_preview": return mockLinkPreview(args.url);
     case "check_link": {
       const host = new URL(args.url).hostname;
       const trusted = (args.trusted || []).includes(host);
@@ -2973,7 +3018,7 @@ function giveFocusBackFromModal() {
 }
 
 const MODALS_WITHOUT_CLOSE = ["modal-call", "modal-signin", "modal-claim", "modal-username"];
-const MODALS_WITH_OWN_CLOSE = ["modal-catalog"];
+const MODALS_WITH_OWN_CLOSE = ["modal-bot-store", "modal-catalog"];
 let modalCloseKey = null;
 
 function modalHasClose(id) {
@@ -11170,6 +11215,7 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
   if (linkPreviewPrefs().show && showsEmbeds(message)) {
     for (const preview of message.previews || []) body.appendChild(renderLinkPreview(preview));
   }
+  if (message.content && showsEmbeds(message)) body.append(...spotifyCards(message));
   if (message.poll) body.appendChild(renderPoll(message));
   if (message.voice_invite) body.appendChild(renderVoiceInvite(message));
   if (message.sealed) {
@@ -17076,7 +17122,7 @@ async function removeRoleBanner(server, role) {
 const ROLE_COLORS = ["ff4d4d", "ff8a4d", "5fd08a", "3dc4b8", "4d9bff", "7b6bff", "c05ccf", "ff6fa8", "99aab5"];
 
 const PERMISSION_GROUPS = [
-  [t("ui.server"), ["manage_server", "manage_channels", "manage_roles", "manage_expressions", "create_events", "manage_events", "view_audit_log", "manage_file_storage"]],
+  [t("ui.server"), ["manage_server", "manage_channels", "manage_roles", "manage_expressions", "create_events", "manage_events", "view_audit_log", "manage_file_storage", "add_bots"]],
   [t("appearance.stackPanel.chat"), ["manage_messages", "pin_messages", "attach_files", "send_voice_messages", "send_tts_messages", "embed_links", "read_message_history", "create_threads", "send_polls", "post_announcements", "mention_everyone", "bypass_slow_mode", "create_invites"]],
   [t("ui.members"), ["kick_members", "ban_members", "mute_members", "time_out_members", "move_members", "manage_nicknames", "change_nickname"]],
   [t("settings.tab.voice"), ["priority_speaker", "use_voice_filters"]],
@@ -20528,6 +20574,7 @@ function renderLinkPreview(preview) {
     text.appendChild(title);
   }
   if (preview.description) text.appendChild(el("div", "link-card-description", preview.description));
+  if (spotifyHere() && spotifyShareOf(preview.url)) text.appendChild(spotifyChatKeys(preview.url, preview));
   card.appendChild(text);
   if (layout !== "text") card.appendChild(linkCardImage(preview, layout));
   return card;
@@ -21272,6 +21319,10 @@ const activityUi = {
   soundTriedAt: 0,
   plexBrowse: freshPlexBrowse(),
   plexPick: null,
+  listenSource: "links",
+  spotifyPick: null,
+  spotifyLooking: 0,
+  spotifyCovers: new Map(),
   queueing: false,
   pinnedRoom: null,
   enteredRoom: null,
@@ -22001,6 +22052,7 @@ function renderActivityPanel() {
   $("activity-watch").classList.toggle("listening", run.kind === "listen");
   $("activity-trivia").classList.toggle("hidden", run.kind !== "trivia");
   panel.classList.toggle("quiz", run.kind === "trivia");
+  panel.classList.toggle("spotify-run", watchSourceKind(run.activity) === "spotify");
   if (run.kind === "tictactoe") renderTicTacToe(run, me);
   else if (run.kind === "trivia") renderActivityTrivia(run, me);
   else renderActivityWatch(run, me);
@@ -22292,6 +22344,8 @@ function shareWatchTitle(title) {
 
 function renderActivityWatch(run, me) {
   const kind = watchSourceKind(run.activity);
+  $("activity-spotify").classList.toggle("hidden", kind !== "spotify");
+  if (kind === "spotify") return renderActivitySpotify(run, me);
   const youtube = kind === "youtube";
   paintWatchTitle(youtube && activityUi.yt.title ? activityUi.yt.title : watchTitle(run.activity));
   $("activity-video").classList.toggle("hidden", youtube);
@@ -22308,6 +22362,241 @@ function renderActivityWatch(run, me) {
   }
   renderActivitySyncLabel(run);
   renderWatchRoom(run, me);
+}
+
+const SPOTIFY_COVERS_KEY = "commy.spotifyCovers";
+const SPOTIFY_KIND_WORDS = { track: "ui.spotify-song", album: "ui.spotify-album", playlist: "ui.spotify-playlist", episode: "ui.spotify-episode", show: "ui.spotify-show" };
+
+function spotifyOffered() {
+  const vs = state.voiceServer;
+  if (!vs || !vs.id || inDmCall() || activityUi.queueing) return false;
+  const current = state.currentServer && state.currentServer.id === vs.id ? state.currentServer : vs;
+  return addonOn(current, SPOTIFY_ADDON);
+}
+
+function spotifyKindWord(kind) {
+  return t(SPOTIFY_KIND_WORDS[kind] || "ui.spotify-song");
+}
+
+function setListenSource(source) {
+  activityUi.listenSource = source === "spotify" ? "spotify" : "links";
+  renderActivityPicker();
+  if (activityUi.listenSource === "spotify") $("activity-spotify-link").focus();
+}
+
+function spotifyByLine(kind, description) {
+  if (kind === "playlist" || kind === "show") return "";
+  const first = String(description || "").split(" · ")[0].trim();
+  return /^(song|album|playlist|episode|podcast)$/i.test(first) ? "" : first;
+}
+
+async function lookUpSpotifyLink() {
+  const url = $("activity-spotify-link").value.trim();
+  const share = spotifyShareOf(url);
+  const was = activityUi.spotifyPick;
+  if (!share) {
+    activityUi.spotifyPick = null;
+    renderSpotifyPick();
+    return;
+  }
+  if (was && was.kind === share.kind && was.id === share.id) return;
+  const lookUp = linkPreviewPrefs().send;
+  const pick = { ...share, title: spotifyKindWord(share.kind), subtitle: "", image: null, looking: lookUp };
+  activityUi.spotifyPick = pick;
+  renderSpotifyPick();
+  if (!lookUp) return;
+  const token = ++activityUi.spotifyLooking;
+  let preview = null;
+  try {
+    preview = await invoke("prepare_link_preview", { url: spotifyShareLink(share.kind, share.id) });
+  } catch {}
+  if (token !== activityUi.spotifyLooking || activityUi.spotifyPick !== pick) return;
+  activityUi.spotifyPick = {
+    ...pick,
+    looking: false,
+    title: plainSpotifyText(preview && preview.title) || pick.title,
+    subtitle: spotifyByLine(share.kind, preview && preview.description),
+    image: preview && preview.image ? preview.image : null,
+  };
+  renderSpotifyPick();
+}
+
+function plainSpotifyText(text) {
+  return String(text || "").replace(/\s+/g, " ").trim();
+}
+
+function spotifyArt(box, image) {
+  if (image) {
+    const img = el("img");
+    img.alt = "";
+    img.src = image;
+    box.replaceChildren(img);
+  } else {
+    box.replaceChildren(svgIcon("music", 22));
+  }
+}
+
+function renderSpotifyPick() {
+  const pick = activityUi.spotifyPick;
+  $("activity-spotify-pick").classList.toggle("hidden", !pick);
+  if (!pick) return;
+  spotifyArt($("activity-spotify-pick-art"), pick.image);
+  $("activity-spotify-pick-title").textContent = pick.title;
+  const sub = [spotifyKindWord(pick.kind), pick.subtitle].filter(Boolean).join(" · ");
+  $("activity-spotify-pick-sub").textContent = pick.looking ? t("ui.loading-2") : sub;
+}
+
+function clearSpotifyPick() {
+  activityUi.spotifyPick = null;
+  $("activity-spotify-link").value = "";
+  renderSpotifyPick();
+  $("activity-spotify-link").focus();
+}
+
+function pickedSpotify(now, id) {
+  const pick = activityUi.spotifyPick;
+  if (!pick) throw new Error(t("ui.paste-a-spotify-song-album-or-playlist-link"));
+  const jam = $("activity-spotify-jam").value.trim();
+  if (jam && !isSpotifyJamLink(jam)) throw new Error(t("ui.that-is-not-a-spotify-jam-link"));
+  return makeActivity("listen", activityMe(), now, id, watchSpotifySource(pick.kind, pick.id, pick.title, pick.subtitle, jam || null));
+}
+
+function spotifyCoversAllowed() {
+  try {
+    return localStorage.getItem(SPOTIFY_COVERS_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+function allowSpotifyCovers() {
+  try {
+    localStorage.setItem(SPOTIFY_COVERS_KEY, "on");
+  } catch {}
+  renderActivityUi();
+}
+
+async function loadSpotifyCover(spotify) {
+  const key = `${spotify.kind}:${spotify.id}`;
+  if (activityUi.spotifyCovers.has(key)) return;
+  activityUi.spotifyCovers.set(key, null);
+  try {
+    const preview = await invoke("prepare_link_preview", { url: spotifyShareLink(spotify.kind, spotify.id) });
+    if (preview && preview.image) activityUi.spotifyCovers.set(key, preview.image);
+  } catch {}
+  const run = activityUi.run;
+  const showing = run && watchSpotify(run.activity);
+  if (showing && showing.kind === spotify.kind && showing.id === spotify.id) renderActivityUi();
+}
+
+function renderActivitySpotify(run, me) {
+  const spotify = watchSpotify(run.activity);
+  paintWatchTitle(spotify.title);
+  for (const id of ["activity-video", "activity-youtube", "activity-queue"]) $(id).classList.add("hidden");
+  showActivityScreenNote("", false);
+  const cover = activityUi.spotifyCovers.get(`${spotify.kind}:${spotify.id}`) || null;
+  const covers = spotifyCoversAllowed() && !inBrowserApp();
+  if (covers && !activityUi.spotifyCovers.has(`${spotify.kind}:${spotify.id}`)) loadSpotifyCover(spotify);
+  spotifyArt($("activity-spotify-art"), cover);
+  $("activity-spotify-cover").classList.toggle("hidden", covers || inBrowserApp());
+  $("activity-spotify-kind").textContent = t("ui.on-spotify-kind", { kind: spotifyKindWord(spotify.kind) });
+  $("activity-spotify-title").textContent = spotify.title;
+  $("activity-spotify-by").textContent = spotify.subtitle;
+  $("activity-spotify-by").classList.toggle("hidden", !spotify.subtitle);
+  const jam = spotify.join;
+  $("activity-spotify-join").classList.toggle("hidden", !jam);
+  $("activity-spotify-join").onclick = () => jam && openOutsideLink(jam);
+  $("activity-spotify-open").onclick = () => openOutsideLink(spotifyShareLink(spotify.kind, spotify.id));
+  $("activity-spotify-note").textContent = jam ? t("ui.spotify-run-note-jam", { name: activityMemberName(run.starter) }) : t("ui.spotify-run-note");
+  renderWatchRoom(run, me);
+}
+
+function wireSpotifyUi() {
+  $("activity-spotify-link").addEventListener("input", () => lookUpSpotifyLink());
+  $("activity-spotify-clear").replaceChildren(svgIcon("close", 16));
+  $("activity-spotify-clear").onclick = clearSpotifyPick;
+  $("activity-spotify-cover").onclick = allowSpotifyCovers;
+  $("activity-spotify-join").prepend(svgIcon("people", 16));
+  $("activity-spotify-open").prepend(svgIcon("link", 16));
+}
+
+async function listenOnSpotify(url, preview) {
+  const share = spotifyShareOf(url);
+  if (!share) return;
+  if (!state.voiceServer || !state.voiceServer.id || inDmCall()) {
+    toast(t("ui.join-a-voice-channel-first"));
+    return;
+  }
+  if (!spotifyOffered()) {
+    toast(t("ui.spotify-is-off-in-your-voice-server"));
+    return;
+  }
+  if (!voiceServerAllowsActivities()) {
+    toast(t("ui.activities-are-off-on-this-server-tap"), { onClick: turnOnVoiceActivities });
+    return;
+  }
+  const title = plainSpotifyText(preview && preview.title) || spotifyKindWord(share.kind);
+  const subtitle = spotifyByLine(share.kind, preview && preview.description);
+  await startActivity(makeActivity("listen", activityMe(), Date.now(), crypto.randomUUID(), watchSpotifySource(share.kind, share.id, title, subtitle)));
+}
+
+function spotifyChatKeys(url, preview) {
+  const keys = el("div", "spotify-chat-keys");
+  const listen = el("button", "spotify-key go small", t("ui.listen-together"));
+  listen.type = "button";
+  listen.onclick = () => listenOnSpotify(url, preview);
+  const open = el("button", "spotify-key small");
+  open.type = "button";
+  open.append(svgIcon("link", 14), el("span", null, t("ui.spotify-open")));
+  open.onclick = () => openOutsideLink(url);
+  keys.append(listen, open);
+  return keys;
+}
+
+function spotifyHere() {
+  return addonOn(state.currentServer, SPOTIFY_ADDON);
+}
+
+function spotifyCards(message) {
+  if (!spotifyHere()) return [];
+  const links = linksIn(message.content);
+  const previewed = new Set((message.previews || []).map(preview => preview.url));
+  const cards = [];
+  const share = links.find(url => spotifyShareOf(url) && !(linkPreviewPrefs().show && previewed.has(url)));
+  if (share) cards.push(spotifyShareCard(share));
+  const jam = links.find(isSpotifyJamLink);
+  if (jam) cards.push(spotifyJamCard(jam, message.author_name));
+  return cards;
+}
+
+function spotifyShareCard(url) {
+  const share = spotifyShareOf(url);
+  const card = el("div", "spotify-card");
+  const badge = el("span", "spotify-card-badge");
+  badge.appendChild(svgIcon("music", 20));
+  const text = el("div", "spotify-card-text");
+  text.append(el("div", "spotify-card-site", `Spotify · ${spotifyKindWord(share.kind)}`), spotifyChatKeys(url, null));
+  card.append(badge, text);
+  const box = el("div", "spotify-card-box");
+  box.appendChild(card);
+  return box;
+}
+
+function spotifyJamCard(url, author) {
+  const card = el("div", "spotify-card jam");
+  const badge = el("span", "spotify-card-badge");
+  badge.appendChild(svgIcon("people", 20));
+  const text = el("div", "spotify-card-text");
+  const join = el("button", "spotify-key go small", t("ui.join-the-jam"));
+  join.type = "button";
+  join.onclick = () => openOutsideLink(url);
+  const keys = el("div", "spotify-chat-keys");
+  keys.appendChild(join);
+  text.append(el("div", "spotify-card-site", t("ui.spotify-jam")), el("div", "spotify-card-title", t("ui.join-names-jam", { name: author || t("ui.someone") })), el("div", "spotify-card-sub", t("ui.hear-the-same-music-and-add-songs")), keys);
+  card.append(badge, text);
+  const box = el("div", "spotify-card-box");
+  box.appendChild(card);
+  return box;
 }
 
 function renderActivityAutoplay(run, me, kind) {
@@ -24087,6 +24376,10 @@ function openActivityPicker() {
   activityUi.chip = null;
   activityUi.ytPick = null;
   activityUi.plexPick = null;
+  activityUi.spotifyPick = null;
+  activityUi.listenSource = "links";
+  $("activity-spotify-link").value = "";
+  $("activity-spotify-jam").value = "";
   activityUi.watchSource = pinned === "plex" ? "plex" : watchSourceKept();
   $("activity-link-input").value = "";
   $("activity-yt-link").value = "";
@@ -24151,15 +24444,24 @@ function renderActivityPicker() {
     tab.onclick = () => setWatchSource(tab.dataset.source);
   }
   $("activity-plex-wide").classList.toggle("hidden", inDmCall());
-  $("activity-link-field").classList.toggle("hidden", !listening);
-  $("activity-watch-note").classList.toggle("hidden", !listening);
+  const spotifyTab = listening && spotifyOffered();
+  const fromSpotify = spotifyTab && activityUi.listenSource === "spotify";
+  $("activity-listen-tabs").classList.toggle("hidden", !spotifyTab);
+  for (const tab of $("activity-listen-tabs").querySelectorAll("[data-listen]")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.listen === (fromSpotify ? "spotify" : "links")));
+    tab.onclick = () => setListenSource(tab.dataset.listen);
+  }
+  $("activity-spotify-setup").classList.toggle("hidden", !fromSpotify);
+  if (fromSpotify) renderSpotifyPick();
+  $("activity-link-field").classList.toggle("hidden", !listening || fromSpotify);
+  $("activity-watch-note").classList.toggle("hidden", !listening || fromSpotify);
   $("activity-yt").classList.toggle("hidden", !watching || source !== "youtube");
   const chips = $("activity-chips");
   chips.innerHTML = "";
   chips.dataset.empty = t("ui.no-songs-are-attached-in-the-open");
   $("activity-plex").classList.toggle("hidden", !watching || source !== "plex");
-  $("activity-chips").classList.toggle("hidden", inDmCall() || !listening);
-  const attachments = inDmCall() || !listening ? [] : channelSongAttachments(state.renderedMessages);
+  $("activity-chips").classList.toggle("hidden", inDmCall() || !listening || fromSpotify);
+  const attachments = inDmCall() || !listening || fromSpotify ? [] : channelSongAttachments(state.renderedMessages);
   for (const att of attachments) {
     const chip = el("button", "activity-chip");
     chip.type = "button";
@@ -24368,6 +24670,7 @@ function pickedActivity() {
   if (!playsMedia(pick)) return makeActivity("tictactoe", activityMe(), now, id);
   const listening = pick === "listen";
   if (!listening) return pickedWatch(now, id);
+  if (spotifyOffered() && activityUi.listenSource === "spotify") return pickedSpotify(now, id);
   const url = $("activity-link-input").value.trim();
   if (url) {
     const youtube = youtubeVideoId(url);
@@ -24418,6 +24721,7 @@ function initActivityUi() {
     }
   };
   window.addEventListener("message", onYouTubeMessage);
+  wireSpotifyUi();
   $("activity-youtube-allow").onclick = allowYouTubeForRun;
   $("activity-plex-sign-in").onclick = signInToWatchPlex;
   $("activity-retry").onclick = retryPlexVideo;
@@ -25351,7 +25655,10 @@ async function selectServer(serverId) {
   state.currentDm = null;
   syncGifButton();
   if (state.currentServer.group) rememberSwitcherRecent(`group:${serverId}`);
-  if (state.voiceServer && state.voiceServer.id === serverId) state.voiceServer.activities_enabled = Boolean(state.currentServer.activities_enabled);
+  if (state.voiceServer && state.voiceServer.id === serverId) {
+    state.voiceServer.activities_enabled = Boolean(state.currentServer.activities_enabled);
+    state.voiceServer.addons = [...(state.currentServer.addons || [])];
+  }
   const firstText = state.currentServer.channels.find(c => c.kind === "text" && c.can_view !== false);
   renderServerRail();
   renderMembers();
@@ -27293,7 +27600,7 @@ async function toggleVoice(channel, back = false) {
     }
     state.voiceServer = leaving
       ? null
-      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
+      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), addons: [...(state.currentServer.addons || [])], room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
     if (leaving) {
       state.sharing = false;
       state.shareSource = null;
@@ -30756,6 +31063,7 @@ const PERMISSION_LABELS = [
   ["create_invites", t("ui.create-invites")],
   ["view_audit_log", t("ui.view-audit-log")],
   ["manage_file_storage", t("ui.manage-file-backup")],
+  ["add_bots", t("ui.add-bots")],
   ["ban_members", t("ui.ban-members")],
   ["mute_members", t("ui.mute-members")],
   ["time_out_members", t("ui.time-out-members")],
@@ -32075,6 +32383,17 @@ function botCard(server, bot) {
   }));
   card.appendChild(roles);
 
+  const where = el("div", "bot-card-row");
+  where.appendChild(el("div", "bot-card-key", t("bots.channels")));
+  const places = el("div", "bot-card-where");
+  const names = el("div", "bot-card-commands");
+  for (const channel of bot.limit.channels) names.appendChild(el("span", "bot-command", `#${channel}`));
+  if (!bot.limit.limited) names.appendChild(el("span", "bot-card-none", t("bots.channels-all")));
+  places.appendChild(names);
+  if (bot.limit.note) places.appendChild(el("div", `bot-card-limit ${bot.limit.tone}`, bot.limit.note));
+  where.appendChild(places);
+  card.appendChild(where);
+
   const commands = el("div", "bot-card-row");
   commands.appendChild(el("div", "bot-card-key", t("ui.commands")));
   const chips = el("div", "bot-card-commands");
@@ -32130,20 +32449,23 @@ function botRoleChips(server, member, changed) {
   return chips;
 }
 
-async function removeBot(server, member, command) {
+function removeBot(server, member, command) {
   const banning = command === "ban_member";
   const question = banning
     ? t("ui.ban-from-it-is-removed-and-cannot-rejoin", { name: member.name, value: shownServerName(server) })
     : t("ui.remove-from", { name: member.name, value: shownServerName(server) });
-  if (!(await confirm(question))) return;
-  try {
-    await invoke(command, { serverId: server.id, userId: member.id });
-    await refreshCurrentServer();
-    openServerSettings();
-    toast(banning ? t("ui.banned-2", { name: member.name }) : t("ui.removed-2", { name: member.name }));
-  } catch (e) {
-    toast(String(e));
-  }
+  askModeration({
+    title: banning ? t("ui.ban-name", { name: member.name }) : question,
+    member,
+    text: banning ? question : t("ui.they-are-removed-from-and-can-rejoin", { value: shownServerName(server) }),
+    label: banning ? t("ui.ban") : t("ui.remove"),
+    run: async () => {
+      await invoke(command, { serverId: server.id, userId: member.id });
+      await refreshCurrentServer();
+      openServerSettings();
+      toast(banning ? t("ui.banned-2", { name: member.name }) : t("ui.removed-2", { name: member.name }));
+    },
+  });
 }
 
 const addBot = { serverId: null, known: [], invite: "", joined: null, timer: null, changed: false };
@@ -32257,7 +32579,7 @@ function wireBots() {
   $("add-bot-done").onclick = closeAddBot;
 }
 
-const botStore = { category: null, bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], invite: "", busy: false, request: 0, reporting: false };
+const botStore = { category: null, bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], views: [], invite: "", busy: false, failed: false, request: 0, reporting: false };
 
 function botStoreOpen() {
   return !$("modal-backdrop").classList.contains("hidden") && !$("modal-bot-store").classList.contains("hidden");
@@ -32275,7 +32597,7 @@ function paintStoreBadge(box, bot) {
 function renderStoreChips() {
   const box = $("store-chips");
   box.innerHTML = "";
-  for (const id of [null, ...STORE_CATEGORIES]) {
+  for (const id of storeFilters()) {
     const button = el("button", "discover-chip", id ? storeCategoryName(id) : t("ui.all"));
     button.type = "button";
     button.setAttribute("aria-pressed", String(botStore.category === id));
@@ -32298,7 +32620,7 @@ function storeCard(bot) {
   top.appendChild(badge);
   const titles = el("div", "store-card-titles");
   titles.appendChild(el("div", "discover-card-name", bot.name));
-  titles.appendChild(el("div", "store-meta", storeCategoryName(bot.category)));
+  titles.appendChild(el("div", "store-meta", bot.addon ? `${storeCategoryName(bot.category)} · ${t("store.addon")}` : storeCategoryName(bot.category)));
   top.appendChild(titles);
   card.appendChild(top);
   card.appendChild(el("div", "discover-card-text", storeText(bot, "tagline")));
@@ -32444,15 +32766,153 @@ function paintStoreResult(text, error = false) {
   $("store-result").classList.toggle("hidden", !text);
 }
 
+const STORE_JOIN_POLL_MS = 3000;
+const storeJoin = { timer: null, serverId: null };
+
+function storeJoinMember(view, bot, botUser) {
+  const members = (view && view.members) || [];
+  if (botUser) return members.some(m => m.id === botUser);
+  return members.some(m => m.bot && String(m.name || "").toLowerCase() === bot.name.toLowerCase());
+}
+
+function paintStoreJoin(bot, serverName, stage) {
+  $("store-join").classList.remove("hidden");
+  $("store-join").dataset.stage = stage;
+  paintStoreBadge($("store-join-badge"), bot);
+  $("store-join-title").textContent = storeJoinTitle(stage, bot, serverName);
+  $("store-join-steps").replaceChildren(...storeJoinSteps(stage, serverName).map(step => {
+    const item = el("li", `store-join-step ${step.state}`);
+    const dot = el("span", "store-join-dot");
+    dot.setAttribute("aria-hidden", "true");
+    item.append(dot, el("span", "", step.label));
+    return item;
+  }));
+  $("store-join-note").textContent = storeJoinNote(stage, serverName, bot);
+  $("store-join-retry").classList.toggle("hidden", stage !== "stalled");
+  $("store-join-settings").classList.toggle("hidden", stage === "stalled");
+  $("store-join-go").classList.toggle("hidden", stage === "stalled");
+}
+
+function hideStoreJoin() {
+  clearTimeout(storeJoin.timer);
+  storeJoin.timer = null;
+  $("store-join").classList.add("hidden");
+}
+
+function watchStoreJoin(bot, choice, botUser) {
+  hideStoreJoin();
+  const request = botStore.request;
+  const startedAt = Date.now();
+  storeJoin.serverId = choice.id;
+  const check = async () => {
+    let joined = false;
+    try {
+      joined = storeJoinMember(await invoke("get_server", { serverId: choice.id }), bot, botUser);
+    } catch {}
+    if (request !== botStore.request || !botStoreOpen() || $("store-join").classList.contains("hidden")) return;
+    const now = Date.now();
+    const stage = storeJoinStage({ joined, startedAt, now });
+    paintStoreJoin(bot, choice.name, stage);
+    if (stage !== "joined" && stage !== "stalled") storeJoin.timer = setTimeout(check, STORE_JOIN_POLL_MS);
+  };
+  paintStoreJoin(bot, choice.name, "joining");
+  check();
+}
+
+async function leaveStoreFor(settings) {
+  const serverId = storeJoin.serverId;
+  hideStoreJoin();
+  hideModals();
+  if (!serverId) return;
+  await selectServer(serverId);
+  if (settings && state.currentServer && state.currentServer.id === serverId) openServerSettings("bots");
+}
+
+function paintStoreAddonResult(text, error = false) {
+  $("store-addon-result").textContent = text;
+  $("store-addon-result").classList.toggle("error", error);
+  $("store-addon-result").classList.toggle("hidden", !text);
+}
+
+function paintStoreAddonButton() {
+  const choice = botStore.choices.find(c => c.id === $("store-addon-server").value);
+  $("store-addon-btn").disabled = botStore.busy || !choice || !choice.can;
+  $("store-addon-btn").textContent = choice && choice.on ? t("store.addon-turn-off") : t("store.addon-turn-on");
+  $("store-addon-btn").classList.toggle("btn-primary", !(choice && choice.on));
+  $("store-addon-btn").classList.toggle("btn-secondary", Boolean(choice && choice.on));
+}
+
+function paintStoreAddonServers(addon, keep) {
+  const select = $("store-addon-server");
+  botStore.choices = storeAddonChoices(botStore.views, addon.slug);
+  select.replaceChildren(...botStore.choices.map(choice => {
+    const option = el("option", "", storeAddonChoiceLabel(choice));
+    option.value = choice.id;
+    option.disabled = !choice.can;
+    return option;
+  }));
+  const pick = botStore.choices.find(c => c.id === keep && c.can) || botStore.choices.find(c => c.can);
+  if (pick) select.value = pick.id;
+  select.disabled = !botStore.choices.length;
+  $("store-addon-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
+  paintStoreAddonButton();
+}
+
+async function openStoreAddon(addon, request) {
+  const select = $("store-addon-server");
+  select.replaceChildren(el("option", "", t("store.pick-server")));
+  select.disabled = true;
+  botStore.choices = [];
+  paintStoreAddonResult("");
+  paintStoreAddonButton();
+  let views = [];
+  try {
+    views = await storeServerViews();
+  } catch (e) {
+    paintStoreAddonResult(String(e), true);
+  }
+  if (request !== botStore.request) return;
+  botStore.views = views;
+  paintStoreAddonServers(addon, state.currentServer && state.currentServer.id);
+}
+
+async function toggleStoreAddon() {
+  const addon = botStore.bot;
+  const choice = botStore.choices.find(c => c.id === $("store-addon-server").value);
+  if (!addon || !addon.addon || !choice || !choice.can || botStore.busy) return;
+  const request = botStore.request;
+  const on = !choice.on;
+  botStore.busy = true;
+  paintStoreAddonResult("");
+  paintStoreAddonButton();
+  try {
+    await invoke("set_addon", { serverId: choice.id, slug: addon.slug, on });
+    if (request !== botStore.request) return;
+    const view = botStore.views.find(v => v.id === choice.id);
+    if (view) view.addons = on ? [...new Set([...(view.addons || []), addon.slug])] : (view.addons || []).filter(slug => slug !== addon.slug);
+    paintStoreAddonResult(storeAddonOutcome(addon, choice.name, on));
+    if (state.voiceServer && state.voiceServer.id === choice.id && view) state.voiceServer.addons = [...view.addons];
+    if (state.currentServer && state.currentServer.id === choice.id) await refreshCurrentServer();
+  } catch (e) {
+    if (request === botStore.request) paintStoreAddonResult(String(e), true);
+  }
+  if (request !== botStore.request) return;
+  botStore.busy = false;
+  paintStoreAddonServers(addon, choice.id);
+}
+
 function paintStoreAddButton() {
   const choice = botStore.choices.find(c => c.id === $("store-server").value);
   const usable = Boolean(choice && choice.can && !choice.here);
+  $("store-add-btn").classList.toggle("hidden", !$("store-join").classList.contains("hidden"));
   $("store-add-btn").disabled = botStore.busy || !usable;
-  $("store-add-btn").textContent = botStore.busy ? t("store.adding") : storeRun() === "self" ? t("store.show-steps") : t("store.add");
+  $("store-add-btn").textContent = botStore.busy ? t("store.adding") : storeRun() === "self" ? t("store.show-steps") : botStore.failed ? t("store.try-again") : t("store.add");
 }
 
 function storeResetResult() {
+  botStore.failed = false;
   paintStoreResult("");
+  hideStoreJoin();
   $("store-self-commands").classList.add("hidden");
   $("store-self-commands").replaceChildren();
   paintStoreAddButton();
@@ -32466,13 +32926,14 @@ async function openStoreBot(slug) {
   const request = ++botStore.request;
   paintStoreBadge($("store-detail-badge"), bot);
   $("store-detail-name").textContent = bot.name;
-  $("store-detail-meta").textContent = `${storeCategoryName(bot.category)} · ${storeMadeBy(bot)}`;
+  $("store-detail-meta").textContent = [storeCategoryName(bot.category), bot.addon ? t("store.addon") : "", storeMadeBy(bot)].filter(Boolean).join(" · ");
   $("store-detail-about").textContent = storeText(bot, "about");
   $("store-detail-commands").replaceChildren(...bot.commands.map(name => el("span", "bot-command", `/${name}`)));
   $("store-detail-commands-box").classList.toggle("hidden", !bot.ready || !bot.commands.length);
   const needs = bot.ready ? storeText(bot, "needs") : "";
   $("store-detail-needs").textContent = needs;
   $("store-detail-needs-box").classList.toggle("hidden", !needs);
+  $("store-detail-needs-label").textContent = bot.addon ? t("store.addon-needs") : t("store.needs");
   paintStoreMaker(bot);
   closeStoreReport();
   paintStoreReportResult("");
@@ -32480,10 +32941,12 @@ async function openStoreBot(slug) {
   $("store-who-runs").classList.toggle("hidden", Boolean(bot.listed));
   $("store-runs").classList.toggle("hidden", Boolean(bot.listed));
   $("store-listed-runs").classList.toggle("hidden", !bot.listed);
-  $("store-add").classList.toggle("hidden", !bot.ready);
+  $("store-add").classList.toggle("hidden", !bot.ready || Boolean(bot.addon));
+  $("store-addon").classList.toggle("hidden", !bot.addon);
   $("store-soon").classList.toggle("hidden", bot.ready);
   showStorePane(true);
   if (!bot.ready) return;
+  if (bot.addon) return openStoreAddon(bot, request);
   const hosted = Boolean(botStore.roster && botStore.roster.available);
   $("store-run-commy").disabled = !hosted;
   $("store-run-commy-box").classList.toggle("off", !hosted);
@@ -32502,6 +32965,9 @@ async function openStoreBot(slug) {
     paintStoreResult(String(e), true);
   }
   if (request !== botStore.request) return;
+  botStore.views = views;
+  $("store-where-all").checked = true;
+  $("store-channels").dataset.server = "";
   botStore.choices = storeServerChoices(views, storeRosterUser(botStore.roster, bot));
   const options = botStore.choices.map(choice => {
     const option = el("option", "", storeChoiceLabel(choice));
@@ -32515,6 +32981,101 @@ async function openStoreBot(slug) {
   select.disabled = !botStore.choices.length;
   $("store-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
   paintStoreAddButton();
+  paintStoreWhere();
+}
+
+function storeChoiceView() {
+  const id = $("store-server").value;
+  return (botStore.views || []).find(v => v.id === id) || null;
+}
+
+function storeChannelRow(choice) {
+  const label = el("label", `store-channel${choice.inside ? " inside" : ""}${choice.kind === "category" ? " category" : ""}`);
+  const input = el("input");
+  input.type = "checkbox";
+  input.value = choice.id;
+  input.dataset.kind = choice.kind;
+  const voice = choice.kind === "voice" || choice.kind === "stage";
+  label.append(input, el("span", "", choice.kind === "category" || voice ? choice.name : `#${choice.name}`));
+  return label;
+}
+
+function storeCategoryPicked(event) {
+  const input = event.target;
+  if (!input || input.dataset.kind !== "category") return;
+  let row = input.closest(".store-channel").nextElementSibling;
+  while (row && row.classList.contains("inside")) {
+    const child = row.querySelector("input");
+    child.checked = input.checked;
+    child.disabled = input.checked;
+    row = row.nextElementSibling;
+  }
+}
+
+function storePickedChannels() {
+  return [...$("store-channels").querySelectorAll("input:checked:not(:disabled)")].map(input => input.value);
+}
+
+function paintStoreFacts() {
+  const facts = storeFacts({ bot: botStore.bot, run: storeRun(), where: $("store-where-some").checked ? "some" : "all" });
+  $("store-facts").replaceChildren(...facts.map(fact => el("li", "", fact)));
+  $("store-facts").classList.toggle("hidden", !facts.length);
+  $("store-facts-label").classList.toggle("hidden", !facts.length);
+}
+
+function paintStoreWhere() {
+  paintStoreFacts();
+  const bot = botStore.bot;
+  const view = storeChoiceView();
+  const botUser = bot ? storeRosterUser(botStore.roster, bot) : null;
+  const show = Boolean(bot && bot.ready && view && botUser && storeRun() !== "self");
+  $("store-where").classList.toggle("hidden", !show);
+  if (!show) return;
+  const box = $("store-channels");
+  box.classList.toggle("hidden", !$("store-where-some").checked);
+  if (box.dataset.server !== view.id) {
+    box.dataset.server = view.id;
+    box.replaceChildren(...storeChannelChoices(view).map(storeChannelRow));
+  }
+  const asks = storeAskToJoin({ view, bot, botUser, run: storeRun() });
+  const note = [bot.voice && $("store-where-some").checked ? t("store.where-voice", { name: bot.name }) : "", storeRoleNote(bot, Boolean(view.can_manage_roles)), asks.note].filter(Boolean).join(" ");
+  $("store-role-note").textContent = note;
+  $("store-role-note").classList.toggle("hidden", !note);
+}
+
+async function storeFreshView(serverId) {
+  let view = null;
+  try {
+    view = await invoke("get_server", { serverId });
+  } catch {}
+  if (!view) return storeChoiceView();
+  botStore.views = (botStore.views || []).map(v => (v.id === serverId ? view : v));
+  return view;
+}
+
+async function storeApplyScope(serverId, bot, botUser, view) {
+  const plan = storeScopePlan({
+    bot,
+    botUser,
+    run: storeRun(),
+    where: $("store-where-some").checked ? "some" : "all",
+    picked: storePickedChannels(),
+    choices: storeChannelChoices(view),
+    canManageRoles: Boolean(view && view.can_manage_roles),
+  });
+  if (plan.error) throw plan.error;
+  if (!plan.scope) return;
+  let roleId = null;
+  if (plan.role) {
+    const existing = ((view && view.roles) || []).find(r => r.name === bot.name && r.position);
+    try {
+      roleId = existing ? existing.id : await invoke("create_role", { serverId, name: bot.name, color: null, permissions: plan.role, tag: null, selfAssignable: false, hoist: false, mentionable: false });
+    } catch {
+      roleId = null;
+    }
+  }
+  if (!plan.channels.length && !roleId) return;
+  await invoke("set_bot_scope", { serverId, bot: botUser, channelIds: plan.channels, roleId });
 }
 
 async function addFromStore() {
@@ -32525,14 +33086,25 @@ async function addFromStore() {
   botStore.busy = true;
   storeResetResult();
   try {
+    const botUser = storeRosterUser(botStore.roster, bot);
+    const view = await storeFreshView(choice.id);
+    if (request !== botStore.request) return;
+    const banned = storeBanned({ view, bot, botUser, run: storeRun() });
+    if (banned) throw banned;
+    const asks = storeAskToJoin({ view, bot, botUser, run: storeRun() });
+    if (asks.block) throw asks.block;
+    if (storeRun() !== "self") {
+      await storeApplyScope(choice.id, bot, botUser, view);
+      if (request !== botStore.request) return;
+    }
     if (storeRun() === "listed") {
-      const reply = await invoke("add_listed_bot", { serverId: choice.id, slug: bot.slug, bot: bot.name });
+      await invoke("add_listed_bot", { serverId: choice.id, slug: bot.slug, bot: bot.name, botUser, botKey: storeRosterKey(botStore.roster, bot) });
       if (request !== botStore.request) return;
-      paintStoreResult(storeAddOutcome(bot, choice.name, reply));
+      watchStoreJoin(bot, choice, botUser);
     } else if (storeRun() === "commy") {
-      const reply = await invoke("add_store_bot", { serverId: choice.id, bot: bot.name });
+      await invoke("add_store_bot", { serverId: choice.id, bot: bot.name, botUser, botKey: storeRosterKey(botStore.roster, bot) });
       if (request !== botStore.request) return;
-      paintStoreResult(storeAddOutcome(bot, choice.name, reply));
+      watchStoreJoin(bot, choice, botUser);
     } else {
       const invite = await invoke("get_invite", { serverId: choice.id });
       if (request !== botStore.request) return;
@@ -32543,7 +33115,10 @@ async function addFromStore() {
       box.classList.remove("hidden");
     }
   } catch (e) {
-    if (request === botStore.request) paintStoreResult(String(e), true);
+    if (request === botStore.request) {
+      botStore.failed = storeRun() !== "self";
+      paintStoreResult(storeAddError(e, bot), true);
+    }
   }
   if (request !== botStore.request) return;
   botStore.busy = false;
@@ -32553,6 +33128,7 @@ async function addFromStore() {
 function wireBotStore() {
   $("store-btn").onclick = openBotStore;
   $("bots-store").onclick = openBotStore;
+  $("store-close").onclick = hideModals;
   $("store-back").onclick = () => {
     botStore.request++;
     botStore.bot = null;
@@ -32568,10 +33144,18 @@ function wireBotStore() {
   };
   $("store-report-cancel").onclick = closeStoreReport;
   $("store-report-send").onclick = sendStoreReport;
-  $("store-server").addEventListener("change", storeResetResult);
-  $("store-run-commy").addEventListener("change", storeResetResult);
-  $("store-run-self").addEventListener("change", storeResetResult);
+  $("store-server").addEventListener("change", () => { storeResetResult(); paintStoreWhere(); });
+  $("store-run-commy").addEventListener("change", () => { storeResetResult(); paintStoreWhere(); });
+  $("store-run-self").addEventListener("change", () => { storeResetResult(); paintStoreWhere(); });
+  $("store-where-all").addEventListener("change", paintStoreWhere);
+  $("store-where-some").addEventListener("change", paintStoreWhere);
+  $("store-channels").addEventListener("change", storeCategoryPicked);
   $("store-add-btn").onclick = addFromStore;
+  $("store-addon-server").addEventListener("change", () => { paintStoreAddonResult(""); paintStoreAddonButton(); });
+  $("store-addon-btn").onclick = toggleStoreAddon;
+  $("store-join-retry").onclick = addFromStore;
+  $("store-join-settings").onclick = () => leaveStoreFor(true);
+  $("store-join-go").onclick = () => leaveStoreFor(false);
 }
 
 const onServerEvent = coalescedRuns(afterServerEvent);

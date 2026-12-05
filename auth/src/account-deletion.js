@@ -19,6 +19,7 @@ const OWNED_ROWS = [
   { model: "commyMove", field: "userId" },
   { model: "commyIdentity", field: "userId" },
 ];
+const OWNED_WHERE_OFFERED = [{ model: "listedBot", field: "ownerId" }];
 
 const codeIdentifier = (userId) => `commy-delete-account-${userId}`;
 
@@ -115,11 +116,14 @@ async function confirmed(ctx, userId, { emailCodes }) {
   throw refuse("CONFIRMATION_REQUIRED", "Confirm with the code we emailed you or your password.");
 }
 
-export async function eraseAccount(adapter, internal, userId) {
+export async function eraseAccount(adapter, internal, userId, tables = {}) {
   const invites = await adapter.findMany({ model: "invite", where: [{ field: "createdBy", value: userId }] });
   for (const invite of invites) await removeInvite(adapter, invite.code);
   for (const { model, field } of OWNED_ROWS) {
     await adapter.deleteMany({ model, where: [{ field, value: userId }] });
+  }
+  for (const { model, field } of OWNED_WHERE_OFFERED) {
+    if (tables?.[model]) await adapter.deleteMany({ model, where: [{ field, value: userId }] });
   }
   await internal.deleteVerificationByIdentifier(codeIdentifier(userId));
   await internal.deleteUser(userId);
@@ -164,7 +168,7 @@ export const commyAccountDeletion = ({ instanceName, send, emailCodes }) => ({
       async (ctx) => {
         const user = ctx.context.session.user;
         await confirmed(ctx, user.id, { emailCodes });
-        await eraseAccount(ctx.context.adapter, ctx.context.internalAdapter, user.id);
+        await eraseAccount(ctx.context.adapter, ctx.context.internalAdapter, user.id, ctx.context.tables);
         deleteSessionCookie(ctx);
         if (emailCodes && user.email) {
           await send({

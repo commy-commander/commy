@@ -50,6 +50,7 @@ impl Permissions {
     pub const NO_CREATE_EVENTS: Permissions = Permissions(1 << 40);
     pub const NO_VOICE_FILTERS: Permissions = Permissions(1 << 41);
     pub const MANAGE_FILE_STORAGE: Permissions = Permissions(1 << 42);
+    pub const ADD_BOTS: Permissions = Permissions(1 << 43);
     pub const RESTRICTIONS: Permissions = Permissions(
         Self::NO_EMBED_LINKS.0
             | Self::NO_READ_MESSAGE_HISTORY.0
@@ -115,6 +116,10 @@ impl Permissions {
 
     pub fn can_add(self, kind: Permissions) -> bool {
         self.allows(kind) || self.allows(Self::MANAGE_EXPRESSIONS)
+    }
+
+    pub fn can_add_bots(self) -> bool {
+        self.allows(Self::ADD_BOTS) || self.allows(Self::MANAGE_SERVER)
     }
 
     pub fn can_view_audit_log(self) -> bool {

@@ -76,3 +76,60 @@ test("a step the device cannot do stops that feature with the reason, not the wh
   assert.deepEqual(result, { ok: false, index: 1, step: 'type "Reach"', kind: "device-error", onScreen: ["no field has the keyboard"] });
   assert.equal((await walkDevice(driver, [{ plays: true }], {}, null)).kind, "browser-only");
 });
+
+function storeDriver() {
+  const log = [];
+  let screen = ["Orbit FM", "Server", "Add to server"];
+  return {
+    log,
+    set(names) { screen = names; },
+    async names() { return screen; },
+    async shown(name) { return screen.some(text => text === name || text.startsWith(name + " ") || text.startsWith(name + ".")) ? { name } : null; },
+    async find(name) { return this.shown(name); },
+    async tap(node) { log.push(`tap ${node.name}`); if (node.name === "Remove") screen = [...screen, "OK"]; if (node.name === "OK") screen = ["Removed Orbit FM"]; },
+    async pick(name) { log.push(`pick ${name}`); return name === "Reach 1"; },
+    async swipeDown() { log.push("swipe"); if (log.filter(item => item === "swipe").length === 2) screen = ["general"]; },
+    async tapAt(x, y) { log.push(`tapAt ${x},${y}`); screen = ["general"]; },
+    async type() {},
+    async press() {},
+  };
+}
+
+test("on a device a server is picked from the list the Server box opens", async () => {
+  const driver = storeDriver();
+  assert.deepEqual(await walkDevice(driver, [{ choose: "{server}", from: "Server" }], { server: "Reach 1" }, null), { ok: true });
+  assert.deepEqual(driver.log, ["tap Server", "pick Reach 1"]);
+  const missing = await walkDevice(storeDriver(), [{ choose: "Reach 2", from: "Server" }], {}, null);
+  assert.equal(missing.kind, "not-a-choice");
+  const unnamed = await walkDevice(storeDriver(), [{ choose: "Reach 1" }], {}, null);
+  assert.equal(unnamed.kind, "browser-only");
+});
+
+test("on a device a sheet is swiped down until its key is gone, and a removal says yes to the question", async () => {
+  const driver = storeDriver();
+  assert.deepEqual(await walkDevice(driver, [{ swipeDown: "Add to server" }, { gone: "Add to server" }], {}, null), { ok: true });
+  assert.deepEqual(driver.log, ["swipe", "swipe"]);
+  driver.set(["Orbit FM", "Remove"]);
+  assert.deepEqual(await walkDevice(driver, [{ tap: "Remove", accept: true }, { see: "Removed Orbit FM", within: 3000 }], {}, null), { ok: true });
+  assert.deepEqual(driver.log.slice(2), ["tap Remove", "tap OK"]);
+});
+
+test("on a device a removal with no question shown fails, and a step marked optional never stops the walk", async () => {
+  const driver = storeDriver();
+  driver.set(["Remove"]);
+  driver.tap = async node => driver.log.push(`tap ${node.name}`);
+  const result = await walkDevice(driver, [{ tap: "Remove", accept: true }], {}, null);
+  assert.equal(result.kind, "no-question-shown");
+  assert.deepEqual(await walkDevice(storeDriver(), [{ tap: "Back", optional: true }, { see: "Orbit FM" }], {}, null), { ok: true });
+});
+
+test("on a device a dialog with no Close key is closed by tapping above it", async () => {
+  const driver = storeDriver();
+  assert.deepEqual(await walkDevice(driver, [{ shut: true }, { gone: "Add to server" }], {}, null), { ok: true });
+  assert.deepEqual(driver.log, ["tapAt 0.5,0.12"]);
+});
+
+test("the bot store journey names the Server box for device runs", () => {
+  const feature = FEATURES.find(item => item.id === "bot-store-add");
+  for (const form of ["phone", "wide"]) for (const step of feature[form].filter(item => item.choose)) assert.equal(step.from, "Server");
+});

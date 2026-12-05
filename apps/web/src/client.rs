@@ -473,7 +473,13 @@ impl Client {
     pub fn key_work(&self, server: ServerId) -> Vec<KeyScope> {
         let Some(me) = self.me_id() else { return Vec::new() };
         let servers = self.servers.lock().unwrap();
-        servers.get(&server).filter(|s| s.server.owner == me && !s.is_deleted()).map(|state| self.keys().scopes_with_work(state)).unwrap_or_default()
+        let Some(state) = servers.get(&server).filter(|s| s.server.owner == me && !s.is_deleted()) else { return Vec::new() };
+        let holder = self.keys();
+        let mut scopes = holder.scopes_with_work(state);
+        if !scopes.contains(&KeyScope::Community) && holder.bot_keys_owed(state, &streams::CommunityLanes(server)) {
+            scopes.push(KeyScope::Community);
+        }
+        scopes
     }
 
     pub fn tend_scope(&self, server: ServerId, scope: KeyScope) -> Vec<WirePayload> {
@@ -482,7 +488,11 @@ impl Client {
         let mut servers = self.servers.lock().unwrap();
         let Some(state) = servers.get_mut(&server) else { return Vec::new() };
         let mut out = Vec::new();
-        for event in holder.scope_events(state, scope) {
+        let mut events = holder.scope_events(state, scope);
+        if events.is_empty() && scope == KeyScope::Community {
+            events = holder.bot_key_events(state, &streams::CommunityLanes(server));
+        }
+        for event in events {
             let at = state.signing_time(&event, Utc::now().timestamp_millis());
             let signed = SignedEvent::sign(server, profile.id, at, event, &identity);
             if state.apply_own(&signed).is_err() {

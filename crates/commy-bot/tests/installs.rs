@@ -1,8 +1,8 @@
 use chrono::Utc;
 use commy_bot::installs::{self, pending, Desk, Listed, Taken};
 use commy_bot::storage::DataDir;
-use commy_core::bot_install::BotInstall;
-use commy_core::test_support::identity_for;
+use commy_core::bot_install::{BotInstall, InstallLetter};
+use commy_core::test_support::{fixture, identity_for};
 use commy_core::{ServerId, UserId};
 use commy_net::ServerTicket;
 use serde_json::{json, Value};
@@ -15,6 +15,12 @@ fn invite(server: ServerId) -> String {
     let owner = UserId::new();
     ticket.owner = Some((owner, identity_for(owner).public()));
     ticket.encode()
+}
+
+fn sealed(dir: &std::path::Path, bot: &str, invite: String, request: &BotInstall) -> String {
+    let key = DataDir::new(dir).identity().unwrap().public();
+    let letter = InstallLetter { invite, request: request.clone(), sync: None, keys: Vec::new() };
+    json!({ "bot": bot, "sealed": letter.seal(&key).unwrap() }).to_string()
 }
 
 fn scratch() -> std::path::PathBuf {
@@ -49,22 +55,30 @@ async fn a_self_run_bot_answers_store_installs_for_its_own_name() {
     assert_eq!(ask(addr, "GET", "/healthz", "").await, (200, json!({ "ok": true })));
     let (status, roster) = ask(addr, "GET", "/bots", "").await;
     assert_eq!(status, 200);
-    assert_eq!(roster, json!({ "bots": [{ "name": "Stellar Bot", "slug": "stellar-bot", "user": profile.id.to_string() }] }));
+    assert_eq!(roster, json!({ "bots": [{ "name": "Stellar Bot", "slug": "stellar-bot", "user": profile.id.to_string(), "key": profile.identity.unwrap().to_hex() }] }));
 
     let server = ServerId::new();
     let owner = UserId::new();
     let request = BotInstall::sign("Stellar Bot", server, owner, Utc::now().timestamp_millis(), &identity_for(owner));
-    let body = json!({ "bot": "Stellar Bot", "invite": invite(server), "request": request }).to_string();
+    let body = sealed(&dir, "Stellar Bot", invite(server), &request);
     let (status, answer) = ask(addr, "POST", "/install", &body).await;
     assert_eq!((status, answer["status"].as_str()), (202, Some("joining")));
+    assert_eq!(answer, json!({ "status": "joining", "bot": "Stellar Bot" }), "the answer does not name the server");
     assert!(data.has_server(server));
     assert_eq!(pending(&dir, server), Some(request.clone()));
     let (status, answer) = ask(addr, "POST", "/install", &body).await;
-    assert_eq!((status, answer["status"].as_str()), (200, Some("already")));
+    assert_eq!((status, answer["status"].as_str()), (202, Some("joining")), "still joining until the bot has the server");
+    let (_, nodes) = ask(addr, "GET", "/nodes", "").await;
+    let node = nodes["nodes"][0].as_str().unwrap();
+    assert_eq!(node.len(), 64);
+    assert_eq!(nodes["nodes"].as_array().unwrap().len(), 1);
 
-    let other = json!({ "bot": "Airlock", "invite": invite(server), "request": request }).to_string();
+    let other = sealed(&dir, "Airlock", invite(server), &request);
     let (status, answer) = ask(addr, "POST", "/install", &other).await;
     assert_eq!((status, answer["error"].as_str()), (400, Some("no bot by that name")));
+    let plain = json!({ "bot": "Stellar Bot", "invite": invite(server), "request": request }).to_string();
+    let (status, answer) = ask(addr, "POST", "/install", &plain).await;
+    assert_eq!((status, answer["error"].as_str()), (400, Some(installs::NOT_SEALED)));
     assert_eq!(ask(addr, "GET", "/nothing", "").await.0, 404);
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -73,13 +87,18 @@ async fn a_self_run_bot_answers_store_installs_for_its_own_name() {
 fn a_bot_is_found_by_its_name_or_its_slug() {
     let dir = scratch();
     let bots = vec![Listed::new("Supply Drop", &dir)];
-    let server = ServerId::new();
+    let (state, _, _) = fixture();
+    let server = state.server.id;
     let owner = UserId::new();
     let now = Utc::now().timestamp_millis();
     let request = BotInstall::sign("Supply Drop", server, owner, now, &identity_for(owner));
-    let body = |bot: &str| json!({ "bot": bot, "invite": invite(server), "request": request }).to_string();
+    let body = |bot: &str| sealed(&dir, bot, invite(server), &request);
     assert_eq!(installs::take(&bots, body("supply-drop").as_bytes(), now), Ok(Taken::Joining { bot: "Supply Drop".into(), server }));
-    assert_eq!(installs::take(&bots, body(" SUPPLY DROP ").as_bytes(), now), Ok(Taken::Already { bot: "Supply Drop".into(), server }));
+    assert_eq!(installs::take(&bots, body(" SUPPLY DROP ").as_bytes(), now), Ok(Taken::Joining { bot: "Supply Drop".into(), server }));
+    let data = DataDir::new(&dir);
+    let (ticket, _) = data.server(server).unwrap();
+    data.save_server(&ticket, Some(&state)).unwrap();
+    assert_eq!(installs::take(&bots, body("Supply Drop").as_bytes(), now), Ok(Taken::Already { bot: "Supply Drop".into(), server }));
     assert_eq!(installs::take(&bots, body("supply").as_bytes(), now), Err("no bot by that name".into()));
     std::fs::remove_dir_all(dir).unwrap();
 }

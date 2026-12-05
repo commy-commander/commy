@@ -21,9 +21,10 @@ const ORIGIN = "http://localhost:3001";
 const SECRET = "test-secret-".repeat(4);
 const ENV = { BETTER_AUTH_SECRET: SECRET, DATABASE_URL: "postgres://unused", BETTER_AUTH_URL: ORIGIN, BOT_LISTING: "on", LISTING_REVIEW_EMAIL: "review@commy.test" };
 const INSTALL = "https://bots.example.org/stellar";
+const BOT_KEY = "5e".repeat(32);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 7)]);
 
-function botProbes({ health = { ok: true }, bots = [{ name: "Stellar", user: "u-stellar" }], privacy = 200, install = { status: 202, json: { status: "joining" } } } = {}) {
+function botProbes({ health = { ok: true }, bots = [{ name: "Stellar", user: "u-stellar", key: BOT_KEY }], privacy = 200, install = { status: 202, json: { status: "joining" } } } = {}) {
   const posted = [];
   return {
     posted,
@@ -48,6 +49,7 @@ const FORM = {
   category: "fun",
   commands: ["/sky", "planet", "sky"],
   needs: "Send Messages",
+  keeps: "Each member's favourite star, until the bot is removed.",
   installUrl: INSTALL,
   support: "help@nebula.example.org",
   privacy: "https://nebula.example.org/privacy",
@@ -105,6 +107,10 @@ test("each missing piece fails its own check", async () => {
   const good = await checkBot({ ...FORM, installUrl: INSTALL }, { probes: botProbes(), picture: "x" });
   assert.ok(good.passed);
   assert.equal(good.user, "u-stellar");
+  assert.equal(good.key, BOT_KEY);
+  const keyless = await checkBot({ ...FORM, installUrl: INSTALL }, { probes: botProbes({ bots: [{ name: "Stellar", user: "u-stellar", key: "short" }] }), picture: "x" });
+  assert.deepEqual(keyless.checks.filter((c) => !c.ok).map((c) => c.id), ["roster"], "a bot that gives no key cannot be sent a locked invite, so it is not listed");
+  assert.match(keyless.checks.find((c) => c.id === "roster").detail, /without its key/);
   const broken = await checkBot({ ...FORM, support: "nobody" }, { probes: botProbes({ health: null, bots: [{ name: "Other" }], privacy: 404 }), picture: null });
   assert.deepEqual(broken.checks.filter((c) => !c.ok).map((c) => c.id), ["health", "roster", "support", "privacy", "picture"]);
 });
@@ -128,12 +134,16 @@ test("a developer lists a bot, it is reviewed, served, installed through the acc
 
   assert.equal((await call("GET", "/commy/bots/mine", null)).status, 401);
   assert.equal((await call("POST", "/commy/bots/save", { ...FORM, name: "Airlock" }, dev)).status, 400, "crew names are taken");
+  const silent = await call("POST", "/commy/bots/save", { ...FORM, keeps: "  " }, dev);
+  assert.equal(silent.status, 400, "a listing says what the bot keeps");
+  assert.match(silent.json.message, /what your bot keeps and for how long/);
   const saved = await call("POST", "/commy/bots/save", FORM, dev);
   assert.equal(saved.status, 200, JSON.stringify(saved.json));
   assert.equal(saved.json.bot.slug, "stellar");
   assert.deepEqual(saved.json.bot.commands, ["sky", "planet"]);
   assert.equal(saved.json.bot.about, "Look up bconstellations/b and planets with /sky.");
   assert.equal(saved.json.bot.status, STATUS.draft);
+  assert.equal(saved.json.bot.keeps, "Each member's favourite star, until the bot is removed.");
   assert.equal((await call("POST", "/commy/bots/save", FORM, member)).status, 409, "another developer can't take the name");
   assert.equal((await call("POST", "/commy/bots/submit", { slug: "stellar" }, member)).status, 404, "only the owner sends it");
 
@@ -161,6 +171,7 @@ test("a developer lists a bot, it is reviewed, served, installed through the acc
   assert.equal(entry.name, "Stellar");
   assert.equal(entry.maker, "Nebula Labs");
   assert.equal(entry.user, "u-stellar");
+  assert.equal(entry.key, BOT_KEY, "the app locks the invite with the key that was reviewed");
   assert.equal(entry.installUrl, undefined, "the install address stays on the server");
   assert.equal(entry.picture.split("?")[0], `${ORIGIN}/api/auth/commy/bot-list/picture`);
   const picture = await call("GET", "/commy/bot-list/picture", { slug: "stellar" });
@@ -173,12 +184,18 @@ test("a developer lists a bot, it is reviewed, served, installed through the acc
   assert.equal((await call("GET", "/commy/bot-list")).json.bots[0].tagline, "Star charts for your server", "edits wait for review");
   assert.equal((await call("POST", "/commy/bots/save", { slug: "stellar", ...FORM, name: "Stellar Two" }, dev)).status, 400, "a listed bot keeps its name");
 
+  const sealed = "c".repeat(900);
+  assert.equal((await call("POST", "/commy/bots/install", { slug: "stellar", sealed })).status, 401);
+  const installed = await call("POST", "/commy/bots/install", { slug: "stellar", sealed }, member);
+  assert.deepEqual(installed.json, { status: "joining", bot: "Stellar" });
+  assert.deepEqual(probes.posted[0], { url: `${INSTALL}/install`, body: { bot: "Stellar", sealed } }, "only the locked request is passed on");
   const request = { bot: "Stellar", server: "s1", by: "u1", at: 1, sig: "x" };
-  assert.equal((await call("POST", "/commy/bots/install", { slug: "stellar", invite: "abc", request })).status, 401);
-  const invite = `commy${"a".repeat(640)}`;
-  const installed = await call("POST", "/commy/bots/install", { slug: "stellar", invite, request }, member);
-  assert.deepEqual(installed.json, { status: "joining", bot: "Stellar" }, "a real invite with its addresses and keys fits");
-  assert.deepEqual(probes.posted[0], { url: `${INSTALL}/install`, body: { bot: "Stellar", invite, request } });
+  const open = await call("POST", "/commy/bots/install", { slug: "stellar", invite: `commy${"a".repeat(640)}`, request }, member);
+  assert.equal(open.status, 400);
+  assert.match(open.json.message, /Update Commy/);
+  await call("POST", "/commy/bots/install", { slug: "stellar", sealed, invite: "commy-readable", request, sync: "https://sync.example.org" }, member);
+  assert.deepEqual(probes.posted.at(-1).body, { bot: "Stellar", sealed }, "nothing readable rides along with a locked request");
+  assert.equal(probes.posted.length, 2, "an invite that is not locked is never passed on");
 
   assert.equal((await call("POST", "/commy/bots/report", { slug: "stellar", reason: "  " }, member)).status, 400);
   assert.equal((await call("POST", "/commy/bots/report", { slug: "stellar", reason: "It posts spam" }, member)).status, 200);
@@ -189,7 +206,7 @@ test("a developer lists a bot, it is reviewed, served, installed through the acc
   assert.equal((await call("POST", "/commy/bots/decide", { token: delist, decision: "delist", note: "Spam" })).json.status, STATUS.delisted);
   assert.deepEqual((await call("GET", "/commy/bot-list")).json.bots, []);
   assert.equal((await call("GET", "/commy/bot-list/picture", { slug: "stellar" })).status, 404);
-  assert.equal((await call("POST", "/commy/bots/install", { slug: "stellar", invite: "abc", request }, member)).status, 404);
+  assert.equal((await call("POST", "/commy/bots/install", { slug: "stellar", sealed }, member)).status, 404);
   assert.equal(db.listedBot[0].livePicture, null);
 });
 

@@ -1,6 +1,6 @@
 # commy-crew
 
-The bots in the Commy bot store, built on [commy-bot](../commy-bot). Each bot
+The bots in the Commy Store, built on [commy-bot](../commy-bot). Each bot
 is a member with its own key and the **BOT** badge, joins a server with an
 invite, and can only do what its role allows. Every member's app checks its
 bans, timeouts and role changes against that role.
@@ -17,6 +17,10 @@ The invite comes from **Invite People > Copy Invite Code** in the app. After it
 joins, give the bot a role with the permissions its section lists. The folder
 holds the bot's key and its settings, so keep it as private as an account
 password.
+
+When a bot is removed from a server it deletes its copy of that server at
+once. What the bot saved for the server, such as cases, levels or settings,
+is kept for 30 days in case the bot is added back, and then deleted.
 
 Each bot wears its own picture from the store. To give it another one, run
 `commy-bot --data ./airlock avatar picture.png` with the same folder; it takes
@@ -224,7 +228,7 @@ that allow it.
 ## Running the whole crew
 
 `commy-crew serve` runs all of the bots above in one process, each in its own
-folder inside the data folder, and takes install requests from the bot store:
+folder inside the data folder, and takes install requests from the Store:
 
 ```sh
 commy-crew --data ./crew serve --listen 127.0.0.1:47700 --allow-origin https://app.commy.chat
@@ -232,11 +236,14 @@ commy-crew --data ./crew serve --listen 127.0.0.1:47700 --allow-origin https://a
 
 | Request | What it does |
 | --- | --- |
-| `GET /bots` | The crew's names and member ids, so the store can tell which are already in a server |
-| `POST /install` | `{"bot", "invite", "request"}`: join with the invite code |
+| `GET /bots` | The crew's names, member ids and public keys, so the store can tell which are already in a server and lock invites for them |
+| `POST /install` | `{"bot", "sealed"}`: open the request with the bot's key and join with the invite inside |
 | `GET /healthz` | `{"ok": true}` |
 
-The `request` is a `BotInstall` signed by the person adding the bot. After
+`sealed` is an `InstallLetter` (the invite, the `request` and the server's
+sync host) that the app locks with the bot's public key. The account server
+passes it on without being able to read it, and a request that is not locked
+is refused. The `request` is a `BotInstall` signed by the person adding the bot. After
 joining, the bot checks the signature against that person's key in the server
 and that they have Manage Server. If either check fails, it leaves. Requests
 are good for a day, and the service takes 30 a minute.

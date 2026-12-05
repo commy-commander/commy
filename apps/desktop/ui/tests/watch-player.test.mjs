@@ -167,7 +167,7 @@ test("every key on the video is big enough for a thumb and the action row keeps 
   const actions = /<div class="watch-actions">([\s\S]*?)<\/div>/.exec(page)[1];
   const keys = [...actions.matchAll(/<button [^>]*id="([^"]+)"/g)].map(found => found[1]);
   assert.deepEqual(keys, ["watch-join", "watch-add", "activity-queue-skip", "activity-autoplay", "watch-more"]);
-  assert.match(room, /\$\("watch-join"\)\.classList\.toggle\("hidden", joined\);\n  \$\("watch-add"\)\.classList\.toggle\("hidden", !joined\);/);
+  assert.match(room, /\$\("watch-join"\)\.classList\.toggle\("hidden", joined\);\n  \$\("watch-add"\)\.classList\.toggle\("hidden", !joined \|\| kind === "spotify"\);/);
 });
 
 test("the chat card and side panel show the last lines of the open chat, without blocked people", () => {

@@ -290,7 +290,7 @@ function renderWatchRoom(run, me) {
   $("watch-source").classList.toggle("hidden", !source);
   watchFaces(run);
   $("watch-join").classList.toggle("hidden", joined);
-  $("watch-add").classList.toggle("hidden", !joined);
+  $("watch-add").classList.toggle("hidden", !joined || kind === "spotify");
   if (!joined) watchUi.adding = false;
   $("watch-adder").classList.toggle("open", watchUi.adding);
   $("watch-add").setAttribute("aria-expanded", String(watchUi.adding));

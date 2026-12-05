@@ -26,6 +26,8 @@ pub mod join_requests;
 pub mod server_tags;
 pub mod homes;
 pub mod away;
+pub mod addon;
+pub mod bot_scope;
 pub mod listed;
 pub mod pet;
 pub mod removals;
@@ -332,6 +334,8 @@ pub struct ServerView {
     pub banner: Option<String>,
     pub invite_background: Option<String>,
     pub can_manage_server: bool,
+    pub can_add_bots: bool,
+    pub addons: Vec<String>,
     pub can_manage_file_storage: bool,
     pub can_manage_channels: bool,
     pub can_manage_roles: bool,
@@ -417,6 +421,7 @@ pub struct ServerView {
     pub automod: Option<AutoMod>,
     pub onboarding: Option<commy_core::Onboarding>,
     pub commands: Vec<BotCommandsView>,
+    pub bot_limits: Vec<bot_scope::BotLimitView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -698,6 +703,8 @@ impl ServerView {
             banner: state.server.banner.clone(),
             invite_background: state.invite_background().map(str::to_string),
             can_manage_server: perms.allows(Permissions::MANAGE_SERVER),
+            can_add_bots: perms.can_add_bots(),
+            addons: state.server.addons.iter().cloned().collect(),
             can_manage_channels: perms.allows(Permissions::MANAGE_CHANNELS),
             can_manage_roles: perms.allows(Permissions::MANAGE_ROLES),
             can_kick: perms.allows(Permissions::KICK_MEMBERS),
@@ -820,6 +827,7 @@ impl ServerView {
                 .filter(|(bot, _)| state.server.is_current_member(*bot))
                 .map(|(bot, commands)| BotCommandsView { bot: bot.to_string(), bot_name: display_name(state, bot), commands: commands.to_vec() })
                 .collect(),
+            bot_limits: if is_member { bot_scope::limits_view(state) } else { Vec::new() },
         }
     }
 }
@@ -879,6 +887,7 @@ pub const EDITABLE_PERMISSIONS: &[(&str, Permissions)] = &[
     ("create_invites", Permissions::CREATE_INVITES),
     ("view_audit_log", Permissions::VIEW_AUDIT_LOG),
     ("manage_file_storage", Permissions::MANAGE_FILE_STORAGE),
+    ("add_bots", Permissions::ADD_BOTS),
     ("mention_everyone", Permissions::MENTION_EVERYONE),
     ("administrator", Permissions::ADMINISTRATOR),
 ];

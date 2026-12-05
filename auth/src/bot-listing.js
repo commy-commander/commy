@@ -5,6 +5,7 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api
 import { isHomeOrigin, publicOnlyLookup } from "./home-keys.js";
 import { cleanText } from "./listing.js";
 import { contactKind } from "./listing-checks.js";
+import { MAX_SEALED_CHARS, UPDATE_APP } from "./crew-proxy.js";
 
 export const MODEL = "listedBot";
 export const MINE_PATH = "/commy/bots/mine";
@@ -35,6 +36,7 @@ const MAX_MAKER = 60;
 const MAX_TAGLINE = 80;
 const MAX_ABOUT = 600;
 const MAX_NEEDS = 160;
+const MAX_KEEPS = 300;
 const REVIEW_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10000;
@@ -93,9 +95,11 @@ export function publicEntry(row) {
     category: row.category,
     commands: listOf(row.commands),
     needs: row.needs ?? null,
+    keeps: row.keeps ?? null,
     support: row.support,
     privacy: row.privacy,
     user: row.botUser ?? null,
+    key: row.botKey ?? null,
     picture: row.pictureHash ? `${PICTURE_PATH}?slug=${encodeURIComponent(row.slug)}&v=${row.pictureHash}` : null,
   };
 }
@@ -158,7 +162,7 @@ export const openBotToken = (secret, token, now = Date.now()) => openToken(secre
 function request(method, url, { body = null, timeout = FETCH_TIMEOUT_MS, lookup = publicOnlyLookup } = {}) {
   return new Promise((resolve, reject) => {
     const data = body === null ? null : Buffer.from(JSON.stringify(body));
-    const headers = { accept: "application/json", "user-agent": "Commy bot store", ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) };
+    const headers = { accept: "application/json", "user-agent": "Commy Store", ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) };
     const req = https.request(url, { method, lookup, timeout, headers }, (res) => {
       let size = 0;
       const chunks = [];
@@ -195,6 +199,7 @@ const fail = (id, detail) => ({ id, ok: false, detail });
 export async function checkBot(row, { probes = liveBotProbes, picture = null } = {}) {
   const checks = [];
   let user = null;
+  let key = null;
   const install = cleanInstallUrl(row.installUrl);
   checks.push(install ? pass("address", install) : fail("address", "The install address must be a public https:// address without a port."));
   if (install) {
@@ -203,7 +208,10 @@ export async function checkBot(row, { probes = liveBotProbes, picture = null } =
     const roster = await probes.getJson(`${install}/bots`).catch(() => ({ status: 0 }));
     const named = (roster.json?.bots ?? []).find((bot) => plain(bot?.name) === plain(row.name));
     user = typeof named?.user === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(named.user) ? named.user : null;
-    checks.push(named ? pass("roster", user ? `It runs ${row.name}.` : `It runs ${row.name}, but has not joined a server yet.`) : fail("roster", `${install}/bots must list a bot named ${row.name}.`));
+    key = typeof named?.key === "string" && /^[0-9a-f]{64}$/.test(named.key) ? named.key : null;
+    if (!named) checks.push(fail("roster", `${install}/bots must list a bot named ${row.name}.`));
+    else if (!key) checks.push(fail("roster", `${install}/bots lists ${row.name} without its key. Update the bot kit it runs on, so invites can be locked for it.`));
+    else checks.push(pass("roster", user ? `It runs ${row.name}.` : `It runs ${row.name}, but has not joined a server yet.`));
   } else {
     checks.push(fail("health", "Fix the install address first."), fail("roster", "Fix the install address first."));
   }
@@ -211,7 +219,7 @@ export async function checkBot(row, { probes = liveBotProbes, picture = null } =
   const privacy = /^https:\/\/[^\s"<>]+$/.test(String(row.privacy ?? "")) ? await probes.getPage(row.privacy).catch(() => ({ status: 0 })) : null;
   checks.push(privacy?.status === 200 ? pass("privacy", row.privacy) : fail("privacy", "Give the https:// address of a privacy page that says what the bot keeps."));
   checks.push(picture ? pass("picture", "A picture is set.") : fail("picture", `Add a square PNG or JPEG up to ${MAX_PICTURE_BYTES / 1024} KB.`));
-  return { passed: checks.every((check) => check.ok), checks, user };
+  return { passed: checks.every((check) => check.ok), checks, user, key };
 }
 
 export function createBotStore(adapter) {
@@ -251,6 +259,7 @@ const saveBody = z.object({
   category: z.enum(CATEGORIES),
   commands: z.array(z.string().max(40)).max(50),
   needs: z.string().max(400).optional(),
+  keeps: z.string().max(600).optional(),
   installUrl: z.string().max(300),
   support: z.string().max(300),
   privacy: z.string().max(300),
@@ -302,6 +311,7 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
           category: { type: "string", required: true },
           commands: { type: "string", required: false },
           needs: { type: "string", required: false },
+          keeps: { type: "string", required: false },
           installUrl: { type: "string", required: true },
           support: { type: "string", required: true },
           privacy: { type: "string", required: true },
@@ -309,6 +319,7 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
           pictureHash: { type: "string", required: false },
           livePicture: { type: "string", required: false },
           botUser: { type: "string", required: false },
+          botKey: { type: "string", required: false },
           status: { type: "string", required: true, index: true },
           live: { type: "string", required: false },
           report: { type: "string", required: false },
@@ -348,11 +359,13 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
           category: body.category,
           commands: commands.join(","),
           needs: cleanText(body.needs, MAX_NEEDS),
+          keeps: cleanText(body.keeps, MAX_KEEPS),
           installUrl: String(body.installUrl).trim(),
           support: String(body.support).trim(),
           privacy: String(body.privacy).trim(),
         };
         if (!fields.maker || !fields.tagline || !fields.about) throw new APIError("BAD_REQUEST", { message: "Fill in who makes it, the one-line description and the full description." });
+        if (!fields.keeps) throw new APIError("BAD_REQUEST", { message: "Say what your bot keeps and for how long. If it keeps nothing, say so." });
         if (body.picture !== undefined) {
           const bytes = Buffer.from(body.picture, "base64");
           if (bytes.length > MAX_PICTURE_BYTES || !pictureKind(bytes)) throw new APIError("BAD_REQUEST", { message: `The picture must be a PNG or JPEG up to ${MAX_PICTURE_BYTES / 1024} KB.` });
@@ -385,13 +398,13 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
           return ctx.json({ passed: false, checks: result.checks });
         }
         const submittedAt = new Date(now());
-        await store.change(row.slug, { status: STATUS.review, report: JSON.stringify(result.checks), botUser: result.user, submittedAt, reason: null });
+        await store.change(row.slug, { status: STATUS.review, report: JSON.stringify(result.checks), botUser: result.user, botKey: result.key, submittedAt, reason: null });
         const fresh = { ...row, submittedAt };
         if (reviewEmail) {
           await send({
             to: reviewEmail,
             subject: `Bot listing: ${row.name}`,
-            heading: `${row.name} asks to be in the bot store`,
+            heading: `${row.name} asks to be in the Store`,
             body: `${row.maker} sent ${row.name} for review. It passed every check. Review the listing and approve or reject it.`,
             actionLabel: "Review the listing",
             url: pageUrl(BOT_REVIEW_PAGE, { token: botReviewToken(config.secret, fresh, now()) }),
@@ -421,16 +434,16 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
           if (!wanted.includes(ctx.body.decision)) throw new APIError("BAD_REQUEST", { message: "That link is for another kind of decision." });
           if (ctx.body.decision === "approve") {
             await store.change(row.slug, { status: STATUS.approved, live: JSON.stringify(publicEntry(row)), livePicture: row.picture ?? null, listedAt: new Date(now()), delistedAt: null, reason: note });
-            await tellOwner(ctx, row, `${row.name} is in the bot store`, `${row.name} is now listed in ${instance}'s bot store. Edits you make later go live after another review.`);
+            await tellOwner(ctx, row, `${row.name} is in the Store`, `${row.name} is now listed in ${instance}'s Store. Edits you make later go live after another review.`);
             return ctx.json({ ok: true, status: STATUS.approved });
           }
           if (ctx.body.decision === "reject") {
             await store.change(row.slug, { status: STATUS.rejected, reason: note });
-            await tellOwner(ctx, row, `${row.name} was not listed`, `${row.name} was not added to ${instance}'s bot store.${note ? ` The reviewer wrote: ${note}` : ""} You can change it and send it again.`);
+            await tellOwner(ctx, row, `${row.name} was not listed`, `${row.name} was not added to ${instance}'s Store.${note ? ` The reviewer wrote: ${note}` : ""} You can change it and send it again.`);
             return ctx.json({ ok: true, status: STATUS.rejected });
           }
           await store.change(row.slug, { status: STATUS.delisted, live: null, livePicture: null, delistedAt: new Date(now()), reason: note });
-          await tellOwner(ctx, row, `${row.name} was taken out of the bot store`, `${row.name} is no longer listed in ${instance}'s bot store.${note ? ` The reviewer wrote: ${note}` : ""}`);
+          await tellOwner(ctx, row, `${row.name} was taken out of the Store`, `${row.name} is no longer listed in ${instance}'s Store.${note ? ` The reviewer wrote: ${note}` : ""}`);
           return ctx.json({ ok: true, status: STATUS.delisted });
         },
       ),
@@ -457,13 +470,15 @@ export const commyBotListing = ({ config, send, probes = liveBotProbes, now = ()
       ),
       installListedBot: createAuthEndpoint(
         INSTALL_PATH,
-        { method: "POST", body: z.object({ slug: z.string().max(60), invite: z.string().max(12000), request: z.record(z.string(), z.unknown()) }), use: [sessionMiddleware] },
+        { method: "POST", body: z.object({ slug: z.string().max(60), sealed: z.string().min(1).max(MAX_SEALED_CHARS).optional() }), use: [sessionMiddleware] },
         async (ctx) => {
           const row = await createBotStore(ctx.context.adapter).find(ctx.body.slug);
           const entry = row && liveEntry(row);
           const install = row && cleanInstallUrl(row.installUrl);
           if (!entry || !install) throw new APIError("NOT_FOUND", { message: "That bot is not in the store." });
-          const answer = await probes.postJson(`${install}/install`, { bot: entry.name, invite: ctx.body.invite, request: ctx.body.request }).catch(() => null);
+          if (!ctx.body.sealed) throw new APIError("BAD_REQUEST", { message: UPDATE_APP });
+          const asked = { bot: entry.name, sealed: ctx.body.sealed };
+          const answer = await probes.postJson(`${install}/install`, asked).catch(() => null);
           if (!answer) throw new APIError("BAD_GATEWAY", { message: `${entry.name} did not answer. Try again later, or ask its maker.` });
           const status = ["joining", "already"].includes(answer.json?.status) ? answer.json.status : null;
           if (answer.status >= 200 && answer.status < 300 && status) return ctx.json({ status, bot: entry.name });

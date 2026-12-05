@@ -476,7 +476,7 @@ every application.
 ## Running the store's bots
 
 `commy-crew serve` runs Commy's ten store bots and adds them to servers when
-someone picks **Add** in the Bot Store. It is a compose service behind the
+someone picks **Add** in the Store. It is a compose service behind the
 `crew` profile, so it only starts where it is turned on. Staging first;
 production only with the owner's go and the privacy policy addition. Add to
 that environment's `deploy/.env`:
@@ -496,13 +496,22 @@ docker compose up -d auth
 curl -fs https://<domain>/crew/healthz
 ```
 
+The bots save to and read from the sync service, the same way the apps do, so
+a bot joins and answers while no member is online. They use this stack's sync
+service (`ws://sync:3002/sync`) unless `CREW_SYNC_URL` names another one, and a
+server that picked its own sync host is read from that host. The log line
+`saving to and reading from the sync service at ...` confirms it for each bot.
+
 The apps never call `/crew` themselves. The discovery document lists `crew` as
 `https://<domain>/api/auth/commy/crew`, and the auth server passes the roster
 and each **Add** on to the crew service at `CREW_INTERNAL_URL` (default
 `http://crew:47700`, this stack's own service). So a sign-in page in front of
 the domain, such as Cloudflare Access on staging, only needs to let
 `/api/auth` through, as it already does for the apps. Set `CREW_INTERNAL_URL`
-only when commy-crew runs on another host. Check the whole path with:
+only when commy-crew runs on another host. The relays let the crew's bots in
+the same way: when the relay asks this auth server about a bot, it checks the
+crew's `/nodes` list, so relay access in enforce mode needs no extra setting.
+Check the whole path with:
 
 ```bash
 curl -fs https://<domain>/api/auth/commy/crew/healthz
@@ -516,7 +525,7 @@ store then offers "Commy runs it".
 
 ## Turning on bot listings
 
-Bot developers list their own bots in the bot store from `/bots/developer`,
+Bot developers list their own bots in the Store from `/bots/developer`,
 and each listing and each change to one is reviewed at `/bots/review` before
 the apps show it. Staging first; production only with the owner's go. Add to
 that environment's `deploy/.env`:

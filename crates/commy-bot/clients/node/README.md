@@ -9,6 +9,9 @@ commy-bot run --bridge
 node examples/ping.mjs
 ```
 
+`examples/ping.mjs` answers prefix commands such as `!ping`, and
+`examples/slash.mjs` offers a slash command.
+
 ```js
 import { Client } from "./index.mjs";
 

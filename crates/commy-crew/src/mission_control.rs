@@ -318,6 +318,10 @@ impl Handler for MissionControl {
             _ => Vec::new(),
         }
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.desks.forget(server);
+    }
 }
 
 pub fn commands() -> Vec<BotCommand> {

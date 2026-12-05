@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
 use commy_bot::runner::{require_profile, run_with, Setup};
-use commy_bot::storage::{ticket_in, DataDir};
+use commy_bot::storage::{invite_in, DataDir};
 use commy_crew::{crew_member, hire, CREW};
 
 const USAGE: &str = "\
@@ -75,10 +75,11 @@ async fn main() -> Result<()> {
         }
         ["join", text @ ..] if !text.is_empty() => {
             require_profile(&data)?;
-            let ticket = ticket_in(&text.join(" "))?;
+            let (ticket, arrival) = invite_in(&text.join(" "))?;
             if data.has_server(ticket.server_id) {
                 println!("Already added {}.", ticket.server_name);
             } else {
+                data.save_arrival(&ticket, &arrival)?;
                 data.save_server(&ticket, None)?;
                 println!("Added {}. Start it with: commy-crew run", ticket.server_name);
             }
@@ -90,7 +91,8 @@ async fn main() -> Result<()> {
             };
             commy_crew::dress(&data, bot)?;
             let crewmate = hire(bot, Some(data.root()))?;
-            run_with(&data, Setup::default(), None, stop, |b| b.with(crewmate)).await?;
+            let setup = Setup { sync: commy_bot::sync::socket_from_env(), ..Setup::default() };
+            run_with(&data, setup, None, stop, |b| b.with(crewmate)).await?;
         }
         ["serve", flags @ ..] => {
             let (listen, origins) = serve_flags(flags)?;

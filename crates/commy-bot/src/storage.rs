@@ -1,5 +1,7 @@
 use anyhow::{bail, Context, Result};
 use commy_core::identity::{self, Identity};
+use commy_core::bot_install::LetterKey;
+use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_core::{ServerId, ServerState, Snapshot, UserProfile};
 use crate::webhook::{Webhook, MAX_WEBHOOKS};
 use commy_net::ServerTicket;
@@ -19,6 +21,30 @@ pub const AVATAR_FILE: &str = "avatar.img";
 pub const MAX_AVATAR_BYTES: usize = 512 * 1024;
 pub const PICTURES_DIR: &str = "pictures";
 pub const MAX_KEPT_PICTURES: usize = 2000;
+pub const INVITES_DIR: &str = "invites";
+pub const SYNC_FILE: &str = "sync.json";
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Arrival {
+    pub key: Option<(KeyId, ChannelSecret)>,
+    pub sync_host: Option<String>,
+    pub lanes: Vec<LetterKey>,
+}
+
+impl Arrival {
+    pub fn is_empty(&self) -> bool {
+        self.key.is_none() && self.sync_host.is_none() && self.lanes.is_empty()
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedArrival {
+    invite: String,
+    #[serde(default)]
+    sync: Option<String>,
+    #[serde(default)]
+    lanes: Vec<LetterKey>,
+}
 
 #[derive(Serialize, Deserialize)]
 struct SavedServer {
@@ -191,7 +217,11 @@ impl DataDir {
     }
 
     pub fn save_server(&self, ticket: &ServerTicket, state: Option<&ServerState>) -> Result<()> {
-        let saved = SavedServer { ticket: ticket.encode(), state: state.map(ServerState::snapshot) };
+        self.save_copy(ticket, state.map(ServerState::snapshot))
+    }
+
+    pub fn save_copy(&self, ticket: &ServerTicket, state: Option<commy_core::Snapshot>) -> Result<()> {
+        let saved = SavedServer { ticket: ticket.encode(), state };
         let dir = self.root.join(SERVERS_DIR);
         let bytes = serde_json::to_vec(&saved)?;
         write_atomically(&dir, &dir.join(server_file(ticket.server_id)), &bytes)
@@ -253,7 +283,34 @@ impl DataDir {
         write_atomically(&self.root, &self.root.join(WEBHOOKS_FILE), &bytes)
     }
 
+    pub fn save_arrival(&self, ticket: &ServerTicket, arrival: &Arrival) -> Result<()> {
+        if arrival.is_empty() {
+            return Ok(());
+        }
+        let invite = ticket.encode_with_key(arrival.key.as_ref().map(|(id, secret)| (*id, secret)));
+        let saved = SavedArrival { invite, sync: arrival.sync_host.clone(), lanes: arrival.lanes.clone() };
+        let dir = self.root.join(INVITES_DIR);
+        write_atomically(&dir, &dir.join(server_file(ticket.server_id)), &serde_json::to_vec(&saved)?)
+    }
+
+    pub fn arrival(&self, server: ServerId) -> Arrival {
+        let Ok(bytes) = std::fs::read(self.root.join(INVITES_DIR).join(server_file(server))) else { return Arrival::default() };
+        let Ok(saved) = serde_json::from_slice::<SavedArrival>(&bytes) else { return Arrival::default() };
+        let key = ServerTicket::decode_with_key(&saved.invite).ok().filter(|(ticket, _)| ticket.server_id == server).and_then(|(_, key)| key);
+        let sync_host = saved.sync.as_deref().and_then(commy_core::sync_host::clean_sync_host);
+        Arrival { key, sync_host, lanes: saved.lanes }
+    }
+
+    pub fn sync_state(&self) -> crate::sync::Saved {
+        std::fs::read(self.root.join(SYNC_FILE)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    }
+
+    pub fn save_sync_state(&self, saved: &crate::sync::Saved) -> Result<()> {
+        write_atomically(&self.root, &self.root.join(SYNC_FILE), &serde_json::to_vec(saved)?)
+    }
+
     pub fn remove_server(&self, server: ServerId) -> Result<()> {
+        let _ = std::fs::remove_file(self.root.join(INVITES_DIR).join(server_file(server)));
         match std::fs::remove_file(self.root.join(SERVERS_DIR).join(server_file(server))) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e).context("could not forget the server"),
             _ => Ok(()),
@@ -281,20 +338,24 @@ pub fn valid_name(name: &str) -> Result<String> {
 }
 
 pub fn ticket_in(text: &str) -> Result<ServerTicket> {
+    invite_in(text).map(|(ticket, _)| ticket)
+}
+
+pub fn invite_in(text: &str) -> Result<(ServerTicket, Arrival)> {
     let text = text.trim();
     if text.starts_with("http://") || text.starts_with("https://") {
         bail!("use Copy Invite Code in Invite People (the code starts with commy), not a link");
     }
-    let ticket = text
+    let (ticket, key) = text
         .split_whitespace()
         .map(|word| word.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
         .filter(|word| word.starts_with("commy"))
-        .find_map(|word| ServerTicket::decode(word).ok())
+        .find_map(|word| ServerTicket::decode_with_key(word).ok())
         .context("no Commy invite found in that text")?;
     if ticket.owner.is_none() {
         bail!("this invite code is from an older version; copy a new one from Invite People in the app");
     }
-    Ok(ticket)
+    Ok((ticket, Arrival { key, sync_host: None, lanes: Vec::new() }))
 }
 
 fn write_atomically(dir: &Path, path: &Path, bytes: &[u8]) -> Result<()> {

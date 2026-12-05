@@ -547,6 +547,10 @@ pub struct Server {
     pub day_keys: Option<crate::day_chain::DayKeys>,
     #[serde(default, with = "crate::wire_layout::later::server_day_keys_ready")]
     pub day_keys_ready: std::collections::BTreeMap<UserId, u32>,
+    #[serde(default, with = "crate::wire_layout::later::server_bot_scopes")]
+    pub bot_scopes: std::collections::BTreeMap<UserId, crate::bot_scope::BotScope>,
+    #[serde(default, with = "crate::wire_layout::later::server_addons")]
+    pub addons: std::collections::BTreeSet<String>,
 }
 
 pub const MEMBER_DEFAULTS_VERSION: u32 = 1;
@@ -650,6 +654,8 @@ impl Server {
             require_home: false,
             day_keys: None,
             day_keys_ready: std::collections::BTreeMap::new(),
+            bot_scopes: std::collections::BTreeMap::new(),
+            addons: std::collections::BTreeSet::new(),
         }
     }
 
@@ -783,11 +789,11 @@ impl Server {
             ChannelKind::Announcement => perms.can_announce(),
             _ => perms.allows(Permissions::SEND_MESSAGES),
         };
-        allowed && self.admits(user, &found.view_roles) && self.admits(user, &found.send_roles)
+        allowed && self.admits(user, &found.view_roles) && self.admits(user, &found.send_roles) && crate::bot_scope::in_scope(self, user, channel)
     }
 
     pub fn can_view(&self, channel: ChannelId, user: UserId) -> bool {
-        self.channel(channel).is_some_and(|c| self.admits(user, &c.view_roles))
+        self.channel(channel).is_some_and(|c| self.admits(user, &c.view_roles)) && crate::bot_scope::in_scope(self, user, channel)
     }
 
     pub fn is_stage_speaker(&self, channel: ChannelId, user: UserId) -> bool {

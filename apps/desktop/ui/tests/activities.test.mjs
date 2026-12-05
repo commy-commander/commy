@@ -611,3 +611,49 @@ test("someone who walks into a room where something is running sees it with a wa
   assert.deepEqual(activityWelcome({ mine: true, joined: true, pinned: false, arriving: false }), { open: true, step: "none" });
   assert.deepEqual(activityWelcome({ mine: false, joined: true, pinned: false, arriving: false }), { open: false, step: "none" });
 });
+
+const spotifyHelpers = require("../scripts/activities.js");
+const SPOTIFY_ALBUM = "4hT2abcdefghijklmnopqR";
+
+test("Spotify song, album and playlist links are read and other links are not", () => {
+  const { spotifyShareOf, spotifyShareLink } = spotifyHelpers;
+  assert.deepEqual(spotifyShareOf(`https://open.spotify.com/album/${SPOTIFY_ALBUM}?si=abc`), { kind: "album", id: SPOTIFY_ALBUM });
+  assert.deepEqual(spotifyShareOf(`https://open.spotify.com/intl-es/track/${SPOTIFY_ALBUM}`), { kind: "track", id: SPOTIFY_ALBUM });
+  assert.equal(spotifyShareOf(`http://open.spotify.com/album/${SPOTIFY_ALBUM}`), null);
+  assert.equal(spotifyShareOf(`https://open.spotify.com.evil.example/album/${SPOTIFY_ALBUM}`), null);
+  assert.equal(spotifyShareOf(`https://open.spotify.com/artist/${SPOTIFY_ALBUM}`), null);
+  assert.equal(spotifyShareOf("https://open.spotify.com/album/short"), null);
+  assert.equal(spotifyShareLink("playlist", SPOTIFY_ALBUM), `https://open.spotify.com/playlist/${SPOTIFY_ALBUM}`);
+  assert.equal(spotifyShareLink("artist", SPOTIFY_ALBUM), null);
+});
+
+test("only Spotify short links and social sessions count as Jam links", () => {
+  const { isSpotifyJamLink } = spotifyHelpers;
+  assert.equal(isSpotifyJamLink("https://spotify.link/jT8kQ4aB"), true);
+  assert.equal(isSpotifyJamLink("https://open.spotify.com/socialsession/3f0a-91bc_Z"), true);
+  assert.equal(isSpotifyJamLink("https://spotify.link/a/b"), false);
+  assert.equal(isSpotifyJamLink("https://spotify.link.evil.example/abc"), false);
+  assert.equal(isSpotifyJamLink(`https://open.spotify.com/album/${SPOTIFY_ALBUM}`), false);
+  assert.equal(isSpotifyJamLink(null), false);
+});
+
+test("a Spotify share goes out as a media watch with its note and comes back the same", () => {
+  const { watchSpotifySource, watchSpotify, mediaWatchOf, mediaActivity, watchSourceKind, SPOTIFY_PROVIDER } = spotifyHelpers;
+  const share = makeActivity("listen", "me", NOW, "run-7", watchSpotifySource("album", SPOTIFY_ALBUM, "Night Swim", "Paper Comets", "https://spotify.link/jT8kQ4aB"));
+  assert.equal(watchSourceKind(share), "spotify");
+  assert.equal(watchTitle(share), "Night Swim");
+  const watch = mediaWatchOf(share);
+  assert.deepEqual(watch, {
+    id: "run-7",
+    media: { provider: SPOTIFY_PROVIDER, library: "album", item: SPOTIFY_ALBUM, title: "Night Swim" },
+    starter: "me",
+    started_at: NOW,
+    listen: true,
+    note: { subtitle: "Paper Comets", join: "https://spotify.link/jT8kQ4aB" },
+  });
+  assert.deepEqual(watchSpotify(mediaActivity(watch)), watchSpotify(share));
+  const odd = watchSpotifySource("album", SPOTIFY_ALBUM, "Night Swim", "a\nb", "https://evil.example/jam");
+  assert.equal(odd.spotify.join, null, "a link that isn't a Jam is dropped");
+  assert.equal(odd.spotify.subtitle, "a b");
+  assert.equal(mediaActivity({ ...watch, note: null }).kind.watch.source.spotify.join, null);
+});

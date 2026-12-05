@@ -2,6 +2,7 @@ use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
 use commy_core::channel_key::KeyScope;
 use commy_core::{ChannelId, ServerId, ServerState, UserId};
+use commy_net::community_streams::CommunityLanes;
 pub use commy_view::keys::KeyHolder;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -28,10 +29,13 @@ pub async fn tend_scope(app: &App, handle: &tauri::AppHandle, sid: ServerId, sco
         let mut servers = app.servers.lock_or_recover();
         let Some(state) = servers.get_mut(&sid) else { return };
         let fresh = crate::sync_eraser::wants_fresh_streams(sid).contains(&scope);
-        let events = match fresh {
+        let mut events = match fresh {
             true => holder.rotation_events(state, scope),
             false => holder.scope_events(state, scope),
         };
+        if events.is_empty() && scope == KeyScope::Community {
+            events = holder.bot_key_events(state, &CommunityLanes(sid));
+        }
         if fresh {
             crate::sync_eraser::fresh_streams_made(sid, scope);
         }
@@ -62,7 +66,12 @@ fn scopes_with_work(app: &App, sid: ServerId) -> Vec<KeyScope> {
     let holder = holder_of(app);
     let mut scopes = {
         let servers = app.servers.lock_or_recover();
-        servers.get(&sid).map(|state| holder.scopes_with_work(state)).unwrap_or_default()
+        let Some(state) = servers.get(&sid) else { return Vec::new() };
+        let mut scopes = holder.scopes_with_work(state);
+        if !scopes.contains(&KeyScope::Community) && holder.bot_keys_owed(state, &CommunityLanes(sid)) {
+            scopes.push(KeyScope::Community);
+        }
+        scopes
     };
     for scope in crate::sync_eraser::wants_fresh_streams(sid) {
         if !scopes.contains(&scope) {

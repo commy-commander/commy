@@ -1,3 +1,4 @@
+pub mod bot_lanes;
 pub mod catchup;
 pub mod checkpoint;
 pub mod community_streams;

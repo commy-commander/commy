@@ -237,6 +237,10 @@ impl Handler for SupplyDrop {
     fn keeps(&self, server: ServerId) -> Vec<MessageId> {
         self.drops(server).iter().filter(|d| !d.ended).map(|d| d.message).collect()
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.drops.forget(server);
+    }
 }
 
 fn plural(count: u32) -> &'static str {

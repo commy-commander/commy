@@ -29,6 +29,25 @@ function phoneDialogShown() {
   return backdrop.querySelector(":scope > .modal.dialog.slab:not(.hidden)");
 }
 
+function phoneStoreShown() {
+  if (typeof studioSlim !== "function" || !studioSlim()) return null;
+  const backdrop = document.getElementById("modal-backdrop");
+  if (!backdrop || backdrop.classList.contains("hidden")) return null;
+  return backdrop.querySelector(":scope > #modal-bot-store:not(.hidden)");
+}
+
+function phoneStoreBack(store) {
+  const detail = store.querySelector("#store-detail");
+  if (detail && !detail.classList.contains("hidden")) {
+    store.querySelector("#store-back").click();
+    history.pushState({ ...(history.state || { pane: phonePane() }), ptDialog: true }, "");
+    return;
+  }
+  phoneDialogs.held = false;
+  hideModals();
+  phoneDialogStep();
+}
+
 function phoneDialogSheet() {
   if (typeof studioSlim !== "function" || !studioSlim()) return null;
   const backdrop = document.getElementById("modal-backdrop");
@@ -103,7 +122,7 @@ function phoneDialogWatchHistory() {
 
 function phoneDialogStep() {
   if (phoneDialogs.backing || typeof layerStep !== "function") return;
-  const open = Boolean(phoneDialogShown());
+  const open = Boolean(phoneDialogShown() || phoneStoreShown());
   const step = layerStep("ptDialog", open, phoneDialogs.held, history.state);
   if (step === "push" && phoneDialogs.moving) {
     phoneDialogs.waiting = true;
@@ -137,6 +156,11 @@ function phoneDialogOnBack() {
     return;
   }
   if (history.state && history.state.ptDialog) return;
+  const store = phoneStoreShown();
+  if (store) {
+    phoneStoreBack(store);
+    return;
+  }
   const modal = phoneDialogShown();
   if (!modal) {
     phoneDialogs.held = false;

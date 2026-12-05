@@ -44,6 +44,23 @@ function botCommandsFor(server, botId) {
   return group ? group.commands.map(c => ({ name: c.name, description: c.description || "" })) : [];
 }
 
+function botLimitFor(server, botId) {
+  const limit = ((server && server.bot_limits) || []).find(l => l.bot === botId);
+  if (!limit) return { limited: false, channels: [], note: "", tone: "" };
+  const byId = new Map(((server && server.channels) || []).map(c => [c.id, c.name]));
+  const channels = (limit.channels || []).filter(id => byId.has(id)).map(id => byId.get(id));
+  if (limit.kept === "server-key") {
+    const note = limit.given_by ? t("bots.limit-server-key", { name: limit.given_by }) : t("bots.limit-server-key-unknown");
+    return { limited: true, channels, note, tone: "warn" };
+  }
+  const older = Number(limit.older_apps) || 0;
+  if (limit.kept === "updating" && older > 0) {
+    const note = older === 1 ? t("bots.limit-updating.one") : t("bots.limit-updating.many", { count: older });
+    return { limited: true, channels, note, tone: "wait" };
+  }
+  return { limited: true, channels, note: t("bots.limit-keys"), tone: "ok" };
+}
+
 function serverBots(server) {
   return (server.members || [])
     .filter(m => m.bot)
@@ -55,6 +72,7 @@ function serverBots(server) {
         roles: (server.roles || []).filter(r => (member.roles || []).includes(r.id)),
         abilities: botAbilityText(permissions),
         commands: botCommandsFor(server, member.id),
+        limit: botLimitFor(server, member.id),
       };
     })
     .sort((a, b) => Number(b.online) - Number(a.online) || a.member.name.localeCompare(b.member.name));
@@ -102,6 +120,7 @@ if (typeof module !== "undefined" && module.exports) {
     botPermissions,
     botAbilityText,
     botCommandsFor,
+    botLimitFor,
     serverBots,
     canSeeBotsPage,
     cleanBotName,

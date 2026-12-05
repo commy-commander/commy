@@ -13,7 +13,7 @@ use crate::protocol::{WirePayload, PROTOCOL_VERSION};
 const COMMUNITY_STATE: &str = "commy-community-state/v1";
 const COMMUNITY_CHANNEL: &str = "commy-community-channel/v1";
 const LOCKED_CHANNEL: &str = "commy-locked-channel/v1";
-const DAY_CHANNEL: &str = "commy-community-day-channel/v1";
+pub(crate) const DAY_CHANNEL: &str = "commy-community-day-channel/v1";
 pub const MAX_DAY_EPOCHS_READ: usize = 5;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -47,12 +47,37 @@ fn place(server: ServerId, channel: Option<ChannelId>) -> Vec<u8> {
 }
 
 pub fn stream_for(secret: &ChannelSecret, server: ServerId, scope: KeyScope, lane: Lane) -> StreamKeys {
-    let (label, channel) = match (scope, lane) {
-        (KeyScope::Community, Lane::State) => (COMMUNITY_STATE, None),
-        (KeyScope::Community, Lane::Channel(channel)) => (COMMUNITY_CHANNEL, Some(channel)),
-        (KeyScope::Channel(channel), _) => (LOCKED_CHANNEL, Some(channel)),
-    };
-    StreamSecret::derive(secret.bytes(), label, &place(server, channel)).keys()
+    match (scope, lane) {
+        (KeyScope::Community, Lane::State) => lane_secret(secret, server, None).keys(),
+        (KeyScope::Community, Lane::Channel(channel)) => lane_secret(secret, server, Some(channel)).keys(),
+        (KeyScope::Channel(channel), _) => StreamSecret::derive(secret.bytes(), LOCKED_CHANNEL, &place(server, Some(channel))).keys(),
+    }
+}
+
+fn lane_secret(secret: &ChannelSecret, server: ServerId, lane: Option<ChannelId>) -> StreamSecret {
+    let label = if lane.is_some() { COMMUNITY_CHANNEL } else { COMMUNITY_STATE };
+    StreamSecret::derive(secret.bytes(), label, &place(server, lane))
+}
+
+fn day_lane_secret(addressing: &ChannelSecret, server: ServerId, channel: ChannelId) -> StreamSecret {
+    StreamSecret::derive(addressing.bytes(), DAY_CHANNEL, &place(server, Some(channel)))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommunityLanes(pub ServerId);
+
+impl commy_core::bot_keys::LaneSecrets for CommunityLanes {
+    fn lane(&self, epoch: &ChannelSecret, lane: Option<ChannelId>) -> [u8; 32] {
+        *lane_secret(epoch, self.0, lane).bytes()
+    }
+
+    fn day_lane(&self, addressing: &ChannelSecret, channel: ChannelId) -> [u8; 32] {
+        *day_lane_secret(addressing, self.0, channel).bytes()
+    }
+
+    fn day_entry(&self, step: &commy_core::day_chain::DayStep, channel: ChannelId) -> [u8; 32] {
+        step.entry_key(DAY_CHANNEL, &place(self.0, Some(channel)))
+    }
 }
 
 pub fn epochs(state: &ServerState, scope: KeyScope, ring: &Keyring, now_ms: i64) -> Vec<(KeyId, ChannelSecret)> {
@@ -82,7 +107,7 @@ fn wants_of(state: &ServerState, scope: KeyScope, lanes: &[Lane], ring: &Keyring
 }
 
 pub fn day_stream_for(addressing: &ChannelSecret, server: ServerId, channel: ChannelId) -> StreamKeys {
-    StreamSecret::derive(addressing.bytes(), DAY_CHANNEL, &place(server, Some(channel))).keys()
+    day_lane_secret(addressing, server, channel).keys()
 }
 
 pub fn day_epochs(state: &ServerState, days: &DayKeyring, now_ms: i64) -> Vec<(KeyId, ChannelSecret)> {
@@ -226,6 +251,7 @@ pub fn is_key_event(event: &ServerEvent) -> bool {
             | ServerEvent::ChannelKeyGrant { .. }
             | ServerEvent::DayEpochAdd { .. }
             | ServerEvent::DayKeyGrant { .. }
+            | ServerEvent::BotKeyGrant { .. }
     )
 }
 
@@ -251,6 +277,7 @@ pub fn changes_lanes(event: &ServerEvent) -> bool {
                 | ServerEvent::ChannelKindSet { .. }
                 | ServerEvent::ChannelAccessSet { .. }
                 | ServerEvent::DayKeysSet { .. }
+                | ServerEvent::BotScopeSet { .. }
         )
 }
 
@@ -345,19 +372,27 @@ struct DayEntry {
     sealed: DaySealed,
 }
 
+pub(crate) fn day_place(server: ServerId, channel: ChannelId) -> Vec<u8> {
+    place(server, Some(channel))
+}
+
+pub(crate) fn day_entry_bytes(sealed: DaySealed) -> Option<Vec<u8>> {
+    commy_core::wire_layout::encode(&DayEntry { version: PROTOCOL_VERSION, sealed }).ok()
+}
+
+pub(crate) fn day_entry_parts(body: &[u8]) -> Option<DaySealed> {
+    let entry: DayEntry = commy_core::wire_layout::decode(body).ok()?;
+    (entry.version == PROTOCOL_VERSION).then_some(entry.sealed)
+}
+
 pub fn seal_day_entry(sealer: &DaySealer, server: ServerId, lane: Lane, plain: &[u8], now_ms: i64) -> Option<Vec<u8>> {
     let Lane::Channel(channel) = lane else { return None };
-    let sealed = sealer.seal(DAY_CHANNEL, &place(server, Some(channel)), plain, now_ms)?;
-    commy_core::wire_layout::encode(&DayEntry { version: PROTOCOL_VERSION, sealed }).ok()
+    day_entry_bytes(sealer.seal(DAY_CHANNEL, &day_place(server, channel), plain, now_ms)?)
 }
 
 pub fn open_day_entry(days: &DayKeyring, server: ServerId, lane: Lane, body: &[u8]) -> Option<Vec<u8>> {
     let Lane::Channel(channel) = lane else { return None };
-    let entry: DayEntry = commy_core::wire_layout::decode(body).ok()?;
-    if entry.version != PROTOCOL_VERSION {
-        return None;
-    }
-    days.open(server, &entry.sealed, DAY_CHANNEL, &place(server, Some(channel)))
+    days.open(server, &day_entry_parts(body)?, DAY_CHANNEL, &day_place(server, channel))
 }
 
 pub fn rings(live_now: bool, created_at: chrono::DateTime<chrono::Utc>, now: chrono::DateTime<chrono::Utc>) -> bool {
@@ -781,5 +816,33 @@ mod tests {
         assert_eq!(open_day_entry(&theirs, server, Lane::Channel(other), &sealed), None);
         assert_eq!(open_day_entry(&DayKeyring::default(), server, Lane::Channel(channel), &sealed), None);
         assert_eq!(seal_day_entry(&sealer, server, Lane::State, &plain, now()), None, "state entries are not day sealed");
+    }
+    #[test]
+    fn a_bot_lane_key_is_the_key_of_that_one_stream() {
+        use commy_core::bot_keys::LaneSecrets;
+        let server = ServerId::new();
+        let (general, other) = (ChannelId::new(), ChannelId::new());
+        let secret = ChannelSecret::random();
+        let lanes = CommunityLanes(server);
+        let keys = |bytes: [u8; 32]| StreamSecret::from_bytes(bytes).keys().id;
+        assert_eq!(keys(lanes.lane(&secret, None)), stream_for(&secret, server, KeyScope::Community, Lane::State).id);
+        assert_eq!(keys(lanes.lane(&secret, Some(general))), stream_for(&secret, server, KeyScope::Community, Lane::Channel(general)).id);
+        assert_ne!(lanes.lane(&secret, Some(general)), lanes.lane(&secret, Some(other)));
+        assert_ne!(lanes.lane(&secret, Some(general)), lanes.lane(&secret, None));
+        assert_ne!(lanes.lane(&secret, Some(general)), *secret.bytes(), "a lane key is not the server key");
+        assert_ne!(lanes.lane(&secret, Some(general)), CommunityLanes(ServerId::new()).lane(&secret, Some(general)));
+
+        let share = commy_core::day_keys::DayShare::fresh();
+        assert_eq!(keys(lanes.day_lane(share.addressing(), general)), day_stream_for(share.addressing(), server, general).id);
+        let step = share.step(4).unwrap();
+        assert_eq!(lanes.day_entry(&step, general), step.entry_key(DAY_CHANNEL, &place(server, Some(general))));
+        assert_ne!(lanes.day_entry(&step, general), lanes.day_entry(&step, other));
+        assert_ne!(lanes.day_entry(&step, general), lanes.day_entry(&share.step(5).unwrap(), general));
+
+        let grant = commy_core::bot_keys::BotKey { key: KeyId::random(), days: None, check: [0; 8], ephemeral: [0; 32], nonce: [0; 12], sealed: Vec::new() };
+        let granted = ServerEvent::BotKeyGrant { server, bot: UserId::new(), lane: Some(general), grant };
+        assert!(is_key_event(&granted) && changes_lanes(&granted), "it rides every settings stream, so a bot on the older key finds it");
+        assert_eq!(lane_of(&granted), Some(Lane::State));
+        assert!(changes_lanes(&ServerEvent::BotScopeSet { server, bot: UserId::new(), scope: None }));
     }
 }

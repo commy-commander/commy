@@ -12,7 +12,7 @@ async function signsInOnlyWithPassword(adapter, userId) {
   return accounts.length > 0 && accounts.every((account) => account.providerId === PASSWORD_PROVIDER);
 }
 
-export async function sweepUnverifiedAccounts({ adapter, internalAdapter }, now = Date.now()) {
+export async function sweepUnverifiedAccounts({ adapter, internalAdapter, tables }, now = Date.now()) {
   const cutoff = new Date(now - UNVERIFIED_KEEP_DAYS * DAY_MS);
   const stale = await adapter.findMany({
     model: "user",
@@ -25,7 +25,7 @@ export async function sweepUnverifiedAccounts({ adapter, internalAdapter }, now 
   let removed = 0;
   for (const user of stale) {
     if (!(await signsInOnlyWithPassword(adapter, user.id))) continue;
-    await eraseAccount(adapter, internalAdapter, user.id);
+    await eraseAccount(adapter, internalAdapter, user.id, tables);
     removed++;
   }
   return removed;

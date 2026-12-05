@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use chrono::Utc;
-use commy_core::bot_install::BotInstall;
-use commy_core::{Permissions, ServerId};
+use commy_core::bot_install::{letter_keys, BotInstall, InstallLetter, LetterKey};
+use commy_core::{IdentityKey, ServerId, UserId};
 use serde_json::{json, Value};
 
 use super::{parse, Args, Session};
@@ -31,16 +31,44 @@ impl Session {
         }
         let server: ServerId = parse(args.server_id.as_ref(), "server")?;
         let bot = args.bot.unwrap_or_default();
-        self.need_permission(server, Permissions::MANAGE_SERVER, "add bots")?;
-        let invite = self.invite_command("get_invite", Args { server_id: Some(server.to_string()), ..Args::default() }).await?;
-        let invite = invite.as_str().ok_or("Couldn't make an invite")?.to_string();
+        self.need_add_bots(server)?;
+        let key = bot_key_of(args.bot_key.as_deref())?;
+        let invite = self.bot_invite(server, args.bot_user.as_deref()).await?;
         let (me, identity) = self.client.borrow().me.lock().unwrap().clone().ok_or("Your servers are not unlocked yet")?;
         let request = BotInstall::sign(&bot, server, me.id, Utc::now().timestamp_millis(), &identity);
+        let sealed = sealed_for(&key, invite, request, self.sync_host_of(server))?;
         let reply = self
-            .request("POST", &format!("{path}/install"), Some(json!({ "bot": bot, "invite": invite, "request": request })))
+            .request("POST", &format!("{path}/install"), Some(json!({ "bot": bot, "sealed": sealed })))
             .await
-            .map_err(|_| "Couldn't reach the bot store. Check your connection and try again.".to_string())?;
+            .map_err(|_| "Couldn't reach the Store. Check your connection and try again.".to_string())?;
         added(reply.ok(), &reply.body)
+    }
+
+    fn limited_arrival(&self, server: ServerId, bot: Option<UserId>) -> Option<Vec<LetterKey>> {
+        let bot = bot?;
+        let client = self.client.borrow();
+        let servers = client.servers.lock().unwrap();
+        let state = servers.get(&server).filter(|state| commy_core::bot_scope::limited(&state.server, bot))?;
+        Some(letter_keys(client.keys().arrival_keys(state, bot, &commy_net::community_streams::CommunityLanes(server))))
+    }
+
+    async fn bot_invite(self: &Rc<Self>, server: ServerId, bot_user: Option<&str>) -> Result<(String, Vec<LetterKey>), String> {
+        let bot = bot_user.and_then(|user| user.parse::<UserId>().ok());
+        let me = self.client.borrow().profile().ok_or("Your servers are not unlocked yet")?.id;
+        let answer = {
+            let client = self.client.borrow();
+            let servers = client.servers.lock().unwrap();
+            let state = servers.get(&server).ok_or("This server is still loading")?;
+            commy_view::join_requests::admit_bot(state, state.server.permissions_for(me), me, bot)?
+        };
+        if let Some(event) = answer {
+            let payload = self.client.borrow().act(server, |_, _, _, _| Ok(event))?;
+            self.publish(server, &payload);
+            self.emit("server-event", json!(server.to_string()));
+        }
+        let keys = self.limited_arrival(server, bot);
+        let invite = self.invite_code(server, keys.is_none()).await?;
+        Ok((invite, keys.unwrap_or_default()))
     }
 
     async fn listing_path(&self, name: &str) -> Option<String> {
@@ -73,17 +101,28 @@ impl Session {
         let path = self.listing_path("botInstall").await.ok_or("This account server doesn't list other people's bots")?;
         let server: ServerId = parse(args.server_id.as_ref(), "server")?;
         let bot = args.bot.clone().unwrap_or_default();
-        self.need_permission(server, Permissions::MANAGE_SERVER, "add bots")?;
-        let invite = self.invite_command("get_invite", Args { server_id: Some(server.to_string()), ..Args::default() }).await?;
-        let invite = invite.as_str().ok_or("Couldn't make an invite")?.to_string();
+        self.need_add_bots(server)?;
+        let key = bot_key_of(args.bot_key.as_deref())?;
+        let invite = self.bot_invite(server, args.bot_user.as_deref()).await?;
         let (me, identity) = self.client.borrow().me.lock().unwrap().clone().ok_or("Your servers are not unlocked yet")?;
         let request = BotInstall::sign(&bot, server, me.id, Utc::now().timestamp_millis(), &identity);
+        let sealed = sealed_for(&key, invite, request, self.sync_host_of(server))?;
         let reply = self
-            .request("POST", &path, Some(json!({ "slug": slug, "invite": invite, "request": request })))
+            .request("POST", &path, Some(json!({ "slug": slug, "sealed": sealed })))
             .await
-            .map_err(|_| "Couldn't reach the bot store. Check your connection and try again.".to_string())?;
+            .map_err(|_| "Couldn't reach the Store. Check your connection and try again.".to_string())?;
         added(reply.ok(), &reply.body)
     }
+}
+
+const NO_BOT_KEY: &str = "This bot can't take a locked invite yet";
+
+fn bot_key_of(bot_key: Option<&str>) -> Result<IdentityKey, String> {
+    bot_key.and_then(|key| IdentityKey::from_hex(key.trim())).ok_or_else(|| NO_BOT_KEY.to_string())
+}
+
+fn sealed_for(key: &IdentityKey, (invite, keys): (String, Vec<LetterKey>), request: BotInstall, sync: Option<String>) -> Result<String, String> {
+    InstallLetter { invite, request, sync, keys }.seal(key).ok_or_else(|| "The Store couldn't add that bot".to_string())
 }
 
 fn answer_error(body: &str, fallback: &str) -> String {
@@ -102,6 +141,6 @@ fn added(ok: bool, text: &str) -> Result<Value, String> {
     let body: Value = serde_json::from_str(text).unwrap_or(Value::Null);
     match body.get("status").and_then(Value::as_str) {
         Some("joining" | "already") if ok => Ok(body),
-        _ => Err(answer_error(text, "The bot store couldn't add that bot")),
+        _ => Err(answer_error(text, "The Store couldn't add that bot")),
     }
 }

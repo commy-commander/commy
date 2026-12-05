@@ -145,6 +145,10 @@ impl Handler for Hatch {
             _ => Vec::new(),
         }
     }
+
+    fn forget(&mut self, server: ServerId) {
+        self.doors.forget(server);
+    }
 }
 
 pub fn fill(ctx: &Ctx, text: &str, user: UserId) -> String {
