@@ -112,7 +112,9 @@
   devices carries over, or scan a code with your phone. When you are already
   in the room on your phone or computer, the TV joins as your screen: it
   plays the picture and its sound, your other device keeps your voice and
-  shows a small remote, and neither one drops the other. To talk without
+  shows a small remote, and neither one drops the other. With a Plex movie,
+  the desktop and phone apps take the TV's sound out of your mic so the room
+  hears you, not the movie. To talk without
   another device, use a nearby iPhone as the TV's microphone through
   Continuity Camera. YouTube videos do not play inside the app on Apple TV.
 

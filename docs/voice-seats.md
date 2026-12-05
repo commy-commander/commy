@@ -233,6 +233,26 @@ never carries voice: the **screen device**. Today that is the Apple TV app.
   above the numbers it hears from its own account, so two devices of one
   account never look stale to the room.
 
+### The TV's sound and your mic
+
+While the TV plays a Plex movie, its speakers reach the mic of the device in
+voice. The desktop and phone apps take that sound out of the mic:
+
+- The device in voice plays the same Plex stream on a hidden, silent player
+  about a second ahead of the room (`watch-echo.js`). Its sound goes to the
+  echo remover with `x-commy-room: 1`, never to the speakers, and the copy
+  never sends a Watch together input.
+- The TV's own delay (its sound, the room and the gap between two players)
+  is not known, so the echo remover finds it: `room_delay::DelayFinder`
+  compares how the movie's loudness changes with how the mic's loudness
+  changes, over the last six seconds, for delays from half a second early to
+  three seconds late. Once the same delay is found twice in a row, the copy
+  is held back so it reaches the echo remover 40 ms before the TV's sound
+  reaches the mic.
+- Only Plex gets a copy. YouTube and shared files keep playing on the device
+  in voice, and link videos often refuse to share their sound. The browser
+  app has no echo remover of its own, so it gets no copy.
+
 ## Tests that pin these rules
 
 - `commy-core` `devices`: a screen sits beside the voice device, one screen
@@ -241,6 +261,14 @@ never carries voice: the **screen device**. Today that is the Apple TV app.
   room the account sits in. `event`: older builds read a screen announce.
 - `commy-web-client` `client`: a second device sits as the screen beside the
   one in voice and learns why that ended.
+- `commy-audio` `room_delay`: the TV's delay is found from loudness, and
+  nothing is found while the mic only hears someone talking. `echo`: the
+  movie from the TV is removed once its delay is found (TV 0.3, 0.9 and 1.6 s
+  behind), also with voices from the phone on top, and stays in the mic
+  without the finder.
+- `layout-tests/watch-echo.test.mjs`: the hidden copy plays a second ahead,
+  is never drawn or muted, sends no input, marks every piece as room sound,
+  and ends with Watch here.
 
 - `commy-core` `devices`: a later join takes the seat, an older join heard
   late does not, a device's own join heard after it left does not, a seat

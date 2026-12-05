@@ -22377,6 +22377,7 @@ function renderActivityWatch(run, me) {
   if (kind === "spotify") return renderActivitySpotify(run, me);
   const youtube = kind === "youtube";
   const away = watchElsewhere(run);
+  if (!away && watchUi.awayTimer) stopWatchAway();
   paintWatchTitle(youtube && activityUi.yt.title ? activityUi.yt.title : watchTitle(run.activity));
   $("activity-watch").classList.toggle("elsewhere", away);
   $("watch-away").classList.toggle("hidden", !away);
@@ -22388,6 +22389,7 @@ function renderActivityWatch(run, me) {
   if (away) {
     releaseWatchHere();
     paintWatchAway();
+    syncWatchEcho(run);
   } else if (youtube) renderActivityYouTube(run, me);
   else if (kind === "plex") loadPlexVideo(run, watchPlex(run.activity));
   else {
@@ -24301,6 +24303,7 @@ function watchReport() {
     `sound ${watchSoundWord()}`,
     ...watchSoundCopyWords(activityUi.sound && activityUi.sound.sent, activityUi.sound && activityUi.sound.arrived),
     ...watchStreamWords(view.soundCopy, activityUi.sound && activityUi.sound.anchor, Boolean(activityUi.sound && !activityUi.sound.heardPlayer)),
+    ...watchEchoWords(),
     `audio session ${watchAudioSessionWord()}`,
     `page ${document.visibilityState}`,
   ];

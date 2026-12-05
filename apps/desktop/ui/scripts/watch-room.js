@@ -46,12 +46,14 @@ function paintWatchAway() {
     watchUi.awayNoted = now;
     invoke("note_user_activity").catch(() => {});
   }
-  if (!watchUi.awayTimer) watchUi.awayTimer = setInterval(paintWatchAway, WATCH_AWAY_TICK_MS);
+  if (watchUi.awayTimer) syncWatchEcho(run);
+  else watchUi.awayTimer = setInterval(paintWatchAway, WATCH_AWAY_TICK_MS);
 }
 
 function stopWatchAway() {
   clearInterval(watchUi.awayTimer);
   watchUi.awayTimer = 0;
+  dropWatchEcho();
 }
 
 function toggleWatchAwayPlay() {

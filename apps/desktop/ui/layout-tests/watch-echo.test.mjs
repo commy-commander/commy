@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
+
+const CLIP_SECS = 6;
+const AHEAD_SECS = 1;
+
+async function openPlexWithTheTvAsScreen(browser, url) {
+  const page = await openLayout(browser, url, LAYOUTS.desktop, "moviechannel");
+  await page.evaluate(async seconds => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 180;
+    const paint = canvas.getContext("2d");
+    const sound = new AudioContext();
+    const tone = sound.createOscillator();
+    const line = sound.createMediaStreamDestination();
+    tone.connect(line);
+    tone.start();
+    const recorder = new MediaRecorder(new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...line.stream.getAudioTracks()]), { mimeType: 'video/webm; codecs="vp8,opus"' });
+    const parts = [];
+    recorder.ondataavailable = e => parts.push(e.data);
+    recorder.start();
+    for (let frame = 0; frame < seconds * 30; frame++) {
+      paint.fillStyle = `hsl(${frame * 7}, 80%, 50%)`;
+      paint.fillRect(0, 0, 320, 180);
+      await new Promise(resolve => setTimeout(resolve, 33));
+    }
+    recorder.stop();
+    await new Promise(resolve => (recorder.onstop = resolve));
+    await sound.close();
+    mock.soundCopies = [];
+    mock.plexSignedIn = true;
+    mock.plexStream = { path: URL.createObjectURL(new Blob(parts, { type: "video/webm" })), hls: false, session: "echo-test", audio: [], subtitles: [], video: "test clip" };
+    const home = Object.values(mock.servers).find(server => (server.channels || []).some(channel => channel.name === "Movie Night"));
+    home.needs_rules = false;
+    home.channels.find(channel => channel.name === "Movie Night").activity_channel = { kind: "watch", plex: null, autoplay_off: false };
+    await selectServer(home.id);
+    const room = state.currentServer.channels.find(channel => channel.name === "Movie Night");
+    await selectChannel(room);
+    await toggleVoice(room);
+    mock.screenElsewhere = true;
+    await refreshCurrentServer();
+    await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchPlexSource("mockplexserver", "101", "Test clip")));
+    document.getElementById("toast").classList.add("hidden");
+  }, CLIP_SECS);
+  await page.waitForFunction(() => !document.getElementById("watch-away").classList.contains("hidden"));
+  return page;
+}
+
+test("while the TV is the screen, the computer plays the Plex sound silently a second ahead so the TV's sound can be taken out of the mic", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url);
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 10000 });
+    await page.evaluate(() => { mock.inputsSent = []; mock.soundCopies = []; });
+    await page.locator("#watch-away-play").click();
+    await page.waitForFunction(() => mock.soundCopies.length >= 30, null, { timeout: 15000 });
+    const now = await page.evaluate(() => {
+      const copy = document.getElementById("watch-echo-copy");
+      return {
+        shown: activityVideoLoaded(document.getElementById("activity-video")),
+        copyShown: copy.getClientRects().length > 0,
+        muted: copy.muted,
+        playing: !copy.paused,
+        ahead: copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now()),
+        inputs: mock.inputsSent.map(args => Object.keys(args.input)[0]),
+        rooms: [...new Set(mock.soundCopies.map(piece => piece["x-commy-room"]))],
+        report: watchReport(),
+      };
+    });
+    assert.equal(now.shown, false, "the movie is not on this screen");
+    assert.equal(now.copyShown, false, "the silent copy is never drawn");
+    assert.equal(now.muted, false, "the copy's sound goes to the echo remover, not the speakers, so the player must not be muted");
+    assert.equal(now.playing, true);
+    assert.ok(Math.abs(now.ahead - AHEAD_SECS) < 0.4, `the copy runs about a second ahead of the TV: ${now.ahead.toFixed(2)} s`);
+    assert.deepEqual(now.inputs, ["playback"], "only the press of Play went to everyone; the copy sends nothing");
+    assert.deepEqual(now.rooms, ["1"], "every piece says the speaker is in the room, not on this device");
+    assert.match(now.report, /^tv echo sent \d+ with sound \d+ from player/m);
+
+    await page.locator("#watch-away-here").click();
+    await page.evaluate(() => refreshCurrentServer());
+    await page.waitForFunction(() => document.getElementById("watch-away").classList.contains("hidden"));
+    await settle(page, 300);
+    const back = await page.evaluate(() => ({ copy: Boolean(document.getElementById("watch-echo-copy")), key: watchEcho.key }));
+    assert.deepEqual(back, { copy: false, key: null }, "Watch here ends the silent copy");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("a link video gets no silent copy, and the copy aims a second past where the TV is", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openLayout(browser, url, LAYOUTS.desktop, "moviechannel");
+    const wanted = await page.evaluate(() => {
+      const plex = { id: "r1", kind: "watch", activity: watchPlexSource("mockplexserver", "101", "Clip"), participants: [activityMe()], starter: activityMe(), playback: { playing: false, position: 0, at: Date.now() } };
+      const link = { ...plex, activity: watchLinkSource("https://media.example/clip.webm") };
+      return { link: watchEchoWanted(link), target: watchEchoTarget({ playing: true, position: 10, at: Date.now() - 2000 }) };
+    });
+    assert.equal(wanted.link, false);
+    assert.ok(Math.abs(wanted.target - 13) < 0.1, `the copy aims a second past where the TV is: ${wanted.target}`);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

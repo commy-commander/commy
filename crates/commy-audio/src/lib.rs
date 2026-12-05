@@ -8,6 +8,7 @@ const RNNOISE_I16_FULL_SCALE: f32 = 32767.0;
 
 pub mod codec;
 pub mod echo;
+mod room_delay;
 pub mod filters;
 pub mod level;
 pub mod ogg;
@@ -164,6 +165,7 @@ impl VoiceProcessor {
     fn cancel_echo(&mut self, gained: &mut [f32; FRAME_SIZE]) {
         match &mut self.echo {
             Some(canceller) => {
+                self.far_end.hear_mic(gained);
                 self.far_end.drain_into(canceller);
                 let mut cleared = [0.0f32; FRAME_SIZE];
                 canceller.process(gained, &mut cleared);

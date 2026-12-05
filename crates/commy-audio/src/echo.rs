@@ -1,3 +1,4 @@
+use crate::room_delay::DelayFinder;
 use crate::{FRAME_SIZE, SAMPLE_RATE};
 use sonora::config::EchoCanceller as EchoSettings;
 use sonora::{AudioProcessing, Config, StreamConfig};
@@ -13,6 +14,8 @@ const PROGRAM_TRAVEL: i64 = 25 * MS;
 const PROGRAM_MIN_DEPTH: i64 = 10 * MS;
 const PROGRAM_SLACK: i64 = 15 * MS;
 const PROGRAM_LOST: i64 = 500 * MS;
+const PROGRAM_ROOM_AIM: i64 = 40 * MS;
+const PROGRAM_ROOM_DEEPEST: i64 = 3000 * MS;
 const PROGRAM_WATCH_BATCHES: u32 = 100;
 const PROGRAM_SOUNDING: f32 = 1e-3;
 const PROGRAM_LEVEL_KEEP: f32 = 0.995;
@@ -58,6 +61,9 @@ pub struct ProgramCount {
     pub depth: i64,
     pub mic_power: f32,
     pub sent_power: f32,
+    pub room: bool,
+    pub found: i64,
+    pub moved: i64,
 }
 
 #[derive(Default)]
@@ -70,6 +76,9 @@ struct ProgramLine {
     batches: u32,
     count: ProgramCount,
     sounding_now: bool,
+    room: bool,
+    moved: i64,
+    finder: DelayFinder,
 }
 
 impl ProgramLine {
@@ -80,6 +89,7 @@ impl ProgramLine {
         self.deepest = 0;
         self.batches = 0;
         self.count.placed += 1;
+        self.finder.forget();
     }
 
     fn shift(&mut self, by: i64) {
@@ -109,7 +119,7 @@ impl ProgramLine {
     }
 
     fn push(&mut self, at: i64, lead: i64, samples: &[f32]) {
-        let depth = (lead - PROGRAM_TRAVEL).max(PROGRAM_MIN_DEPTH);
+        let depth = (lead - PROGRAM_TRAVEL).max(PROGRAM_MIN_DEPTH) + self.moved;
         let newest = at + samples.len() as i64;
         if !self.placed || depth != self.depth || (newest - self.front - depth).abs() > PROGRAM_LOST {
             self.depth = depth;
@@ -131,6 +141,44 @@ impl ProgramLine {
         self.count.late += u64::from(known > 0);
         self.count.ahead = ahead;
         self.count.depth = self.depth;
+    }
+
+    fn set_room(&mut self, room: bool) {
+        if self.room != room {
+            self.room = room;
+            self.moved = 0;
+            self.finder.forget();
+            self.count.room = room;
+            self.count.found = 0;
+            self.count.moved = 0;
+        }
+    }
+
+    fn played(&mut self, at: i64, movie: &[f32]) {
+        if self.room {
+            self.finder.movie(at, movie);
+        }
+    }
+
+    fn heard_mic(&mut self, mic: &[f32]) {
+        if !self.room || !self.placed {
+            return;
+        }
+        let Some(found) = self.finder.mic(self.count.read as i64, mic) else { return };
+        self.count.found = found;
+        let floor = PROGRAM_MIN_DEPTH - (self.depth - self.moved);
+        let ceiling = PROGRAM_ROOM_DEEPEST - (self.depth - self.moved);
+        let moved = (self.moved + found - PROGRAM_ROOM_AIM).clamp(floor, ceiling);
+        let by = moved - self.moved;
+        if by != 0 {
+            self.moved = moved;
+            self.depth += by;
+            self.shift(-by);
+            self.deepest = 0;
+            self.batches = 0;
+        }
+        self.count.moved = self.moved;
+        self.finder.forget();
     }
 
     fn pop(&mut self) -> f32 {
@@ -167,6 +215,14 @@ impl ProgramFeed {
         self.line.lock().unwrap_or_else(|e| e.into_inner()).queue.len()
     }
 
+    pub fn set_room(&self, room: bool) {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).set_room(room);
+    }
+
+    pub fn hear_mic(&self, mic: &[f32]) {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).heard_mic(mic);
+    }
+
     pub fn count(&self) -> ProgramCount {
         self.line.lock().unwrap_or_else(|e| e.into_inner()).count
     }
@@ -180,8 +236,10 @@ impl ProgramFeed {
         if !line.placed {
             return pcm.to_vec();
         }
+        let at = line.count.read as i64;
         let movie: Vec<f32> = pcm.iter().map(|_| line.pop()).collect();
         line.sounding_now = sounding(&movie);
+        line.played(at, &movie);
         pcm.iter()
             .zip(movie)
             .map(|(voice, movie)| {
@@ -248,6 +306,10 @@ impl FarEndInbox {
 
     pub fn heard(&self, mic_power: f32, sent_power: f32) {
         self.program.heard(mic_power, sent_power);
+    }
+
+    pub fn hear_mic(&self, mic: &[f32]) {
+        self.program.hear_mic(mic);
     }
 }
 
@@ -680,11 +742,13 @@ mod tests {
         sent: i64,
         talking: bool,
         lead: i64,
+        tv: i64,
+        sound: fn(i64) -> f32,
     }
 
     impl Watching {
         fn on_a_phone_speaker(travel: fn(i64) -> i64) -> Self {
-            Self { feed: ProgramFeed::default(), web_out: 30 * MS, app_out: 20 * MS, travel, sent: 0, talking: false, lead: LEAD }
+            Self { feed: ProgramFeed::default(), web_out: 30 * MS, app_out: 20 * MS, travel, sent: 0, talking: false, lead: LEAD, tv: 0, sound: movie }
         }
 
         fn with_a_copy_from_the_stream(travel: fn(i64) -> i64, line_up_off: i64) -> Self {
@@ -694,7 +758,7 @@ mod tests {
         fn deliver(&mut self, now: i64) {
             while (self.sent + 1) * BATCH as i64 + (self.travel)(self.sent) <= now {
                 let at = self.sent * BATCH as i64;
-                let piece: Vec<f32> = (0..BATCH as i64).map(|i| movie(at + i)).collect();
+                let piece: Vec<f32> = (0..BATCH as i64).map(|i| (self.sound)(at + i)).collect();
                 self.feed.push(at, self.lead, &piece);
                 self.sent += 1;
             }
@@ -711,9 +775,10 @@ mod tests {
                 room.played.extend((0..FRAME_SIZE as i64).map(|i| {
                     let n = now + i;
                     let voice = if self.talking && n >= self.app_out { their_voice((n - self.app_out) as usize) } else { 0.0 };
-                    voice + movie(n - self.lead - self.web_out)
+                    voice + (self.sound)(n - self.lead - self.web_out - self.tv)
                 }));
                 let mic = room.mic(frame, silent);
+                self.feed.hear_mic(&mic);
                 let mut out = vec![0.0; FRAME_SIZE];
                 aec.process(&mic, &mut out);
                 echo += power(&mic);
@@ -778,6 +843,53 @@ mod tests {
         }
         let removed = removed_with_a_copy_from_the_stream(0, true);
         assert!(removed > 20.0, "removed {removed:.1} dB with voices on top");
+    }
+
+    fn film(n: i64) -> f32 {
+        if n < 0 {
+            return 0.0;
+        }
+        let scene = n / (17 * FRAME_SIZE as i64);
+        let mut pick = Lcg(scene as u64 * 2654435761 + 1);
+        let loud = 0.15 + 0.85 * (pick.next() + 1.0) / 2.0;
+        loud * movie(n)
+    }
+
+    fn removed_with_the_tv_as_the_screen(tv: i64, room: bool) -> (f64, i64) {
+        removed_with_the_tv_and_voices(tv, room, false)
+    }
+
+    fn removed_with_the_tv_and_voices(tv: i64, room: bool, talking: bool) -> (f64, i64) {
+        let mut speakers = mic_close_to_the_speaker();
+        let mut aec = EchoCanceller::new();
+        let mut watching = Watching { tv, talking, sound: film, ..Watching::on_a_phone_speaker(steady) };
+        watching.feed.set_room(room);
+        watching.removed_db(&mut speakers, &mut aec, 0..2000);
+        let removed = watching.removed_db(&mut speakers, &mut aec, 2000..4000);
+        (removed, watching.feed.count().moved)
+    }
+
+    #[test]
+    fn the_movie_from_the_tv_is_removed_once_the_delay_of_the_tv_is_found() {
+        for tv in [300 * MS, 900 * MS, 1600 * MS] {
+            let (removed, moved) = removed_with_the_tv_as_the_screen(tv, true);
+            assert!((moved - tv).abs() <= 80 * MS, "moved {} ms for a TV {} ms behind", moved / MS, tv / MS);
+            assert!(removed > 20.0, "removed {removed:.1} dB with the TV {} ms behind", tv / MS);
+        }
+    }
+
+    #[test]
+    fn the_movie_from_the_tv_and_voices_from_the_phone_are_removed_together() {
+        let (removed, moved) = removed_with_the_tv_and_voices(900 * MS, true, true);
+        assert!((moved - 900 * MS).abs() <= 80 * MS, "moved {} ms", moved / MS);
+        assert!(removed > 15.0, "removed {removed:.1} dB");
+    }
+
+    #[test]
+    fn without_finding_the_delay_the_movie_from_the_tv_stays_in_the_mic() {
+        let (removed, moved) = removed_with_the_tv_as_the_screen(900 * MS, false);
+        assert_eq!(moved, 0);
+        assert!(removed < 10.0, "removed {removed:.1} dB");
     }
 
     #[test]
