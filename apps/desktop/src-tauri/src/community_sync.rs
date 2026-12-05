@@ -35,7 +35,6 @@ const MAX_ECHOES: usize = 512;
 const MAX_INVITED: usize = 32;
 const MAX_BACKFILL_PER_STREAM: usize = 1_000;
 const MAX_PARKED: usize = 2_000;
-const SNAPSHOT_EVERY_MS: i64 = 6 * 60 * 60 * 1000;
 const MAX_UNSENT: usize = 500;
 const UNSENT_WITHOUT_SERVICE_MS: i64 = 10 * 60 * 1000;
 const PUBLISH_WAIT: Duration = Duration::from_secs(8);
@@ -281,7 +280,7 @@ struct Live {
     backfilling: HashSet<StreamId>,
     snapshots: HashMap<ServerId, WirePayload>,
     parked: HashMap<ServerId, VecDeque<WirePayload>>,
-    published: HashMap<ServerId, i64>,
+    published: streams::CopyLog,
     retried: HashSet<MessageId>,
     echoes: VecDeque<[u8; 32]>,
     fresh: HashSet<StreamId>,
@@ -593,7 +592,7 @@ async fn tend(handle: &AppHandle) {
             backfilling: HashSet::new(),
             snapshots: HashMap::new(),
             parked: HashMap::new(),
-            published: HashMap::new(),
+            published: streams::CopyLog::default(),
             retried: HashSet::new(),
             echoes: VecDeque::new(),
             fresh: HashSet::new(),
@@ -948,7 +947,7 @@ fn drop_community(live: &mut Live, sid: ServerId) {
         }
     }
     live.snapshots.remove(&sid);
-    live.published.remove(&sid);
+    live.published.forget(sid);
 }
 
 fn refresh(handle: &AppHandle) {
@@ -1776,25 +1775,29 @@ fn publish_snapshots(handle: &AppHandle) {
     let (me, ready) = {
         let guard = LIVE.lock_or_recover();
         let Some(live) = guard.as_ref() else { return };
-        let ready: Vec<ServerId> = live
+        let ready: Vec<(ServerId, Vec<StreamId>)> = live
             .communities
             .iter()
-            .filter(|(sid, community)| {
-                let caught_up = community.wants.iter().any(|(stream, want)| want.lane == Lane::State && want.writes && live.caught_up.contains(stream));
-                caught_up && live.published.get(sid).is_none_or(|at| now - at >= SNAPSHOT_EVERY_MS)
+            .filter_map(|(sid, community)| {
+                let writes: Vec<StreamId> = community
+                    .wants
+                    .iter()
+                    .filter(|(stream, want)| want.lane == Lane::State && want.writes && live.caught_up.contains(*stream))
+                    .map(|(stream, _)| *stream)
+                    .collect();
+                (!writes.is_empty() && live.published.due(*sid, &writes, now)).then_some((*sid, writes))
             })
-            .map(|(sid, _)| *sid)
             .collect();
         (live.me, ready)
     };
-    for server in ready {
+    for (server, writes) in ready {
         let keys = app.servers.lock_or_recover().get(&server).filter(|state| state.server.owner == me).map(key_records);
         let snapshot = keys.is_some().then(|| crate::catchup::service_snapshot_for(&app, server)).flatten();
         if keys.is_some() && snapshot.is_none() {
             continue;
         }
         if let Some(live) = LIVE.lock_or_recover().as_mut() {
-            live.published.insert(server, now);
+            live.published.wrote(server, &writes, now);
         }
         for payload in snapshot.into_iter().chain(keys.unwrap_or_default()) {
             publish(server, &payload);

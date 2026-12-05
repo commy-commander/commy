@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use commy_core::action::Action;
 use commy_core::channel_key::{ChannelSecret, KeyId, KeyScope, Keyring};
@@ -25,6 +25,28 @@ pub const STATE_TAIL: u32 = 1_000;
 pub const SNAPSHOT_BYTES: usize = 48 * 1024;
 pub const BACKFILL_PER_CHANNEL: usize = 100;
 pub const RINGS_FOR_SECS: i64 = 10 * 60;
+
+pub const COPY_EVERY_MS: i64 = 6 * 60 * 60 * 1000;
+
+#[derive(Debug, Default)]
+pub struct CopyLog(HashMap<ServerId, (i64, HashSet<StreamId>)>);
+
+impl CopyLog {
+    pub fn due(&self, server: ServerId, writes: &[StreamId], now_ms: i64) -> bool {
+        match self.0.get(&server) {
+            Some((at, held)) => now_ms - at >= COPY_EVERY_MS || writes.iter().any(|stream| !held.contains(stream)),
+            None => true,
+        }
+    }
+
+    pub fn wrote(&mut self, server: ServerId, writes: &[StreamId], now_ms: i64) {
+        self.0.insert(server, (now_ms, writes.iter().copied().collect()));
+    }
+
+    pub fn forget(&mut self, server: ServerId) {
+        self.0.remove(&server);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Lane {
@@ -575,6 +597,34 @@ mod tests {
         let later = wanted(&state, owner, &ring, |_| Keyring::default(), now() + OLDER_EPOCH_MS + 1);
         assert!(later.iter().all(|w| w.writes), "the older key is dropped after two weeks");
         assert!(wanted(&state, banned, &Keyring::unlock_community(&state, banned, &identity_for(banned)), |_| Keyring::default(), now()).is_empty());
+    }
+
+    #[test]
+    fn the_owners_copy_is_due_again_when_a_new_server_key_moves_the_writes() {
+        let (mut state, _, owner) = fixture();
+        let server = state.server.id;
+        settle(&mut state, owner);
+        let state_writes = |state: &ServerState| -> Vec<StreamId> {
+            let ring = Keyring::unlock_community(state, owner, &identity_for(owner));
+            wanted(state, owner, &ring, |_| Keyring::default(), now()).iter().filter(|w| w.writes && w.lane == Lane::State).map(|w| w.keys.id).collect()
+        };
+        let before = state_writes(&state);
+        assert_eq!(before.len(), 1);
+        let mut log = CopyLog::default();
+        assert!(log.due(server, &before, now()), "nothing written yet");
+        log.wrote(server, &before, now());
+        assert!(!log.due(server, &before, now() + COPY_EVERY_MS - 1));
+        assert!(log.due(server, &before, now() + COPY_EVERY_MS), "and again every six hours");
+
+        state.apply(ServerEvent::JoinApprovalSet { server, on: true, at: now() + 1 }).unwrap();
+        settle(&mut state, owner);
+        let after = state_writes(&state);
+        assert_ne!(after, before, "Ask to join makes a new server key, and the settings move to its stream");
+        assert!(log.due(server, &after, now()), "the new stream has no copy yet");
+        log.wrote(server, &after, now());
+        assert!(!log.due(server, &after, now()));
+        log.forget(server);
+        assert!(log.due(server, &after, now()));
     }
 
     #[test]

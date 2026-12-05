@@ -40,7 +40,6 @@ use crate::sync_book::{community_key_record, joined_record, prefs_record, read_r
 
 const REFRESH_EVERY: Duration = Duration::from_secs(30);
 const STORE_WAIT: Duration = Duration::from_secs(5);
-const SNAPSHOT_EVERY_MS: i64 = 6 * 60 * 60 * 1000;
 const MAX_MARKS_PER_RECORD: usize = 300;
 const DEEPEN_POLL: Duration = Duration::from_millis(250);
 const JOIN_SEND_WAIT: Duration = Duration::from_secs(120);
@@ -81,7 +80,7 @@ pub(super) struct Live {
     pub(super) node: [u8; 32],
     greeted: HashSet<ServerId>,
     gone: bool,
-    published: HashMap<ServerId, i64>,
+    published: streams::CopyLog,
     key_work: HashSet<(ServerId, KeyScope)>,
     pub(super) pictures: Option<String>,
     pub(super) wake: Option<String>,
@@ -144,7 +143,7 @@ impl Session {
             node,
             greeted: HashSet::new(),
             gone: false,
-            published: HashMap::new(),
+            published: streams::CopyLog::default(),
             key_work: HashSet::new(),
             pictures,
             wake,
@@ -386,9 +385,8 @@ impl Session {
     }
 
     fn tend_owned(self: &Rc<Self>) {
-        let now = Utc::now().timestamp_millis();
         for server in self.client.borrow().owned_servers() {
-            let (due, copy) = {
+            let due = {
                 let mut guard = self.sync.borrow_mut();
                 let Some(live) = guard.as_mut() else { return };
                 if !live.book.holds_state(server) {
@@ -398,24 +396,39 @@ impl Session {
                 let due: Vec<KeyScope> = work.iter().filter(|w| live.key_work.contains(w)).map(|(_, scope)| *scope).collect();
                 live.key_work.retain(|(sid, _)| *sid != server);
                 live.key_work.extend(work);
-                let copy = live.published.get(&server).is_none_or(|at| now - at >= SNAPSHOT_EVERY_MS);
-                if copy {
-                    live.published.insert(server, now);
-                }
-                (due, copy)
+                due
             };
             for scope in due {
                 for payload in self.client.borrow().tend_scope(server, scope) {
                     self.publish(server, &payload);
                 }
             }
-            if copy {
-                for payload in self.client.borrow().owner_copy(server) {
-                    self.publish(server, &payload);
-                }
-                self.write_checkpoints(server);
-            }
+            self.copy_if_due(server);
         }
+    }
+
+    fn copy_if_due(self: &Rc<Self>, server: ServerId) {
+        let now = Utc::now().timestamp_millis();
+        let writes = {
+            let guard = self.sync.borrow();
+            let Some(live) = guard.as_ref() else { return };
+            let writes = live.book.state_writers(server);
+            if writes.is_empty() || !live.published.due(server, &writes, now) {
+                return;
+            }
+            writes
+        };
+        let copy = self.client.borrow().owner_copy(server);
+        if copy.is_empty() {
+            return;
+        }
+        if let Some(live) = self.sync.borrow_mut().as_mut() {
+            live.published.wrote(server, &writes, now);
+        }
+        for payload in &copy {
+            self.publish(server, payload);
+        }
+        self.write_checkpoints(server);
     }
 
     pub(super) async fn start_group(self: &Rc<Self>) -> Result<ServerId, String> {
@@ -437,13 +450,16 @@ impl Session {
         let shared = SharedKey::of(id, &secret);
         if let Some(live) = self.sync.borrow_mut().as_mut() {
             live.book.join(server, entry.clone(), shared.clone(), now.timestamp_millis());
-            live.published.insert(server, now.timestamp_millis());
             live.greeted.insert(server);
         }
         self.client.borrow_mut().tickets.insert(server, ticket.clone());
         self.append_account(joined_record(server, &entry));
         self.append_account(community_key_record(server, &shared, now.timestamp_millis(), ticket.owner));
         self.refresh_sync();
+        if let Some(live) = self.sync.borrow_mut().as_mut() {
+            let writes = live.book.writers(server, Lane::State);
+            live.published.wrote(server, &writes, now.timestamp_millis());
+        }
         let copy = self.client.borrow().owner_copy(server);
         for payload in keys.iter().chain(copy.iter()) {
             self.publish(server, payload);
@@ -843,6 +859,9 @@ impl Session {
             }
             self.emit("server-event", json!(server.to_string()));
             self.refresh_sync();
+            if state_lane {
+                self.copy_if_due(server);
+            }
             self.follow_owner(server);
             self.retire_if_gone(server);
         } else {

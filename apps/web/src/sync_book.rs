@@ -597,6 +597,14 @@ impl Book {
         self.routes.iter().any(|(stream, (sid, want))| *sid == server && want.lane == Lane::State && want.writes && self.live.contains(stream))
     }
 
+    pub fn state_writers(&self, server: ServerId) -> Vec<StreamId> {
+        self.routes
+            .iter()
+            .filter(|(stream, (sid, want))| *sid == server && want.lane == Lane::State && want.writes && self.live.contains(*stream))
+            .map(|(stream, _)| *stream)
+            .collect()
+    }
+
     pub fn writers(&self, server: ServerId, lane: Lane) -> Vec<StreamId> {
         self.routes
             .iter()
@@ -925,6 +933,29 @@ mod tests {
         assert!(!book.is_live(text.keys.id));
         let plan = book.replan([(server, vec![state, text.clone()])].into());
         assert_eq!(plan.follow[0].2, 10, "a stream picks up where it left off");
+    }
+
+    #[test]
+    fn the_owners_copy_goes_out_again_once_a_new_settings_stream_is_live() {
+        use commy_net::community_streams::CopyLog;
+        let server = ServerId::new();
+        let (first, old) = (want(server, Lane::State, true), want(server, Lane::State, false));
+        let mut book = Book::new(EntryList::default());
+        book.replan([(server, vec![first.clone()])].into());
+        assert!(book.state_writers(server).is_empty(), "nothing to write to until the stream is live");
+        book.caught_up(first.keys.id, 3);
+        let mut copies = CopyLog::default();
+        assert!(copies.due(server, &book.state_writers(server), 1));
+        copies.wrote(server, &book.state_writers(server), 1);
+        assert!(!copies.due(server, &book.state_writers(server), 2));
+
+        let next = want(server, Lane::State, true);
+        let kept = Want { keys: first.keys.clone(), ..old };
+        book.replan([(server, vec![kept, next.clone()])].into());
+        assert!(!copies.due(server, &book.state_writers(server), 2), "the new stream is not live yet");
+        book.caught_up(next.keys.id, 0);
+        assert_eq!(book.state_writers(server), vec![next.keys.id]);
+        assert!(copies.due(server, &book.state_writers(server), 2), "a new server key has no copy under it yet");
     }
 
     #[test]

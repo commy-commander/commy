@@ -307,6 +307,75 @@ async fn a_bot_joins_a_server_where_people_ask_to_join_once_someone_who_answers_
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_added_after_ask_to_join_made_a_new_server_key_joins_once_the_owners_copy_is_under_that_key() {
+    let url = sync_service().await;
+    let (mut state, channel, owner) = fixture();
+    let member = join(&mut state, "member");
+    let sid = state.server.id;
+    let (old_key, old_secret) = settle(&mut state, owner);
+    let before = stream_for(&old_secret, sid, KeyScope::Community, Lane::State);
+    let (earlier, _earlier_events) = SyncClient::spawn(url.clone());
+    earlier.follow(before.clone(), 0);
+    let mut old_copy = build_sync_response_within(&state, 0, owner, SNAPSHOT_BYTES);
+    sign_sync_response(&mut old_copy, chrono::Utc::now().timestamp_millis() - 60 * 60 * 1000, &identity_for(owner));
+    earlier.append(before.id, encode_entry(&old_copy).unwrap()).await.unwrap();
+
+    let asking = signed_event(&state, owner, chrono::Utc::now(), ServerEvent::JoinApprovalSet { server: sid, on: true, at: chrono::Utc::now().timestamp_millis() });
+    state.apply_signed(&asking).unwrap();
+    let (key, secret) = settle(&mut state, owner);
+    assert_ne!(key, old_key, "turning Ask to join on makes a new server key");
+
+    let lasting = stream_for(&secret, sid, KeyScope::Community, Lane::State);
+    let texts = stream_for(&secret, sid, KeyScope::Community, Lane::Channel(channel));
+    assert_ne!(lasting.id, before.id, "and the settings move to a new stream");
+    let (client, events) = SyncClient::spawn(url.clone());
+    let mut online = Member { client, events, lasting: lasting.clone(), channel, seen: Vec::new() };
+    online.client.follow(lasting.clone(), 0);
+    online.client.follow(texts.clone(), 0);
+
+    let dir = std::env::temp_dir().join(format!("commy-bot-sync-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let bot = data.create_profile("Echo").unwrap().id;
+    let let_in = signed_event(&state, owner, chrono::Utc::now(), ServerEvent::JoinAnswer { server: sid, user: bot, admit: true });
+    state.apply_signed(&let_in).unwrap();
+    online.write(&lasting, &WirePayload::Signed(let_in)).await;
+
+    let mut ticket = ServerTicket::new(sid, "test", [7; 32], vec![]);
+    ticket.owner = Some((owner, identity_for(owner).public()));
+    let (ticket, arrival) = invite_in(&ticket.encode_with_key(Some((key, &secret)))).unwrap();
+    data.save_arrival(&ticket, &arrival).unwrap();
+    data.save_server(&ticket, None).unwrap();
+
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let setup = Setup { sync: Some(url.clone()), ..Setup::default() };
+    let runner = tokio::spawn(async move {
+        let quit = async {
+            let _ = stopped.await;
+        };
+        run_with(&data, setup, Some(RelayMap::empty()), quit, |bot| bot.with(answers)).await
+    });
+
+    let early = tokio::time::timeout(QUIET, online.until(&mut state, |state, _| state.profiles.contains_key(&bot))).await;
+    assert!(early.is_err(), "with no copy under the new key the bot can only wait");
+
+    let mut copy = build_sync_response_within(&state, 0, owner, SNAPSHOT_BYTES);
+    sign_sync_response(&mut copy, chrono::Utc::now().timestamp_millis(), &identity_for(owner));
+    online.write(&lasting, &copy).await;
+    for record in &owner_key_records(&state) {
+        online.write(&lasting, record).await;
+    }
+
+    online.until(&mut state, |state, _| state.profiles.contains_key(&bot) && state.is_bot(bot)).await;
+    let ping = post(&state, channel, member, "ping");
+    let reply = online.answer_to(&mut state, &texts, ping.clone(), bot).await;
+    assert_eq!((reply.content.as_str(), reply.reply_to), ("pong", Some(ping.id)));
+
+    stop.send(()).unwrap();
+    runner.await.unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 async fn pump(syncer: &mut Syncer, inbox: &mut Inbox, mut done: impl FnMut(&Syncer, &[Heard]) -> bool) -> Vec<Heard> {
     let mut heard = Vec::new();
     tokio::time::timeout(WITHIN, async {
