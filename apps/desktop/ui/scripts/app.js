@@ -32617,7 +32617,7 @@ function wireBots() {
   $("add-bot-done").onclick = closeAddBot;
 }
 
-const botStore = { category: null, bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], views: [], invite: "", busy: false, failed: false, request: 0, reporting: false };
+const botStore = { category: null, bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], views: [], invite: "", busy: false, failed: false, missing: false, request: 0, reporting: false };
 
 function botStoreOpen() {
   return !$("modal-backdrop").classList.contains("hidden") && !$("modal-bot-store").classList.contains("hidden");
@@ -32949,6 +32949,7 @@ function paintStoreAddButton() {
 
 function storeResetResult() {
   botStore.failed = false;
+  botStore.missing = false;
   paintStoreResult("");
   hideStoreJoin();
   $("store-self-commands").classList.add("hidden");
@@ -33050,6 +33051,10 @@ function storeCategoryPicked(event) {
   }
 }
 
+function storePickChanged() {
+  if (botStore.missing && !botStore.busy) storeResetResult();
+}
+
 function storePickedChannels() {
   return [...$("store-channels").querySelectorAll("input:checked:not(:disabled)")].map(input => input.value);
 }
@@ -33101,7 +33106,7 @@ async function storeApplyScope(serverId, bot, botUser, view) {
     choices: storeChannelChoices(view),
     canManageRoles: Boolean(view && view.can_manage_roles),
   });
-  if (plan.error) throw plan.error;
+  if (plan.error) throw { missing: plan.error };
   if (!plan.scope) return;
   let roleId = null;
   if (plan.role) {
@@ -33154,8 +33159,9 @@ async function addFromStore() {
     }
   } catch (e) {
     if (request === botStore.request) {
-      botStore.failed = storeRun() !== "self";
-      paintStoreResult(storeAddError(e, bot), true);
+      botStore.missing = Boolean(e && e.missing);
+      botStore.failed = !botStore.missing && storeRun() !== "self";
+      paintStoreResult(botStore.missing ? e.missing : storeAddError(e, bot), true);
     }
   }
   if (request !== botStore.request) return;
@@ -33185,9 +33191,9 @@ function wireBotStore() {
   $("store-server").addEventListener("change", () => { storeResetResult(); paintStoreWhere(); });
   $("store-run-commy").addEventListener("change", () => { storeResetResult(); paintStoreWhere(); });
   $("store-run-self").addEventListener("change", () => { storeResetResult(); paintStoreWhere(); });
-  $("store-where-all").addEventListener("change", paintStoreWhere);
-  $("store-where-some").addEventListener("change", paintStoreWhere);
-  $("store-channels").addEventListener("change", storeCategoryPicked);
+  $("store-where-all").addEventListener("change", () => { storePickChanged(); paintStoreWhere(); });
+  $("store-where-some").addEventListener("change", () => { storePickChanged(); paintStoreWhere(); });
+  $("store-channels").addEventListener("change", event => { storeCategoryPicked(event); storePickChanged(); });
   $("store-add-btn").onclick = addFromStore;
   $("store-addon-server").addEventListener("change", () => { paintStoreAddonResult(""); paintStoreAddonButton(); });
   $("store-addon-btn").onclick = toggleStoreAddon;

@@ -38,6 +38,38 @@ test("the bot store opens from the rail, lists the crew and adds a bot to a serv
   }
 });
 
+test("a missed channel pick keeps the Add key and its note leaves once a channel is picked", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  try {
+    await page.click("#store-btn");
+    await page.locator(".store-card", { hasText: "Orbit FM" }).click();
+    await page.waitForFunction(() => !document.getElementById("store-server").disabled);
+    await page.selectOption("#store-server", { label: "Rust Hangout" });
+    await page.check("#store-where-some");
+    await page.waitForSelector('#store-channels input[data-kind="voice"]');
+    await page.click("#store-add-btn");
+    await page.waitForFunction(() => /Pick at least one channel/.test(document.getElementById("store-result").textContent));
+    assert.equal((await page.textContent("#store-add-btn")).trim(), "Add to server");
+    await page.locator('#store-channels input[data-kind="text"]').first().check();
+    await page.waitForFunction(() => document.getElementById("store-result").textContent.trim() === "");
+    await page.click("#store-add-btn");
+    await page.waitForFunction(() => /voice channel/.test(document.getElementById("store-result").textContent));
+    assert.equal((await page.textContent("#store-add-btn")).trim(), "Add to server");
+    assert.equal(await page.isVisible("#store-join"), false);
+    await page.locator('#store-channels input[data-kind="voice"]:not(:disabled)').first().check();
+    assert.equal((await page.textContent("#store-result")).trim(), "");
+    await page.click("#store-add-btn");
+    await page.waitForSelector("#store-join:not(.hidden)");
+    assert.match(await page.textContent("#store-join-title"), /^Orbit FM is joining /);
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
 test("a developer's bot shows its maker's links, joins through the store and can be reported", async () => {
   const ui = await serveUi();
   const browser = await chromium.launch();
