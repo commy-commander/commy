@@ -10297,8 +10297,10 @@ async function resetSensitiveConfirmations() {
 
 function renderMessages(messages) {
   state.chatLogKey = null;
+  state.chatLogShape = null;
   sweepChatVideosSoon();
   const box = $("messages");
+  const nudgedFor = holdNudge(box);
   showForumView(false);
   if (state.view === "server" && ageGated(state.currentChannel)) {
     box.dataset.view = "";
@@ -10357,7 +10359,7 @@ function renderMessages(messages) {
     }
     const grouped = !message.reply_to && speakerOf(message) === lastAuthor && time - lastTime < 5 * 60e3;
     const row = box.appendChild(buildMessageRow(message, grouped, { replies: replyCounts.get(message.id) || 0 }));
-    if (landing.has(message.id)) row.classList.add("land");
+    paintLanding(row, landing.get(message.id));
     lastAuthor = message.held ? null : speakerOf(message);
     lastTime = time;
   }
@@ -10366,9 +10368,10 @@ function renderMessages(messages) {
   }
   if (!sameView) landMessageList(box);
   else box.scrollTop = redrawnScrollTop(before, box.scrollHeight, box.clientHeight);
-  if (landed.size && before.pinned) nudgeMessageList(box);
-  if (!sameList) fadeInMessageList(box);
   noteChatScroll();
+  if (landed.size && before.pinned) nudgeMessageList(box);
+  else if (sameList && nudgedFor !== null) runNudge(box, nudgedFor);
+  if (!sameList) fadeInMessageList(box);
   if (state.threadRoot) renderThread();
 }
 
@@ -10430,17 +10433,24 @@ function paintScrollDown() {
 let shownMessageIds = [];
 let shownMessageView = "";
 const landingSince = new Map();
-const LAND_MS = 300;
 const NUDGE_MS = 360;
+const LAND_MS = NUDGE_MS;
 
 function stillLanding(landed, sameList) {
   const now = performance.now();
   if (!sameList) landingSince.clear();
   for (const id of landed) landingSince.set(id, now);
   for (const [id, since] of landingSince) if (now - since > LAND_MS) landingSince.delete(id);
-  return new Set(landingSince.keys());
+  return new Map([...landingSince].map(([id, since]) => [id, now - since]));
 }
-let nudgeTimer = 0;
+
+function paintLanding(row, landedFor) {
+  if (landedFor === undefined) return;
+  row.classList.add("land");
+  row.style.setProperty("--land-delay", `${-Math.round(landedFor)}ms`);
+}
+
+const nudge = { since: 0, timer: 0 };
 
 const SWITCH_FADE_MS = 200;
 let switchFadeTimer = 0;
@@ -10455,9 +10465,23 @@ function nudgeMessageList(box) {
   const rise = [...box.querySelectorAll(":scope > .msg.land")].reduce((sum, row) => sum + row.offsetHeight, 0);
   if (!rise) return;
   box.style.setProperty("--nudge", `${Math.min(rise, box.clientHeight)}px`);
+  runNudge(box, 0);
+}
+
+function runNudge(box, nudgedFor) {
+  nudge.since = performance.now() - nudgedFor;
+  box.style.setProperty("--nudge-delay", `${-Math.round(nudgedFor)}ms`);
   box.classList.add("nudge");
-  clearTimeout(nudgeTimer);
-  nudgeTimer = setTimeout(() => box.classList.remove("nudge"), NUDGE_MS);
+  clearTimeout(nudge.timer);
+  nudge.timer = setTimeout(() => box.classList.remove("nudge"), Math.max(0, NUDGE_MS - nudgedFor));
+}
+
+function holdNudge(box) {
+  if (!box.classList.contains("nudge")) return null;
+  box.classList.remove("nudge");
+  clearTimeout(nudge.timer);
+  const nudgedFor = performance.now() - nudge.since;
+  return nudgedFor < NUDGE_MS ? nudgedFor : null;
 }
 
 function landMessageList(box) {
@@ -10489,6 +10513,7 @@ function renderChannelLog(messages) {
   if (isForumChannel(state.currentChannel)) renderForum(messages);
   else renderMessages(messages);
   state.chatLogKey = currentChatLogKey(messages);
+  state.chatLogShape = currentChatLogShape(messages);
 }
 
 function currentChatLogKey(messages) {
@@ -10496,8 +10521,33 @@ function currentChatLogKey(messages) {
   return chatLogKey(channel && channel.id, channel && lineFor(readState.line, channel.id), messages, state.currentServer);
 }
 
+function currentChatLogShape(messages) {
+  const channel = state.currentChannel;
+  return chatLogShape(channel && channel.id, channel && lineFor(readState.line, channel.id), messages, state.currentServer);
+}
+
 function redrawChannelLogIfChanged(messages) {
-  if (currentChatLogKey(messages) !== state.chatLogKey) renderChannelLog(messages);
+  if (currentChatLogKey(messages) === state.chatLogKey) return;
+  if (!settleSentMessages(messages)) renderChannelLog(messages);
+}
+
+function settleSentMessages(messages) {
+  if (isForumChannel(state.currentChannel) || currentChatLogShape(messages) !== state.chatLogShape) return false;
+  const rows = settledMessageIds(state.renderedMessages, messages).map(messageRow);
+  if (!rows.length || rows.some(row => !row || !row.classList.contains("pending"))) return false;
+  const byId = new Map(messages.map(message => [message.id, message]));
+  const replyCounts = threadReplyCounts(messages);
+  const landing = stillLanding(new Set(), true);
+  for (const row of rows) {
+    const id = row.dataset.id;
+    const fresh = buildMessageRow(byId.get(id), !row.classList.contains("first"), { replies: replyCounts.get(id) || 0 });
+    paintLanding(fresh, landing.get(id));
+    row.replaceWith(fresh);
+  }
+  state.renderedMessages = messages;
+  state.chatLogKey = currentChatLogKey(messages);
+  if (state.threadRoot) renderThread();
+  return true;
 }
 
 function renderForum(messages) {

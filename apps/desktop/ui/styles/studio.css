@@ -2525,9 +2525,9 @@ html[data-look="studio"]:not([data-fit="slim"]) .voice-invite:has(> .voice-invit
   html[data-look="studio"]:not([data-fit="slim"]) .voice-invite-row { flex-wrap: wrap; gap: 6px 8px; }
   html[data-look="studio"]:not([data-fit="slim"]) .voice-invite-status { flex: 1 0 100%; }
 }
-html[data-look="studio"]:not([data-fit="slim"]) .messages > .msg.land > .avatar:not(.spacer) { animation: studio-head-in 260ms var(--ease-spring); }
-html[data-look="studio"]:not([data-fit="slim"]) .messages > .msg.land > .msg-body { animation: studio-ink-in 180ms var(--ease-out); }
-html[data-look="studio"]:not([data-fit="slim"]) .messages.nudge > :not(.land) { animation: studio-nudge 340ms var(--ease-settle); }
+html[data-look="studio"]:not([data-fit="slim"]) .messages > .msg.land > .avatar:not(.spacer) { animation: studio-head-in 260ms var(--ease-spring) var(--land-delay, 0ms); }
+html[data-look="studio"]:not([data-fit="slim"]) .messages > .msg.land > .msg-body { animation: studio-ink-in 180ms var(--ease-out) var(--land-delay, 0ms); }
+html[data-look="studio"]:not([data-fit="slim"]) .messages.nudge > :not(.land) { animation: studio-nudge 340ms var(--ease-settle) var(--nudge-delay, 0ms); }
 html[data-look="studio"]:not([data-fit="slim"]) .messages.switching > * { animation: studio-ink-in 160ms var(--ease-out); }
 html[data-look="studio"]:not([data-fit="slim"]) .msg,
 html[data-look="studio"]:not([data-fit="slim"]) .channel,
