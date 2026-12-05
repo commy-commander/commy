@@ -1,5 +1,6 @@
 use crate::lock_or_recover::LockOrRecover;
 use commy_core::link_preview::reddit::{is_reddit_host, reddit_post, reddit_preview, RedditPost, REDDIT_OEMBED, REDDIT_PICTURE};
+use commy_core::link_preview::tiktok::{is_tiktok_host, tiktok_preview};
 use commy_core::link_preview::{read_page_meta, LinkPreview, PreviewImage};
 use image::{DynamicImage, ImageFormat};
 use reqwest::header::{ACCEPT, LOCATION};
@@ -11,6 +12,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const MAX_PAGE_BYTES: usize = 768 * 1024;
+const MAX_TIKTOK_PAGE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 4;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
@@ -84,6 +86,9 @@ async fn build(raw: &str) -> Result<Prepared, String> {
     if url.host_str().is_some_and(is_reddit_host) {
         return build_reddit(raw, &url).await;
     }
+    if url.host_str().is_some_and(is_tiktok_host) {
+        return build_tiktok(raw, &url).await;
+    }
     let page = fetch(&url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES).await?;
     if !is_web_page(&page.content_type) {
         return Err("that link is not a web page".into());
@@ -120,6 +125,18 @@ async fn build_reddit(raw: &str, url: &Url) -> Result<Prepared, String> {
     let (answer, picture) = tokio::join!(fetch(&oembed, "application/json", MAX_PAGE_BYTES), thumbnail(&picture_url));
     let mut preview = reddit_preview(raw, &post, &String::from_utf8_lossy(&answer?.body)).ok_or_else(|| "Reddit sent nothing to preview".to_string())?;
     let picture = picture.ok();
+    preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
+    Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
+}
+
+async fn build_tiktok(raw: &str, url: &Url) -> Result<Prepared, String> {
+    let page = fetch(url, "text/html,application/xhtml+xml", MAX_TIKTOK_PAGE_BYTES).await?;
+    let card = tiktok_preview(raw, &String::from_utf8_lossy(&page.body)).ok_or_else(|| "TikTok sent nothing to preview".to_string())?;
+    let picture = match card.picture.as_deref().map(Url::parse) {
+        Some(Ok(cover)) => thumbnail(&cover).await.ok(),
+        _ => None,
+    };
+    let mut preview = card.preview;
     preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
     Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
 }
