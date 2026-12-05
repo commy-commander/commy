@@ -410,6 +410,7 @@ impl Session {
         let since = Utc::now().timestamp();
         let joined = self.client.borrow().voice_state(server, Some(channel), muted, deafened, Some(since))?;
         let me = self.client.borrow().profile().ok_or("Your servers are not unlocked yet")?.id;
+        self.drop_screen();
         self.end_call(true, "hung_up").await;
         let previous = self.voice.borrow().link.as_ref().and_then(|link| link.server).filter(|s| *s != server);
         if let Some(previous) = previous {

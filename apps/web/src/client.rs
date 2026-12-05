@@ -51,6 +51,15 @@ pub struct Client {
     pub tickets: HashMap<ServerId, ServerTicket>,
     pub pending: HashSet<MessageId>,
     pub liveness: Mutex<Liveness>,
+    pub screen: Mutex<Option<(ServerId, ChannelId)>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenFate {
+    Kept,
+    Left,
+    Moved(ChannelId),
+    Taken,
 }
 
 impl Client {
@@ -406,12 +415,53 @@ impl Client {
     }
 
     fn device_news(&self, server: ServerId, me: UserId, node: &[u8; 32], seat: Option<Seat>) -> ServerEvent {
+        let screen = self.screen_room(server).filter(|_| seat.is_none());
+        self.device_event(server, me, node, seat, screen)
+    }
+
+    fn device_event(&self, server: ServerId, me: UserId, node: &[u8; 32], seat: Option<Seat>, screen: Option<ChannelId>) -> ServerEvent {
         let (voice, since) = (seat.map(|s| s.channel), seat.map(|s| s.since_ms));
-        let announce = ServerEvent::DeviceAnnounce { server, user: me, node: liveness::node_hex(node), voice, since };
+        let announce = ServerEvent::DeviceAnnounce { server, user: me, node: liveness::node_hex(node), voice, since, screen };
         if let Some(state) = self.servers.lock().unwrap().get_mut(&server) {
             let _ = state.apply(announce.clone());
         }
         announce
+    }
+
+    pub fn picture_back(&self, server: ServerId, node: &[u8; 32], seat: Seat) -> Option<WirePayload> {
+        let (profile, identity) = self.me.lock().unwrap().clone()?;
+        sign_all(server, &profile, &identity, [self.device_event(server, profile.id, node, Some(seat), Some(seat.channel))]).pop()
+    }
+
+    pub fn screen_place(&self) -> Option<(ServerId, ChannelId)> {
+        *self.screen.lock().unwrap()
+    }
+
+    pub fn screen_room(&self, server: ServerId) -> Option<ChannelId> {
+        self.screen_place().filter(|(at, _)| *at == server).map(|(_, room)| room)
+    }
+
+    pub fn set_screen(&self, place: Option<(ServerId, ChannelId)>) -> Option<(ServerId, ChannelId)> {
+        std::mem::replace(&mut *self.screen.lock().unwrap(), place)
+    }
+
+    pub fn can_screen(&self, server: ServerId, channel: ChannelId, ours: &str) -> bool {
+        let Some(me) = self.me_id() else { return false };
+        let servers = self.servers.lock().unwrap();
+        let Some(state) = servers.get(&server) else { return false };
+        state.voice_states.get(&me) == Some(&channel) && state.voice_device(me).is_none_or(|node| !node.eq_ignore_ascii_case(ours))
+    }
+
+    pub fn screen_fate(&self, server: ServerId, channel: ChannelId, ours: &str, now_ms: i64) -> ScreenFate {
+        let Some(me) = self.me_id() else { return ScreenFate::Left };
+        let servers = self.servers.lock().unwrap();
+        let Some(state) = servers.get(&server) else { return ScreenFate::Left };
+        match state.voice_states.get(&me) {
+            None => ScreenFate::Left,
+            Some(room) if *room != channel => ScreenFate::Moved(*room),
+            Some(_) if state.screen_device(me, now_ms).is_some_and(|node| node.eq_ignore_ascii_case(ours)) => ScreenFate::Kept,
+            Some(_) => ScreenFate::Taken,
+        }
     }
 
     pub fn voice_state(&self, server: ServerId, channel: Option<ChannelId>, muted: bool, deafened: bool, since: Option<i64>) -> Result<WirePayload, String> {
@@ -1210,6 +1260,51 @@ mod tests {
     }
 
     #[test]
+    fn a_second_device_sits_as_the_screen_beside_the_one_in_voice() {
+        let w = world();
+        assert!(w.client.install_mirror(w.server, &mirror(&w)).unwrap());
+        let voice = voice_channel(&w);
+        let other_room = w.state.server.channels.iter().find(|c| c.kind.is_voice() && c.id != voice).map(|c| c.id).unwrap();
+        let me = w.client.profile().unwrap().id;
+        let tv = [7u8; 32];
+        let (ours, phone) = (liveness::node_hex(&tv), liveness::node_hex(&[8u8; 32]));
+        let now = Utc::now().timestamp_millis();
+        let from_phone = |room, since, screen| ServerEvent::DeviceAnnounce { server: w.server, user: me, node: phone.clone(), voice: room, since: room.map(|_| since), screen };
+        let hears = |event: ServerEvent| {
+            w.client.servers.lock().unwrap().get_mut(&w.server).unwrap().apply(event).unwrap();
+        };
+        assert!(!w.client.can_screen(w.server, voice, &ours), "no device of this account is in voice yet");
+        hears(from_phone(Some(voice), 1_000, None));
+        assert!(w.client.can_screen(w.server, voice, &ours));
+        assert!(!w.client.can_screen(w.server, voice, &phone), "the device in voice is not a second seat");
+        assert!(!w.client.can_screen(w.server, other_room, &ours));
+
+        let mut observer = w.state.clone();
+        observer.apply(from_phone(Some(voice), 1_000, None)).unwrap();
+        w.client.set_screen(Some((w.server, voice)));
+        heard(&mut observer, &[w.client.device_payload(w.server, &tv, None).unwrap()]);
+        assert_eq!(observer.voice_device(me), Some(phone.as_str()), "the phone keeps the voice seat");
+        assert_eq!(observer.screen_device(me, now), Some(ours.as_str()));
+        assert_eq!(w.client.screen_fate(w.server, voice, &ours, now), ScreenFate::Kept);
+        assert_eq!(w.client.screen_fate(w.server, voice, &ours, now + commy_core::devices::SCREEN_EXPIRE_MS + 5_000), ScreenFate::Taken, "a screen that stops saying so lapses");
+
+        hears(from_phone(Some(voice), 1_000, Some(voice)));
+        assert_eq!(w.client.screen_fate(w.server, voice, &ours, now), ScreenFate::Taken, "the phone took the picture back");
+        let again = w.client.device_payload(w.server, &tv, None).unwrap();
+        assert_eq!(w.client.screen_fate(w.server, voice, &ours, now), ScreenFate::Kept);
+        heard(&mut observer, &[again]);
+
+        hears(from_phone(Some(other_room), 2_000, None));
+        assert_eq!(w.client.screen_fate(w.server, voice, &ours, now), ScreenFate::Moved(other_room));
+        hears(from_phone(None, 0, None));
+        assert_eq!(w.client.screen_fate(w.server, voice, &ours, now), ScreenFate::Left);
+
+        w.client.set_screen(None);
+        heard(&mut observer, &[w.client.device_payload(w.server, &tv, None).unwrap()]);
+        assert!(observer.devices_of(me).iter().all(|d| d.screen.is_none()));
+    }
+
+    #[test]
     fn joining_voice_names_this_tab_as_the_device_others_dial() {
         let w = world();
         assert!(w.client.install_mirror(w.server, &mirror(&w)).unwrap());
@@ -1234,7 +1329,7 @@ mod tests {
             let state = servers.get_mut(&w.server).unwrap();
             state.apply(ServerEvent::VoiceState { user: me, channel: Some(other_room), muted: false, deafened: false, since: Some(2) }).unwrap();
             let desktop = liveness::node_hex(&[9u8; 32]);
-            state.apply(ServerEvent::DeviceAnnounce { server: w.server, user: me, node: desktop, voice: Some(other_room), since: Some(2_000) }).unwrap();
+            state.apply(ServerEvent::DeviceAnnounce { server: w.server, user: me, node: desktop, voice: Some(other_room), since: Some(2_000), screen: None }).unwrap();
         }
         assert!(w.client.voice_moved_away(w.server, &hex), "another device of mine joined a different room");
 
@@ -1272,7 +1367,7 @@ mod tests {
         let at = Utc::now().timestamp_millis();
         for event in [
             ServerEvent::VoiceState { user: owner.id, channel: Some(voice), muted: false, deafened: false, since: Some(1) },
-            ServerEvent::DeviceAnnounce { server: w.server, user: owner.id, node: liveness::node_hex(&theirs), voice: Some(voice), since: Some(at) },
+            ServerEvent::DeviceAnnounce { server: w.server, user: owner.id, node: liveness::node_hex(&theirs), voice: Some(voice), since: Some(at), screen: None },
         ] {
             let signed = SignedEvent::sign(w.server, owner.id, at, event, &identity);
             w.client.apply_signal(w.server, &theirs, signed.event, Some(signed.action));
@@ -1308,7 +1403,7 @@ mod tests {
             (signed.event, Some(signed.action))
         };
         for node in [desk, phone] {
-            let announce = ServerEvent::DeviceAnnounce { server: w.server, user: owner.id, node: liveness::node_hex(&node), voice: None, since: None };
+            let announce = ServerEvent::DeviceAnnounce { server: w.server, user: owner.id, node: liveness::node_hex(&node), voice: None, since: None, screen: None };
             let (event, action) = signed(announce);
             w.client.apply_signal(w.server, &node, event, action);
         }

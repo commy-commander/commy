@@ -39,6 +39,8 @@ struct MemberInfo: Decodable, Equatable, Identifiable {
     let avatar_provider: String?
     let custom_status: String?
     let bot: Bool?
+    let voice_channel: String?
+    let voice_screen: Bool?
 
     var online: Bool { presence == "online" || presence == "idle" || presence == "do_not_disturb" }
 }

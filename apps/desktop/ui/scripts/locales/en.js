@@ -3645,6 +3645,8 @@ const LOCALE_EN = {
   "ui.watch.chat": "Chat",
   "ui.watch.n-new": "{count} new",
   "ui.watch.no-messages-yet": "No messages yet",
+  "ui.watch.playing-on-your-apple-tv": "Playing on your Apple TV",
+  "ui.watch.watch-here": "Watch here",
   "ui.watch.chat-and-up-next": "Chat and Up next",
   "ui.watch.reply-in-chat": "Reply in chat",
   "ui.watch.paste-a-youtube-link": "Paste a YouTube link",

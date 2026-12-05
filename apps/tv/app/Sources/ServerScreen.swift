@@ -398,6 +398,8 @@ struct RoomMain: View {
     let openPlex: () -> Void
 
     private var here: Bool { model.listening?.id == channel.id }
+    private var screen: Bool { here && model.screenOnly }
+    private var elsewhere: Bool { !here && model.voiceElsewhere(in: channel) }
     private var run: WatchRun? { WatchRun(activity: channel.activity, media: channel.media_watch) }
 
     var body: some View {
@@ -453,8 +455,11 @@ struct RoomMain: View {
             if here {
                 HStack(spacing: 16) {
                     Circle().fill(Tone.live).frame(width: 16, height: 16)
-                    Text(micWords).font(.system(size: 30)).foregroundStyle(Tone.text)
+                    Text(screen ? "This TV is the screen. Your voice is on your phone or computer." : micWords).font(.system(size: 30)).foregroundStyle(Tone.text)
                 }
+            } else {
+                Text(elsewhere ? "You're in this room on your phone or computer. This TV can be the screen." : "To talk, join this room on your phone or computer. The TV keeps the picture.")
+                    .font(.system(size: 30)).foregroundStyle(Tone.muted)
             }
             if let problem = model.micProblem ?? model.voiceProblem {
                 Text(problem).font(.system(size: 28)).foregroundStyle(Tone.muted).padding(.top, 8)
@@ -463,7 +468,11 @@ struct RoomMain: View {
                 Button {
                     Task { here ? await model.stopListening() : await model.listen(to: channel) }
                 } label: {
-                    Label(here ? "Leave" : "Listen", systemImage: here ? "rectangle.portrait.and.arrow.right" : "headphones")
+                    if here {
+                        Label(screen ? "Stop using this TV" : "Leave", systemImage: "rectangle.portrait.and.arrow.right")
+                    } else {
+                        Label(elsewhere ? "Use this TV as the screen" : "Listen on this TV", systemImage: elsewhere ? "tv" : "headphones")
+                    }
                 }
                 if run?.listen != true {
                     Button {
@@ -475,7 +484,7 @@ struct RoomMain: View {
                         Label(run == nil ? "Watch from Plex" : "Add from Plex", systemImage: "film")
                     }
                 }
-                if here {
+                if here && !screen {
                     Button {
                         Task {
                             if model.mic == nil {
@@ -565,7 +574,10 @@ struct RoomPeople: View {
     }
 
     private func status(_ user: String, at: Int, speaks: Bool) -> String {
-        if user == model.me { return "On Apple TV" }
+        if user == model.me {
+            if model.listening?.id != channel.id { return model.voiceElsewhere(in: channel) ? "On your phone or computer" : "" }
+            return model.screenOnly ? "Voice elsewhere · Apple TV screen" : "On Apple TV"
+        }
         if speaks { return "Talking" }
         if server.screen_shares.contains(where: { $0.user == user && $0.channel == channel.id }) { return "Sharing a screen" }
         if at < channel.voice_muted.count, channel.voice_muted[at] { return "Mic off" }

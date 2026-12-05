@@ -203,7 +203,44 @@ Seats are keyed by account, never by device, so a person shows once in a
 channel however many devices they have. Dial their media through
 `ServerState::voice_node`, never through `profile.node`.
 
+## The screen seat
+
+An account can sit in a room on a second device that shows the picture and
+never carries voice: the **screen device**. Today that is the Apple TV app.
+
+- A device asks for it with `screen: Some(room)` in its `DeviceAnnounce`
+  (a later wire field, so older apps read the announce as a plain device).
+- The registry holds at most one screen device per account. The newest ask
+  wins. A screen device never takes, moves or ends the voice seat, and the
+  device in voice is never the screen.
+- A screen counts only in the room where the account's voice device sits
+  (`ServerState::screen_device`). When the voice device leaves or moves, the
+  screen stops counting without any further news.
+- A screen repeats its announce every `BEAT`. One that has not been heard for
+  `devices::SCREEN_EXPIRE_MS` (2 minutes) is forgotten on the next liveness
+  sweep, so a TV that lost power does not keep the picture.
+- The device in voice takes the picture back by announcing its own room as
+  `screen` once. That clears the account's screen on every app.
+- Members carry `voice_screen` in their view. The phone, desktop and browser
+  never ask for the screen themselves, so for your own account it means the
+  picture is on another device: they stop playing the Watch together video,
+  stop keeping its queue, and show a remote instead.
+- In the browser session a screen room stands in for the voice room for
+  Watch together commands and inputs (`Session::room_here`). The session
+  watches its screen room and says why it ended (`screen-ended`: the voice
+  device left, moved, or took the picture back).
+- Watch together input numbers start from the clock and each device stays
+  above the numbers it hears from its own account, so two devices of one
+  account never look stale to the room.
+
 ## Tests that pin these rules
+
+- `commy-core` `devices`: a screen sits beside the voice device, one screen
+  per account and never the voice device, the voice device takes the picture
+  back, a quiet screen is forgotten. `store`: a screen counts only in the
+  room the account sits in. `event`: older builds read a screen announce.
+- `commy-web-client` `client`: a second device sits as the screen beside the
+  one in voice and learns why that ended.
 
 - `commy-core` `devices`: a later join takes the seat, an older join heard
   late does not, a device's own join heard after it left does not, a seat

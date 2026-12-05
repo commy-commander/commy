@@ -218,6 +218,7 @@ later_fields! {
     server_addons = 27,
     snapshot_bot_keys = 28,
     media_note = 29,
+    device_screen = 30,
 }
 
 pub fn last_key() -> u16 {

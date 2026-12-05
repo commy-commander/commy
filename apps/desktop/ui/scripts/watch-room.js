@@ -1,4 +1,6 @@
-const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null, side: false, sideTab: "chat", heard: null };
+const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null, side: false, sideTab: "chat", heard: null, awayTimer: 0, awayNoted: 0 };
+const WATCH_AWAY_TICK_MS = 1000;
+const WATCH_AWAY_ACTIVE_MS = 60e3;
 
 StudioIcons.paint(document.getElementById("activity-watch"));
 
@@ -11,7 +13,66 @@ function watchOnPhone() {
 }
 
 function watchDrawn(run = activityUi.run) {
-  return Boolean(run) && watchPlayerDraws(run.kind, watchSourceKind(run.activity)) && isParticipant(run, activityMe());
+  return Boolean(run) && watchPlayerDraws(run.kind, watchSourceKind(run.activity)) && isParticipant(run, activityMe()) && !watchElsewhere(run);
+}
+
+function screenElsewhere() {
+  return Boolean(state.voiceChannelId && state.voiceServer && !state.voiceServer.call && voiceRoomFacts().screen);
+}
+
+function watchElsewhere(run = activityUi.run) {
+  return Boolean(run) && watchScreenPlays(run.kind, watchSourceKind(run.activity)) && screenElsewhere();
+}
+
+function releaseWatchHere() {
+  if (activityVideoLoaded(watchVideo()) || activityUi.yt.frame || activityUi.plex.key) releaseActivityVideo();
+  showActivityScreenNote("", false);
+}
+
+function paintWatchAway() {
+  const run = activityUi.run;
+  if (!watchElsewhere(run)) return stopWatchAway();
+  const playing = Boolean(run.playback.playing);
+  const word = watchPlayWord(playing);
+  const key = $("watch-away-play");
+  setWatchIcon(key, playing ? "pause" : "play");
+  key.setAttribute("aria-label", word);
+  setWatchWords($("watch-away-play-word"), playing ? t("ui.pause") : t("ui.play"));
+  setWatchWords($("watch-away-sub"), `${$("activity-watch-title").textContent} · ${watchClock(watchTargetPosition(run.playback, Date.now()))}`);
+  const count = activityUi.queue.items.length;
+  setWatchWords($("watch-away-next-count"), count ? String(count) : "");
+  const now = Date.now();
+  if (playing && now - watchUi.awayNoted >= WATCH_AWAY_ACTIVE_MS) {
+    watchUi.awayNoted = now;
+    invoke("note_user_activity").catch(() => {});
+  }
+  if (!watchUi.awayTimer) watchUi.awayTimer = setInterval(paintWatchAway, WATCH_AWAY_TICK_MS);
+}
+
+function stopWatchAway() {
+  clearInterval(watchUi.awayTimer);
+  watchUi.awayTimer = 0;
+}
+
+function toggleWatchAwayPlay() {
+  const run = activityUi.run;
+  if (!watchElsewhere(run)) return;
+  const now = Date.now();
+  sendActivityInput({ playback: { playing: !run.playback.playing, position: watchTargetPosition(run.playback, now), at: now } });
+  paintWatchAway();
+}
+
+function showWatchAwayQueue() {
+  $("activity-queue").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+async function watchHereAgain() {
+  if (!state.voiceServer) return;
+  try {
+    await invoke("take_picture_back", { serverId: state.voiceServer.id });
+  } catch (e) {
+    toast(String(e));
+  }
 }
 
 function watchPictured(run = activityUi.run) {
@@ -659,6 +720,9 @@ function wireWatchRoom() {
   $("watch-add").onclick = toggleWatchAdder;
   $("watch-more").onclick = openWatchMore;
   $("watch-chat").onclick = openWatchChat;
+  $("watch-away-play").onclick = toggleWatchAwayPlay;
+  $("watch-away-next").onclick = showWatchAwayQueue;
+  $("watch-away-here").onclick = watchHereAgain;
   $("watch-side-key").onclick = () => toggleWatchSide();
   $("watch-side-close").onclick = () => toggleWatchSide(false);
   $("watch-side-chat").onclick = () => pickWatchSideTab("chat");

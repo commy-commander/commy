@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const {
   WATCH_SKIP_SECS, WATCH_SHEET_PAGES, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget,
-  watchKeyStep, watchToolsStay, watchPlayerDraws, watchShowsPicture, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
+  watchKeyStep, watchToolsStay, watchPlayerDraws, watchScreenPlays, watchShowsPicture, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
   WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
   watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
   WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
@@ -17,6 +17,15 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const page = read("../index.html");
 const room = read("../scripts/watch-room.js");
 const css = read("../styles/studio-watch.css");
+
+test("the TV takes the picture only for what it can play, so YouTube and shared files stay on the phone", () => {
+  assert.equal(watchScreenPlays("watch", "plex"), true);
+  assert.equal(watchScreenPlays("watch", "link"), true);
+  assert.equal(watchScreenPlays("listen", "link"), true);
+  assert.equal(watchScreenPlays("watch", "youtube"), false);
+  assert.equal(watchScreenPlays("watch", "file"), false);
+  assert.equal(watchScreenPlays("tictactoe", "plex"), false);
+});
 
 test("the clock reads like a video player's", () => {
   assert.equal(watchClock(0), "0:00");

@@ -925,7 +925,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
         const vc = s.channels.find(c => isVoiceKind(c.kind) && (c.voice_user_ids || []).includes("me"));
         if (vc) {
           const at = vc.voice_user_ids.indexOf("me");
-          Object.assign(me, { voice_channel: vc.id, voice_since: vc.voice_since[at], voice_muted: vc.voice_muted[at], voice_deafened: vc.voice_deafened[at] });
+          Object.assign(me, { voice_channel: vc.id, voice_since: vc.voice_since[at], voice_muted: vc.voice_muted[at], voice_deafened: vc.voice_deafened[at], voice_screen: Boolean(mock.screenElsewhere) });
         }
         members.unshift(me);
       }
@@ -1166,6 +1166,10 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       c.activity_channel = args.kind ? { kind: args.kind, plex, autoplay_off: Boolean(c.activity_channel && c.activity_channel.autoplay_off) } : null;
       return null;
     }
+    case "take_picture_back": {
+      mock.screenElsewhere = false;
+      return null;
+    }
     case "set_channel_autoplay": {
       const s = mock.servers[args.serverId];
       const c = s && s.channels.find(ch => ch.kind === "voice" && (ch.voice_user_ids || []).includes("me"));
@@ -1391,6 +1395,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     }
     case "send_activity_input": {
+      mock.inputsSent = [...(mock.inputsSent || []), args].slice(-20);
       if (args.serverId === CALL_SERVER_ID) {
         if (!mock.callActivity) throw "nothing is running in this call";
         return null;
@@ -5821,9 +5826,18 @@ function checkVoiceRoster(server) {
 
 async function checkVoiceRosterElsewhere(serverId) {
   if (!state.voiceServer || state.voiceServer.id !== serverId || state.currentServer?.id === serverId) return;
+  let server;
   try {
-    checkVoiceRoster(await invoke("get_server", { serverId }));
-  } catch {}
+    server = await invoke("get_server", { serverId });
+  } catch {
+    return;
+  }
+  checkVoiceRoster(server);
+  const channel = state.voiceServer && server.channels.find(c => c.id === state.voiceChannelId);
+  if (!channel) return;
+  const was = Boolean(state.voiceServer.room && state.voiceServer.room.screen);
+  state.voiceServer.room = activityRoomOf(channel, server);
+  if (was !== state.voiceServer.room.screen) renderActivityUi();
 }
 
 const NOTIFY_KEY = "commy.notify";
@@ -21429,8 +21443,14 @@ function activityChannelView() {
   return server.channels.find(c => c.id === state.voiceChannelId) || null;
 }
 
-function activityRoomOf(channel) {
-  return { pinned: pinnedActivity(channel), autoplay: channelAutoplay(channel), people: (channel && channel.voice_user_ids) || [], plex: rememberedPlexPlace(channel) };
+function activityRoomOf(channel, server = state.currentServer) {
+  return { pinned: pinnedActivity(channel), autoplay: channelAutoplay(channel), people: (channel && channel.voice_user_ids) || [], plex: rememberedPlexPlace(channel), screen: Boolean(channel) && ownScreenIn(server) };
+}
+
+function ownScreenIn(server) {
+  const me = activityMe();
+  const mine = server && (server.members || []).find(member => member.id === me);
+  return Boolean(mine && mine.voice_screen);
 }
 
 function voiceRoomFacts() {
@@ -21568,16 +21588,20 @@ function onMediaWatchSet(payload) {
 function onActivityInput(payload) {
   const run = activityUi.run;
   if (!run || !activityPayloadHere(payload)) return;
+  const heardSeq = Number(payload.seq);
+  if (payload.by === activityMe() && heardSeq > activityUi.seq) activityUi.seq = heardSeq;
   if (inputKind(payload.input) === "queue") {
     if (!stale(run, payload.by, payload.seq)) onQueueChange(queueChangeFromWire(payload.input.queue), payload.by);
     return;
   }
   const result = applyActivityInput(run, payload.input, payload.by, payload.seq);
-  if (!result.ok) return;
+  const rejoined = payload.input === "join" && result.reason === "already in";
+  if (!result.ok && !rejoined) return;
   if (payload.input === "join" && run.starter === activityMe()) {
     sendActivityInput(syncInput(run, Date.now()), false);
-    if (activityUi.queue.items.length) sendQueueLineup();
+    if (activityUi.queue.items.length) sendActivityInput(queueLineupChange(activityUi.queue), false);
   }
+  if (rejoined) return;
   if (payload.input && payload.input.playback) {
     activityUi.playbackBy = payload.by;
     activityUi.playbackHeardAt = Date.now();
@@ -21608,7 +21632,7 @@ async function sendActivityInput(input, applyLocally = true) {
     }
     renderActivityUi();
   }
-  const seq = ++activityUi.seq;
+  const seq = nextActivitySeq();
   try {
     await invoke("send_activity_input", { serverId: activityServerId(), seq, input });
   } catch (e) {
@@ -21616,8 +21640,13 @@ async function sendActivityInput(input, applyLocally = true) {
   }
 }
 
+function nextActivitySeq() {
+  activityUi.seq = Math.max(activityUi.seq + 1, Date.now());
+  return activityUi.seq;
+}
+
 async function sendQueueWire(input) {
-  const seq = ++activityUi.seq;
+  const seq = nextActivitySeq();
   try {
     await invoke("send_activity_queue", { serverId: activityServerId(), seq, change: queueChangeToWire(input.queue) });
   } catch (e) {
@@ -21626,7 +21655,7 @@ async function sendQueueWire(input) {
 }
 
 function keepsQueue(run) {
-  return Boolean(run) && run.starter === activityMe();
+  return Boolean(run) && run.starter === activityMe() && !watchElsewhere(run);
 }
 
 function sendQueueLineup() {
@@ -22347,13 +22376,19 @@ function renderActivityWatch(run, me) {
   $("activity-spotify").classList.toggle("hidden", kind !== "spotify");
   if (kind === "spotify") return renderActivitySpotify(run, me);
   const youtube = kind === "youtube";
+  const away = watchElsewhere(run);
   paintWatchTitle(youtube && activityUi.yt.title ? activityUi.yt.title : watchTitle(run.activity));
-  $("activity-video").classList.toggle("hidden", youtube);
-  $("activity-youtube").classList.toggle("hidden", !youtube);
+  $("activity-watch").classList.toggle("elsewhere", away);
+  $("watch-away").classList.toggle("hidden", !away);
+  $("activity-video").classList.toggle("hidden", youtube || away);
+  $("activity-youtube").classList.toggle("hidden", !youtube || away);
   $("activity-queue").classList.remove("hidden");
   renderActivityAutoplay(run, me, kind);
   renderActivityQueue(run, me);
-  if (youtube) renderActivityYouTube(run, me);
+  if (away) {
+    releaseWatchHere();
+    paintWatchAway();
+  } else if (youtube) renderActivityYouTube(run, me);
   else if (kind === "plex") loadPlexVideo(run, watchPlex(run.activity));
   else {
     const blocked = kind === "link" && inBrowserApp();

@@ -72,6 +72,10 @@ function watchPlayerDraws(kind, sourceKind) {
   return (kind === "watch" || kind === "listen") && Boolean(sourceKind) && sourceKind !== "youtube";
 }
 
+function watchScreenPlays(kind, sourceKind) {
+  return (kind === "watch" || kind === "listen") && (sourceKind === "plex" || sourceKind === "link");
+}
+
 function watchShowsPicture(kind, sourceKind) {
   return kind === "watch" || sourceKind === "youtube";
 }
@@ -263,7 +267,7 @@ function watchMoreRows({ joined, starter, pinned, mayEnd, youtube, drawn, canPip
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     WATCH_SKIP_SECS, WATCH_TOOLS_REST_MS, WATCH_START_FULL_KEY, WATCH_SHEET_PAGES, WATCH_CHAT_ROWS, WATCH_SIDE_TABS,
-    watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
+    watchScreenPlays, watchClock, watchTimeLine, watchShare, watchBufferedShare, watchSkipTarget, watchScrubShare, watchScrubTarget, watchKeyStep,
     watchToolsStay, watchPlayerDraws, watchShowsPicture, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
     WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
     WATCH_SOUND_LOUD, watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,

@@ -1582,9 +1582,9 @@ impl ServerState {
                 self.same_server(server)?;
                 Ok(replace(&mut self.server.activities_enabled, enabled))
             }
-            ServerEvent::DeviceAnnounce { server, user, node, voice, since } => {
+            ServerEvent::DeviceAnnounce { server, user, node, voice, since, screen } => {
                 self.same_server(server)?;
-                self.note_device(user, node, voice, since)
+                self.note_device(user, node, voice, since, screen)
             }
             ServerEvent::ServerDelete { server } => {
                 self.same_server(server)?;
@@ -3111,7 +3111,15 @@ impl ServerState {
         self.voice_device(user).map(str::to_string).or_else(|| self.profiles.get(&user).and_then(|p| p.node.clone()))
     }
 
-    fn note_device(&mut self, user: UserId, node: String, voice: Option<ChannelId>, since: Option<i64>) -> Result<bool, StoreError> {
+    pub fn screen_device(&self, user: UserId, now_ms: i64) -> Option<&str> {
+        self.voice_states.get(&user).and_then(|room| self.devices.screen_in(user, *room, now_ms))
+    }
+
+    pub fn expire_screens(&mut self, now_ms: i64) -> bool {
+        self.devices.expire_screens(now_ms)
+    }
+
+    fn note_device(&mut self, user: UserId, node: String, voice: Option<ChannelId>, since: Option<i64>, screen: Option<ChannelId>) -> Result<bool, StoreError> {
         if !self.server.is_current_member(user) {
             return Ok(false);
         }
@@ -3126,9 +3134,11 @@ impl ServerState {
         if self.devices.of(user).is_empty() && self.devices.users() >= MAX_LIVE_ENTRIES {
             return Err(StoreError::Limit);
         }
+        let screen = screen.filter(|room| self.server.channel(*room).is_some_and(|c| c.kind.is_voice()));
         let held_by = self.devices.voice_holder(user).map(|d| d.node.clone());
-        let noted = self.devices.note(user, node, voice, since);
-        Ok(self.follow_voice_device(user, held_by)? || noted)
+        let noted = self.devices.note(user, node.clone(), voice, since);
+        let shown = self.devices.show(user, &node, screen, Utc::now().timestamp_millis());
+        Ok(self.follow_voice_device(user, held_by)? || noted || shown)
     }
 
     fn follow_voice_device(&mut self, user: UserId, held_by: Option<String>) -> Result<bool, StoreError> {
@@ -7214,7 +7224,7 @@ mod tests {
         let member = join(&mut state, "friend");
         let (desktop, tablet) = ("ab".repeat(32), "cd".repeat(32));
         state.profiles.get_mut(&member).unwrap().node = Some(desktop.clone());
-        let announce = |node: &str, voice| ServerEvent::DeviceAnnounce { server: sid, user: member, node: node.into(), voice, since: None };
+        let announce = |node: &str, voice| ServerEvent::DeviceAnnounce { server: sid, user: member, node: node.into(), voice, since: None, screen: None };
         assert_eq!(state.apply(announce(&tablet.to_uppercase(), None)), Ok(true));
         assert_eq!(state.apply(announce(&tablet, None)), Ok(false), "the same device, said twice");
         assert!(state.media_peer_ok(member, &tablet, voice, false));
@@ -7232,7 +7242,7 @@ mod tests {
         assert_eq!(state.apply(announce(&tablet, Some(text))), Ok(false), "voice happens in voice channels");
         assert_eq!(state.apply(announce("not a node", None)), Ok(false));
         let stranger = UserId::new();
-        let theirs = ServerEvent::DeviceAnnounce { server: sid, user: stranger, node: "12".repeat(32), voice: None, since: None };
+        let theirs = ServerEvent::DeviceAnnounce { server: sid, user: stranger, node: "12".repeat(32), voice: None, since: None, screen: None };
         assert_eq!(state.apply(theirs), Ok(false), "strangers have no devices here");
 
         state.apply(ServerEvent::MemberLeave { server: sid, user: member }).unwrap();
@@ -7248,7 +7258,7 @@ mod tests {
         let (desktop, tablet, gone) = ("ab".repeat(32), "cd".repeat(32), "ef".repeat(32));
         state.profiles.get_mut(&member).unwrap().node = Some(desktop.to_uppercase());
         state.profiles.get_mut(&leaver).unwrap().node = Some(gone.clone());
-        let announce = |user, node: &str| ServerEvent::DeviceAnnounce { server: sid, user, node: node.into(), voice: None, since: None };
+        let announce = |user, node: &str| ServerEvent::DeviceAnnounce { server: sid, user, node: node.into(), voice: None, since: None, screen: None };
         state.apply(announce(member, &tablet)).unwrap();
         state.apply(announce(member, &desktop)).unwrap();
         state.apply(ServerEvent::MemberLeave { server: sid, user: leaver }).unwrap();
@@ -7267,11 +7277,40 @@ mod tests {
     }
 
     fn device(state: &ServerState, user: UserId, node: &str, voice: Option<ChannelId>, since_ms: i64) -> ServerEvent {
-        ServerEvent::DeviceAnnounce { server: state.server.id, user, node: node.into(), voice, since: voice.map(|_| since_ms) }
+        ServerEvent::DeviceAnnounce { server: state.server.id, user, node: node.into(), voice, since: voice.map(|_| since_ms), screen: None }
     }
 
     fn sits(user: UserId, channel: Option<ChannelId>) -> ServerEvent {
         ServerEvent::VoiceState { user, channel, muted: false, deafened: false, since: None }
+    }
+
+    #[test]
+    fn a_screen_counts_only_in_the_room_the_account_sits_in() {
+        let (mut state, _, _) = fixture();
+        let (general, lounge) = two_rooms(&mut state);
+        let member = join(&mut state, "friend");
+        let (phone, tv) = ("ab".repeat(32), "cd".repeat(32));
+        let now = Utc::now().timestamp_millis();
+        let screen = |state: &ServerState, room| ServerEvent::DeviceAnnounce { server: state.server.id, user: member, node: tv.clone(), voice: None, since: None, screen: room };
+        state.apply(device(&state, member, &phone, Some(general), 1_000)).unwrap();
+        assert_eq!(state.apply(screen(&state, Some(general))), Ok(true));
+        assert_eq!(state.voice_states.get(&member), Some(&general));
+        assert_eq!(state.voice_device(member), Some(phone.as_str()), "the screen never takes the voice seat");
+        assert_eq!(state.screen_device(member, now), Some(tv.as_str()));
+        assert_eq!(state.apply(screen(&state, Some(general))), Ok(false), "the same news twice changes nothing");
+
+        state.apply(device(&state, member, &phone, Some(lounge), 2_000)).unwrap();
+        assert_eq!(state.screen_device(member, now), None, "the voice device moved to another room");
+        state.apply(screen(&state, Some(lounge))).unwrap();
+        assert_eq!(state.screen_device(member, now), Some(tv.as_str()));
+
+        state.apply(device(&state, member, &phone, None, 0)).unwrap();
+        assert_eq!(state.screen_device(member, now), None, "nobody of this account is in voice any more");
+
+        state.apply(device(&state, member, &phone, Some(general), 3_000)).unwrap();
+        let text = state.server.channels[0].id;
+        state.apply(screen(&state, Some(text))).unwrap();
+        assert_eq!(state.screen_device(member, now), None, "a text channel has no screen");
     }
 
     #[test]
@@ -7393,7 +7432,7 @@ mod tests {
         let (mut state, _, owner) = fixture();
         let sid = state.server.id;
         let member = join(&mut state, "friend");
-        let event = ServerEvent::DeviceAnnounce { server: sid, user: member, node: "cd".repeat(32), voice: None, since: None };
+        let event = ServerEvent::DeviceAnnounce { server: sid, user: member, node: "cd".repeat(32), voice: None, since: None, screen: None };
         assert_eq!(state.apply_unsigned(event.clone()), Err(StoreError::Unsigned));
         let forged = crate::SignedEvent::sign(sid, owner, 1_000, event.clone(), &identity_for(owner));
         assert_eq!(state.apply_signed(&forged), Err(StoreError::NotAllowed));

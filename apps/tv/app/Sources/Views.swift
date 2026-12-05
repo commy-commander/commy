@@ -244,8 +244,8 @@ struct LiveCard: View {
 
     private var detail: String {
         if here {
-            if case .voice = item.kind { return "\(item.server.name) · You're listening here" }
-            return "\(item.channel.name) · You're listening here"
+            if case .voice = item.kind { return "\(item.server.name) · You're in this room" }
+            return "\(item.channel.name) · You're in this room"
         }
         switch item.kind {
         case .watch(_, let listen): return "\(item.channel.name) · \(people) \(listen ? "listening" : "watching")"

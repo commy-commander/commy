@@ -54,6 +54,7 @@ mod private_groups;
 mod pictures;
 mod plex;
 mod profile;
+mod screen;
 mod servers;
 mod share;
 mod sync;
@@ -576,6 +577,7 @@ impl Session {
             "plex_status" | "plex_sign_in" | "plex_sign_in_check" | "plex_sign_out" | "plex_servers" | "plex_browse" | "plex_play" | "plex_report" | "plex_stop" | "plex_stop_all" => {
                 self.plex_command(cmd, args).await
             }
+            "set_screen_room" | "take_picture_back" => self.screen_command(cmd, args).await,
             "get_voice_settings" => self.call_command(cmd, args).await,
             "press_talk" => self.call_command(cmd, args).await,
             "list_join_waits" => self.join_wait_command(cmd, args).await,

@@ -5963,6 +5963,16 @@ async fn set_channel_autoplay(app: tauri::State<'_, App>, handle: tauri::AppHand
 }
 
 #[tauri::command]
+async fn take_picture_back(app: tauri::State<'_, App>, handle: tauri::AppHandle, server_id: String) -> CmdResult<()> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    if !devices::take_picture_back(&app, sid).await {
+        return Err("join a voice channel in this server first".into());
+    }
+    let _ = handle.emit("server-event", sid.to_string());
+    Ok(())
+}
+
+#[tauri::command]
 async fn set_channel_kind(
     app: tauri::State<'_, App>,
     handle: tauri::AppHandle,
@@ -9524,6 +9534,7 @@ pub fn run() {
             set_activity,
             set_media_watch,
             set_channel_autoplay,
+            take_picture_back,
             plex::plex_status,
             plex::plex_sign_in,
             plex::plex_sign_in_check,

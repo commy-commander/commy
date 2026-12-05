@@ -109,9 +109,12 @@
   join Watch together or Listen together in a theater view with the remote.
   Pick from your Plex libraries on the TV
   to start a Watch together or add to Up next; a Plex sign-in from your other
-  devices carries over, or scan a code with your phone. To talk, use a nearby
-  iPhone as the TV's microphone through Continuity Camera; the TV keeps your
-  place in the room. YouTube videos do not play inside the app on Apple TV.
+  devices carries over, or scan a code with your phone. When you are already
+  in the room on your phone or computer, the TV joins as your screen: it
+  plays the picture and its sound, your other device keeps your voice and
+  shows a small remote, and neither one drops the other. To talk without
+  another device, use a nearby iPhone as the TV's microphone through
+  Continuity Camera. YouTube videos do not play inside the app on Apple TV.
 
 Windows is the primary platform today. macOS and Linux builds are published
 with each release; a few features, such as the game overlay and notification

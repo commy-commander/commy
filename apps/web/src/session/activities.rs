@@ -19,7 +19,7 @@ impl Session {
             };
             return self.call_activity(step).await;
         }
-        let (channel, _) = self.voice_here(server).ok_or("join a voice channel in this server first")?;
+        let channel = self.room_here(server).ok_or("join a voice channel in this server first")?;
         match cmd {
             "set_activity" => {
                 let activity = args.activity;
@@ -69,7 +69,7 @@ impl Session {
         if !matches!(event, ServerEvent::ActivityInput { .. } | ServerEvent::ActivityQueue { .. }) {
             return false;
         }
-        let Some((channel, _)) = self.voice_here(server) else { return true };
+        let Some(channel) = self.room_here(server) else { return true };
         if !self.client.borrow().admits(server, event, action) {
             return true;
         }

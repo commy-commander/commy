@@ -39,6 +39,7 @@ final class Theater: ObservableObject {
 
     static let plexReportEvery = 10.0
     static let betweenVideos = 4.0
+    static let syncWaits = 6.0
     static let cantPlay = "Apple TV can't play this kind of file."
 
     @Published var open = false
@@ -70,6 +71,9 @@ final class Theater: ObservableObject {
     private var plex: PlexPlay?
     private var plexReportedAt = Date.distantPast
     private var picks: [String: UInt64] = [:]
+    private var started: Set<String> = []
+    private var synced = true
+    private var syncWait: Task<Void, Never>?
 
     private var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -86,9 +90,11 @@ final class Theater: ObservableObject {
     }
 
     var canControl: Bool {
-        guard let room, stage == .ready else { return false }
+        guard let room, stage == .ready, synced else { return false }
         return room.watches(model?.me)
     }
+
+    private var keeps: Bool { mine && synced }
 
     var canSkip: Bool { room?.maySkip(model?.me) ?? false }
 
@@ -124,12 +130,24 @@ final class Theater: ObservableObject {
             self.room = room.carried(into: next)
         } else {
             room = WatchRoom(run: next)
+            syncWait?.cancel()
+            synced = started.contains(next.id)
         }
         picks = [:]
         releaseMedia()
-        if open || (pinned && arriving) {
+        if open || (pinned && arriving) || model?.screenOnly == true {
             open = true
             begin()
+        }
+    }
+
+    private func askForSync(of run: String) {
+        send(input: "join")
+        syncWait?.cancel()
+        syncWait = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Theater.syncWaits))
+            guard !Task.isCancelled, let self, self.room?.run.id == run else { return }
+            self.synced = true
         }
     }
 
@@ -166,8 +184,11 @@ final class Theater: ObservableObject {
 
     private func begin() {
         guard let room, let me = model?.me else { return }
-        if !room.watches(me) {
-            self.room?.participants.append(me)
+        let joins = !room.watches(me)
+        if joins { self.room?.participants.append(me) }
+        if !synced {
+            askForSync(of: room.run.id)
+        } else if joins {
             send(input: "join")
         }
         load()
@@ -328,7 +349,7 @@ final class Theater: ObservableObject {
     private func finished() {
         guard let room, endedRun != room.run.id, room.watches(model?.me) else { return }
         endedRun = room.run.id
-        if !mine {
+        if !keeps {
             send(queue: ["finished": ["run": room.run.id]])
         } else if room.queue.isEmpty {
             say(Playback(playing: false, position: time, at: nowMs))
@@ -344,6 +365,7 @@ final class Theater: ObservableObject {
     func play(plex library: String, item: String, title: String, from seconds: Double) async -> String? {
         guard let model, let me = model.me, let server = model.openServer?.id, model.listening != nil else { return "Join a voice room first." }
         let id = UUID().uuidString.lowercased()
+        started.insert(id)
         do {
             _ = try await model.send("set_media_watch", ["serverId": server, "watch": plexWatch(id: id, library: library, item: item, title: title, starter: me)])
         } catch TvError.Refused(let message) {
@@ -371,7 +393,7 @@ final class Theater: ObservableObject {
             self.room?.participants.append(me)
             send(input: "join")
         }
-        if mine {
+        if keeps {
             keep(change, by: me)
         } else {
             send(queue: change)
@@ -382,7 +404,7 @@ final class Theater: ObservableObject {
     func remove(_ item: QueuedWatch) {
         guard let me = model?.me, mine || item.by == me else { return }
         let change: [String: Any] = ["remove": ["slot": item.slot]]
-        if mine {
+        if keeps {
             keep(change, by: me)
         } else {
             send(queue: change)
@@ -417,7 +439,7 @@ final class Theater: ObservableObject {
     }
 
     private func keep(_ change: Json, by: String) {
-        guard mine, var room else { return }
+        guard keeps, var room else { return }
         let kept = room.keep(change, by: by)
         self.room = room
         log.info("kept \(change.kind, privacy: .public) from \(self.name(of: by), privacy: .public): \(String(describing: kept), privacy: .public)")
@@ -429,15 +451,16 @@ final class Theater: ObservableObject {
     }
 
     private func sendLineup() {
-        guard mine, let room else { return }
+        guard keeps, let room else { return }
         send(queue: room.lineupWire)
     }
 
     private func advance() {
-        guard mine, let room, let model, let me = model.me, let server = model.openServer?.id,
+        guard keeps, let room, let model, let me = model.me, let server = model.openServer?.id,
               let next = room.queue.first, advancedFrom != room.run.id else { return }
         advancedFrom = room.run.id
         let id = UUID().uuidString.lowercased()
+        started.insert(id)
         Task {
             do {
                 if case .plex(let library, let item, let title) = next.source {
@@ -484,7 +507,7 @@ final class Theater: ObservableObject {
 
     func skip() {
         guard let room, canSkip else { return }
-        if mine {
+        if keeps {
             advance()
         } else {
             send(queue: ["skip": ["run": room.run.id]])
@@ -515,7 +538,7 @@ final class Theater: ObservableObject {
 
     private func send(input: Any) {
         guard let model, let server = model.openServer?.id else { return }
-        seq += 1
+        seq = max(seq + 1, nowMs)
         let number = Int64(seq)
         let kind = (input as? String) ?? (input as? [String: Any])?.keys.first ?? "other"
         Task { [log] in
@@ -530,7 +553,7 @@ final class Theater: ObservableObject {
 
     private func send(queue change: [String: Any]) {
         guard let model, let server = model.openServer?.id else { return }
-        seq += 1
+        seq = max(seq + 1, nowMs)
         let number = Int64(seq)
         let kind = change.keys.first ?? "other"
         Task { [log] in
@@ -547,14 +570,19 @@ final class Theater: ObservableObject {
         guard var room, let heard = Json.parse(payload),
               heard["server"]?.text == model?.openServer?.id, heard["channel"]?.text == model?.listening?.id,
               let by = heard["by"]?.text, let input = heard["input"] else { return }
+        if by == model?.me, let theirs = heard["seq"]?.number { seq = max(seq, theirs) }
         let result = room.hear(input, by: by, seq: heard["seq"]?.number)
         self.room = room
         log.info("heard \(input.kind, privacy: .public) from \(self.name(of: by), privacy: .public): \(String(describing: result), privacy: .public), playing \(room.playback.playing) at \(room.playback.position)")
         switch result {
         case .playback:
+            if !synced {
+                syncWait?.cancel()
+                synced = true
+            }
             sync()
-        case .people:
-            if mine, input.text == "join" {
+        case .people, .rejoined:
+            if keeps, input.text == "join" {
                 send(input: room.syncWire(now: nowMs))
                 if !room.queue.isEmpty { sendLineup() }
             }

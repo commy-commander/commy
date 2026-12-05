@@ -1838,7 +1838,7 @@ mod tests {
         let app = app_with(&owner, state);
         let handle = TestHandle::new(app.clone());
         let node = "ab".repeat(32);
-        let device = ServerEvent::DeviceAnnounce { server: sid, user: eve.id(), node: node.clone(), voice: None, since: None };
+        let device = ServerEvent::DeviceAnnounce { server: sid, user: eve.id(), node: node.clone(), voice: None, since: None, screen: None };
         let signed = SignedEvent::sign(sid, eve.id(), Utc::now().timestamp_millis(), device, &eve.identity);
         {
             let servers = app.servers.lock().unwrap();

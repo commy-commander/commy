@@ -222,6 +222,7 @@ impl Liveness {
                 alive.insert((*sid, me));
                 gone |= self.end_seat_if_dead(state, me, now, expire);
             }
+            gone |= state.expire_screens(wall_ms);
             if gone {
                 changed.push(*sid);
             }
@@ -371,7 +372,7 @@ mod tests {
 
         fn announce(&mut self, node: [u8; 32], voice: Option<ChannelId>, since: i64) {
             let (sid, friend) = (self.sid, self.friend);
-            let event = ServerEvent::DeviceAnnounce { server: sid, user: friend, node: node_hex(&node), voice, since: Some(since) };
+            let event = ServerEvent::DeviceAnnounce { server: sid, user: friend, node: node_hex(&node), voice, since: Some(since), screen: None };
             self.state().apply(event).unwrap();
         }
 
@@ -424,7 +425,7 @@ mod tests {
 
     fn seat_ourselves_on(room: &mut Room, node: [u8; 32]) {
         let (sid, me, voice) = (room.sid, room.me, room.voice);
-        let event = ServerEvent::DeviceAnnounce { server: sid, user: me, node: node_hex(&node), voice: Some(voice), since: Some(1_000) };
+        let event = ServerEvent::DeviceAnnounce { server: sid, user: me, node: node_hex(&node), voice: Some(voice), since: Some(1_000), screen: None };
         room.state().apply(event).unwrap();
     }
 

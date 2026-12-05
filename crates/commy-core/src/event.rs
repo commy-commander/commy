@@ -363,6 +363,8 @@ pub enum ServerEvent {
         node: String,
         voice: Option<ChannelId>,
         since: Option<i64>,
+        #[serde(default, with = "crate::wire_layout::later::device_screen")]
+        screen: Option<ChannelId>,
     },
     CommunityKeyAdd {
         server: ServerId,
@@ -540,6 +542,19 @@ mod tests {
     use crate::ids::ChannelId;
 
     #[test]
+    fn a_screen_announce_reads_as_a_plain_device_on_older_builds() {
+        let (server, user, room) = (ServerId::new(), UserId::new(), ChannelId::new());
+        let announce = |voice, screen| ServerEvent::DeviceAnnounce { server, user, node: "ab".repeat(32), voice, since: None, screen };
+        let plain = crate::wire_layout::encode(&announce(None, None)).unwrap();
+        let bytes = crate::wire_layout::encode(&announce(None, Some(room))).unwrap();
+        assert!(bytes.len() > plain.len());
+        let older: ServerEvent = crate::wire_layout::read_as_first_layout(&bytes).unwrap();
+        assert_eq!(older, announce(None, None));
+        assert_eq!(crate::wire_layout::decode::<ServerEvent>(&bytes).unwrap(), announce(None, Some(room)));
+        assert_eq!(crate::wire_layout::decode::<ServerEvent>(&plain).unwrap(), announce(None, None));
+    }
+
+    #[test]
     fn event_json_roundtrip() {
         let event = ServerEvent::TypingStart {
             channel: ChannelId::new(),
@@ -609,7 +624,7 @@ mod tests {
         let input = crate::activity::ActivityInput::Join;
         assert_eq!(wire_tag(ServerEvent::ActivityInput { server, channel, seq: 1, input, by: user, quiz: None }), 82);
         assert_eq!(wire_tag(ServerEvent::ActivitiesSet { server, enabled: true }), 83);
-        let device = ServerEvent::DeviceAnnounce { server, user, node: "n".into(), voice: Some(channel), since: Some(1) };
+        let device = ServerEvent::DeviceAnnounce { server, user, node: "n".into(), voice: Some(channel), since: Some(1), screen: None };
         assert_eq!(wire_tag(device), 84);
         assert_eq!(wire_tag(ServerEvent::JoinSoundSet { server, user, sound: None }), 87);
         assert_eq!(wire_tag(ServerEvent::JoinSoundsAllowed { server, allowed: false }), 88);

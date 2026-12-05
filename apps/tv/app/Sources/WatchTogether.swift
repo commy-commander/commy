@@ -153,6 +153,7 @@ struct WatchRoom: Equatable {
     enum Heard: Equatable {
         case ignored
         case people
+        case rejoined
         case playback
         case lineup
         case asked(Json)
@@ -256,7 +257,7 @@ struct WatchRoom: Equatable {
             return .lineup
         }
         if input.text == "join" {
-            if participants.contains(by) { return .ignored }
+            if participants.contains(by) { return .rejoined }
             participants.append(by)
             return .people
         }

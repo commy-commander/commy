@@ -11,7 +11,7 @@ pub(crate) fn announcement(app: &App, server: ServerId) -> Option<ServerEvent> {
         Some(session) => (Some(session.channel), Some(session.joined_ms)),
         None => (None, None),
     };
-    Some(ServerEvent::DeviceAnnounce { server, user, node, voice, since })
+    Some(ServerEvent::DeviceAnnounce { server, user, node, voice, since, screen: None })
 }
 
 pub(crate) async fn announce(app: &App, server: ServerId) {
@@ -23,6 +23,20 @@ pub(crate) async fn announce(app: &App, server: ServerId) {
         let _ = state.apply(event.clone());
     }
     crate::broadcast_event(app, server, event).await;
+}
+
+pub(crate) fn picture_back(announce: Option<ServerEvent>) -> Option<ServerEvent> {
+    let ServerEvent::DeviceAnnounce { server, user, node, voice: Some(room), since, .. } = announce? else { return None };
+    Some(ServerEvent::DeviceAnnounce { server, user, node, voice: Some(room), since, screen: Some(room) })
+}
+
+pub(crate) async fn take_picture_back(app: &App, server: ServerId) -> bool {
+    let Some(event) = picture_back(announcement(app, server)) else { return false };
+    if let Some(state) = app.servers.lock_or_recover().get_mut(&server) {
+        let _ = state.apply(event.clone());
+    }
+    crate::broadcast_event(app, server, event).await;
+    true
 }
 
 fn has_sibling(state: &ServerState, me: UserId, ours: &str) -> bool {
@@ -132,7 +146,17 @@ mod tests {
     use std::time::Duration;
 
     fn announce_from(user: UserId, node: &str, voice: Option<ChannelId>, since: Option<i64>) -> ServerEvent {
-        ServerEvent::DeviceAnnounce { server: ServerId::new(), user, node: node.into(), voice, since }
+        ServerEvent::DeviceAnnounce { server: ServerId::new(), user, node: node.into(), voice, since, screen: None }
+    }
+
+    #[test]
+    fn only_the_device_in_voice_can_take_the_picture_back() {
+        let (me, room) = (UserId::new(), ChannelId::new());
+        let ours = "ab".repeat(32);
+        assert_eq!(picture_back(Some(announce_from(me, &ours, None, None))), None);
+        assert_eq!(picture_back(None), None);
+        let Some(ServerEvent::DeviceAnnounce { voice, since, screen, .. }) = picture_back(Some(announce_from(me, &ours, Some(room), Some(7)))) else { panic!("a device in voice can ask") };
+        assert_eq!((voice, since, screen), (Some(room), Some(7), Some(room)));
     }
 
     #[test]
@@ -204,6 +228,6 @@ mod tests {
     }
 
     fn announce_from_server(server: ServerId, user: UserId, node: &str, voice: Option<ChannelId>) -> ServerEvent {
-        ServerEvent::DeviceAnnounce { server, user, node: node.into(), voice, since: Some(1) }
+        ServerEvent::DeviceAnnounce { server, user, node: node.into(), voice, since: Some(1), screen: None }
     }
 }

@@ -26,6 +26,7 @@ final class TvModel: ObservableObject {
     @Published var openChannel: ChannelInfo?
     @Published var messages: [MessageInfo] = []
     @Published var listening: ChannelInfo?
+    @Published private(set) var screenOnly = false
     @Published var voiceProblem: String?
     @Published var watching: Watch?
     @Published var frame: Frame?
@@ -85,6 +86,15 @@ final class TvModel: ObservableObject {
         return openServer?.channels.first { $0.id == listening.id } ?? listening
     }
 
+    var myVoiceRoom: String? {
+        guard let me else { return nil }
+        return openServer?.members.first { $0.id == me }?.voice_channel
+    }
+
+    func voiceElsewhere(in channel: ChannelInfo) -> Bool {
+        myVoiceRoom == channel.id && (screenOnly || listening?.id != channel.id)
+    }
+
     func start() async {
         if Keychain.read(CoreHost.sessionTokenKey) == nil {
             stage = .signedOut(problem: nil)
@@ -141,19 +151,80 @@ final class TvModel: ObservableObject {
     }
 
     func listen(to channel: ChannelInfo) async {
-        guard let server = openServer else { return }
         voiceProblem = nil
+        if voiceElsewhere(in: channel) {
+            _ = await beScreen(in: channel)
+        } else {
+            _ = await takeVoice(in: channel)
+        }
+    }
+
+    private func takeVoice(in channel: ChannelInfo) async -> Bool {
+        guard let server = openServer else { return false }
         do {
             _ = try await send("set_muted", ["muted": mic == nil || muted])
             _ = try await send("set_voice_channel", ["serverId": server.id, "channelId": channel.id])
+            screenOnly = false
             listening = channel
             noteActivity()
             await refreshServer()
+            return true
         } catch TvError.Refused(let message) {
             voiceProblem = message
         } catch {
             voiceProblem = "Could not join \(channel.name)."
         }
+        return false
+    }
+
+    private func beScreen(in channel: ChannelInfo) async -> Bool {
+        guard let server = openServer else { return false }
+        do {
+            _ = try await send("set_screen_room", ["serverId": server.id, "channelId": channel.id])
+        } catch TvError.Refused(let message) {
+            voiceProblem = message
+            return false
+        } catch {
+            voiceProblem = "Could not use this TV as the screen."
+            return false
+        }
+        dropMic()
+        screenOnly = true
+        listening = channel
+        await refreshServer()
+        return true
+    }
+
+    private func handedOver() async {
+        dropMic()
+        await refreshServer()
+        if let room = myVoiceRoom, let channel = openServer?.channels.first(where: { $0.id == room }), await beScreen(in: channel) {
+            voiceProblem = nil
+            return
+        }
+        screenOnly = false
+        listening = nil
+        theater.reconcile(nil)
+        voiceProblem = "You joined voice on another device."
+    }
+
+    private func screenEnded(_ payload: String) async {
+        let ended = Json.parse(payload)
+        guard screenOnly, let server = openServer, ended?["server"]?.text == server.id, ended?["channel"]?.text == listening?.id else { return }
+        screenOnly = false
+        let why = ended?["why"]?.text ?? ""
+        switch why {
+        case "moved":
+            if let to = ended?["room"]?.text, let channel = server.channels.first(where: { $0.id == to }), await beScreen(in: channel) {
+                theater.reconcile(listeningNow)
+                return
+            }
+        default:
+            break
+        }
+        listening = nil
+        theater.reconcile(nil)
+        voiceProblem = why == "taken" ? "The picture moved back to your phone or computer." : "Your phone or computer left this room. Press Listen on this TV to stay."
     }
 
     func watch(_ watch: Watch, in channel: ChannelInfo) async {
@@ -210,7 +281,7 @@ final class TvModel: ObservableObject {
             if host.micShowing { break }
             try? await Task.sleep(for: .milliseconds(500))
         }
-        guard listening != nil else {
+        guard listening != nil, !screenOnly else {
             micProblem = nil
             return
         }
@@ -230,7 +301,7 @@ final class TvModel: ObservableObject {
         let on = await host.startMic(send: { core.voiceFrame(pcm: $0) }, lost: { [weak self] in
             Task { @MainActor in await self?.micWentAway() }
         })
-        guard on, listening != nil else {
+        guard on, listening != nil, !screenOnly else {
             if on { host.stopMic() }
             return false
         }
@@ -295,10 +366,12 @@ final class TvModel: ObservableObject {
 
     func stopListening() async {
         guard let server = openServer, listening != nil else { return }
+        let screen = screenOnly
+        screenOnly = false
         listening = nil
         theater.reconcile(nil)
         dropMic()
-        _ = try? await send("set_voice_channel", ["serverId": server.id])
+        _ = try? await send(screen ? "set_screen_room" : "set_voice_channel", ["serverId": server.id])
     }
 
     func arrive(at id: String) async {
@@ -433,8 +506,10 @@ final class TvModel: ObservableObject {
 
     func closeServer() {
         if listening != nil, let id = openServer?.id {
-            Task { _ = try? await send("set_voice_channel", ["serverId": id]) }
+            let leave = screenOnly ? "set_screen_room" : "set_voice_channel"
+            Task { _ = try? await send(leave, ["serverId": id]) }
         }
+        screenOnly = false
         listening = nil
         theater.reconcile(nil)
         dropMic()
@@ -537,10 +612,9 @@ final class TvModel: ObservableObject {
             theater.plexLinked()
             plex.linkChanged(payload == "true")
         case "voice-elsewhere":
-            listening = nil
-            theater.reconcile(nil)
-            dropMic()
-            voiceProblem = "You joined voice on another device."
+            Task { await handedOver() }
+        case "screen-ended":
+            Task { await screenEnded(payload) }
         default:
             break
         }

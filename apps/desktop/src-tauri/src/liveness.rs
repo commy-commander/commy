@@ -117,7 +117,7 @@ pub(crate) async fn keep_seat(app: &App) {
 async fn leave_seat(app: &App) {
     let (Some(me), Some(server)) = (me(app), voice_server(app)) else { return };
     let Some(node) = app.node_hex.lock_or_recover().clone() else { return };
-    let device = ServerEvent::DeviceAnnounce { server, user: me, node, voice: None, since: None };
+    let device = ServerEvent::DeviceAnnounce { server, user: me, node, voice: None, since: None, screen: None };
     let seat = ServerEvent::VoiceState { user: me, channel: None, muted: false, deafened: false, since: None };
     for event in [device, seat] {
         crate::broadcast_event(app, server, event).await;
@@ -326,7 +326,7 @@ mod tests {
             let state = servers.get_mut(&sid).unwrap();
             for node in [desktop, tablet] {
                 let node = data_encoding::HEXLOWER.encode(&node);
-                state.apply(ServerEvent::DeviceAnnounce { server: sid, user: friend.id, node, voice: None, since: None }).unwrap();
+                state.apply(ServerEvent::DeviceAnnounce { server: sid, user: friend.id, node, voice: None, since: None, screen: None }).unwrap();
             }
         }
         let now = Instant::now();
