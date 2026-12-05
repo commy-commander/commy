@@ -24337,6 +24337,19 @@ function watchAudioSessionWord() {
   return session ? `${session.type} ${session.state}` : "none";
 }
 
+function steerWatchSoundForCar() {
+  const session = navigator.audioSession;
+  if (!session) return;
+  const wanted = watchSoundSession(state.soundRoute, Boolean(state.voiceChannelId));
+  if (session.type === wanted) return;
+  try {
+    session.type = wanted;
+  } catch {
+    return;
+  }
+  if (activityUi.run) noteWatch("audio-session", wanted);
+}
+
 function noteWatchSurroundings() {
   const session = navigator.audioSession;
   if (session && typeof session.addEventListener === "function") {

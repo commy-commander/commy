@@ -9,7 +9,7 @@ const {
   watchKeyStep, watchToolsStay, watchPlayerDraws, watchScreenPlays, watchShowsPicture, watchStartsFull, watchRoomStep, watchPickedTrack, watchSheetRows, watchMoreRows,
   WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
   watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
-  WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
+  WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, WATCH_CAR_SOUND_SESSION, watchSoundSession, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
 
@@ -251,6 +251,20 @@ test("the playback report says whether a pause or a play was asked for by the ap
   assert.equal(watchEventNote("waiting", false), "");
   assert.equal(watchEventNote("seeked", true), "");
   assert.match(read("../scripts/app.js"), /video\.addEventListener\(name, \(\) => noteWatch\(name, watchEventNote\(name, performance\.now\(\) < activityUi\.settling\)\)\)/);
+});
+
+test("on CarPlay during a call the player's sound rides the call so the car does not mute it", () => {
+  const car = { now: "car", name: "CarPlay", choices: [] };
+  assert.equal(WATCH_CAR_SOUND_SESSION, "play-and-record");
+  assert.equal(watchSoundSession(car, true), "play-and-record");
+  assert.equal(watchSoundSession(car, false), "auto");
+  assert.equal(watchSoundSession({ now: "speaker", name: "", choices: [] }, true), "auto");
+  assert.equal(watchSoundSession({ now: "bluetooth", name: "AirPods Pro", choices: [] }, true), "auto");
+  assert.equal(watchSoundSession(null, true), "auto");
+  const glue = read("../scripts/studio-phone.js");
+  assert.match(glue, /paintRouteRows\(\);\n  steerWatchSoundForCar\(\);\n\}/);
+  assert.match(glue, /steerWatchSoundForCar\(\);\n  if \(!\$\("pt-room"\) \|\| !vs \|\| !state\.voiceChannelId\) return;/);
+  assert.match(read("../scripts/app.js"), /watchSoundSession\(state\.soundRoute, Boolean\(state\.voiceChannelId\)\)/);
 });
 
 test("a pause that comes from the phone's sound being interrupted is told apart and counted", () => {

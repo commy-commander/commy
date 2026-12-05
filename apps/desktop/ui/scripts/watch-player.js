@@ -158,8 +158,14 @@ function watchTraceAdd(rows, row, limit = WATCH_TRACE_ROWS) {
   return [...rows, row].slice(-limit);
 }
 
+const WATCH_CAR_SOUND_SESSION = "play-and-record";
+
 function watchSoundInterrupted(sessionState, soundState) {
   return sessionState === "interrupted" || soundState === "interrupted";
+}
+
+function watchSoundSession(route, inVoice) {
+  return inVoice && route && route.now === "car" ? WATCH_CAR_SOUND_SESSION : "auto";
 }
 
 function watchRecentInterrupts(times, now) {
@@ -271,7 +277,7 @@ if (typeof module !== "undefined" && module.exports) {
     watchToolsStay, watchPlayerDraws, watchShowsPicture, watchSourceWord, watchersLine, watchPlayWord, watchStartsFull, watchRoomStep,
     WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
     WATCH_SOUND_LOUD, watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
-    WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
+    WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, WATCH_CAR_SOUND_SESSION, watchSoundSession, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };
 }

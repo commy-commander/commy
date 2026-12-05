@@ -2529,6 +2529,7 @@ function applySoundRoute(route) {
   state.soundRoute = route || null;
   syncRoomKeys();
   paintRouteRows();
+  steerWatchSoundForCar();
 }
 
 function buildRouteRows() {
@@ -2740,6 +2741,7 @@ function paintRoomRun() {
 function paintRoom() {
   studioPhone.roomQueued = 0;
   const vs = state.voiceServer;
+  steerWatchSoundForCar();
   if (!$("pt-room") || !vs || !state.voiceChannelId) return;
   syncRoomKeys();
   paintWatch();
