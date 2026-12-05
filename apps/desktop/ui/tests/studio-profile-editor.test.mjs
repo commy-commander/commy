@@ -61,8 +61,9 @@ test("the banner runs edge to edge with the keys on its fade and Save inside the
 });
 
 test("borders and effects are glass tiles and the chosen one wears the ring", () => {
-  assert.match(rule(`${R} .p-editor .look-grid`), /grid-template-columns: repeat\(9, minmax\(0, 1fr\)\);\n  gap: 6px;/);
-  assert.match(rule(`${R} .p-editor #account-effect-grid`), /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);\n  gap: 8px;/);
+  assert.ok(rule(`${R} .p-editor .look-grid`).includes("grid-template-columns: repeat(auto-fill, minmax(max(56px, calc((100% - 48px) / 9)), 1fr));\n  gap: 6px;"));
+  assert.ok(rule(`${R} .p-editor #account-effect-grid`).includes("grid-template-columns: repeat(auto-fill, minmax(max(76px, calc((100% - 40px) / 6)), 1fr));\n  gap: 8px;"));
+  assert.match(rule(`${R}.keyboard-up .p-editor > .profile-fields > .form-actions`), /position: sticky;\n  bottom: calc\(var\(--keyboard-height, 0px\) \+ 12px\);/);
   assert.match(rule(`${R} .p-editor .look-option`), /padding: 9px 0 8px;\n  border: 0;\n  border-radius: 16px;/);
   assert.match(rule(`${R} .p-editor .look-option[aria-checked="true"]`), /outline: var\(--ring-on\);\n  outline-offset: 2px;/);
   assert.match(rule(`${R} .p-editor .look-swatch`), /height: 44px;\n  border-radius: 11px;/);

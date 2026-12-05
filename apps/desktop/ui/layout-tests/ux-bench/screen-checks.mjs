@@ -275,6 +275,21 @@ export async function offScreen(page) {
       }
       return false;
     };
+    const pinnedToScreen = layer => getComputedStyle(layer).position === "fixed" || layer.matches("[role=dialog], [role=menu], [popover]");
+    const scrollsIntoView = (node, layer) => {
+      const r = node.getBoundingClientRect();
+      for (let item = layer.parentElement; item && item !== document.documentElement; item = item.parentElement) {
+        const style = getComputedStyle(item);
+        const rows = /(auto|scroll)/.test(style.overflowY), across = /(auto|scroll)/.test(style.overflowX);
+        if (!rows && !across) continue;
+        const edge = item.getBoundingClientRect();
+        if (edge.top < -1 || edge.left < -1 || edge.bottom > innerHeight + 1 || edge.right > innerWidth + 1) continue;
+        const need = { up: Math.max(0, edge.top - r.top), down: Math.max(0, r.bottom - edge.bottom), left: Math.max(0, edge.left - r.left), right: Math.max(0, r.right - edge.right) };
+        const room = { up: rows ? item.scrollTop : 0, down: rows ? item.scrollHeight - item.clientHeight - item.scrollTop : 0, left: across ? item.scrollLeft : 0, right: across ? item.scrollWidth - item.clientWidth - item.scrollLeft : 0 };
+        if (Object.keys(need).every(side => room[side] + 1 >= need[side])) return true;
+      }
+      return false;
+    };
     const found = [];
     const layersSeen = new Set();
     for (const node of document.querySelectorAll(CONTROLS)) {
@@ -285,7 +300,7 @@ export async function offScreen(page) {
       const r = node.getBoundingClientRect();
       const seenWidth = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)), seenHeight = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
       const out = r.width > 0 && r.height > 0 && (seenWidth * seenHeight) / (r.width * r.height) < 0.5;
-      if (!out || canScroll(node, layer)) continue;
+      if (!out || canScroll(node, layer) || (!pinnedToScreen(layer) && scrollsIntoView(node, layer))) continue;
       const box = layer.getBoundingClientRect();
       if (box.width >= innerWidth * 0.98 && box.height >= innerHeight * 0.98) continue;
       layersSeen.add(layer);

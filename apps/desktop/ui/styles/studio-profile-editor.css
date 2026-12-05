@@ -265,12 +265,12 @@ html[data-look="studio"]:not([data-fit="slim"]) .p-editor .field-emoji > #accoun
 
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor .look-grid {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(56px, calc((100% - 48px) / 9)), 1fr));
   gap: 6px;
   margin: 0;
 }
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor #account-effect-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(76px, calc((100% - 40px) / 6)), 1fr));
   gap: 8px;
 }
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor .look-option {
@@ -339,6 +339,11 @@ html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .profile-fields > .f
   margin: 6px 0 0;
 }
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor #account-save.key { padding: 0 18px; font: 600 14px/1 var(--font); }
+html[data-look="studio"]:not([data-fit="slim"]).keyboard-up .p-editor > .profile-fields > .form-actions {
+  position: sticky;
+  bottom: calc(var(--keyboard-height, 0px) + 12px);
+  z-index: 3;
+}
 
 html[data-look="studio"][data-fit="slim"] .set-avw { display: contents; }
 html[data-look="studio"][data-fit="slim"] .set-avpres,
