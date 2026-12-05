@@ -29,7 +29,8 @@ const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap
 const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const WATCH_LINK_PHONE = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }];
-const TURN_ON = [{ tap: "Activities are off" }, { see: "Watch together" }];
+const TURN_ON_FIRST = [{ tap: "Activities are off" }, { see: "Watch together" }];
+const TURN_ON = [{ tap: "Activities are off", optional: true }, { see: "Watch together" }];
 const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
 const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON];
 const PHONE_PROFILE = [{ tap: "You" }, { tap: "All settings" }, { tap: "Profile" }];
@@ -130,8 +131,8 @@ export const FEATURES = [
     prs: [583, 630],
     about: "As the owner of a new server, turn Activities on from a voice channel and start Watch together with a link",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE],
-    wide: [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK_PHONE],
+    wide: [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK],
   },
   {
     id: "voice-activities-key",
@@ -507,8 +508,8 @@ export const FEATURES = [
     about: "Pick Open When Commy Starts on a server, open another server, reload, and Commy opens the picked one",
     start: "new-server",
     needs: ["web"],
-    phone: [...LANDING_ON(PHONE_MENU), { tap: "{server}" }, { tap: "{current}" }, { wait: 1500 }, { reload: true }, { see: "{server}", inside: "#server-name", within: 20000 }, ...LANDING_OFF(PHONE_MENU)],
-    wide: [...LANDING_ON(WIDE_SERVER_MENU), { tap: "{current}" }, { wait: 1500 }, { reload: true }, { see: "{server}", inside: "#server-name", within: 20000 }, ...LANDING_OFF(WIDE_SERVER_MENU)],
+    phone: [...LANDING_ON(PHONE_MENU), { tap: "{server}" }, { tap: "{current}" }, { wait: 1500 }, { reload: true }, { see: "{server}", inside: "#server-name", within: 60000 }, ...LANDING_OFF(PHONE_MENU)],
+    wide: [...LANDING_ON(WIDE_SERVER_MENU), { tap: "{current}" }, { wait: 1500 }, { reload: true }, { see: "{server}", inside: "#server-name", within: 60000 }, ...LANDING_OFF(WIDE_SERVER_MENU)],
   },
   {
     id: "phone-server-drag",

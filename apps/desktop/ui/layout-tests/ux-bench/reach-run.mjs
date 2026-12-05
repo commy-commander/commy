@@ -6,6 +6,7 @@ import { BROWSER_CHANNEL, launchBrowser, launchProfile } from "../browser.mjs";
 import { serveUi } from "../serve.mjs";
 import { FEATURES, STARTS, featurePrsSince, runsOn, uncovered } from "./features.mjs";
 import { LAYOUTS, openOn, pickLayouts } from "./layouts.mjs";
+import { settle } from "./settle.mjs";
 import { plexAccount } from "./plex.mjs";
 import { mockNames, reachFeature, signInAccount, walk, watchAlerts } from "./reach.mjs";
 
@@ -38,7 +39,7 @@ const MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-st
 async function openApp(page, url, layout) {
   await page.goto(`${url}${layout.query ? `${url.includes("?") ? "&" : "?"}${layout.query}` : ""}`);
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && document.getElementById("startup") && document.getElementById("startup").classList.contains("hidden"), null, { timeout: 180000 });
-  await page.waitForTimeout(1500);
+  page.uxOpening = await settle(page);
   const notice = page.locator("#privacy-notice-done");
   if (await notice.isVisible().catch(() => false)) await notice.click().catch(() => {});
 }
@@ -162,13 +163,14 @@ async function run() {
         } catch (error) {
           result = { ok: false, index: 0, step: "running the check", kind: "crashed", during: String(error && error.message || error).split("\n")[0], onScreen: [], shot: page ? await page.screenshot().catch(() => Buffer.alloc(0)) : Buffer.alloc(0) };
         }
-        const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [] };
+        const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [], ...(page && page.uxOpening ? { opening: page.uxOpening } : {}) };
         row.picture = `${layoutName}__${feature.id}.png`;
         writeFileSync(join(out, row.picture), result.shot);
         delete row.shot;
         rows.push(row);
         console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
         for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);
+        if (row.opening && row.opening.longestStallMs >= 5000) console.log(`       slow-open: the page stopped answering for up to ${Math.round(row.opening.longestStallMs / 1000)} s while it opened, and settled after ${Math.round(row.opening.settledMs / 1000)} s`);
         if (page) await page.context().close().catch(() => {});
         if (partners.fresh && partners.fresh.page) {
           await partners.fresh.page.context().close().catch(() => {});
