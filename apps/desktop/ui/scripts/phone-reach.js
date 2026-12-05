@@ -6,7 +6,7 @@ const REACH_TYPED = 'input, textarea, select, [contenteditable]:not([contentedit
 const REACH_FIELDS = [
   [/search/, { enterkeyhint: "search", autocapitalize: "none", autocorrect: "off" }],
   [/^(username-input|add-friend-username|entry-code|entry-code-input|invite-custom-name|template-code-input|activity-link-input|activity-yt-link)$/, { enterkeyhint: "done", autocapitalize: "none", autocorrect: "off", spellcheck: "false" }],
-  [/^(create-name-input|nickname-input|account-display-name|rename-input|rename-folder-input|pet-name|drive-item-name)$/, { enterkeyhint: "done", autocapitalize: "words" }],
+  [/^(create-name-input|nickname-input|account-username-input|account-display-name|rename-input|rename-folder-input|pet-name|drive-item-name)$/, { enterkeyhint: "done", autocapitalize: "words" }],
   [/^signin-email$/, { enterkeyhint: "next" }],
   [/^(signin-password|signin-code-input|delete-account-code|delete-account-password)$/, { enterkeyhint: "go" }],
 ];

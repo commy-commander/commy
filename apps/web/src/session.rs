@@ -256,6 +256,7 @@ struct Args {
     homes: Option<Vec<String>>,
     require_home: Option<bool>,
     confirm_name: Option<String>,
+    username: Option<String>,
     display_name: Option<String>,
     custom_status: Option<String>,
     presence: Option<String>,

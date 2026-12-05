@@ -170,6 +170,7 @@ function profileMarkup() {
 <div class="eban"><div class="art" id="pt-prof-ban"></div><button type="button" class="key sq" id="pt-prof-ban-rm" aria-label="Remove banner" data-i18n-aria-label="ui.remove-banner"><i data-i="x"></i></button></div>
 <div class="eid"><span class="eav" id="pt-prof-av"></span><div class="t"><b id="pt-prof-name"></b><small id="pt-prof-sub"></small></div></div>
 <div class="epair"><button type="button" class="key" id="pt-prof-avatar"><i data-i="user"></i><span data-i18n="ui.change-avatar-2">Change avatar</span></button><button type="button" class="key" id="pt-prof-banner"><i data-i="image"></i><span id="pt-prof-banner-words" data-i18n="ui.change-banner">Change banner</span></button></div>
+${field("Username", "pt-prof-un", 32)}
 ${field("Display name", "pt-prof-dn", 64)}
 ${field("Pronouns", "pt-prof-pro", 24)}
 <div class="fld"><span class="lbl" id="pt-prof-status-lbl" data-i18n="ui.status">Status</span><span class="in"><button type="button" class="e" id="pt-prof-emoji" aria-label="Status emoji" data-i18n-aria-label="ui.status-emoji"></button><input type="text" id="pt-prof-status" maxlength="64" autocomplete="off" aria-labelledby="pt-prof-status-lbl"></span></div>
@@ -1352,13 +1353,14 @@ function profileOpen() {
 
 function savedStatus() {
   const user = state.user || {};
-  return { name: user.display_name || "", status: decodeCustomEmojis(user.custom_status), emoji: user.status_emoji || "" };
+  return { username: user.username || "", name: user.display_name || "", status: decodeCustomEmojis(user.custom_status), emoji: user.status_emoji || "" };
 }
 
 function profileDirty() {
   if (!profileOpen() || !state.user) return false;
   const saved = savedStatus();
-  return $("pt-prof-dn").value !== saved.name
+  return typedPhoneUsername() !== saved.username
+    || $("pt-prof-dn").value !== saved.name
     || $("pt-prof-status").value !== saved.status
     || studioPhone.profileEmoji !== saved.emoji
     || studioPhone.profileClear !== undefined;
@@ -1379,8 +1381,12 @@ function paintProfileEmoji() {
   if (!value) slot.replaceChildren(studioNode("span", "none", '<i data-i="smile"></i>'));
 }
 
+function typedPhoneUsername() {
+  return $("pt-prof-un").value.trim() || (state.user && state.user.username) || "";
+}
+
 function profileName() {
-  return $("pt-prof-dn").value || (state.user && state.user.username) || "";
+  return $("pt-prof-dn").value || typedPhoneUsername();
 }
 
 function paintProfileTop() {
@@ -1400,9 +1406,13 @@ function paintProfileTop() {
   setAvatarBorder(face, user.avatar_border);
   face.appendChild(el("span", "presence-dot " + ownPresence()));
   avatar.appendChild(face);
+  paintProfileNames();
+}
+
+function paintProfileNames() {
   $("pt-prof-name").textContent = profileName();
   const sub = $("pt-prof-sub");
-  sub.replaceChildren(document.createTextNode(user.username || ""));
+  sub.replaceChildren(document.createTextNode(typedPhoneUsername()));
   const pronouns = $("pt-prof-pro").value.trim();
   if (pronouns) sub.append(el("i"), document.createTextNode(pronouns));
 }
@@ -1467,8 +1477,9 @@ function paintProfileTag() {
 function fillProfileEditor() {
   const user = state.user;
   const saved = savedStatus();
+  $("pt-prof-un").value = saved.username;
   $("pt-prof-dn").value = saved.name;
-  $("pt-prof-dn").placeholder = (user && user.username) || "";
+  $("pt-prof-dn").placeholder = saved.username;
   $("pt-prof-pro").value = (state.voice && state.voice.pronouns) || "";
   refreshOwnPronouns($("pt-prof-pro"));
   $("pt-prof-status").value = saved.status;
@@ -1537,6 +1548,7 @@ async function saveProfileEditor() {
   save.disabled = true;
   try {
     state.user = await invoke("update_profile", {
+      username: typedPhoneUsername(),
       displayName: $("pt-prof-dn").value || null,
       customStatus: encodeCustomEmojis($("pt-prof-status").value) || null,
       presence: ownPresence(),
@@ -1630,6 +1642,11 @@ function wireProfileEditor() {
   $("pt-prof-save").onclick = () => saveProfileEditor();
   $("pt-prof-dn").addEventListener("input", () => {
     $("pt-prof-name").textContent = profileName();
+    paintProfileSave();
+  });
+  $("pt-prof-un").addEventListener("input", () => {
+    $("pt-prof-dn").placeholder = typedPhoneUsername();
+    paintProfileNames();
     paintProfileSave();
   });
   $("pt-prof-status").addEventListener("input", paintProfileSave);

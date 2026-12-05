@@ -1329,18 +1329,24 @@ test("Switch Account sits under All settings whenever there is an account to swi
 
 test("the pencil on You opens the profile editor, which saves name and status on Save and asks before dropping them", () => {
   assert.match(glue, /\$\("pt-edit"\)\.onclick = e => \{\n\s+e\.stopPropagation\(\);\n\s+openProfileEditor\(\);/);
-  assert.match(glue, /return \$\("pt-prof-dn"\)\.value !== saved\.name\n\s+\|\| \$\("pt-prof-status"\)\.value !== saved\.status\n\s+\|\| studioPhone\.profileEmoji !== saved\.emoji\n\s+\|\| studioPhone\.profileClear !== undefined;/);
+  assert.match(glue, /return typedPhoneUsername\(\) !== saved\.username\n\s+\|\| \$\("pt-prof-dn"\)\.value !== saved\.name\n\s+\|\| \$\("pt-prof-status"\)\.value !== saved\.status\n\s+\|\| studioPhone\.profileEmoji !== saved\.emoji\n\s+\|\| studioPhone\.profileClear !== undefined;/);
   assert.match(glue, /\$\("pt-prof-save"\)\.disabled = !profileDirty\(\);/);
   assert.match(glue, /function leaveProfileEditor\(\) \{\n\s+if \(!profileDirty\(\)\) return closeProfileEditor\(\);\n\s+openPickSheet\("Save your changes\?"/);
   assert.match(glue, /if \(studioPhone\.profileClear !== undefined\) await setStatusExpiry\(\{ status: studioPhone\.profileClear \}\);/);
   assert.match(glue, /if \(profileOpen\(\)\) return edgeBackStarts\(touch\.clientX\) && !sheetOpen\(\) \? \{ kind: "back", node: \$\("pt-profile"\), profile: true \} : null;/);
-  assert.ok(glue.includes('${field("Display name", "pt-prof-dn", 64)}') && glue.includes('${field("Pronouns", "pt-prof-pro", 24)}'));
+  assert.ok(glue.includes('${field("Username", "pt-prof-un", 32)}\n${field("Display name", "pt-prof-dn", 64)}') && glue.includes('${field("Pronouns", "pt-prof-pro", 24)}'));
   assert.match(glue, /<input type="text" id="pt-prof-status" maxlength="64"/);
   assert.match(glue, /<textarea id="pt-prof-about" maxlength="190"/);
   assert.match(css, rule(" \\.pt-profile \\.eban", "height: 124px; margin: 0 -16px;"));
   assert.match(css, rule(" \\.pt-profile \\.in", "height: 52px; padding: 0 5px 0 18px;[^}]*box-shadow: var\\(--slot\\);"));
   assert.match(css, rule(" \\.pt-profile \\.looks", "grid-template-columns: repeat\\(3, minmax\\(0, 1fr\\)\\); gap: 8px;"));
   assert.doesNotMatch(css, new RegExp(`${slim} \\.set \\{`));
+});
+
+test("the phone profile editor changes the username and sends it with Save", () => {
+  assert.match(glue, /state\.user = await invoke\("update_profile", \{\n\s+username: typedPhoneUsername\(\),/);
+  assert.match(glue, /function typedPhoneUsername\(\) \{\n\s+return \$\("pt-prof-un"\)\.value\.trim\(\) \|\| \(state\.user && state\.user\.username\) \|\| "";/);
+  assert.match(glue, /\$\("pt-prof-un"\)\.value = saved\.username;/);
 });
 
 test("tapping a face or a name in chat opens that person's card as a sheet with its own back step", () => {

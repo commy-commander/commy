@@ -30,6 +30,7 @@ impl Session {
         let edited = match cmd {
             "update_profile" => {
                 let edit = ProfileEdit {
+                    username: profile::new_username(args.username)?,
                     display_name: profile::display_name(args.display_name),
                     custom_status: profile::status_text(args.custom_status),
                     presence: profile::presence(args.presence.as_deref().unwrap_or_default())?,

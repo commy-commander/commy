@@ -37,10 +37,12 @@ test("the profile editor's new look stays off until the switch is on", () => {
 });
 
 test("the fields follow the ruled order and each one still exists", () => {
-  assert.deepEqual(PROFILE_EDITOR_ORDER, ["account-display-name", "account-pronouns", "account-status", "account-presence", "account-about", "account-server-tag"]);
+  assert.deepEqual(PROFILE_EDITOR_ORDER, ["account-username-input", "account-display-name", "account-pronouns", "account-status", "account-presence", "account-about", "account-server-tag"]);
   for (const id of PROFILE_EDITOR_ORDER) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(rule(`${R} .p-editor > .profile-fields`), /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);\n  gap: 14px;/);
-  assert.ok(css.includes(`${R} .p-editor > .profile-fields > .field-label:has(#account-about),`));
+  assert.ok(css.includes(`${R} .p-editor > .profile-fields > .field-label:has(#account-username-input),\n${R} .p-editor > .profile-fields > .field-label:has(#account-about),`));
+  assert.match(app, /username: typedUsername\(\),\n\s+displayName: \$\("account-display-name"\)\.value \|\| null,/);
+  assert.match(app, /\$\("account-username-input"\)\.value = state\.user\.username \|\| "";/);
   assert.match(rule(`${R} .p-editor > .profile-fields > .field-label:has(#account-server-tag)`), /grid-column: 1;/);
 });
 

@@ -9,8 +9,11 @@ use crate::manage::{SERVER_AVATAR_INVALID, SERVER_IMAGE_INVALID};
 use crate::pictures::{is_jpeg_or_png, is_profile_picture, is_server_picture, MAX_SERVER_IMAGE_BYTES};
 
 const MAX_DISPLAY_NAME_BYTES: usize = 64;
+pub const MAX_USERNAME_BYTES: usize = 32;
+pub const USERNAME_INVALID: &str = "username must be 1 to 32 characters";
 
 pub struct ProfileEdit {
+    pub username: Option<String>,
     pub display_name: Option<String>,
     pub custom_status: Option<String>,
     pub presence: Presence,
@@ -32,6 +35,19 @@ pub fn status_emoji(raw: Option<String>) -> Act<Option<Option<String>>> {
 
 pub fn status_text(raw: Option<String>) -> Option<String> {
     raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && rich_text_fits(s, MAX_STATUS_CHARS))
+}
+
+pub fn username(raw: &str) -> Act<String> {
+    let visible_words = raw.split_whitespace().map(|word| word.chars().filter(|c| !c.is_control()).collect::<String>());
+    let name = visible_words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.len() > MAX_USERNAME_BYTES {
+        return Err(USERNAME_INVALID.into());
+    }
+    Ok(name)
+}
+
+pub fn new_username(raw: Option<String>) -> Act<Option<String>> {
+    raw.as_deref().map(username).transpose()
 }
 
 pub fn display_name(raw: Option<String>) -> Option<String> {
@@ -69,6 +85,9 @@ pub fn about(raw: &str) -> Act<String> {
 }
 
 pub fn apply_edit(profile: &mut UserProfile, edit: ProfileEdit) {
+    if let Some(username) = edit.username {
+        profile.username = username;
+    }
     profile.display_name = edit.display_name;
     profile.custom_status = edit.custom_status;
     if edit.presence != profile.presence {
@@ -244,15 +263,48 @@ mod tests {
         let mut profile = UserProfile::new("sam");
         profile.status_emoji = Some("🌙".into());
         profile.presence_until = Some(5);
-        let edit = ProfileEdit { display_name: Some("Sam".into()), custom_status: None, presence: Presence::Idle, status_emoji: None };
+        let edit = ProfileEdit { username: None, display_name: Some("Sam".into()), custom_status: None, presence: Presence::Idle, status_emoji: None };
         apply_edit(&mut profile, edit);
         assert_eq!(profile.display_name.as_deref(), Some("Sam"));
         assert_eq!(profile.status_emoji.as_deref(), Some("🌙"));
         assert_eq!(profile.presence, Presence::Idle);
         assert_eq!(profile.presence_until, None);
-        let edit = ProfileEdit { display_name: None, custom_status: None, presence: Presence::Idle, status_emoji: Some(None) };
+        let edit = ProfileEdit { username: None, display_name: None, custom_status: None, presence: Presence::Idle, status_emoji: Some(None) };
         apply_edit(&mut profile, edit);
         assert_eq!(profile.status_emoji, None);
+        assert_eq!(profile.username, "sam");
+    }
+
+    #[test]
+    fn a_username_is_tidied_and_limited() {
+        assert_eq!(username("  Commy   Staging\tQA "), Ok("Commy Staging QA".into()));
+        assert_eq!(username("sa\u{7}m"), Ok("sam".into()));
+        assert_eq!(username(&"x".repeat(MAX_USERNAME_BYTES)), Ok("x".repeat(MAX_USERNAME_BYTES)));
+        assert_eq!(username(&"x".repeat(MAX_USERNAME_BYTES + 1)), Err(USERNAME_INVALID.into()));
+        assert_eq!(username(&"é".repeat(MAX_USERNAME_BYTES / 2 + 1)), Err(USERNAME_INVALID.into()));
+        assert_eq!(username("   "), Err(USERNAME_INVALID.into()));
+        assert_eq!(username("\u{7}"), Err(USERNAME_INVALID.into()));
+    }
+
+    #[test]
+    fn an_edit_changes_the_username_only_when_one_is_given() {
+        assert_eq!(new_username(None), Ok(None));
+        assert_eq!(new_username(Some(" newname ".into())), Ok(Some("newname".into())));
+        assert!(new_username(Some(String::new())).is_err());
+        let mut profile = UserProfile::new("old");
+        let edit = ProfileEdit { username: Some("new".into()), display_name: None, custom_status: None, presence: Presence::Online, status_emoji: None };
+        apply_edit(&mut profile, edit);
+        assert_eq!(profile.username, "new");
+    }
+
+    #[test]
+    fn a_new_username_reaches_your_other_devices() {
+        let mut here = UserProfile::new("old");
+        let mut elsewhere = here.clone();
+        elsewhere.username = "new".into();
+        assert!(!shared_fields_match(&here, &elsewhere));
+        assert!(take_shared_fields(&mut here, &elsewhere));
+        assert_eq!(here.username, "new");
     }
 
     #[test]

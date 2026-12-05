@@ -1527,6 +1527,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     }
     case "update_profile":
+      if (args.username) mock.user.username = args.username;
       Object.assign(mock.user, {
         display_name: args.displayName || null,
         custom_status: args.customStatus || null,
@@ -9350,6 +9351,10 @@ function renderProfilePopover() {
   }
   renderStatusExpiry();
   $("pp-switch-account").classList.toggle("hidden", !accountRows(account).length);
+}
+
+function typedUsername() {
+  return $("account-username-input").value.trim() || (state.user ? state.user.username : "");
 }
 
 async function saveOwnProfile(changes) {
@@ -29139,11 +29144,16 @@ function wireEvents() {
     toggleProfilePopover();
   };
   $("account-display-name").addEventListener("input", e => {
-    $("account-preview-name").textContent = e.target.value || (state.user ? state.user.username : "");
+    $("account-preview-name").textContent = e.target.value || typedUsername();
+  });
+  $("account-username-input").addEventListener("input", () => {
+    $("account-username").textContent = typedUsername();
+    if (!$("account-display-name").value) $("account-preview-name").textContent = typedUsername();
   });
   $("account-save").onclick = async () => {
     try {
       state.user = await invoke("update_profile", {
+        username: typedUsername(),
         displayName: $("account-display-name").value || null,
         customStatus: encodeCustomEmojis($("account-status").value) || null,
         presence: $("account-presence").value,
@@ -31281,6 +31291,7 @@ function openUserSettings(tab) {
   renderVoiceInputSettings();
   renderVoiceFilter();
   startMicMeter();
+  $("account-username-input").value = state.user.username || "";
   $("account-display-name").value = state.user.display_name || "";
   $("account-status").value = decodeCustomEmojis(state.user.custom_status);
   accountStatusEmoji = state.user.status_emoji || "";

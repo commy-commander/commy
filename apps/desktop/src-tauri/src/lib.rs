@@ -162,10 +162,7 @@ fn ui_ready() {
 
 #[tauri::command]
 fn init_user(app: tauri::State<App>, handle: tauri::AppHandle, username: String) -> CmdResult<UserProfile> {
-    let username = username.trim();
-    if username.is_empty() || username.len() > 32 {
-        return Err("username must be 1 to 32 characters".into());
-    }
+    let username = view::profile::username(&username)?;
     let mut profile = UserProfile::new(username);
     profile.node = app.node_hex.lock_or_recover().clone();
     profile.identity = app.identity().map(|i| i.public());
@@ -4475,11 +4472,13 @@ fn forget_server_outbox(app: &App, sid: ServerId) {
 async fn update_profile(
     app: tauri::State<'_, App>,
     handle: tauri::AppHandle,
+    username: Option<String>,
     display_name: Option<String>,
     custom_status: Option<String>,
     presence: String,
     status_emoji: Option<String>,
 ) -> CmdResult<UserProfile> {
+    let username = view::profile::new_username(username)?;
     let presence = view::profile::presence(&presence)?;
     let status_emoji = match view::profile::status_emoji(status_emoji)? {
         Some(Some(emoji)) => Some(Some(carry_profile_emojis(&app, emoji).await)),
@@ -4489,7 +4488,7 @@ async fn update_profile(
         Some(status) => Some(carry_profile_emojis(&app, status).await),
         None => None,
     };
-    let edit = view::profile::ProfileEdit { display_name: view::profile::display_name(display_name), custom_status, presence, status_emoji };
+    let edit = view::profile::ProfileEdit { username, display_name: view::profile::display_name(display_name), custom_status, presence, status_emoji };
     let still_away = app.auto_idle.load(std::sync::atomic::Ordering::Relaxed) && presence == Presence::Idle;
     let profile = edit_profile(&app, |profile| view::profile::apply_edit(profile, edit))?;
     app.auto_idle.store(still_away, std::sync::atomic::Ordering::Relaxed);

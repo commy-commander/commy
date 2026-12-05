@@ -155,6 +155,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .profile-fields > .f
   min-width: 0;
   margin: 0;
 }
+html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .profile-fields > .field-label:has(#account-username-input),
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .profile-fields > .field-label:has(#account-about),
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .profile-fields > .field-label:has(.look-grid),
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .profile-fields > .form-actions { grid-column: 1 / -1; }

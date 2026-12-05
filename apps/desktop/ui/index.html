@@ -2251,7 +2251,7 @@
     </nav>
     <div class="settings-content">
       <div class="settings-content-inner">
-        <section class="settings-page" data-page="account" data-search="avatar picture photo banner name bio about status pronouns">
+        <section class="settings-page" data-page="account" data-search="avatar picture photo banner name username bio about status pronouns">
           <h1 data-i18n="settings.tab.profile">Profile</h1>
           <p class="settings-intro" data-i18n="settings.intro.profile">How you look to everyone in your servers and messages.</p>
           <div class="profile-card">
@@ -2270,6 +2270,9 @@
               <button class="btn-secondary btn-small profile-avatar-btn" id="account-avatar-btn" data-i18n="ui.change-avatar">Change Avatar</button>
             </div>
             <div class="profile-fields">
+              <label class="field-label"><span data-i18n="ui.username">Username</span>
+                <input id="account-username-input" type="text" maxlength="32" autocomplete="off" spellcheck="false" />
+              </label>
               <label class="field-label"><span data-i18n="ui.display-name">Display Name</span>
                 <input id="account-display-name" type="text" maxlength="64" placeholder="How others see you" data-i18n-placeholder="ui.how-others-see-you" />
               </label>

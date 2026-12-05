@@ -41,7 +41,8 @@ test("small words that open things carry a 44 point tap area", () => {
 });
 
 test("an empty display name shows the username as its placeholder", () => {
-  assert.match(glue, /\$\("pt-prof-dn"\)\.value = saved\.name;\n\s*\$\("pt-prof-dn"\)\.placeholder = \(user && user\.username\) \|\| "";/);
+  assert.match(glue, /\$\("pt-prof-dn"\)\.value = saved\.name;\n\s*\$\("pt-prof-dn"\)\.placeholder = saved\.username;/);
+  assert.match(glue, /\$\("pt-prof-dn"\)\.placeholder = typedPhoneUsername\(\);/);
   assert.match(rule(touch, ".pt-profile .in input::placeholder"), /color: var\(--text-faint\); opacity: 1;/);
 });
 
