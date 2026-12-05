@@ -64,6 +64,8 @@ final class Theater: ObservableObject {
     private var plexStop: Task<Void, Never>?
     private var endObserver: NSObjectProtocol?
     private var endedRun: String?
+    private var advancedFrom: String?
+    private var startAt: (run: String, seconds: Double)?
     private var seeking = false
     private var plex: PlexPlay?
     private var plexReportedAt = Date.distantPast
@@ -89,6 +91,13 @@ final class Theater: ObservableObject {
     }
 
     var canSkip: Bool { room?.maySkip(model?.me) ?? false }
+
+    var mine: Bool {
+        guard let room, let me = model?.me else { return false }
+        return room.run.starter == me
+    }
+
+    var takesPlex: Bool { room.map { !$0.run.listen } ?? true }
 
     func name(of user: String) -> String {
         model?.openServer?.name(of: user) ?? "Someone"
@@ -264,7 +273,10 @@ final class Theater: ObservableObject {
             if stage == .loading || stage == .ready { stage = .problem(plex == nil ? Theater.cantPlay : "Plex couldn't play this title.") }
             return
         case .readyToPlay:
-            if stage == .loading { stage = .ready }
+            if stage == .loading {
+                stage = .ready
+                opening()
+            }
         default:
             return
         }
@@ -307,13 +319,147 @@ final class Theater: ObservableObject {
         Task { _ = try? await model.send("plex_report", report) }
     }
 
+    private func opening() {
+        guard mine, let room, let from = startAt, from.run == room.run.id, room.playback.at == nil, !room.playback.playing else { return }
+        startAt = nil
+        say(Playback(playing: true, position: from.seconds, at: nowMs))
+    }
+
     private func finished() {
         guard let room, endedRun != room.run.id, room.watches(model?.me) else { return }
         endedRun = room.run.id
-        if room.run.starter == model?.me {
+        if !mine {
+            send(queue: ["finished": ["run": room.run.id]])
+        } else if room.queue.isEmpty {
             say(Playback(playing: false, position: time, at: nowMs))
         } else {
-            send(queue: ["finished": ["run": room.run.id]])
+            advance()
+        }
+    }
+
+    private func plexWatch(id: String, library: String, item: String, title: String, starter: String) -> [String: Any] {
+        ["id": id, "media": ["provider": "plex", "library": library, "item": item, "title": QueuedWatch.plain(title)], "starter": starter, "started_at": Int64(nowMs)]
+    }
+
+    func play(plex library: String, item: String, title: String, from seconds: Double) async -> String? {
+        guard let model, let me = model.me, let server = model.openServer?.id, model.listening != nil else { return "Join a voice room first." }
+        let id = UUID().uuidString.lowercased()
+        do {
+            _ = try await model.send("set_media_watch", ["serverId": server, "watch": plexWatch(id: id, library: library, item: item, title: title, starter: me)])
+        } catch TvError.Refused(let message) {
+            return message
+        } catch {
+            return "That could not be started."
+        }
+        log.info("started \(id, privacy: .public) from Plex")
+        startAt = (id, max(0, seconds))
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            await model.refreshServer()
+            if room?.run.id == id { enter() }
+        }
+        return nil
+    }
+
+    func queue(plex library: String, item: String, title: String) -> String? {
+        guard let room, let me = model?.me else { return "Nothing is playing in this room." }
+        guard !room.run.listen else { return "Plex titles can't be added to Listen together yet." }
+        guard room.queue.count < QueuedWatch.most else { return "Up next is full." }
+        let plain = QueuedWatch.plain(title)
+        let change: [String: Any] = ["add": ["source": QueuedWatch.standIn, "title": plain, "media": ["provider": "plex", "library": library, "item": item, "title": plain]]]
+        if !room.watches(me) {
+            self.room?.participants.append(me)
+            send(input: "join")
+        }
+        if mine {
+            keep(change, by: me)
+        } else {
+            send(queue: change)
+        }
+        return nil
+    }
+
+    func remove(_ item: QueuedWatch) {
+        guard let me = model?.me, mine || item.by == me else { return }
+        let change: [String: Any] = ["remove": ["slot": item.slot]]
+        if mine {
+            keep(change, by: me)
+        } else {
+            send(queue: change)
+        }
+    }
+
+    func mayRemove(_ item: QueuedWatch) -> Bool {
+        mine || item.by == model?.me
+    }
+
+    func stopForEveryone() {
+        guard mine, let room, let model, let server = model.openServer?.id else { return }
+        let plex: Bool
+        if case .plex = room.run.source { plex = true } else { plex = false }
+        Task {
+            do {
+                if plex {
+                    _ = try await model.send("set_media_watch", ["serverId": server, "watch": NSNull()])
+                } else {
+                    _ = try await model.send("set_activity", ["serverId": server, "activity": NSNull()])
+                }
+                await model.refreshServer()
+            } catch {
+                log.error("could not stop: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    private func keep(_ change: [String: Any], by: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: change), let asked = Json.parse(String(decoding: data, as: UTF8.self)) else { return }
+        keep(asked, by: by)
+    }
+
+    private func keep(_ change: Json, by: String) {
+        guard mine, var room else { return }
+        let kept = room.keep(change, by: by)
+        self.room = room
+        log.info("kept \(change.kind, privacy: .public) from \(self.name(of: by), privacy: .public): \(String(describing: kept), privacy: .public)")
+        switch kept {
+        case .lineup: sendLineup()
+        case .advance: advance()
+        case .nothing: break
+        }
+    }
+
+    private func sendLineup() {
+        guard mine, let room else { return }
+        send(queue: room.lineupWire)
+    }
+
+    private func advance() {
+        guard mine, let room, let model, let me = model.me, let server = model.openServer?.id,
+              let next = room.queue.first, advancedFrom != room.run.id else { return }
+        advancedFrom = room.run.id
+        let id = UUID().uuidString.lowercased()
+        Task {
+            do {
+                if case .plex(let library, let item, let title) = next.source {
+                    _ = try await model.send("set_media_watch", ["serverId": server, "watch": plexWatch(id: id, library: library, item: item, title: title, starter: me)])
+                } else {
+                    var activity: [String: Any] = ["id": id, "kind": ["watch": ["source": next.sourceWire]], "starter": me, "started_at": Int64(nowMs)]
+                    if room.run.listen { activity["more"] = "listen" }
+                    _ = try await model.send("set_activity", ["serverId": server, "activity": activity])
+                }
+            } catch {
+                advancedFrom = nil
+                log.error("could not play the next one: \(String(describing: error), privacy: .public)")
+                return
+            }
+            await model.refreshServer()
+            guard var carried = self.room, carried.run.id == id else { return }
+            let started = nowMs
+            carried.playback = Playback(playing: true, position: 0, at: started)
+            self.room = carried
+            send(input: carried.syncWire(now: started))
+            sendLineup()
+            sync()
         }
     }
 
@@ -338,7 +484,11 @@ final class Theater: ObservableObject {
 
     func skip() {
         guard let room, canSkip else { return }
-        send(queue: ["skip": ["run": room.run.id]])
+        if mine {
+            advance()
+        } else {
+            send(queue: ["skip": ["run": room.run.id]])
+        }
     }
 
     func pick(audio id: UInt64) {
@@ -400,7 +550,19 @@ final class Theater: ObservableObject {
         let result = room.hear(input, by: by, seq: heard["seq"]?.number)
         self.room = room
         log.info("heard \(input.kind, privacy: .public) from \(self.name(of: by), privacy: .public): \(String(describing: result), privacy: .public), playing \(room.playback.playing) at \(room.playback.position)")
-        if result == .playback { sync() }
+        switch result {
+        case .playback:
+            sync()
+        case .people:
+            if mine, input.text == "join" {
+                send(input: room.syncWire(now: nowMs))
+                if !room.queue.isEmpty { sendLineup() }
+            }
+        case .asked(let change):
+            keep(change, by: by)
+        case .ignored, .lineup:
+            break
+        }
     }
 
     func plexLinked() {

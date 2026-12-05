@@ -31,6 +31,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSApplicationQueriesSchemes: [youtube]
         NSLocalNetworkUsageDescription: Commy connects straight to friends on the same network when it can.
+        NSMicrophoneUsageDescription: Commy uses your iPhone as a microphone so people in a voice room can hear you.
         UILaunchScreen: {}
     settings:
       base:

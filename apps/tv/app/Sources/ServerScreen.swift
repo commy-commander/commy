@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 struct ServerScreen: View {
@@ -133,7 +134,7 @@ struct MessagesPane: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(model.messages) { message in
-                            MessageRow(message: message).id(message.id)
+                            MessageRow(message: message, me: model.me).id(message.id)
                         }
                     }
                     .padding(.top, 12)
@@ -167,6 +168,7 @@ struct MessagesPane: View {
 
 struct MessageRow: View {
     let message: MessageInfo
+    var me: String?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -182,11 +184,11 @@ struct MessageRow: View {
                 }
                 switch message.body {
                 case .text(let text):
-                    Text(text).font(.system(size: 34)).foregroundStyle(Tone.text)
+                    RichText(content: text)
                 case .sealed:
                     Text("This message can't be opened on this Apple TV.").font(.system(size: 30)).foregroundStyle(Tone.muted)
-                case .sticker(let name):
-                    Label(name.isEmpty ? "Sticker" : "Sticker: \(name)", systemImage: "face.smiling").font(.system(size: 30)).foregroundStyle(Tone.muted)
+                case .sticker(let sticker):
+                    StickerView(sticker: sticker)
                 case .picture(let url):
                     AsyncImage(url: url, transaction: Transaction(animation: nil)) { phase in
                         if let image = phase.image {
@@ -197,6 +199,9 @@ struct MessageRow: View {
                             Label("GIF", systemImage: "photo").font(.system(size: 30)).foregroundStyle(Tone.muted)
                         }
                     }
+                }
+                if let reactions = message.reactions, !reactions.isEmpty {
+                    ReactionRow(reactions: reactions, me: me)
                 }
             }
         }
@@ -211,12 +216,13 @@ struct MessageRow: View {
 struct RoomScreen: View {
     @EnvironmentObject var model: TvModel
     @ObservedObject var theater: Theater
+    @State private var plex = false
 
     var body: some View {
         Group {
             if let server = model.openServer, let channel = server.channels.first(where: { $0.id == model.room }) {
                 HStack(alignment: .top, spacing: 56) {
-                    RoomMain(server: server, channel: channel)
+                    RoomMain(server: server, channel: channel) { plex = true }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     RoomPeople(server: server, channel: channel, talking: theater.talking)
                         .frame(width: 480)
@@ -228,6 +234,12 @@ struct RoomScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Tone.night.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $plex) {
+            PlexScreen(library: model.plex, theater: theater)
+        }
+        .continuityDevicePicker(isPresented: $model.pickingMic) { device in
+            Task { await model.micPicked(device != nil) }
+        }
     }
 }
 
@@ -235,6 +247,7 @@ struct RoomMain: View {
     @EnvironmentObject var model: TvModel
     let server: ServerInfo
     let channel: ChannelInfo
+    let openPlex: () -> Void
 
     private var here: Bool { model.listening?.id == channel.id }
     private var run: WatchRun? { WatchRun(activity: channel.activity, media: channel.media_watch) }
@@ -248,7 +261,7 @@ struct RoomMain: View {
             }
             let streams = server.screens(in: channel) + server.cameras(in: channel)
             if run == nil && streams.isEmpty {
-                Text("Nothing is on in this room right now. When someone starts Watch together or shares a screen, it shows up here.")
+                Text("Nothing is on in this room right now. Start something from Plex below, or wait for someone to start Watch together or share a screen.")
                     .font(.system(size: 30)).foregroundStyle(Tone.muted).frame(maxWidth: 820, alignment: .leading).padding(.top, 44)
             } else {
                 Text("On in this room").font(.system(size: 32, weight: .semibold)).foregroundStyle(Tone.muted).padding(.top, 44)
@@ -292,21 +305,57 @@ struct RoomMain: View {
             if here {
                 HStack(spacing: 16) {
                     Circle().fill(Tone.live).frame(width: 16, height: 16)
-                    Text("You're listening. Your mic is off.").font(.system(size: 30)).foregroundStyle(Tone.text)
+                    Text(micWords).font(.system(size: 30)).foregroundStyle(Tone.text)
                 }
             }
-            if let problem = model.voiceProblem {
+            if let problem = model.micProblem ?? model.voiceProblem {
                 Text(problem).font(.system(size: 28)).foregroundStyle(Tone.muted).padding(.top, 8)
             }
-            Button {
-                Task { here ? await model.stopListening() : await model.listen(to: channel) }
-            } label: {
-                Label(here ? "Leave" : "Listen", systemImage: here ? "rectangle.portrait.and.arrow.right" : "headphones")
+            HStack(spacing: 24) {
+                Button {
+                    Task { here ? await model.stopListening() : await model.listen(to: channel) }
+                } label: {
+                    Label(here ? "Leave" : "Listen", systemImage: here ? "rectangle.portrait.and.arrow.right" : "headphones")
+                }
+                if run?.listen != true {
+                    Button {
+                        Task {
+                            if !here { await model.listen(to: channel) }
+                            if model.listening?.id == channel.id { openPlex() }
+                        }
+                    } label: {
+                        Label(run == nil ? "Watch from Plex" : "Add from Plex", systemImage: "film")
+                    }
+                }
+                if here {
+                    Button {
+                        Task {
+                            if model.mic == nil {
+                                await model.wantMic()
+                            } else {
+                                await model.setMuted(!model.muted)
+                            }
+                        }
+                    } label: {
+                        if model.mic == nil {
+                            Label("Talk with iPhone", systemImage: "iphone")
+                        } else {
+                            Label(model.muted ? "Unmute" : "Mute", systemImage: model.muted ? "mic.slash.fill" : "mic.fill")
+                        }
+                    }
+                }
             }
             .buttonStyle(KeyStyle())
             .padding(.top, 24)
             .frame(height: 124, alignment: .bottom)
         }
+    }
+}
+
+extension RoomMain {
+    var micWords: String {
+        guard let mic = model.mic else { return "You're listening. Your mic is off." }
+        return model.muted ? "You're muted. \(mic) is your mic." : "People can hear you through \(mic)."
     }
 }
 

@@ -59,4 +59,15 @@ enum Json: Decodable, Equatable {
         if case .list(let values) = self { return values }
         return []
     }
+
+    var plain: Any {
+        switch self {
+        case .null: return NSNull()
+        case .bool(let value): return value
+        case .number(let value): return value == value.rounded() && abs(value) < 9e15 ? Int64(value) : value
+        case .string(let value): return value
+        case .list(let values): return values.map(\.plain)
+        case .object(let fields): return fields.mapValues(\.plain)
+        }
+    }
 }

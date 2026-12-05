@@ -8,6 +8,7 @@ struct CommyTVApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .environmentObject(model.expressions)
                 .task {
                     Presses.watch { model.noteActivity() }
                     await model.start()

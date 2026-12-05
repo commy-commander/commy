@@ -101,6 +101,15 @@
   profile details (everyone, friends and the servers you share, or friends
   only); your name and avatar always show. Friend requests can carry a short
   note so the other person knows who is asking.
+- **Apple TV.** Commy for Apple TV puts a voice room on the big screen. Sign
+  in with a code from your phone, read and write in channels with custom
+  emoji, stickers and reactions shown, listen in voice rooms, watch screen
+  shares and cameras full screen, and join Watch together or Listen together
+  in a theater view with the remote. Pick from your Plex libraries on the TV
+  to start a Watch together or add to Up next; a Plex sign-in from your other
+  devices carries over, or scan a code with your phone. To talk, use a nearby
+  iPhone as the TV's microphone through Continuity Camera; the TV keeps your
+  place in the room. YouTube videos do not play inside the app on Apple TV.
 
 Windows is the primary platform today. macOS and Linux builds are published
 with each release; a few features, such as the game overlay and notification

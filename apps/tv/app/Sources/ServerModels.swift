@@ -119,10 +119,17 @@ struct MessageInfo: Decodable, Identifiable, Equatable {
     let created_at: String
     let edited: Bool
     let sealed: Bool
+    let reactions: [Reaction]?
+
+    struct Reaction: Decodable, Equatable {
+        let emoji: String
+        let count: Int
+        let users: [String]
+    }
 
     enum Body: Equatable {
         case text(String)
-        case sticker(String)
+        case sticker(ExpressionText.Token)
         case picture(URL)
         case sealed
     }
@@ -130,10 +137,7 @@ struct MessageInfo: Decodable, Identifiable, Equatable {
     var body: Body {
         if sealed { return .sealed }
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("<sticker:"), trimmed.hasSuffix(">"), !trimmed.contains(" ") {
-            let name = trimmed.dropFirst("<sticker:".count).split(separator: ":").first.map(String.init) ?? ""
-            return .sticker(name.replacingOccurrences(of: "_", with: " "))
-        }
+        if let sticker = ExpressionText.sticker(in: trimmed) { return .sticker(sticker) }
         if !trimmed.contains(where: \.isWhitespace), let url = URL(string: trimmed), url.scheme == "https", let host = url.host?.lowercased() {
             let picture = ["gif", "webp", "png", "jpg", "jpeg"].contains(url.pathExtension.lowercased())
             if picture || host == "klipy.com" || host.hasSuffix(".klipy.com") { return .picture(url) }

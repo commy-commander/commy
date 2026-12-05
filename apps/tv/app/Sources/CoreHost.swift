@@ -104,7 +104,18 @@ final class CoreHost: TvHost, @unchecked Sendable {
 
     func startVoice() async throws -> Bool {
         speakers.start()
-        return false
+        return speakers.micOn
+    }
+
+    var micName: String? { speakers.micName }
+
+    func startMic(send: @escaping @Sendable ([Int16]) -> Void, lost: @escaping @Sendable () -> Void) async -> Bool {
+        speakers.micLost = lost
+        return await speakers.startMic(send)
+    }
+
+    func stopMic() {
+        speakers.stopMic()
     }
 
     func stopVoice() {

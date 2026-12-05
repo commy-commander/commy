@@ -38,7 +38,15 @@ struct TheaterScreen: View {
         case skip
         case upNext
         case more
+        case plex
         case close
+    }
+
+    enum PlexUse: Identifiable {
+        case browse
+        case connect
+
+        var id: Self { self }
     }
 
     enum Tracks: Identifiable {
@@ -55,6 +63,8 @@ struct TheaterScreen: View {
     @State private var upNext = false
     @State private var more = false
     @State private var tracks: Tracks?
+    @State private var plex: PlexUse?
+    @State private var removing: QueuedWatch?
     @FocusState private var focus: Key?
 
     private var listening: Bool { theater.room?.run.listen ?? false }
@@ -96,10 +106,23 @@ struct TheaterScreen: View {
             focus = now ? (theater.canControl ? .play : .upNext) : .wake
         }
         .onChange(of: upNext) { _, now in
-            focus = now ? .close : .upNext
+            focus = now ? (theater.takesPlex ? .plex : .close) : .upNext
         }
         .confirmationDialog("More", isPresented: $more, titleVisibility: .hidden) { moreKeys }
         .confirmationDialog(tracks == .audio ? "Audio" : "Subtitles", isPresented: Binding(get: { tracks != nil }, set: { if !$0 { tracks = nil } })) { trackKeys }
+        .confirmationDialog(removing?.label(listen: listening) ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            if let item = removing {
+                Button("Remove from Up next", role: .destructive) { theater.remove(item) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(item: $plex) { use in
+            if let model = theater.model {
+                PlexScreen(library: model.plex, theater: theater, connectOnly: use == .connect)
+                    .environmentObject(model)
+                    .environmentObject(model.expressions)
+            }
+        }
         .onDisappear { theater.close() }
     }
 
@@ -144,7 +167,18 @@ struct TheaterScreen: View {
         case .problem(let words):
             note(title: "This one can't play here", words: words)
         case .plexSignIn:
-            note(title: "Plex isn't connected yet", words: "Connect Plex in Commy on your phone or computer. It carries over to this Apple TV on its own.")
+            VStack(spacing: 28) {
+                note(title: "Plex isn't connected yet", words: "This one plays from Plex. Connect Plex once and it works on this Apple TV from then on.")
+                    .padding(.bottom, -180)
+                Button {
+                    plex = .connect
+                } label: {
+                    Label("Connect Plex", systemImage: "qrcode")
+                }
+                .buttonStyle(KeyStyle())
+                .focused($focus, equals: .plex)
+            }
+            .padding(.bottom, 180)
         case .youtube(let video):
             VStack(spacing: 28) {
                 note(title: "This one plays on YouTube", words: "Apple TV can't show YouTube videos inside Commy. You still hear everyone, and the picture comes back with the next video.")
@@ -328,7 +362,9 @@ struct TheaterScreen: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(room.queue) { item in
-                                Button {} label: {
+                                Button {
+                                    if theater.mayRemove(item) { removing = item }
+                                } label: {
                                     queueRow(title: item.label(listen: room.run.listen), detail: "Added by \(theater.name(of: item.by))", lit: false)
                                 }
                                 .buttonStyle(RowStyle())
@@ -336,18 +372,28 @@ struct TheaterScreen: View {
                         }
                     }
                     if room.queue.isEmpty {
-                        Text("Nothing is lined up. Add more from Commy on a phone or computer.")
+                        Text(theater.takesPlex ? "Nothing is lined up yet." : "Nothing is lined up. Add more from Commy on a phone or computer.")
                             .font(.system(size: 28)).foregroundStyle(Tone.muted).padding(14)
                     }
                 }
                 Spacer(minLength: 0)
-                Button {
-                    upNext = false
-                } label: {
-                    Label("Close", systemImage: "xmark")
+                HStack(spacing: 20) {
+                    if theater.takesPlex {
+                        Button {
+                            plex = .browse
+                        } label: {
+                            Label("Add from Plex", systemImage: "plus")
+                        }
+                        .focused($focus, equals: .plex)
+                    }
+                    Button {
+                        upNext = false
+                    } label: {
+                        Label("Close", systemImage: "xmark")
+                    }
+                    .focused($focus, equals: .close)
                 }
                 .buttonStyle(KeyStyle())
-                .focused($focus, equals: .close)
                 .padding(.horizontal, 14)
             }
             .padding(.horizontal, 34)
@@ -381,6 +427,10 @@ struct TheaterScreen: View {
         }
         if !theater.subtitles.isEmpty { Button("Subtitles") { later(.subtitles) } }
         if theater.audio.count > 1 { Button("Audio") { later(.audio) } }
+        if let model = theater.model, model.mic != nil {
+            Button(model.muted ? "Unmute my mic" : "Mute my mic") { Task { await model.setMuted(!model.muted) } }
+        }
+        if theater.mine { Button("Stop for everyone", role: .destructive) { theater.stopForEveryone() } }
         Button("Back to the room") { theater.open = false }
         Button("Cancel", role: .cancel) {}
     }

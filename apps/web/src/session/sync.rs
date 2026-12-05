@@ -716,7 +716,7 @@ impl Session {
                 let change = live.book.fold(Record::parse(plain));
                 let settled = live.account_live;
                 drop(guard);
-                if settled || matches!(change, Change::Partner(..) | Change::Relations(_)) {
+                if settled || change.counts_while_catching_up() {
                     self.on_account_change(change);
                 }
                 return;

@@ -1,6 +1,46 @@
 import AVFoundation
 import os
 
+final class MicFramer: @unchecked Sendable {
+    static let frame = 480
+
+    private let converter: AVAudioConverter
+    private let made: AVAudioFormat
+    private let send: @Sendable ([Int16]) -> Void
+    private var pending: [Int16] = []
+
+    init?(from: AVAudioFormat, send: @escaping @Sendable ([Int16]) -> Void) {
+        guard from.sampleRate > 0, from.channelCount > 0,
+              let made = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Speakers.rate, channels: 1, interleaved: true),
+              let converter = AVAudioConverter(from: from, to: made) else { return nil }
+        self.converter = converter
+        self.made = made
+        self.send = send
+    }
+
+    func take(_ buffer: AVAudioPCMBuffer) {
+        let room = AVAudioFrameCount(Double(buffer.frameLength) * made.sampleRate / buffer.format.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: made, frameCapacity: room) else { return }
+        var given = false
+        var problem: NSError?
+        let status = converter.convert(to: out, error: &problem) { _, state in
+            if given {
+                state.pointee = .noDataNow
+                return nil
+            }
+            given = true
+            state.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, let samples = out.int16ChannelData?[0] else { return }
+        pending.append(contentsOf: UnsafeBufferPointer(start: samples, count: Int(out.frameLength)))
+        while pending.count >= MicFramer.frame {
+            send(Array(pending.prefix(MicFramer.frame)))
+            pending.removeFirst(MicFramer.frame)
+        }
+    }
+}
+
 final class Speakers: @unchecked Sendable {
     static let rate = 48_000.0
     static let startAfter = 2_880
@@ -46,8 +86,112 @@ final class Speakers: @unchecked Sendable {
     private let queues = OSAllocatedUnfairLock<[String: Queue]>(initialState: [:])
     private let nodesLock = NSLock()
     private var nodes: [String: AVAudioSourceNode] = [:]
+    private let micLock = NSLock()
+    private let micQueue = DispatchQueue(label: "chat.commy.tv.mic")
+    private var micSend: (@Sendable ([Int16]) -> Void)?
+    private var changes: NSObjectProtocol?
+    var micLost: (@Sendable () -> Void)?
+
+    var micOn: Bool { micLock.withLock { micSend != nil } }
+
+    var micName: String? {
+        AVAudioSession.sharedInstance().currentRoute.inputs.first?.portName
+    }
+
+    func startMic(_ send: @escaping @Sendable ([Int16]) -> Void) async -> Bool {
+        await withCheckedContinuation { answer in
+            micQueue.async { answer.resume(returning: self.beginMic(send)) }
+        }
+    }
+
+    private func beginMic(_ send: @escaping @Sendable ([Int16]) -> Void) -> Bool {
+        micLock.withLock { micSend = send }
+        if changes == nil {
+            changes = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                micQueue.async { self.engineChanged() }
+            }
+        }
+        if openMic() { return true }
+        endMic()
+        return false
+    }
+
+    private func hasInput(_ session: AVAudioSession) -> Bool {
+        session.isInputAvailable && !session.currentRoute.inputs.isEmpty && session.inputNumberOfChannels > 0 && session.sampleRate > 0
+    }
+
+    private func openMic() -> Bool {
+        guard let send = micLock.withLock({ micSend }) else { return false }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [])
+            try session.setActive(true)
+            guard hasInput(session) else {
+                log.error("no microphone to use")
+                return false
+            }
+            engine.stop()
+            let input = engine.inputNode
+            let raw = input.inputFormat(forBus: 0)
+            guard raw.sampleRate > 0, raw.channelCount > 0 else {
+                log.error("the microphone has no sound format")
+                return false
+            }
+            input.removeTap(onBus: 0)
+            try input.setVoiceProcessingEnabled(true)
+            let heard = input.outputFormat(forBus: 0)
+            guard let framer = MicFramer(from: heard, send: send) else {
+                log.error("the microphone gives no sound format")
+                return false
+            }
+            input.installTap(onBus: 0, bufferSize: 1024, format: heard) { buffer, _ in framer.take(buffer) }
+            _ = engine.mainMixerNode
+            engine.prepare()
+            try engine.start()
+            log.info("mic on, \(heard.sampleRate, privacy: .public) Hz, \(heard.channelCount, privacy: .public) channels")
+            return true
+        } catch {
+            log.error("mic failed \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    func stopMic() {
+        micQueue.async { self.endMic() }
+    }
+
+    private func endMic() {
+        let was = micLock.withLock {
+            defer { micSend = nil }
+            return micSend != nil
+        }
+        guard was else { return }
+        engine.stop()
+        if hasInput(AVAudioSession.sharedInstance()) {
+            engine.inputNode.removeTap(onBus: 0)
+            try? engine.inputNode.setVoiceProcessingEnabled(false)
+        }
+        log.info("mic off")
+        start()
+    }
+
+    private func engineChanged() {
+        guard micOn else {
+            if !nodesLock.withLock({ nodes.isEmpty }) { start() }
+            return
+        }
+        if openMic() { return }
+        log.info("the microphone went away")
+        endMic()
+        micLost?()
+    }
 
     func start() {
+        guard !micOn else {
+            if !engine.isRunning { try? engine.start() }
+            return
+        }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         try? session.setActive(true)
@@ -69,6 +213,7 @@ final class Speakers: @unchecked Sendable {
         }
         for node in gone { engine.detach(node) }
         queues.withLockUnchecked { $0.removeAll() }
+        if micOn { return }
         engine.stop()
     }
 

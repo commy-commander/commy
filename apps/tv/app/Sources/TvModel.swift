@@ -1,3 +1,5 @@
+import AVFoundation
+import AVKit
 import Foundation
 import SwiftUI
 
@@ -31,10 +33,16 @@ final class TvModel: ObservableObject {
     @Published var myName: String?
     @Published var live: [LiveItem] = []
     @Published var room: String?
+    @Published private(set) var mic: String?
+    @Published private(set) var muted = true
+    @Published var pickingMic = false
+    @Published var micProblem: String?
     private var atHome = true
     var pendingChannel: String?
 
     let theater = Theater()
+    let plex = PlexLibrary()
+    let expressions = Expressions()
 
     let server: URL
     private var host: CoreHost!
@@ -61,6 +69,8 @@ final class TvModel: ObservableObject {
         }
         core = TvClient(host: host, origin: server.absoluteString, relays: nil)
         theater.model = self
+        plex.model = self
+        expressions.model = self
     }
 
     var listeningNow: ChannelInfo? {
@@ -124,7 +134,7 @@ final class TvModel: ObservableObject {
         guard let server = openServer else { return }
         voiceProblem = nil
         do {
-            _ = try await send("set_muted", ["muted": true])
+            _ = try await send("set_muted", ["muted": mic == nil || muted])
             _ = try await send("set_voice_channel", ["serverId": server.id, "channelId": channel.id])
             listening = channel
             noteActivity()
@@ -159,6 +169,70 @@ final class TvModel: ObservableObject {
             watchProblem = nil
         }
         _ = try? await send(watch.feed.stopCommand, ["userId": watch.user])
+    }
+
+    var micPickerWorks: Bool { AVContinuityDevicePickerViewController.isSupported }
+
+    func wantMic() async {
+        micProblem = nil
+        guard await withCheckedContinuation({ answer in AVAudioApplication.requestRecordPermission { answer.resume(returning: $0) } }) else {
+            micProblem = "Commy isn't allowed to use a microphone. Allow it in Settings on this Apple TV."
+            return
+        }
+        if AVAudioSession.sharedInstance().isInputAvailable, await startMic() { return }
+        if micPickerWorks {
+            pickingMic = true
+        } else {
+            micProblem = "This Apple TV can't use an iPhone as a microphone."
+        }
+    }
+
+    func micPicked(_ connected: Bool) async {
+        guard connected else {
+            micProblem = "No iPhone was connected."
+            return
+        }
+        for _ in 0..<5 {
+            try? await Task.sleep(for: .milliseconds(800))
+            if await startMic() { return }
+        }
+        micProblem = "The iPhone's microphone could not be started."
+    }
+
+    private func startMic() async -> Bool {
+        let core = core!
+        let on = await host.startMic(send: { core.voiceFrame(pcm: $0) }, lost: { [weak self] in
+            Task { @MainActor in await self?.micWentAway() }
+        })
+        guard on, listening != nil else {
+            if on { host.stopMic() }
+            return false
+        }
+        mic = host.micName ?? "iPhone"
+        micProblem = nil
+        await setMuted(false)
+        return true
+    }
+
+    private func micWentAway() async {
+        guard mic != nil else { return }
+        mic = nil
+        micProblem = "The iPhone's microphone disconnected. Your mic is off."
+        await setMuted(true)
+    }
+
+    private func dropMic() {
+        micProblem = nil
+        guard mic != nil else { return }
+        host.stopMic()
+        mic = nil
+        muted = true
+    }
+
+    func setMuted(_ now: Bool) async {
+        muted = now || mic == nil
+        noteActivity()
+        _ = try? await send("set_muted", ["muted": muted])
     }
 
     func noteActivity() {
@@ -197,6 +271,7 @@ final class TvModel: ObservableObject {
         guard let server = openServer, listening != nil else { return }
         listening = nil
         theater.reconcile(nil)
+        dropMic()
         _ = try? await send("set_voice_channel", ["serverId": server.id])
     }
 
@@ -289,6 +364,7 @@ final class TvModel: ObservableObject {
         }
         listening = nil
         theater.reconcile(nil)
+        dropMic()
         voiceProblem = nil
         room = nil
         atHome = true
@@ -298,7 +374,7 @@ final class TvModel: ObservableObject {
         refreshLiveSoon()
     }
 
-    private func refreshServer() async {
+    func refreshServer() async {
         guard let id = openServer?.id else { return }
         guard let fresh: ServerInfo = try? await fetch("get_server", ["serverId": id]), openServer?.id == id else { return }
         openServer = fresh
@@ -379,9 +455,11 @@ final class TvModel: ObservableObject {
             theater.heardSpeaking(payload)
         case "plex-link-changed":
             theater.plexLinked()
+            plex.linkChanged(payload == "true")
         case "voice-elsewhere":
             listening = nil
             theater.reconcile(nil)
+            dropMic()
             voiceProblem = "You joined voice on another device."
         default:
             break

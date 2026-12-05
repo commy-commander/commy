@@ -130,6 +130,12 @@ pub enum Change {
     PlexLink(Option<String>, i64),
 }
 
+impl Change {
+    pub fn counts_while_catching_up(&self) -> bool {
+        matches!(self, Change::Partner(..) | Change::Relations(_) | Change::PlexLink(..))
+    }
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Plan {
     pub follow: Vec<(Lane, StreamKeys, u64, Option<String>)>,
@@ -716,6 +722,9 @@ mod tests {
         assert_eq!(Record::parse(br#"{"k":"plex_link","token":"tok","at":11}"#), Record::PlexLink { token: Some("tok".into()), at: 11 });
         assert_eq!(Record::parse(&plex_link_record(None, 12)), Record::PlexLink { token: None, at: 12 });
         assert_eq!(Book::default().fold(Record::parse(&plex_link_record(Some(""), 13))), Change::PlexLink(None, 13));
+        assert!(Change::PlexLink(Some("tok".into()), 11).counts_while_catching_up(), "a device that signs in later still gets the Plex sign-in made before it");
+        assert!(!Change::Servers.counts_while_catching_up());
+        assert!(!Change::Saved.counts_while_catching_up());
         assert_eq!(Record::parse(br#"{"k":"dm_partner","at":1}"#), Record::Unknown);
         let friend = commy_core::UserProfile::new("friend");
         let older_build = serde_json::json!({ "k": "dm_partner", "profile": friend, "at": 3 }).to_string();

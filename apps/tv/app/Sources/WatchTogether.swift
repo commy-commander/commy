@@ -105,22 +105,47 @@ struct Playback: Equatable {
 }
 
 struct QueuedWatch: Equatable, Identifiable {
+    static let most = 50
+    static let titleMost = 120
+    static var standIn: [String: Any] { ["link": ["url": ""]] }
+
     let slot: Int
     let source: WatchSource
     let title: String
     let by: String
+    private let rawSource: Json?
+    private let rawMedia: Json?
 
     var id: Int { slot }
 
     func label(listen: Bool) -> String { title.isEmpty ? source.title(listen: listen) : WatchSource.tidy(title) }
 
+    var sourceWire: Any { rawSource?.plain ?? QueuedWatch.standIn }
+
+    var wire: [String: Any] {
+        var item: [String: Any] = ["slot": slot, "source": rawMedia == nil ? (rawSource?.plain ?? QueuedWatch.standIn) : QueuedWatch.standIn, "title": title, "by": by]
+        if let rawMedia { item["media"] = rawMedia.plain }
+        return item
+    }
+
+    static func plain(_ title: String) -> String {
+        let clean = String(title.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : Character($0) })
+        return String(clean.trimmingCharacters(in: .whitespaces).prefix(titleMost))
+    }
+
     init?(wire: Json) {
-        guard let slot = wire["slot"]?.number, slot >= 0, let by = wire["by"]?.text, !by.isEmpty,
-              let source = WatchSource(wire: wire["source"], media: wire["media"]) else { return nil }
-        self.slot = Int(slot)
+        guard let slot = wire["slot"]?.number, slot >= 0, let by = wire["by"]?.text, !by.isEmpty else { return nil }
+        self.init(slot: Int(slot), by: by, asked: wire)
+    }
+
+    init?(slot: Int, by: String, asked: Json) {
+        guard let source = WatchSource(wire: asked["source"], media: asked["media"]) else { return nil }
+        self.slot = slot
         self.source = source
-        self.title = wire["title"]?.text ?? ""
+        self.title = QueuedWatch.plain(asked["title"]?.text ?? "")
         self.by = by
+        rawSource = asked["source"]
+        rawMedia = asked["media"]
     }
 }
 
@@ -130,6 +155,13 @@ struct WatchRoom: Equatable {
         case people
         case playback
         case lineup
+        case asked(Json)
+    }
+
+    enum Kept: Equatable {
+        case nothing
+        case lineup
+        case advance
     }
 
     let run: WatchRun
@@ -137,6 +169,7 @@ struct WatchRoom: Equatable {
     var playback = Playback()
     var queue: [QueuedWatch] = []
     var playingBy: String?
+    private var nextSlot = 1
     private var seqs: [String: Double] = [:]
 
     init(run: WatchRun) {
@@ -162,7 +195,48 @@ struct WatchRoom: Equatable {
         room.participants = [next.starter] + participants.filter { $0 != next.starter }
         room.queue = Array(queue.dropFirst())
         room.playingBy = queue.first?.by
+        room.nextSlot = nextSlot
         return room
+    }
+
+    var lineupWire: [String: Any] {
+        ["lineup": ["items": queue.prefix(QueuedWatch.most).map(\.wire)]]
+    }
+
+    func syncWire(now: Double) -> [String: Any] {
+        ["sync": [
+            "participants": participants.filter { $0 != run.starter },
+            "players": [String](),
+            "board": [Int](repeating: 0, count: 9),
+            "playing": playback.playing,
+            "position": playback.position,
+            "at": Int64(playback.at ?? now),
+        ] as [String: Any]]
+    }
+
+    mutating func keep(_ change: Json, by: String) -> Kept {
+        if let add = change["add"] {
+            guard participants.contains(by), queue.count < QueuedWatch.most, let item = QueuedWatch(slot: nextSlot, by: by, asked: add) else { return .nothing }
+            if case .plex(_, _, let title) = item.source, run.listen || title.isEmpty { return .nothing }
+            if case .file = item.source { return .nothing }
+            nextSlot += 1
+            queue.append(item)
+            return .lineup
+        }
+        if let slot = change["remove"]?["slot"]?.number {
+            guard let at = queue.firstIndex(where: { Double($0.slot) == slot }), by == queue[at].by || by == run.starter else { return .nothing }
+            queue.remove(at: at)
+            return .lineup
+        }
+        if let skip = change["skip"] {
+            guard skip["run"]?.text == run.id, by == run.starter || by == playingBy, !queue.isEmpty else { return .nothing }
+            return .advance
+        }
+        if let done = change["finished"] {
+            guard done["run"]?.text == run.id, participants.contains(by), !queue.isEmpty else { return .nothing }
+            return .advance
+        }
+        return .nothing
     }
 
     private mutating func stale(_ by: String, _ seq: Double?) -> Bool {
@@ -175,8 +249,10 @@ struct WatchRoom: Equatable {
     mutating func hear(_ input: Json, by: String, seq: Double?) -> Heard {
         if stale(by, seq) { return .ignored }
         if let change = input["queue"] {
-            guard by == run.starter, let lineup = change["lineup"] else { return .ignored }
+            guard let lineup = change["lineup"] else { return .asked(change) }
+            guard by == run.starter else { return .ignored }
             queue = lineup["items"]?.items.compactMap(QueuedWatch.init(wire:)) ?? []
+            nextSlot = max(nextSlot, (queue.map(\.slot).max() ?? 0) + 1)
             return .lineup
         }
         if input.text == "join" {
