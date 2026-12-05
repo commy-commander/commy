@@ -2,6 +2,7 @@ const FILE_BACKUP_TOUR = {
   smallServerMembers: 10,
   snoozeMs: 7 * 24 * 60 * 60 * 1000,
   newAccountMs: 24 * 60 * 60 * 1000,
+  newServerMs: 24 * 60 * 60 * 1000,
   storageKey: "commy.fileBackupTour",
   prefKey: "tips.fileBackupTour",
   guidePage: "fileBackup",
@@ -58,6 +59,20 @@ function stillSnoozed(snoozed, now) {
   return Object.fromEntries(Object.entries(snoozed).filter(([, until]) => Number(until) > now));
 }
 
+function snoozeFileBackupTour(memory, serverId, until, now) {
+  const snoozed = stillSnoozed(memory.snoozed, now);
+  if (serverId) snoozed[serverId] = Math.max(Number(snoozed[serverId]) || 0, until);
+  return { never: memory.never, snoozed };
+}
+
+function fileBackupTourShown(memory, serverId, now) {
+  return snoozeFileBackupTour(memory, serverId, now + FILE_BACKUP_TOUR.snoozeMs, now);
+}
+
+function fileBackupTourNewServer(memory, serverId, now) {
+  return snoozeFileBackupTour(memory, serverId, now + FILE_BACKUP_TOUR.newServerMs, now);
+}
+
 function afterFileBackupTour(memory, serverId, { neverAgain, now, reopened }) {
   const snoozed = stillSnoozed(memory.snoozed, now);
   if (!reopened && serverId) snoozed[serverId] = now + FILE_BACKUP_TOUR.snoozeMs;
@@ -90,6 +105,8 @@ if (typeof module !== "undefined" && module.exports) {
     fileBackupTourMemory,
     saveFileBackupTourMemory,
     fileBackupTourDue,
+    fileBackupTourShown,
+    fileBackupTourNewServer,
     afterFileBackupTour,
     fileBackupTourPrefChange,
     fileBackupTourFromPrefs,

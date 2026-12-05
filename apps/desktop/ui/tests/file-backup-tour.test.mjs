@@ -11,7 +11,7 @@ const { helpUrl } = require("../scripts/move-guide.js");
 const en = require("../scripts/locales/en.js");
 const {
   FILE_BACKUP_TOUR, FILE_BACKUP_TOUR_STEPS, humanMemberCount, isSmallServer, brandNewAccount, fileBackupTourMemory, saveFileBackupTourMemory,
-  fileBackupTourDue, afterFileBackupTour, fileBackupTourPrefChange, fileBackupTourFromPrefs, fileBackupTourStep,
+  fileBackupTourDue, fileBackupTourShown, fileBackupTourNewServer, afterFileBackupTour, fileBackupTourPrefChange, fileBackupTourFromPrefs, fileBackupTourStep,
 } = tour;
 
 const ui = join(import.meta.dirname, "..");
@@ -139,4 +139,19 @@ test("a server made or joined this session waits for the next sign-in", () => {
   assert.ok(joined.indexOf("holdFileBackupTour(summary.id)") < joined.indexOf("selectServer(summary.id)"));
   const offer = app.slice(app.indexOf("function offerFileBackupTour"));
   assert.ok(offer.indexOf("brandNewAccount(account.user") < offer.indexOf("openFileBackupTour("));
+});
+
+test("showing it counts as seen, so it waits a week even if the app closes while it is open", () => {
+  const shown = fileBackupTourShown(fresh, "s1", NOW);
+  assert.equal(fileBackupTourDue(server(), shown, NOW + DAY), false);
+  assert.equal(fileBackupTourDue(server(), shown, NOW + FILE_BACKUP_TOUR.snoozeMs + 1), true);
+  assert.equal(fileBackupTourDue(server({ id: "s2" }), shown, NOW), true);
+});
+
+test("a server made or joined here waits a day before it can show, and never shortens a longer wait", () => {
+  const held = fileBackupTourNewServer(fresh, "s1", NOW);
+  assert.equal(fileBackupTourDue(server(), held, NOW + DAY - 1000), false);
+  assert.equal(fileBackupTourDue(server(), held, NOW + DAY + 1000), true);
+  const week = fileBackupTourShown(fresh, "s1", NOW);
+  assert.equal(fileBackupTourNewServer(week, "s1", NOW).snoozed.s1, week.snoozed.s1);
 });

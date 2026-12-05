@@ -33588,7 +33588,9 @@ function fileBackupTourAllowedHere() {
 }
 
 function holdFileBackupTour(serverId) {
-  if (serverId) fileBackupTour.offered.add(serverId);
+  if (!serverId) return;
+  fileBackupTour.offered.add(serverId);
+  saveFileBackupTourMemory(localStorage, fileBackupTourNewServer(fileBackupTourMemory(localStorage), serverId, Date.now()));
 }
 
 function offerFileBackupTour(server) {
@@ -33596,6 +33598,7 @@ function offerFileBackupTour(server) {
   if (brandNewAccount(account.user, Date.now())) return false;
   if (!fileBackupTourDue(server, fileBackupTourMemory(localStorage), Date.now())) return false;
   fileBackupTour.offered.add(server.id);
+  saveFileBackupTourMemory(localStorage, fileBackupTourShown(fileBackupTourMemory(localStorage), server.id, Date.now()));
   openFileBackupTour(server, { reopened: false });
   return true;
 }
