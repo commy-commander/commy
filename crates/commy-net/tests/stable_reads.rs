@@ -286,6 +286,111 @@ fn this_build_catches_changed_day_keys_in_a_snapshot() {
     assert!(!verify_sync_response(&unsigned, &responder.public()), "newer fields need their own signature");
 }
 
+type Stable120Snapshot = (
+    String,
+    stable_1_2_0::ServerId,
+    stable_1_2_0::UserId,
+    i64,
+    stable_1_2_0::Server,
+    Vec<u8>,
+    Vec<stable_1_2_0::UserProfile>,
+    Vec<stable_1_2_0::Message>,
+    Vec<u8>,
+);
+
+fn trusted_by_1_2_0(payload: &WirePayload, seed: u8) -> bool {
+    let WirePayload::SyncResponse { by, at, server, members, profiles, recent_messages, voice, sig, full_sig, layout_sigs } = payload
+    else {
+        panic!("a sync response")
+    };
+    assert!(members.is_empty() && voice.is_empty());
+    let none: Vec<u8> = Vec::new();
+    let sent = wire_layout::encode(&("commy-snapshot/v1", server.id, by, at, server, &none, profiles, recent_messages, &none)).unwrap();
+    let read: Stable120Snapshot = stable_1_2_0::wire_layout::decode(&sent).expect("Commy 1.2.0 reads the snapshot");
+    let first = stable_1_2_0::wire_layout::first_layout(&read).unwrap();
+    let legacy = stable_1_2_0::wire_layout::encode_known_to(&read, 5).unwrap();
+    let whole = stable_1_2_0::wire_layout::encode(&read).unwrap();
+    let key = stable_1_2_0::identity::Identity::from_bytes(&[seed; 32]).public();
+    let sig = stable_1_2_0::identity::Signature(sig.0);
+    let full_sig = full_sig.map(|full| stable_1_2_0::identity::Signature(full.0));
+    let legacy_signed = legacy == first || full_sig.is_some_and(|full| key.verify(&legacy, &full));
+    let last = stable_1_2_0::wire_layout::last_key();
+    let newest = layout_sigs.iter().filter(|(layout, _)| *layout <= last).max_by_key(|(layout, _)| *layout);
+    let rest_signed = match newest {
+        Some((layout, signed)) => {
+            let bytes = stable_1_2_0::wire_layout::encode_known_to(&read, *layout).unwrap();
+            bytes == whole && key.verify(&bytes, &stable_1_2_0::identity::Signature(signed.0))
+        }
+        None => whole == legacy,
+    };
+    let first_signed = key.verify(&first, &sig);
+    let signed_whole_by_earlier_build = first_signed && whole != first && full_sig.is_some_and(|full| key.verify(&whole, &full));
+    (first_signed && legacy_signed && rest_signed) || signed_whole_by_earlier_build
+}
+
+fn with_fields_newer_than_1_2_0(mut payload: WirePayload) -> WirePayload {
+    if let WirePayload::SyncResponse { server, .. } = &mut payload {
+        server.addons.insert("spotify".into());
+    }
+    payload
+}
+
+#[test]
+fn snapshots_carry_a_signature_for_the_fields_each_released_app_knows() {
+    use commy_net::protocol::RELEASED_LAST_KEYS;
+    assert!(RELEASED_LAST_KEYS.contains(&stable_1_2_0::wire_layout::last_key()));
+}
+
+#[test]
+fn stable_1_2_0_trusts_a_snapshot_with_day_keys_signed_by_this_build() {
+    let (payload, responder) = signed_sync_response();
+    assert!(trusted_by_1_2_0(&payload, 10), "Commy 1.2.0 accepts a snapshot with none of the newer fields set");
+    let mut payload = with_day_keys(payload);
+    sign_sync_response(&mut payload, 1_800_000_000_000, &responder);
+    assert!(trusted_by_1_2_0(&payload, 10), "Commy 1.2.0 accepts the snapshot once daily keys are on");
+    assert!(verify_sync_response(&payload, &responder.public()), "this build accepts it too");
+    let mut payload = with_fields_newer_than_1_2_0(payload);
+    sign_sync_response(&mut payload, 1_800_000_000_000, &responder);
+    assert!(wire_layout::last_key() > stable_1_2_0::wire_layout::last_key());
+    assert!(trusted_by_1_2_0(&payload, 10), "Commy 1.2.0 accepts the snapshot when it also carries fields it does not know");
+    assert!(verify_sync_response(&payload, &responder.public()), "this build accepts it too");
+}
+
+#[test]
+fn stable_1_2_0_catches_changed_day_keys_in_a_snapshot_signed_by_this_build() {
+    let (payload, responder) = signed_sync_response();
+    let mut payload = with_fields_newer_than_1_2_0(with_day_keys(payload));
+    sign_sync_response(&mut payload, 1_800_000_000_000, &responder);
+    let mut moved = payload.clone();
+    if let WirePayload::SyncResponse { server, .. } = &mut moved {
+        server.day_keys_ready.clear();
+    }
+    assert!(!trusted_by_1_2_0(&moved, 10), "changed readiness is caught by Commy 1.2.0");
+    let mut moved = payload;
+    if let WirePayload::SyncResponse { server, .. } = &mut moved {
+        server.day_keys = None;
+    }
+    assert!(!trusted_by_1_2_0(&moved, 10), "a dropped switch is caught by Commy 1.2.0");
+}
+
+#[test]
+fn this_build_wants_the_newest_signature_for_fields_newer_than_1_2_0() {
+    let (payload, responder) = signed_sync_response();
+    let mut payload = with_fields_newer_than_1_2_0(with_day_keys(payload));
+    sign_sync_response(&mut payload, 1_800_000_000_000, &responder);
+    let mut moved = payload.clone();
+    if let WirePayload::SyncResponse { server, .. } = &mut moved {
+        server.addons.insert("other".into());
+    }
+    assert!(!verify_sync_response(&moved, &responder.public()), "a changed add-on list is caught");
+    let mut cut = payload;
+    if let WirePayload::SyncResponse { layout_sigs, .. } = &mut cut {
+        let newest = layout_sigs.iter().map(|(layout, _)| *layout).max().expect("a signature for the newest fields");
+        layout_sigs.retain(|(layout, _)| *layout != newest);
+    }
+    assert!(!verify_sync_response(&cut, &responder.public()), "the newest fields need the newest signature");
+}
+
 #[derive(serde::Deserialize)]
 enum Stable100CatchupFrame {
     Hello {

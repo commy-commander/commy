@@ -131,20 +131,40 @@ fn full_layout_snapshot_bytes(payload: &WirePayload) -> Option<Vec<u8>> {
 
 pub const FIRST_RELEASE_LAST_KEY: u16 = 5;
 
+pub const RELEASED_LAST_KEYS: [u16; 1] = [15];
+
+fn signed_layouts() -> Vec<u16> {
+    let last = commy_core::wire_layout::last_key();
+    let mut layouts: Vec<u16> =
+        RELEASED_LAST_KEYS.iter().copied().filter(|layout| *layout > FIRST_RELEASE_LAST_KEY && *layout < last).collect();
+    layouts.push(last);
+    layouts.sort_unstable();
+    layouts.dedup();
+    layouts
+}
+
 pub fn sign_sync_response(payload: &mut WirePayload, at: i64, identity: &Identity) {
     if let WirePayload::SyncResponse { at: slot, .. } = payload {
         *slot = at;
     }
-    let last = commy_core::wire_layout::last_key();
-    let (Some(first), Some(legacy), Some(whole)) =
-        (snapshot_bytes(payload), known_snapshot_bytes(payload, FIRST_RELEASE_LAST_KEY), known_snapshot_bytes(payload, last))
-    else {
+    let (Some(first), Some(legacy)) = (snapshot_bytes(payload), known_snapshot_bytes(payload, FIRST_RELEASE_LAST_KEY)) else {
         return;
     };
+    let mut signed = Vec::new();
+    let mut before = legacy.clone();
+    for layout in signed_layouts() {
+        let Some(bytes) = known_snapshot_bytes(payload, layout) else {
+            return;
+        };
+        if bytes != before {
+            signed.push((layout, identity.sign(&bytes)));
+            before = bytes;
+        }
+    }
     if let WirePayload::SyncResponse { sig, full_sig, layout_sigs, .. } = payload {
         *sig = identity.sign(&first);
         *full_sig = (legacy != first).then(|| identity.sign(&legacy));
-        *layout_sigs = if whole != legacy { vec![(last, identity.sign(&whole))] } else { Vec::new() };
+        *layout_sigs = signed;
     }
 }
 
@@ -302,7 +322,7 @@ pub fn build_sync_response_within(state: &ServerState, per_channel: usize, by: U
     };
     let first = build(&server, &members, &profiles, &messages);
     let has_later_fields = commy_core::wire_layout::encode(&first).ok() != commy_core::wire_layout::first_layout(&first).ok();
-    let mut size = gossip_size(&first) + if has_later_fields { 2 * FULL_SIG_BYTES } else { 0 };
+    let mut size = gossip_size(&first) + if has_later_fields { (1 + signed_layouts().len()) * FULL_SIG_BYTES } else { 0 };
     let fits = |size: usize| size <= budget;
     let mut authored: std::collections::HashMap<UserId, usize> = std::collections::HashMap::new();
     for m in &messages {
