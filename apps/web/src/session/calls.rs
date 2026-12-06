@@ -64,6 +64,7 @@ struct Link {
     leaving_idle: bool,
     peers: HashMap<UserId, Peer>,
     answered: HashMap<UserId, i64>,
+    siblings: HashMap<String, web_time::Instant>,
     unanswered: calls::Unanswered,
     generation: u64,
     gates: VoiceGates,
@@ -141,6 +142,7 @@ impl Link {
             leaving_idle: false,
             peers: HashMap::new(),
             answered: HashMap::new(),
+            siblings: HashMap::new(),
             unanswered: calls::Unanswered::default(),
             generation: 0,
             gates: VoiceGates::default(),
@@ -519,6 +521,21 @@ impl Session {
         let device = self.client.borrow().device_payload(server, &node, self.seat_here(server));
         for payload in device.into_iter().chain(voice) {
             self.send_voice(server, &payload).await;
+        }
+    }
+
+    pub(super) fn answer_sibling(self: &Rc<Self>, server: ServerId, node: String) {
+        let owed = {
+            let mut voice = self.voice.borrow_mut();
+            let Some(link) = voice.link.as_mut().filter(|link| link.server == Some(server)) else { return };
+            let due = voice_links::sibling_answer_due(link.siblings.get(&node).map(|at| at.elapsed()));
+            if due {
+                link.siblings.insert(node, web_time::Instant::now());
+            }
+            due
+        };
+        if owed {
+            self.keep_seat();
         }
     }
 

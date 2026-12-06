@@ -498,6 +498,11 @@ impl Client {
         servers.get(&server).is_some_and(|state| state.media_peer_ok(user, node, channel, true))
     }
 
+    pub fn sibling_greeting(&self, event: &ServerEvent, ours: &str) -> Option<String> {
+        let ServerEvent::DeviceAnnounce { user, node, voice: None, .. } = event else { return None };
+        (Some(*user) == self.me_id() && !node.eq_ignore_ascii_case(ours)).then(|| node.to_ascii_lowercase())
+    }
+
     pub fn voice_moved_away(&self, server: ServerId, ours: &str) -> bool {
         let Some(me) = self.me_id() else { return false };
         let servers = self.servers.lock().unwrap();
@@ -1313,6 +1318,20 @@ mod tests {
         w.client.set_screen(None);
         heard(&mut observer, &[w.client.device_payload(w.server, &tv, None).unwrap()]);
         assert!(observer.devices_of(me).iter().all(|d| d.screen.is_none()));
+    }
+
+    #[test]
+    fn a_greeting_from_another_device_of_ours_is_told_where_we_sit() {
+        let w = world();
+        let me = w.client.profile().unwrap().id;
+        let voice = voice_channel(&w);
+        let (ours, phone) = (liveness::node_hex(&[7u8; 32]), liveness::node_hex(&[8u8; 32]));
+        let announce = |user, node: &str, room| ServerEvent::DeviceAnnounce { server: w.server, user, node: node.to_string(), voice: room, since: room.map(|_| 1_000), screen: None };
+        assert_eq!(w.client.sibling_greeting(&announce(me, &phone, None), &ours), Some(phone.clone()));
+        assert_eq!(w.client.sibling_greeting(&announce(me, &phone.to_uppercase(), None), &ours), Some(phone.clone()));
+        assert_eq!(w.client.sibling_greeting(&announce(me, &phone, Some(voice)), &ours), None, "it joined voice itself");
+        assert_eq!(w.client.sibling_greeting(&announce(me, &ours.to_uppercase(), None), &ours), None, "that is us");
+        assert_eq!(w.client.sibling_greeting(&announce(UserId::new(), &phone, None), &ours), None, "someone else");
     }
 
     #[test]

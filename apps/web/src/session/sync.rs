@@ -815,8 +815,12 @@ impl Session {
             _ => false,
         };
         let moved = self.moved_me(server, &event);
+        let sibling = self.node_hex().and_then(|ours| self.client.borrow().sibling_greeting(&event, &ours));
         if !self.client.borrow().apply_signal(server, &node, event, action) {
             return;
+        }
+        if let Some(sibling) = sibling {
+            self.answer_sibling(server, sibling);
         }
         self.refresh_gates();
         self.follow_voice_move(server, moved);
