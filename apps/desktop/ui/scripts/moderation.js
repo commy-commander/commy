@@ -14,7 +14,7 @@ const UPLOAD_LIMITS_MB = [8, 25, 50, 100, 250, 500, 1024, 2048];
 const BYTES_PER_MB = 1024 * 1024;
 
 function uploadLimitLabel(mb) {
-  if (!mb) return t("ui.up-to-4-gb");
+  if (!mb) return t("ui.no-limit");
   return mb >= 1024 && mb % 1024 === 0 ? t("ui.gb", { value: mb / 1024 }) : t("ui.mb-2", { mb });
 }
 

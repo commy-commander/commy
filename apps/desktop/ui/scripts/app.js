@@ -29308,7 +29308,7 @@ function wireEvents() {
     try {
       await invoke("set_upload_limit", { serverId: server.id, megabytes });
       server.upload_limit_mb = megabytes;
-      toast(megabytes ? t("ui.files-here-are-now-limited-to", { value: uploadLimitLabel(megabytes) }) : t("ui.files-here-can-be-up-to-4-gb-again"));
+      toast(megabytes ? t("ui.files-here-are-now-limited-to", { value: uploadLimitLabel(megabytes) }) : t("ui.files-here-have-no-size-limit-again"));
     } catch (err) {
       toast(String(err));
       openServerSettings();
@@ -32662,7 +32662,7 @@ function renderRemovedSettings(server) {
 function renderFileAndSpeechSettings(server) {
   const select = $("server-upload-limit");
   select.replaceChildren(...[null, ...UPLOAD_LIMITS_MB].map(mb => {
-    const option = el("option", null, mb ? uploadLimitLabel(mb) : t("ui.up-to-4-gb-no-limit"));
+    const option = el("option", null, uploadLimitLabel(mb));
     option.value = mb ? String(mb) : "";
     return option;
   }));

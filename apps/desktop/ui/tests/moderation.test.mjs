@@ -24,7 +24,7 @@ test("ban lengths and file limits match what the core accepts", () => {
 });
 
 test("file limits read in megabytes or whole gigabytes", () => {
-  assert.equal(uploadLimitLabel(null), "Up to 4 GB");
+  assert.equal(uploadLimitLabel(null), "No limit");
   assert.equal(uploadLimitLabel(25), "25 MB");
   assert.equal(uploadLimitLabel(1024), "1 GB");
   assert.equal(uploadLimitLabel(2048), "2 GB");
