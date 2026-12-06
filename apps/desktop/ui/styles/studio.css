@@ -2216,6 +2216,22 @@ html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-line { min-w
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-x { flex: none; align-self: center; width: 30px; height: 30px; margin: -4px -8px 0 auto; border-radius: 50%; color: var(--text-muted); }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-x svg { width: 14px !important; height: 14px !important; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-muted { margin-top: 6px; color: var(--text-muted); font-size: 13px; line-height: 18px; }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-search {
+  gap: 9px;
+  height: 36px;
+  margin-top: 12px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--input-bg);
+  box-shadow: var(--slot);
+  color: var(--text-muted);
+}
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-search:focus-within { box-shadow: var(--slot), 0 0 0 2px var(--accent); color: var(--header-primary); }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-search svg { width: 16px !important; height: 16px !important; }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-search input { color: var(--header-primary); font: 400 13.5px/1 var(--font); }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-search input::placeholder { color: var(--text-muted); }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-nothing { margin-top: 12px; padding: 0 4px; line-height: 18px; }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-search ~ .sb-grid { margin-top: 12px; padding-top: 2px; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px -6px -8px; padding: 0 6px 8px; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-section { padding: 6px 2px 0; color: var(--text-muted); font: 600 12.5px/1 var(--font); letter-spacing: 0; text-transform: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-section:first-child { padding-top: 2px; }

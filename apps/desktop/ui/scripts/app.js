@@ -7598,15 +7598,17 @@ function soundPadMark(emoji) {
 
 function setUpSoundSearch(grid) {
   const search = $("sb-search");
+  const field = $("sb-search-field");
   const pads = grid.querySelectorAll(".sb-sound:not(.sb-plus)").length;
+  if (!$("sb-search-icon").firstChild) $("sb-search-icon").appendChild(svgIcon("search", 16));
   search.value = "";
-  search.classList.toggle("hidden", !soundSearchWanted(pads));
+  field.classList.toggle("hidden", !soundSearchWanted(pads));
   $("sb-nothing").classList.add("hidden");
   search.oninput = () => {
     const shown = filterSoundGrid(grid, search.value);
     $("sb-nothing").classList.toggle("hidden", shown > 0);
   };
-  if (!search.classList.contains("hidden") && !phoneLayout()) requestAnimationFrame(() => search.focus());
+  if (!field.classList.contains("hidden") && !phoneLayout()) requestAnimationFrame(() => search.focus());
 }
 
 function soundGroupsAlone(grid) {

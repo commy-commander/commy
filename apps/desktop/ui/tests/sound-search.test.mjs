@@ -82,6 +82,7 @@ test("the search box only shows once the board is long", () => {
 
 test("the soundboard pop has a search box and a no match note", () => {
   assert.match(html, /id="sb-search"[^>]*data-i18n-placeholder="ui.search-sounds"/);
+  assert.match(html, /<label class="sb-search hidden" id="sb-search-field">\s*<span class="sb-search-icon" id="sb-search-icon"><\/span>/);
   assert.match(html, /id="sb-nothing"/);
   assert.match(html, /<script src="scripts\/sound-search.js"><\/script>/);
   assert.match(app, /setUpSoundSearch\(grid\);/);
@@ -92,4 +93,18 @@ test("the app, the settings text and the shared model agree on 75 sounds per ser
   assert.match(app, /const MAX_SOUNDS = 75;/);
   assert.match(html, /75 sounds per server/);
   assert.equal(t("ui.short-clips-anyone-in-a-voice-channel").includes("75 sounds per server"), true);
+});
+
+test("the sound search field is a rounded Tonal field with its own spacing on desktop and phones", () => {
+  const studio = read("styles/studio.css");
+  const phone = read("styles/phone-touch.css");
+  for (const css of [studio, phone]) {
+    const rule = /\.soundboard-pop \.sb-search \{([^}]*)\}/.exec(css);
+    assert.ok(rule, "search field rule");
+    assert.match(rule[1], /border-radius: var\(--radius-pill\)/);
+    assert.match(rule[1], /background: var\(--input-bg\)/);
+    assert.match(rule[1], /margin(-top)?: 12px/);
+  }
+  assert.match(phone, /\.pt-tray:not\(\.pt-tray-full\) :is\(\.sb-search, \.sb-nothing\) \{ display: none; \}/);
+  assert.match(app, /svgIcon\("search", 16\)\);\n  search\.value = "";/);
 });

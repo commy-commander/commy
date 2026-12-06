@@ -4473,7 +4473,10 @@
   <div class="soundboard-pop hidden" id="soundboard-pop">
     <div class="sb-head"><span data-i18n="ui.soundboard">Soundboard</span><button class="btn-secondary btn-small sb-add hidden" id="sb-add" data-i18n="ui.add-sound">Add sound</button></div>
     <div class="sb-muted hidden" id="sb-muted" data-i18n="ui.you-muted-soundboard-clips-in-settings">You muted soundboard clips in Settings, so you will not hear them.</div>
-    <input class="sb-search hidden" id="sb-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search sounds" aria-label="Search sounds" data-i18n-placeholder="ui.search-sounds" data-i18n-aria-label="ui.search-sounds" />
+    <label class="sb-search hidden" id="sb-search-field">
+      <span class="sb-search-icon" id="sb-search-icon"></span>
+      <input id="sb-search" type="text" autocomplete="off" spellcheck="false" placeholder="Search sounds" aria-label="Search sounds" data-i18n-placeholder="ui.search-sounds" data-i18n-aria-label="ui.search-sounds" />
+    </label>
     <div class="sb-nothing hidden" id="sb-nothing" data-i18n="ui.no-sounds-match">No sounds match.</div>
     <div class="sb-grid" id="sb-grid"></div>
   </div>
