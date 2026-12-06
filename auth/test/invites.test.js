@@ -503,3 +503,45 @@ test("a custom name can carry a short key, a limit and a background", async () =
   assert.equal(bg.json.background, background);
   assert.equal((await open(call, "pixel-pioneers", key)).json.hasBackground, true);
 });
+
+test("a custom link that is just a name tells apps so, and a password lock gives up after a few wrong tries", async () => {
+  const { db, call, signUp } = makeAuth();
+  const { cookie } = await signUp("name-only@example.com");
+  const nameProof = proof();
+  const made = await call("POST", "/commy/invites/create", {
+    cookie,
+    body: { ticket: TICKET, card: CARD, keyHash: hashRevokeSecret(nameProof), code: "pixel-pioneers", nameOnly: true, maxUses: 5 },
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.json));
+  assert.equal(made.json.url, `${ORIGIN}/i/pixel-pioneers`);
+  const stub = await call("GET", "/commy/invites/resolve", { query: { code: "pixel-pioneers", v: "2" } });
+  assert.deepEqual([stub.json.keyed, stub.json.nameOnly, stub.json.needsPassword, stub.json.ticket], [true, true, false, undefined]);
+  assert.equal((await claim(call, "pixel-pioneers", nameProof, claimId())).json.ticket, TICKET);
+
+  const lock = proof();
+  const locked = await call("POST", "/commy/invites/create", {
+    cookie,
+    body: { ticket: TICKET + "b", card: CARD, keyHash: hashRevokeSecret(lock), code: "secret-club", nameOnly: true, passwordLocked: true },
+  });
+  assert.equal(locked.status, 200, JSON.stringify(locked.json));
+  assert.equal((await call("GET", "/commy/invites/resolve", { query: { code: "secret-club", v: "2" } })).json.needsPassword, true);
+  for (let i = 1; i < MAX_WRONG_PASSWORDS; i++) {
+    const wrong = await open(call, "secret-club", proof());
+    assert.equal(wrong.status, 403);
+    assert.match(wrong.json.message, new RegExp(`That password is not right. ${MAX_WRONG_PASSWORDS - i} tr`));
+  }
+  const opened = await open(call, "secret-club", lock);
+  assert.equal(opened.status, 200);
+  assert.equal(opened.json.needsPassword, false, "the password was the lock, so there is nothing more to ask");
+  assert.equal((await open(call, "secret-club", proof())).status, 403);
+  assert.equal(db.invite.some((r) => r.code === "secret-club"), false, "too many wrong passwords end the invite");
+});
+
+test("only custom names can be just a name, and only those lock with their password", async () => {
+  const { call, signUp } = makeAuth();
+  const { cookie } = await signUp("name-only-rules@example.com");
+  const create = (body) => call("POST", "/commy/invites/create", { cookie, body: { ticket: TICKET, card: CARD, keyHash: hashRevokeSecret(proof()), ...body } });
+  assert.equal((await create({ inviteCode: generateCode(), nameOnly: true })).status, 400);
+  assert.equal((await create({ inviteCode: generateCode(), passwordLocked: true })).status, 400);
+  assert.equal((await create({ code: "pixel-pioneers", nameOnly: true, passwordHash: hashRevokeSecret("x") })).status, 400);
+});

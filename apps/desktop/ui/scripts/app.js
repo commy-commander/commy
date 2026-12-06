@@ -1084,11 +1084,11 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const expiresAt = hours ? Date.now() + hours * 3600e3 : null;
       mock.invites = mockInvites().filter(i => i.code !== code).concat({ origin: "https://commy.chat", host: "commy.chat", code, custom: Boolean(name),
         creator: "me", creator_name: mock.user ? mock.user.username : "you", created_at: Date.now(), expires_at: expiresAt, can_revoke: true });
-      return { url: `https://commy.chat/i/${code}#k7m2x9q4t8`,
+      return { url: name ? `https://commy.chat/i/${code}` : `https://commy.chat/i/${code}#k7m2x9q4t8`,
         expires_at: expiresAt ? new Date(expiresAt).toISOString() : null };
     }
     case "list_invites": return mockInvites().map(i => ({ ...i }));
-    case "invite_full_link": return `${args.origin}/i/${args.code}#k7m2x9q4t8`;
+    case "invite_full_link": return /^[A-Z2-9]{8}$/.test(args.code) ? `${args.origin}/i/${args.code}#k7m2x9q4t8` : `${args.origin}/i/${args.code}`;
     case "revoke_invite": {
       if (!mockInvites().some(i => i.origin === args.origin && i.code === args.code)) throw "That invite is already gone";
       mock.invites = mock.invites.filter(i => !(i.origin === args.origin && i.code === args.code));
@@ -29050,9 +29050,10 @@ function wireEvents() {
       $("join-ticket-input").value = "";
       return openCreateServer(ticket);
     }
-    if (looksLikeInviteLink(ticket)) {
+    const inviteLink = looksLikeInviteLink(ticket) ? ticket : typedInviteLink(ticket);
+    if (inviteLink) {
       $("join-ticket-input").value = "";
-      return openInviteLink(ticket);
+      return openInviteLink(inviteLink);
     }
     try {
       const summary = await invoke("join_server", { ticket });
@@ -32215,7 +32216,7 @@ function paintInviteNameCheck() {
   const { name, error } = checkInviteName($("invite-custom-name").value);
   const note = $("invite-custom-note");
   note.classList.toggle("error", Boolean(error));
-  note.textContent = error || t("ui.pick-a-name-people-can-remember-short-key");
+  note.textContent = error || t("ui.pick-a-name-anyone-who-knows-it-can-join");
   $("invite-custom-create").disabled = !name || Boolean(error);
 }
 

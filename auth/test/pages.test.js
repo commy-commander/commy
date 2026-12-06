@@ -214,6 +214,20 @@ test("an invite locked with a typed key keeps its ticket out of the page", async
   assert.match(html, /"keyed":true/);
 });
 
+test("a custom link that is just a name and locked with a password says so without a key", async () => {
+  const cookie = await signUp("name-page@example.test");
+  const created = await fetch(`${base}/api/auth/commy/invites/create`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGIN, cookie },
+    body: JSON.stringify({ ticket: "sealed1." + "NaMe-_0123456789".repeat(5), card: "sealed1." + "CaRd-_0123456789".repeat(5), keyHash: "b".repeat(64), code: "secret-club", nameOnly: true, passwordLocked: true }),
+  });
+  assert.equal(created.status, 200, await created.clone().text());
+  const html = await (await fetch(`${base}/i/secret-club`)).text();
+  assert.match(html, /"nameOnly":true/);
+  assert.match(html, /"locked":true/);
+  assert.doesNotMatch(html, /NaMe-_0123456789/);
+});
+
 test("an unknown invite is a not found page", async () => {
   const res = await page("/i/no-such-invite");
   assert.equal(res.status, 404);

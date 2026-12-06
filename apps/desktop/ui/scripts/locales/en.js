@@ -1174,7 +1174,7 @@ const LOCALE_EN = {
   "ui.used-by-anyone": "Used by anyone",
   "ui.password-optional": "Password (optional)",
   "ui.invite-password": "Invite password",
-  "ui.pick-a-name-people-can-remember-short-key": "Pick a name people can remember. You need to be signed in. The link ends in a short key after #, easy to read out or type, so always share the whole link. That key keeps your account server from learning which server it opens. Give the password separately.",
+  "ui.pick-a-name-anyone-who-knows-it-can-join": "Pick a name people can remember. You need to be signed in. Anyone who knows the name can join while a member is online, up to the number of people you pick. Add a password to lock the link, which also keeps it private from your account server.",
   "ui.this-invite-needs-a-password": "This invite needs a password",
   "ui.ask-whoever-sent-you-the-link": "Ask whoever sent you the link.",
   "ui.no-background-yet": "No background yet",

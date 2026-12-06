@@ -28,6 +28,7 @@ pub const OPEN_PATH: &str = "/api/auth/commy/invites/open";
 pub const CLAIM_PATH: &str = "/api/auth/commy/invites/claim";
 pub const USES_CHOICES: [u32; 5] = [1, 5, 10, 25, 100];
 pub const NEEDS_PASSWORD: &str = "This invite needs a password";
+pub const INCOMPLETE_LINK: &str = "Part of this invite link is missing. Ask whoever sent it to copy the whole link again.";
 pub const OLD_ACCOUNT_SERVER: &str = "Your account server needs an update before it can make invite links";
 
 pub fn host_of(origin: &str) -> String {
@@ -126,6 +127,10 @@ impl InviteLink {
 
     pub fn secrets(&self) -> Option<InviteSecrets> {
         self.typed_key().map(|key| InviteSecrets::derive(&self.code, key))
+    }
+
+    pub fn name_secrets(&self, password: Option<&str>) -> InviteSecrets {
+        InviteSecrets::derive(&self.code, password.unwrap_or(""))
     }
 
     pub fn open_endpoint(&self, secrets: &InviteSecrets) -> String {
@@ -276,14 +281,23 @@ pub struct ResolvedInvite {
     pub sync_host: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolveResponse {
+    #[serde(default)]
     pub ticket: String,
     pub expires_at: Option<String>,
     #[serde(default)]
     pub has_background: bool,
+    #[serde(default)]
+    pub keyed: bool,
+    #[serde(default)]
+    pub name_only: bool,
+    #[serde(default)]
+    pub needs_password: bool,
 }
+
+pub const RESOLVE_V2: (&str, &str) = ("v", "2");
 
 #[derive(Deserialize)]
 pub struct BackgroundResponse {
@@ -546,6 +560,10 @@ pub fn typed_tracked_link(invite: &TrackedInvite) -> InviteLink {
     InviteLink { origin: invite.origin.clone(), code: invite.code.clone(), key: Some(invite_key::typed_key_for(&invite.revoke_key)) }
 }
 
+pub fn name_only_link(invite: &TrackedInvite) -> InviteLink {
+    InviteLink { origin: invite.origin.clone(), code: invite.code.clone(), key: None }
+}
+
 pub fn tracked_link(invite: &TrackedInvite) -> InviteLink {
     let (_, key) = link_key(&invite.revoke_key, is_custom_code(&invite.code));
     InviteLink { origin: invite.origin.clone(), code: invite.code.clone(), key: Some(key) }
@@ -574,8 +592,14 @@ pub struct CreateRequest<'a> {
 
 pub struct NewInvite {
     pub code: String,
-    pub typed_key: String,
+    pub typed_key: Option<String>,
     pub secrets: InviteSecrets,
+}
+
+impl NewInvite {
+    pub fn name_only(&self) -> bool {
+        self.typed_key.is_none()
+    }
 }
 
 pub fn new_invite_code() -> String {
@@ -585,11 +609,16 @@ pub fn new_invite_code() -> String {
     (0..CODE_LENGTH).map(|_| alphabet[rng.gen_range(0..alphabet.len())] as char).collect()
 }
 
-pub fn new_invite(custom: Option<&str>, revoke_key: &str) -> NewInvite {
-    let code = custom.map_or_else(new_invite_code, str::to_string);
-    let typed_key = invite_key::typed_key_for(revoke_key);
-    let secrets = InviteSecrets::derive(&code, &typed_key);
-    NewInvite { code, typed_key, secrets }
+pub fn new_invite(custom: Option<&str>, revoke_key: &str, password: Option<&str>) -> NewInvite {
+    match custom {
+        Some(name) => NewInvite { code: name.to_string(), typed_key: None, secrets: InviteSecrets::derive(name, password.unwrap_or("")) },
+        None => {
+            let code = new_invite_code();
+            let typed_key = invite_key::typed_key_for(revoke_key);
+            let secrets = InviteSecrets::derive(&code, &typed_key);
+            NewInvite { code, typed_key: Some(typed_key), secrets }
+        }
+    }
 }
 
 pub fn new_claim_id() -> String {
@@ -602,8 +631,10 @@ pub fn create_body(invite: &NewInvite, request: &CreateRequest, now: DateTime<Ut
         None => SealedExpiry::Never,
     };
     let seal = &invite.secrets.seal;
+    let readable_by_server = invite.name_only() && request.password.is_none();
+    let community = request.community.filter(|_| !readable_by_server);
     let mut body = serde_json::json!({
-        "ticket": seal_ticket_with(seal, request.raw_ticket, request.server_name, sealed_expiry, request.community, request.sync_host),
+        "ticket": seal_ticket_with(seal, request.raw_ticket, request.server_name, sealed_expiry, community, request.sync_host),
         "card": seal_card(seal, request.server_name, sealed_expiry),
         "keyHash": invite_key::proof_hash(&invite.secrets.proof),
         "expiresIn": request.expiry.as_str(),
@@ -616,8 +647,15 @@ pub fn create_body(invite: &NewInvite, request: &CreateRequest, now: DateTime<Ut
     if let Some(uses) = request.max_uses {
         body["maxUses"] = serde_json::json!(uses);
     }
-    if let Some(password) = request.password {
-        body["passwordHash"] = serde_json::json!(invite_key::proof_hash(&invite.secrets.password_proof(password)));
+    match (invite.name_only(), request.password) {
+        (true, password) => {
+            body["nameOnly"] = serde_json::json!(true);
+            if password.is_some() {
+                body["passwordLocked"] = serde_json::json!(true);
+            }
+        }
+        (false, Some(password)) => body["passwordHash"] = serde_json::json!(invite_key::proof_hash(&invite.secrets.password_proof(password))),
+        (false, None) => {}
     }
     if let Some(background) = request.background {
         body["background"] = serde_json::json!(seal.seal(Purpose::InviteBackground, background));
@@ -643,7 +681,7 @@ pub fn created(origin: &str, invite: &NewInvite, reply: CreateResponse, sealed_a
         return Err(OLD_ACCOUNT_SERVER.into());
     }
     let code = invite.code.clone();
-    let url = InviteLink { code: code.clone(), key: Some(invite.typed_key.clone()), ..link }.url();
+    let url = InviteLink { code: code.clone(), key: invite.typed_key.clone(), ..link }.url();
     let expires_at = earliest(reply.expires_at.as_deref().and_then(parse_time), sealed_at);
     Ok(Created { invite: CreatedInvite { url, expires_at: expires_at.map(stamp) }, code, expires_at })
 }
@@ -787,7 +825,7 @@ mod tests {
         let raw = crate::ServerTicket::new(server, "Pixel Pioneers", [3; 32], Vec::new()).encode();
         let (id, secret) = (KeyId::random(), ChannelSecret::random());
         let revoke_key = new_revoke_key();
-        let invite = new_invite(None, &revoke_key);
+        let invite = new_invite(None, &revoke_key, None);
         assert!(normalize_code(&invite.code).is_some());
         let request = CreateRequest { community: Some((id, &secret)), ..request(&raw, &revoke_key, None) };
         let now = Utc::now();
@@ -802,7 +840,7 @@ mod tests {
 
         let made = created("https://commy.chat", &invite, reply_for(&invite), sealed_at).unwrap();
         assert_eq!(made.code, invite.code);
-        assert_eq!(made.invite.url, format!("https://commy.chat/i/{}#{}", invite.code, invite.typed_key));
+        assert_eq!(made.invite.url, format!("https://commy.chat/i/{}#{}", invite.code, invite.typed_key.as_deref().unwrap()));
         let link = parse(&made.invite.url).unwrap();
         let secrets = link.secrets().expect("a typed key");
         assert_eq!(secrets.proof, invite.secrets.proof);
@@ -829,32 +867,84 @@ mod tests {
     fn limits_and_passwords_go_to_the_server_only_as_hashes() {
         let raw = crate::ServerTicket::new(commy_core::ServerId::new(), "Pixel Pioneers", [3; 32], Vec::new()).encode();
         let revoke_key = new_revoke_key();
-        let invite = new_invite(Some("pixel-pioneers"), &revoke_key);
-        assert_eq!(invite.code, "pixel-pioneers");
+        let invite = new_invite(None, &revoke_key, Some("blue-otter"));
+        let typed_key = invite.typed_key.clone().unwrap();
         let picture = [0xffu8, 0xd8, 0xff, 1, 2, 3];
-        let request = CreateRequest { max_uses: Some(1), password: Some("blue-otter"), background: Some(&picture), ..request(&raw, &revoke_key, Some("pixel-pioneers")) };
+        let request = CreateRequest { max_uses: Some(1), password: Some("blue-otter"), background: Some(&picture), ..request(&raw, &revoke_key, None) };
         let (body, _) = create_body(&invite, &request, Utc::now());
-        assert_eq!(body["code"], "pixel-pioneers");
-        assert!(body.get("inviteCode").is_none());
         assert_eq!(body["maxUses"], 1);
+        assert!(body.get("nameOnly").is_none() && body.get("passwordLocked").is_none());
         let password_hash = body["passwordHash"].as_str().unwrap();
         assert_eq!(password_hash, invite_key::proof_hash(&invite.secrets.password_proof("blue-otter")));
         assert!(!body.to_string().contains("blue-otter"));
         let background = body["background"].as_str().unwrap();
         assert_eq!(open_background_with(background, &invite.secrets.seal).as_deref(), Some(&picture[..]));
 
-        let link = parse(&format!("https://commy.chat/i/pixel-pioneers#{}", invite.typed_key.to_uppercase())).unwrap();
+        let link = parse(&format!("https://commy.chat/i/{}#{}", invite.code, typed_key.to_uppercase())).unwrap();
         let secrets = link.secrets().unwrap();
         let claim = link.claim_endpoint(&secrets, "claim-id", Some("blue-otter"));
-        assert!(claim.starts_with("https://commy.chat/api/auth/commy/invites/claim?code=pixel-pioneers&proof="));
+        assert!(claim.starts_with(&format!("https://commy.chat/api/auth/commy/invites/claim?code={}&proof=", invite.code)));
         assert!(claim.contains("&claim=claim-id&password="));
-        assert!(!claim.contains(&invite.typed_key) && !claim.contains("blue-otter"), "neither the key nor the password leave the device");
+        assert!(!claim.contains(&typed_key) && !claim.contains("blue-otter"), "neither the key nor the password leave the device");
         assert!(link.open_endpoint(&secrets).contains(&format!("proof={}", secrets.proof)));
     }
 
     #[test]
+    fn custom_links_are_just_the_name_and_never_carry_the_community_key_unlocked() {
+        let server = commy_core::ServerId::new();
+        let raw = crate::ServerTicket::new(server, "Pixel Pioneers", [3; 32], Vec::new()).encode();
+        let (id, secret) = (KeyId::random(), ChannelSecret::random());
+        let revoke_key = new_revoke_key();
+        let invite = new_invite(Some("pixel-pioneers"), &revoke_key, None);
+        assert!(invite.name_only());
+        let request = CreateRequest { community: Some((id, &secret)), max_uses: Some(5), ..request(&raw, &revoke_key, Some("pixel-pioneers")) };
+        let now = Utc::now();
+        let (body, sealed_at) = create_body(&invite, &request, now);
+        assert_eq!(body["code"], "pixel-pioneers");
+        assert_eq!(body["nameOnly"], true);
+        assert!(body.get("passwordLocked").is_none() && body.get("passwordHash").is_none() && body.get("inviteCode").is_none());
+        let made = created("https://commy.chat", &invite, reply_for(&invite), sealed_at).unwrap();
+        assert_eq!(made.invite.url, "https://commy.chat/i/pixel-pioneers");
+
+        let link = parse("https://commy.chat/i/Pixel-Pioneers").unwrap();
+        assert!(link.key.is_none());
+        let secrets = link.name_secrets(None);
+        assert_eq!(secrets.proof, invite.secrets.proof);
+        let claimed = ClaimResponse { ticket: body["ticket"].as_str().unwrap().into(), expires_at: None };
+        let opened = open_claim(&secrets, &claimed, now).unwrap();
+        assert_eq!(opened.ticket.server_id, server);
+        assert_eq!(opened.community, None, "anyone who knows the name could read it, so members hand the key over instead");
+
+        let tracked = TrackedInvite { origin: "https://commy.chat".into(), code: "pixel-pioneers".into(), creator: UserId::new(), created_at: 1, expires_at: None, revoke_key };
+        assert_eq!(name_only_link(&tracked).url(), made.invite.url);
+    }
+
+    #[test]
+    fn a_password_locks_a_custom_link_instead_of_a_key() {
+        let raw = crate::ServerTicket::new(commy_core::ServerId::new(), "Pixel Pioneers", [3; 32], Vec::new()).encode();
+        let (id, secret) = (KeyId::random(), ChannelSecret::random());
+        let revoke_key = new_revoke_key();
+        let invite = new_invite(Some("pixel-pioneers"), &revoke_key, Some("blue-otter"));
+        let request = CreateRequest { community: Some((id, &secret)), password: Some("blue-otter"), ..request(&raw, &revoke_key, Some("pixel-pioneers")) };
+        let (body, _) = create_body(&invite, &request, Utc::now());
+        assert_eq!(body["nameOnly"], true);
+        assert_eq!(body["passwordLocked"], true);
+        assert!(body.get("passwordHash").is_none());
+        assert!(!body.to_string().contains("blue-otter"));
+
+        let link = parse("https://commy.chat/i/pixel-pioneers").unwrap();
+        assert_ne!(link.name_secrets(None).proof, invite.secrets.proof, "the name alone opens nothing");
+        assert_ne!(link.name_secrets(Some("blue-otteR")).proof, invite.secrets.proof);
+        let secrets = link.name_secrets(Some("blue-otter"));
+        assert_eq!(secrets.proof, invite.secrets.proof);
+        let claimed = ClaimResponse { ticket: body["ticket"].as_str().unwrap().into(), expires_at: None };
+        assert_eq!(open_claim(&secrets, &claimed, Utc::now()).unwrap().community, Some((id, secret)));
+        assert!(!link.claim_endpoint(&secrets, "claim-id", None).contains("password"));
+    }
+
+    #[test]
     fn an_account_server_without_short_keys_is_refused() {
-        let invite = new_invite(None, &new_revoke_key());
+        let invite = new_invite(None, &new_revoke_key(), None);
         let old = CreateResponse { keyed: false, ..reply_for(&invite) };
         assert_eq!(created("https://commy.chat", &invite, old, None).err().as_deref(), Some(OLD_ACCOUNT_SERVER));
         let other_code = CreateResponse { url: "https://commy.chat/i/ZZ23CD45".into(), expires_at: None, keyed: true };
@@ -874,7 +964,7 @@ mod tests {
             let code = if custom { "partyzzz" } else { "AB23CD45" };
             let link = parse(&format!("https://commy.chat/i/{code}#{key_text}")).unwrap();
             assert!(link.typed_key().is_none() && link.secrets().is_none());
-            let resolve = ResolveResponse { ticket: sealed, expires_at: None, has_background: false };
+            let resolve = ResolveResponse { ticket: sealed, ..Default::default() };
             assert_eq!(open_reply(&link, &resolve, Utc::now()).unwrap().ticket.server_id, server);
             let tracked = TrackedInvite { origin: "https://commy.chat".into(), code: code.into(), creator: UserId::new(), created_at: 1, expires_at: None, revoke_key: revoke_key.clone() };
             assert_eq!(tracked_link(&tracked).url(), format!("https://commy.chat/i/{code}#{key_text}"));

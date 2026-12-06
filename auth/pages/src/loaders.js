@@ -169,6 +169,8 @@ export function createLoaders(server) {
       serverName: data.sealed || keyed ? null : (data.serverName ?? null),
       sealed: !keyed && data.sealed && data.ticket ? data.ticket : null,
       keyed,
+      nameOnly: keyed && data.nameOnly === true,
+      locked: keyed && data.nameOnly === true && data.needsPassword === true,
       expiresAt: data.expiresAt ?? null,
       hasBackground: Boolean(!keyed && data.sealed && data.hasBackground),
     };

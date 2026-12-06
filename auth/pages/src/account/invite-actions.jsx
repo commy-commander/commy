@@ -33,8 +33,8 @@ async function loadBackground(code, key, proof) {
   return typeof body?.background === "string" ? openBackground(body.background, key) : null;
 }
 
-async function previewKeyedInvite(code, typedKey) {
-  const secrets = await inviteSecrets(code, typedKey);
+async function previewKeyedInvite(code, lock) {
+  const secrets = await inviteSecrets(code, lock);
   const res = await fetch(`/api/auth/commy/invites/open?${inviteQuery(code, secrets.proof)}`, {
     credentials: "omit",
     cache: "no-store",
@@ -66,7 +66,7 @@ function useBackground(code, key, proof, wanted) {
   return background;
 }
 
-export default function InviteActions({ host, code, url, sealed, keyed, plainName, expiresAt, hasBackground }) {
+export default function InviteActions({ host, code, url, sealed, keyed, nameOnly, locked, plainName, expiresAt, hasBackground }) {
   const { links, webApp, appScheme = "commy" } = useSite();
   const [opened, setOpened] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -97,8 +97,21 @@ export default function InviteActions({ host, code, url, sealed, keyed, plainNam
     }
   }
 
+  function showPreview(preview) {
+    if (preview.gone) return setGone(true);
+    if (preview.broken) return setBroken(true);
+    setKeyedOpen(preview);
+    setNeedsPassword(preview.needsPassword);
+    showCard(preview.card);
+  }
+
   useEffect(() => {
     if (!sealed && !keyed) return;
+    if (nameOnly) {
+      if (locked) return setNeedsPassword(true);
+      previewKeyedInvite(code, "").then(showPreview);
+      return;
+    }
     const found = keyFromHash(window.location.hash);
     setKey(found);
     if (!found || (keyed && !isTypedKey(found))) {
@@ -106,13 +119,7 @@ export default function InviteActions({ host, code, url, sealed, keyed, plainNam
       return;
     }
     if (keyed) {
-      previewKeyedInvite(code, found).then((preview) => {
-        if (preview.gone) return setGone(true);
-        if (preview.broken) return setBroken(true);
-        setKeyedOpen(preview);
-        setNeedsPassword(preview.needsPassword);
-        showCard(preview.card);
-      });
+      previewKeyedInvite(code, found).then(showPreview);
       return;
     }
     openInvite(sealed, found).then((opened) => {
@@ -122,7 +129,7 @@ export default function InviteActions({ host, code, url, sealed, keyed, plainNam
       }
       showCard(opened);
     });
-  }, [sealed, keyed, code]);
+  }, [sealed, keyed, nameOnly, locked, code]);
 
   if (gone) {
     return (

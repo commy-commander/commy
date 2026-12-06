@@ -1174,7 +1174,7 @@ const LOCALE_ES = {
   "ui.used-by-anyone": "Para cualquiera",
   "ui.password-optional": "Contraseña (opcional)",
   "ui.invite-password": "Contraseña de la invitación",
-  "ui.pick-a-name-people-can-remember-short-key": "Elige un nombre fácil de recordar. Tienes que haber iniciado sesión. El enlace termina con una clave corta tras #, fácil de leer en voz alta o escribir, así que comparte siempre el enlace completo. Esa clave evita que tu servidor de cuentas sepa qué servidor abre. Da la contraseña por separado.",
+  "ui.pick-a-name-anyone-who-knows-it-can-join": "Elige un nombre fácil de recordar. Tienes que haber iniciado sesión. Cualquiera que conozca el nombre puede unirse mientras haya un miembro en línea, hasta el número de personas que elijas. Añade una contraseña para bloquear el enlace, lo que además lo mantiene en privado ante tu servidor de cuentas.",
   "ui.this-invite-needs-a-password": "Esta invitación necesita una contraseña",
   "ui.ask-whoever-sent-you-the-link": "Pídesela a quien te envió el enlace.",
   "ui.no-background-yet": "Aún no hay fondo",

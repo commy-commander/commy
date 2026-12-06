@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels, shareSpot } = require("../scripts/invites.js");
+const { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, findInviteLink, looksLikeInviteLink, typedInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels, shareSpot } = require("../scripts/invites.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
 const long = "q".repeat(43);
@@ -31,6 +31,21 @@ test("links with a short key people can type are found too", () => {
   assert.equal(looksLikeInviteLink("https://commy.chat/i/pixel-pioneers#k7m2x9q4t"), false);
   assert.equal(looksLikeInviteLink("https://commy.chat/i/pixel-pioneers#k7m2x9q4tu"), false);
   assert.equal(looksLikeInviteLink("https://commy.chat/i/pixel-pioneers#k7m2x9q4t8z"), false);
+});
+
+test("custom links that are just a name are found on Commy's own sites and app links", () => {
+  assert.equal(findInviteLink("join https://commy.chat/i/pixel-pioneers tonight"), "https://commy.chat/i/pixel-pioneers");
+  assert.equal(findInviteLink("try https://staging.commy.chat/i/pixel-pioneers."), "https://staging.commy.chat/i/pixel-pioneers");
+  assert.ok(looksLikeInviteLink("commy://i/friends.example/club"));
+  assert.equal(findInviteLink("https://commy.chat/i/pixel-pioneers#broken"), null);
+  assert.equal(findInviteLink("https://evilcommy.chat/i/pixel-pioneers"), null);
+});
+
+test("a name link typed into Join Server works with or without https", () => {
+  assert.equal(typedInviteLink("commy.chat/i/pixel-pioneers"), "https://commy.chat/i/pixel-pioneers");
+  assert.equal(typedInviteLink(" https://friends.example/i/club "), "https://friends.example/i/club");
+  assert.equal(typedInviteLink("commy.chat/i/pixel--pioneers"), null);
+  assert.equal(typedInviteLink("pixel-pioneers"), null);
 });
 
 test("ordinary links that only look a little like invites are left alone", () => {

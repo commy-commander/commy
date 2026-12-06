@@ -1,11 +1,16 @@
 const INVITE_KEY = "[A-Za-z0-9_-]";
 const TYPED_INVITE_KEY = "[0-9a-tv-z]{10}";
+const INVITE_PLACE = "(?:https?:\\/\\/[a-z0-9.\\-:[\\]]+\\/i\\/|commy(?:-beta)?:\\/\\/i\\/[^\\s/]+\\/)";
+const COMMY_INVITE_PLACE = "(?:https?:\\/\\/(?:[a-z0-9-]+\\.)*commy\\.chat\\/i\\/|commy(?:-beta)?:\\/\\/i\\/[^\\s/]+\\/)";
+const INVITE_NAME = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const INVITE_LINK_RE = new RegExp(
-  "\\b(?:https?:\\/\\/[a-z0-9.\\-:[\\]]+\\/i\\/|commy(?:-beta)?:\\/\\/i\\/[^\\s/]+\\/)" +
+  `\\b(?:${INVITE_PLACE}` +
   `(?:[a-hj-np-z2-9]{8}(?:#(?:${INVITE_KEY}{43}|${TYPED_INVITE_KEY})(?!${INVITE_KEY})|\\b(?!#)\\/?)` +
-  `|[a-z0-9]+(?:-[a-z0-9]+)*#(?:${INVITE_KEY}{43}|${INVITE_KEY}{22}|${TYPED_INVITE_KEY})(?!${INVITE_KEY}))`,
+  `|${INVITE_NAME}#(?:${INVITE_KEY}{43}|${INVITE_KEY}{22}|${TYPED_INVITE_KEY})(?!${INVITE_KEY}))` +
+  `|${COMMY_INVITE_PLACE}${INVITE_NAME}(?![#\\w-])\\/?)`,
   "i",
 );
+const NAME_LINK_RE = new RegExp(`^(?:https?:\\/\\/)?[a-z0-9.\\-:[\\]]+\\/i\\/${INVITE_NAME}\\/?$`, "i");
 
 const INVITE_NAME_MIN = 3;
 const INVITE_NAME_MAX = 32;
@@ -17,6 +22,12 @@ const RESERVED_INVITE_NAMES = new Set([
 function findInviteLink(text) {
   const m = INVITE_LINK_RE.exec(text || "");
   return m ? m[0] : null;
+}
+
+function typedInviteLink(text) {
+  const link = String(text || "").trim();
+  if (!NAME_LINK_RE.test(link)) return null;
+  return /^https?:\/\//i.test(link) ? link : `https://${link}`;
 }
 
 function looksLikeInviteLink(text) {
@@ -102,5 +113,5 @@ function joinAgainWhenBack(doc, watch, again, later = setTimeout) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, INVITE_LINK_RE, findInviteLink, looksLikeInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels, shareSpot };
+  module.exports = { JOIN_AGAIN_AFTER_MS, watchAway, joinAgainWhenBack, INVITE_LINK_RE, findInviteLink, looksLikeInviteLink, typedInviteLink, checkInviteName, inviteTimeLeft, inviteLabel, sortInvites, inviteShareWay, inviteShareTitle, inviteLinkKeyLabels, shareSpot };
 }

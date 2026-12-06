@@ -171,6 +171,8 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         maxUses: { type: "number", required: false },
         wrongKeys: { type: "number", required: false },
         wrongPasswords: { type: "number", required: false },
+        nameOnly: { type: "boolean", required: false },
+        passwordLocked: { type: "boolean", required: false },
       },
     },
     [CLAIM_MODEL]: {
@@ -207,6 +209,8 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
           card: z.string().optional(),
           passwordHash: z.string().optional(),
           maxUses: z.number().int().min(1).max(MAX_USES).optional(),
+          nameOnly: z.boolean().optional(),
+          passwordLocked: z.boolean().optional(),
         }),
       },
       async (ctx) => {
@@ -245,11 +249,17 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         if (!keyHash && (passwordHash || ctx.body.maxUses !== undefined || ctx.body.inviteCode !== undefined)) {
           throw new APIError("BAD_REQUEST", { message: "Use limits and passwords need a short invite key" });
         }
+        const nameOnly = ctx.body.nameOnly === true;
+        const passwordLocked = ctx.body.passwordLocked === true;
+        if (nameOnly && (!name || !keyHash || passwordHash)) {
+          throw new APIError("BAD_REQUEST", { message: "Links with only a name need a custom name and no separate password" });
+        }
+        if (passwordLocked && !nameOnly) throw new APIError("BAD_REQUEST", { message: "Only links with just a name lock with their password" });
         const chosenCode = keyHash && !name ? normalizeCode(ctx.body.inviteCode) : null;
         if (keyHash && !name && !chosenCode) throw new APIError("BAD_REQUEST", { message: "That invite code is not valid" });
         const keyed = keyHash
-          ? { keyHash, card, passwordHash, maxUses: ctx.body.maxUses ?? null, wrongKeys: 0, wrongPasswords: 0 }
-          : { keyHash: null, card: null, passwordHash: null, maxUses: null, wrongKeys: 0, wrongPasswords: 0 };
+          ? { keyHash, card, passwordHash, maxUses: ctx.body.maxUses ?? null, wrongKeys: 0, wrongPasswords: 0, nameOnly, passwordLocked }
+          : { keyHash: null, card: null, passwordHash: null, maxUses: null, wrongKeys: 0, wrongPasswords: 0, nameOnly: false, passwordLocked: false };
 
         const adapter = ctx.context.adapter;
         const now = new Date();
@@ -353,7 +363,12 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         const row = await liveInvite(ctx.context.adapter, ctx.query.code);
         if (isKeyed(row)) {
           if (ctx.query.v !== "2") throw new APIError("BAD_REQUEST", { message: UPDATE_COMMY });
-          return ctx.json({ ...publicInvite(row, serverUrl), keyed: true });
+          return ctx.json({
+            ...publicInvite(row, serverUrl),
+            keyed: true,
+            nameOnly: Boolean(row.nameOnly),
+            needsPassword: Boolean(row.passwordLocked || row.passwordHash),
+          });
         }
         const background = await ctx.context.adapter.findOne({
           model: BACKGROUND_MODEL,
@@ -464,6 +479,7 @@ async function unlockedInvite(adapter, value, proof) {
   const row = await liveInvite(adapter, value);
   if (!isKeyed(row)) throw new APIError("NOT_FOUND", { message: NOT_FOUND });
   if (proofMatches(proof, row.keyHash)) return row;
+  if (row.passwordLocked) await wrongPassword(adapter, row);
   if ((await bump(adapter, row, "wrongKeys")) >= MAX_WRONG_KEYS) await removeInvite(adapter, row.code);
   throw new APIError("NOT_FOUND", { message: NOT_FOUND });
 }
@@ -472,6 +488,10 @@ async function checkPassword(adapter, row, password) {
   if (!row.passwordHash) return;
   if (password === undefined) throw new APIError("FORBIDDEN", { message: "This invite needs a password" });
   if (proofMatches(password, row.passwordHash)) return;
+  await wrongPassword(adapter, row);
+}
+
+async function wrongPassword(adapter, row) {
   const wrong = await bump(adapter, row, "wrongPasswords");
   if (wrong >= MAX_WRONG_PASSWORDS) {
     await removeInvite(adapter, row.code);

@@ -100,9 +100,22 @@ pub async fn resolve_invite_link(app: tauri::State<'_, App>, link: String, passw
 pub(crate) async fn resolve(app: &App, link: &str, password: Option<&str>) -> Result<ResolvedInvite, String> {
     let parsed = parse(link).ok_or("That is not a Commy invite link")?;
     if parsed.typed_key().is_some() {
-        return resolve_keyed(app, parsed, password).await;
+        let secrets = secrets_of(&parsed).await?;
+        return resolve_keyed(app, parsed, secrets, password).await;
     }
-    let body: ResolveResponse = account_call(app.http.get(parsed.endpoint(commy_net::invite::RESOLVE_PATH)), &parsed.origin).await?;
+    let resolve_url = parsed.endpoint_with(commy_net::invite::RESOLVE_PATH, &[commy_net::invite::RESOLVE_V2]);
+    let body: ResolveResponse = account_call(app.http.get(resolve_url), &parsed.origin).await?;
+    if body.name_only && parsed.key.is_none() {
+        let password = commy_net::invite::password_choice(password)?;
+        if body.needs_password && password.is_none() {
+            return Err(commy_net::invite::NEEDS_PASSWORD.into());
+        }
+        let secrets = name_secrets_of(&parsed, password).await?;
+        return resolve_keyed(app, parsed, secrets, None).await;
+    }
+    if body.keyed {
+        return Err(commy_net::invite::INCOMPLETE_LINK.into());
+    }
     let opened = commy_net::invite::open_reply(&parsed, &body, Utc::now())?;
     let background = match (body.has_background, parsed.key.as_deref()) {
         (true, Some(key)) => fetch_background(app, &parsed, key).await,
@@ -120,6 +133,11 @@ pub(crate) async fn secrets_of(link: &InviteLink) -> Result<InviteSecrets, Strin
         .ok_or_else(|| "This invite link is damaged".to_string())
 }
 
+async fn name_secrets_of(link: &InviteLink, password: Option<String>) -> Result<InviteSecrets, String> {
+    let link = link.clone();
+    tauri::async_runtime::spawn_blocking(move || link.name_secrets(password.as_deref())).await.map_err(|_| "Could not open this invite".to_string())
+}
+
 fn claim_id_for(link: &InviteLink) -> String {
     let mut ids = CLAIM_IDS.lock_or_recover();
     if ids.len() >= MAX_CLAIM_IDS {
@@ -128,8 +146,7 @@ fn claim_id_for(link: &InviteLink) -> String {
     ids.entry(link.url()).or_insert_with(commy_net::invite::new_claim_id).clone()
 }
 
-async fn resolve_keyed(app: &App, parsed: InviteLink, password: Option<&str>) -> Result<ResolvedInvite, String> {
-    let secrets = secrets_of(&parsed).await?;
+async fn resolve_keyed(app: &App, parsed: InviteLink, secrets: InviteSecrets, password: Option<&str>) -> Result<ResolvedInvite, String> {
     let preview: OpenResponse = account_call(app.http.get(parsed.open_endpoint(&secrets)), &parsed.origin).await?;
     commy_net::invite::open_preview(&secrets, &preview, Utc::now())?;
     let password = commy_net::invite::password_choice(password)?;
@@ -302,8 +319,8 @@ pub(crate) async fn create(
     let raw = crate::reachable_ticket(app, ticket.clone()).await.encode();
     let revoke_key = commy_net::invite::new_revoke_key();
     let invite = {
-        let (name, revoke_key) = (name.clone(), revoke_key.clone());
-        tauri::async_runtime::spawn_blocking(move || commy_net::invite::new_invite(name.as_deref(), &revoke_key))
+        let (name, revoke_key, password) = (name.clone(), revoke_key.clone(), limits.password.clone());
+        tauri::async_runtime::spawn_blocking(move || commy_net::invite::new_invite(name.as_deref(), &revoke_key, password.as_deref()))
             .await
             .map_err(|_| "Could not make an invite link. Try again.".to_string())?
     };
@@ -371,14 +388,20 @@ pub async fn invite_full_link(app: tauri::State<'_, App>, server_id: String, ori
         let state = servers.get(&id).ok_or("unknown server")?;
         commy_net::invite::revocable(state, me, &origin, &code)?
     };
-    let typed = commy_net::invite::typed_tracked_link(&invite);
-    let secrets = secrets_of(&typed).await?;
-    if let Ok(preview) = account_call::<OpenResponse>(app.http.get(typed.open_endpoint(&secrets)), &typed.origin).await {
+    let plain = commy_net::invite::name_only_link(&invite);
+    let stub: ResolveResponse = account_call(app.http.get(plain.endpoint_with(commy_net::invite::RESOLVE_PATH, &[commy_net::invite::RESOLVE_V2])), &plain.origin).await?;
+    if stub.name_only {
+        return Ok(plain.url());
+    }
+    if stub.keyed {
+        let typed = commy_net::invite::typed_tracked_link(&invite);
+        let secrets = secrets_of(&typed).await?;
+        let preview: OpenResponse = account_call(app.http.get(typed.open_endpoint(&secrets)), &typed.origin).await?;
         commy_net::invite::open_preview(&secrets, &preview, Utc::now()).map_err(|_| commy_net::invite::OLD_LINK.to_string())?;
         return Ok(typed.url());
     }
     let link = commy_net::invite::tracked_link(&invite);
-    let body: ResolveResponse = account_call(app.http.get(link.endpoint(commy_net::invite::RESOLVE_PATH)), &link.origin).await?;
+    let body = stub;
     commy_net::invite::open_reply(&link, &body, Utc::now()).map_err(|_| commy_net::invite::OLD_LINK.to_string())?;
     Ok(link.url())
 }

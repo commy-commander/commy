@@ -142,7 +142,7 @@ impl Session {
         let sync_host = commy_view::away::invite_host(chosen.as_deref(), self.place_of(server).as_deref());
         let raw = self.reachable(ticket.clone()).await.encode();
         let revoke_key = invite::new_revoke_key();
-        let made_invite = invite::new_invite(name.as_deref(), &revoke_key);
+        let made_invite = invite::new_invite(name.as_deref(), &revoke_key, limits.password.as_deref());
         let request = CreateRequest {
             raw_ticket: &raw,
             server_name: &ticket.server_name,
@@ -184,15 +184,20 @@ impl Session {
             let state = servers.get(&server).ok_or("This server is still loading")?;
             invite::revocable(state, me, origin, code)?
         };
-        let typed = invite::typed_tracked_link(&tracked);
-        let secrets = typed.secrets().ok_or(invite::OLD_LINK)?;
-        if let Ok(preview) = self.read_reply::<OpenResponse>(&typed, &typed.open_endpoint(&secrets)).await {
+        let plain = invite::name_only_link(&tracked);
+        let stub: ResolveResponse = self.read_reply(&plain, &plain.endpoint_with(invite::RESOLVE_PATH, &[invite::RESOLVE_V2])).await?;
+        if stub.name_only {
+            return Ok(plain.url());
+        }
+        if stub.keyed {
+            let typed = invite::typed_tracked_link(&tracked);
+            let secrets = typed.secrets().ok_or(invite::OLD_LINK)?;
+            let preview: OpenResponse = self.read_reply(&typed, &typed.open_endpoint(&secrets)).await?;
             invite::open_preview(&secrets, &preview, Utc::now()).map_err(|_| invite::OLD_LINK.to_string())?;
             return Ok(typed.url());
         }
         let link = invite::tracked_link(&tracked);
-        let body: ResolveResponse = invite_reply(self.invite_read(&link, invite::RESOLVE_PATH).await?)?;
-        invite::open_reply(&link, &body, Utc::now()).map_err(|_| invite::OLD_LINK.to_string())?;
+        invite::open_reply(&link, &stub, Utc::now()).map_err(|_| invite::OLD_LINK.to_string())?;
         Ok(link.url())
     }
 
@@ -216,8 +221,7 @@ impl Session {
         self.picture(&image.blob, Some(&image.provider), invite::MAX_INVITE_BACKGROUND_BYTES, commy_view::pictures::is_jpeg_or_png).await.ok()
     }
 
-    async fn open_keyed(&self, link: &InviteLink, password: Option<&str>) -> Result<(invite::Opened, Option<String>), String> {
-        let secrets = link.secrets().ok_or("This invite link is damaged")?;
+    async fn open_keyed(&self, link: &InviteLink, secrets: InviteSecrets, password: Option<&str>) -> Result<(invite::Opened, Option<String>), String> {
         let preview: OpenResponse = self.read_reply(link, &link.open_endpoint(&secrets)).await?;
         invite::open_preview(&secrets, &preview, Utc::now())?;
         let password = invite::password_choice(password)?;
@@ -242,10 +246,21 @@ impl Session {
 
     async fn resolve_invite(&self, raw: &str, password: Option<&str>) -> Result<invite::ResolvedInvite, String> {
         let link = invite::parse(raw).ok_or("That is not a Commy invite link")?;
-        let (opened, background) = if link.typed_key().is_some() {
-            self.open_keyed(&link, password).await?
+        let (opened, background) = if let Some(secrets) = link.secrets() {
+            self.open_keyed(&link, secrets, password).await?
         } else {
-            let body: ResolveResponse = invite_reply(self.invite_read(&link, invite::RESOLVE_PATH).await?)?;
+            let body: ResolveResponse = self.read_reply(&link, &link.endpoint_with(invite::RESOLVE_PATH, &[invite::RESOLVE_V2])).await?;
+            if body.name_only && link.key.is_none() {
+                let password = invite::password_choice(password)?;
+                if body.needs_password && password.is_none() {
+                    return Err(invite::NEEDS_PASSWORD.into());
+                }
+                let secrets = link.name_secrets(password.as_deref());
+                return self.finish_resolve(&link, self.open_keyed(&link, secrets, None).await?);
+            }
+            if body.keyed {
+                return Err(invite::INCOMPLETE_LINK.into());
+            }
             let opened = invite::open_reply(&link, &body, Utc::now())?;
             let background = match (body.has_background, link.key.as_deref()) {
                 (true, Some(key)) => self.invite_background(&link, key).await,
@@ -253,6 +268,10 @@ impl Session {
             };
             (opened, background)
         };
+        self.finish_resolve(&link, (opened, background))
+    }
+
+    fn finish_resolve(&self, link: &InviteLink, (opened, background): (invite::Opened, Option<String>)) -> Result<invite::ResolvedInvite, String> {
         if let Some(key) = opened.community.clone() {
             self.invited.borrow_mut().insert(opened.ticket.server_id, key);
         }
@@ -260,7 +279,7 @@ impl Session {
             Some(host) => self.invited_hosts.borrow_mut().insert(opened.ticket.server_id, host),
             None => self.invited_hosts.borrow_mut().remove(&opened.ticket.server_id),
         };
-        Ok(invite::resolved(&link, &opened, &self.origin, background))
+        Ok(invite::resolved(link, &opened, &self.origin, background))
     }
 
     async fn invite_background(&self, link: &InviteLink, key: &str) -> Option<String> {

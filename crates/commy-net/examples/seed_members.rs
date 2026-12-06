@@ -14,7 +14,7 @@ async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let [link] = args.as_slice() {
         let parsed = invite::parse(link).ok_or_else(|| anyhow::anyhow!("not a Commy invite link"))?;
-        let url = match parsed.secrets() {
+        let url = match parsed.secrets().or_else(|| parsed.key.is_none().then(|| parsed.name_secrets(None))) {
             Some(secrets) => parsed.claim_endpoint(&secrets, &invite::new_claim_id(), None),
             None => parsed.endpoint(invite::RESOLVE_PATH),
         };
@@ -26,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
     };
     let parsed = invite::parse(link).ok_or_else(|| anyhow::anyhow!("not a Commy invite link"))?;
     let body = std::fs::read(resolved)?;
-    let opened = match parsed.secrets() {
+    let opened = match parsed.secrets().or_else(|| parsed.key.is_none().then(|| parsed.name_secrets(None))) {
         Some(secrets) => invite::open_claim(&secrets, &serde_json::from_slice::<ClaimResponse>(&body)?, chrono::Utc::now()),
         None => invite::open_reply(&parsed, &serde_json::from_slice::<ResolveResponse>(&body)?, chrono::Utc::now()),
     }
