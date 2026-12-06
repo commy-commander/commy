@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { keyFromHash, openBackground, openInvite } from "../lib/sealed-invite.js";
+import { inviteSecrets, isTypedKey, keyFromHash, openBackground, openInvite } from "../lib/sealed-invite.js";
 import { useSite } from "../site.jsx";
 
 export function deepLink(scheme, host, code, key) {
@@ -18,8 +18,14 @@ function formatExpiry(at) {
     : at.toLocaleDateString("en-US", { month: "long", day: "numeric" });
 }
 
-async function loadBackground(code, key) {
-  const res = await fetch(`/api/auth/commy/invites/background?code=${encodeURIComponent(code)}`, {
+function inviteQuery(code, proof) {
+  const query = new URLSearchParams({ code });
+  if (proof) query.set("proof", proof);
+  return query.toString();
+}
+
+async function loadBackground(code, key, proof) {
+  const res = await fetch(`/api/auth/commy/invites/background?${inviteQuery(code, proof)}`, {
     credentials: "omit",
   }).catch(() => null);
   if (!res?.ok) return null;
@@ -27,7 +33,40 @@ async function loadBackground(code, key) {
   return typeof body?.background === "string" ? openBackground(body.background, key) : null;
 }
 
-export default function InviteActions({ host, code, url, sealed, plainName, expiresAt, hasBackground }) {
+async function previewKeyedInvite(code, typedKey) {
+  const secrets = await inviteSecrets(code, typedKey);
+  const res = await fetch(`/api/auth/commy/invites/open?${inviteQuery(code, secrets.proof)}`, {
+    credentials: "omit",
+    cache: "no-store",
+  }).catch(() => null);
+  if (!res) return { gone: false, broken: true };
+  if (res.status === 404 || res.status === 410) return { gone: true };
+  const body = res.ok ? await res.json().catch(() => null) : null;
+  const card = typeof body?.card === "string" ? await openInvite(body.card, secrets.seal) : null;
+  if (!card?.name) return { broken: true };
+  return { card, secrets, hasBackground: Boolean(body.hasBackground), needsPassword: Boolean(body.needsPassword) };
+}
+
+function useBackground(code, key, proof, wanted) {
+  const [background, setBackground] = useState(null);
+  useEffect(() => {
+    if (!wanted || !key) return;
+    let objectUrl = null;
+    let live = true;
+    loadBackground(code, key, proof).then((blob) => {
+      if (!blob || !live) return;
+      objectUrl = URL.createObjectURL(blob);
+      setBackground(objectUrl);
+    });
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [wanted, code, key, proof]);
+  return background;
+}
+
+export default function InviteActions({ host, code, url, sealed, keyed, plainName, expiresAt, hasBackground }) {
   const { links, webApp, appScheme = "commy" } = useSite();
   const [opened, setOpened] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -38,29 +77,42 @@ export default function InviteActions({ host, code, url, sealed, plainName, expi
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [expiry, setExpiry] = useState(expiresAt ? new Date(expiresAt) : null);
-  const [background, setBackground] = useState(null);
+  const [gone, setGone] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [keyedOpen, setKeyedOpen] = useState(null);
+  const background = useBackground(
+    code,
+    keyed ? keyedOpen?.secrets.seal : key,
+    keyedOpen?.secrets.proof,
+    keyed ? Boolean(keyedOpen?.hasBackground) : hasBackground,
+  );
+  const showsBanner = keyed ? Boolean(keyedOpen?.hasBackground) : hasBackground;
+
+  function showCard(opened) {
+    setName(opened.name);
+    if (typeof opened.expires === "number") {
+      const at = new Date(opened.expires * 1000);
+      if (at.getTime() <= Date.now()) setExpired(true);
+      setExpiry((server) => (server && server < at ? server : at));
+    }
+  }
 
   useEffect(() => {
-    if (!hasBackground || !key) return;
-    let objectUrl = null;
-    let live = true;
-    loadBackground(code, key).then((blob) => {
-      if (!blob || !live) return;
-      objectUrl = URL.createObjectURL(blob);
-      setBackground(objectUrl);
-    });
-    return () => {
-      live = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [hasBackground, code, key]);
-
-  useEffect(() => {
-    if (!sealed) return;
+    if (!sealed && !keyed) return;
     const found = keyFromHash(window.location.hash);
     setKey(found);
-    if (!found) {
+    if (!found || (keyed && !isTypedKey(found))) {
       setBroken(true);
+      return;
+    }
+    if (keyed) {
+      previewKeyedInvite(code, found).then((preview) => {
+        if (preview.gone) return setGone(true);
+        if (preview.broken) return setBroken(true);
+        setKeyedOpen(preview);
+        setNeedsPassword(preview.needsPassword);
+        showCard(preview.card);
+      });
       return;
     }
     openInvite(sealed, found).then((opened) => {
@@ -68,14 +120,18 @@ export default function InviteActions({ host, code, url, sealed, plainName, expi
         setBroken(true);
         return;
       }
-      setName(opened.name);
-      if (typeof opened.expires === "number") {
-        const at = new Date(opened.expires * 1000);
-        if (at.getTime() <= Date.now()) setExpired(true);
-        setExpiry((server) => (server && server < at ? server : at));
-      }
+      showCard(opened);
     });
-  }, [sealed]);
+  }, [sealed, keyed, code]);
+
+  if (gone) {
+    return (
+      <>
+        <h1 className="invite-name">This invite no longer works</h1>
+        <p className="muted small">It was used up, revoked or has expired. Ask whoever sent it for a new link.</p>
+      </>
+    );
+  }
 
   if (expired) {
     return (
@@ -101,7 +157,7 @@ export default function InviteActions({ host, code, url, sealed, plainName, expi
 
   return (
     <>
-      {hasBackground && (
+      {showsBanner && (
         <div className="invite-banner" aria-hidden="true">
           {background && <img src={background} alt="" />}
         </div>
@@ -111,6 +167,9 @@ export default function InviteActions({ host, code, url, sealed, plainName, expi
       <p className="muted small">
         Invite hosted by {host} · {expiry ? (mounted ? `expires ${formatExpiry(expiry)}` : "expires") : "never expires"}
       </p>
+      {needsPassword && (
+        <p className="muted small">This invite needs a password. Ask whoever sent you the link, then type it in Commy.</p>
+      )}
       <div className="hero-actions invite-actions">
         <a href={deepLink(appScheme, host, code, key)} className="btn btn-primary" onClick={() => setOpened(true)}>
           Open in Commy

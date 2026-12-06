@@ -1100,10 +1100,11 @@
 
     <div class="modal hidden" id="modal-invite">
       <h2 data-i18n="ui.invite-people">Invite People</h2>
-      <p data-i18n="ui.anyone-with-this-invite-can-join-while">Anyone with this invite can join while you are online.</p>
+      <p data-i18n="ui.each-invite-link-lets-one-person-join">Each invite link lets one person join while you are online. Make links for more people in Server Settings, then Invites.</p>
       <div class="invite-expiry">
         <div class="share-quality-label" id="invite-expiry-label" data-i18n="ui.invite-link-expires-after">Invite link expires after</div>
         <div class="segmented" id="invite-expiry" role="radiogroup" aria-labelledby="invite-expiry-label">
+          <button data-expires="15m" role="radio"><strong data-i18n="ui.15-min">15 min</strong></button>
           <button data-expires="1h" role="radio"><strong data-i18n="ui.1-hour">1 hour</strong></button>
           <button data-expires="1d" role="radio"><strong data-i18n="ui.1-day">1 day</strong></button>
           <button data-expires="7d" role="radio"><strong data-i18n="ui.7-days">7 days</strong></button>
@@ -1305,6 +1306,16 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="invite-link-cancel" data-i18n="signin.cancel">Cancel</button>
         <button class="btn-primary" id="invite-link-join" data-i18n="ui.join-server">Join Server</button>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="modal-invite-password" role="dialog" aria-labelledby="invite-password-title">
+      <h2 id="invite-password-title" data-i18n="ui.this-invite-needs-a-password">This invite needs a password</h2>
+      <p id="invite-password-note" data-i18n="ui.ask-whoever-sent-you-the-link">Ask whoever sent you the link.</p>
+      <input id="invite-password-input" type="password" maxlength="64" autocomplete="off" aria-labelledby="invite-password-title" />
+      <div class="modal-actions">
+        <button class="btn-secondary" id="invite-password-cancel" data-i18n="signin.cancel">Cancel</button>
+        <button class="btn-primary" id="invite-password-go" data-i18n="signin.continue">Continue</button>
       </div>
     </div>
 
@@ -3964,14 +3975,29 @@
                   <input id="invite-custom-name" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="pixel-pioneers" data-i18n-placeholder="ui.pixel-pioneers" />
                 </label>
                 <select id="invite-custom-expiry" class="compact-select" aria-label="Link expires after" data-i18n-aria-label="ui.link-expires-after">
+                  <option value="15m" data-i18n="ui.lasts-15-minutes">Lasts 15 minutes</option>
+                  <option value="1h" data-i18n="ui.lasts-1-hour">Lasts 1 hour</option>
+                  <option value="4h" data-i18n="ui.lasts-4-hours">Lasts 4 hours</option>
+                  <option value="12h" data-i18n="ui.lasts-12-hours">Lasts 12 hours</option>
                   <option value="1d" data-i18n="ui.lasts-1-day">Lasts 1 day</option>
                   <option value="7d" data-i18n="ui.lasts-7-days">Lasts 7 days</option>
                   <option value="30d" selected data-i18n="ui.lasts-30-days">Lasts 30 days</option>
                   <option value="never" id="invite-custom-never" data-i18n="ui.never-expires">Never expires</option>
                 </select>
+              </div>
+              <div class="invite-custom-row">
+                <select id="invite-custom-uses" class="compact-select" aria-label="Can be used by" data-i18n-aria-label="ui.can-be-used-by">
+                  <option value="1" selected data-i18n="ui.used-by-1-person">Used by 1 person</option>
+                  <option value="5" data-i18n="ui.used-by-5-people">Used by 5 people</option>
+                  <option value="10" data-i18n="ui.used-by-10-people">Used by 10 people</option>
+                  <option value="25" data-i18n="ui.used-by-25-people">Used by 25 people</option>
+                  <option value="100" data-i18n="ui.used-by-100-people">Used by 100 people</option>
+                  <option value="" data-i18n="ui.used-by-anyone">Used by anyone</option>
+                </select>
+                <input id="invite-custom-password" class="invite-custom-password" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Password (optional)" data-i18n-placeholder="ui.password-optional" aria-label="Invite password" data-i18n-aria-label="ui.invite-password" />
                 <button class="btn-primary btn-small" id="invite-custom-create" data-i18n="ui.create-and-copy">Create and Copy</button>
               </div>
-              <div class="setting-sub invite-custom-note" id="invite-custom-note" data-i18n="ui.pick-a-name-people-can-remember-you-need">Pick a name people can remember. You need to be signed in. The link ends in a short key after #, so always share the whole link. That key keeps your account server from learning which server it opens.</div>
+              <div class="setting-sub invite-custom-note" id="invite-custom-note" data-i18n="ui.pick-a-name-people-can-remember-short-key">Pick a name people can remember. You need to be signed in. The link ends in a short key after #, easy to read out or type, so always share the whole link. That key keeps your account server from learning which server it opens. Give the password separately.</div>
             </div>
             <h2 class="settings-subhead" data-i18n="ui.invite-background">Invite background</h2>
             <div class="settings-card banner-card">

@@ -19,7 +19,10 @@ import {
   MAX_CUSTOM_PER_ACCOUNT,
   isPlainTicket,
   validTicket,
+  MAX_WRONG_KEYS,
+  MAX_WRONG_PASSWORDS,
 } from "../src/invites.js";
+import { randomBytes } from "node:crypto";
 
 const ORIGIN = "http://localhost:3001";
 const TICKET = "sealed1." + "AbCd-_0123456789".repeat(5);
@@ -28,7 +31,7 @@ const ENV = { BETTER_AUTH_SECRET: "test-secret-".repeat(4), DATABASE_URL: "postg
 
 function makeAuth(extraEnv = {}) {
   const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
-  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], doorbellRing: [] };
+  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [] };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   const auth = betterAuth(options);
@@ -120,7 +123,10 @@ test("anonymous create, dedupe, resolve and expiry", async () => {
 
 test("expiry choices map to fixed lengths", () => {
   const now = new Date("2026-10-16T12:00:00Z");
+  assert.equal(expiryFor("15m", now).toISOString(), "2026-10-16T12:15:00.000Z");
   assert.equal(expiryFor("1h", now).toISOString(), "2026-10-16T13:00:00.000Z");
+  assert.equal(expiryFor("4h", now).toISOString(), "2026-10-16T16:00:00.000Z");
+  assert.equal(expiryFor("12h", now).toISOString(), "2026-10-17T00:00:00.000Z");
   assert.equal(expiryFor("1d", now).toISOString(), "2026-10-17T12:00:00.000Z");
   assert.equal(expiryFor("30d", now).toISOString(), "2026-11-15T12:00:00.000Z");
   assert.equal(expiryFor("never", now), NEVER);
@@ -352,4 +358,148 @@ test("an invite background is stored sealed, needs an account and goes with its 
   assert.equal((await call("GET", "/commy/invites/background", { query: { code: again.json.code } })).status, 404);
   await call("POST", "/commy/invites/create", { body: { ticket: TICKET + "r" } });
   assert.equal(db.inviteBackground.length, 0, "expired backgrounds are swept");
+});
+
+const CARD = "sealed1." + "CaRd-_0123456789".repeat(5);
+const proof = () => randomBytes(32).toString("hex");
+const claimId = () => randomBytes(16).toString("base64url");
+
+async function keyedInvite(call, extra = {}) {
+  const key = proof();
+  const code = generateCode();
+  const made = await call("POST", "/commy/invites/create", {
+    body: { ticket: TICKET, card: CARD, keyHash: hashRevokeSecret(key), inviteCode: code, expiresIn: "1d", ...extra },
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.json));
+  return { key, code, made };
+}
+
+const open = (call, code, key) => call("GET", "/commy/invites/open", { query: { code, proof: key } });
+const claim = (call, code, key, id, password) =>
+  call("GET", "/commy/invites/claim", { query: { code, proof: key, claim: id, ...(password ? { password } : {}) } });
+
+test("a short-key invite keeps its ticket until someone proves they hold the key", async () => {
+  const { db, call } = makeAuth();
+  const { key, code, made } = await keyedInvite(call);
+  assert.equal(made.json.code, code, "the app picks the code its key is locked to");
+  assert.equal(made.json.keyed, true);
+  assert.equal(db.invite[0].keyHash, hashRevokeSecret(key));
+
+  const old = await call("GET", "/commy/invites/resolve", { query: { code } });
+  assert.equal(old.status, 400);
+  assert.match(old.json.message, /Update Commy/);
+  const stub = await call("GET", "/commy/invites/resolve", { query: { code, v: "2" } });
+  assert.equal(stub.status, 200);
+  assert.equal(stub.json.keyed, true);
+  assert.equal(stub.json.ticket, undefined);
+  assert.equal(stub.json.card, undefined);
+
+  const wrong = await open(call, code, proof());
+  assert.equal(wrong.status, 404);
+  assert.equal(db.invite[0].wrongKeys, 1);
+  const opened = await open(call, code, key);
+  assert.equal(opened.status, 200);
+  assert.equal(opened.json.card, CARD);
+  assert.equal(opened.json.ticket, undefined, "a preview never hands out the ticket");
+  assert.equal(opened.json.needsPassword, false);
+  assert.equal(opened.json.usesLeft, null);
+
+  for (let i = 0; i < 3; i++) assert.equal((await claim(call, code, key, claimId())).json.ticket, TICKET, "no limit means no limit");
+  assert.equal((await claim(call, code, proof(), claimId())).status, 404);
+});
+
+test("a one-person invite stops working for everyone after the first person", async () => {
+  const { db, call } = makeAuth();
+  const { key, code } = await keyedInvite(call, { maxUses: 1 });
+  assert.equal((await open(call, code, key)).json.usesLeft, 1);
+  const first = claimId();
+  assert.equal((await claim(call, code, key, first)).json.ticket, TICKET);
+  assert.equal((await claim(call, code, key, first)).json.ticket, TICKET, "the same person can ask again after a dropped reply");
+  const secondPerson = await claim(call, code, key, claimId());
+  assert.equal(secondPerson.status, 410);
+  assert.equal(secondPerson.json.ticket, undefined);
+  assert.equal((await open(call, code, key)).json.usesLeft, 0);
+  assert.equal(db.inviteClaim.length, 1);
+  assert.equal((await claim(call, code, key, "short")).status, 400);
+});
+
+test("use limits are counted per person", async () => {
+  const { call } = makeAuth();
+  const { key, code } = await keyedInvite(call, { maxUses: 3 });
+  for (let i = 0; i < 3; i++) assert.equal((await claim(call, code, key, claimId())).status, 200);
+  assert.equal((await claim(call, code, key, claimId())).status, 410);
+});
+
+test("an invite password is checked before a use is spent and gives up after a few wrong tries", async () => {
+  const { db, call } = makeAuth();
+  const password = proof();
+  const { key, code } = await keyedInvite(call, { maxUses: 1, passwordHash: hashRevokeSecret(password) });
+  assert.equal((await open(call, code, key)).json.needsPassword, true);
+  const missing = await claim(call, code, key, claimId());
+  assert.equal(missing.status, 403);
+  assert.match(missing.json.message, /needs a password/);
+  for (let i = 1; i < MAX_WRONG_PASSWORDS; i++) {
+    const wrong = await claim(call, code, key, claimId(), proof());
+    assert.equal(wrong.status, 403);
+    assert.match(wrong.json.message, new RegExp(`${MAX_WRONG_PASSWORDS - i} tr`));
+  }
+  assert.equal(db.inviteClaim.length, 0, "wrong passwords spend no uses");
+  assert.equal((await claim(call, code, key, claimId(), password)).json.ticket, TICKET);
+
+  const second = await keyedInvite(call, { passwordHash: hashRevokeSecret(password) });
+  for (let i = 0; i < MAX_WRONG_PASSWORDS; i++) await claim(call, second.code, second.key, claimId(), proof());
+  assert.equal((await claim(call, second.code, second.key, claimId(), password)).status, 404, "the invite is gone");
+});
+
+test("too many wrong keys end the invite", async () => {
+  const { db, call } = makeAuth();
+  const { key, code } = await keyedInvite(call);
+  db.invite[0].wrongKeys = MAX_WRONG_KEYS - 1;
+  assert.equal((await open(call, code, proof())).status, 404);
+  assert.equal((await open(call, code, key)).status, 404);
+  assert.equal(db.invite.length, 0);
+});
+
+test("limits and passwords need a short key, and codes chosen by the app are checked", async () => {
+  const { call } = makeAuth();
+  assert.equal((await call("POST", "/commy/invites/create", { body: { ticket: TICKET, maxUses: 1 } })).status, 400);
+  assert.equal((await call("POST", "/commy/invites/create", { body: { ticket: TICKET, passwordHash: hashRevokeSecret("x") } })).status, 400);
+  const noCard = await call("POST", "/commy/invites/create", { body: { ticket: TICKET, keyHash: hashRevokeSecret("x"), inviteCode: generateCode() } });
+  assert.equal(noCard.status, 400);
+  const badCode = await call("POST", "/commy/invites/create", { body: { ticket: TICKET, card: CARD, keyHash: hashRevokeSecret("x"), inviteCode: "../../x" } });
+  assert.equal(badCode.status, 400);
+  const { code } = await keyedInvite(call);
+  const clash = await call("POST", "/commy/invites/create", { body: { ticket: TICKET, card: CARD, keyHash: hashRevokeSecret("y"), inviteCode: code } });
+  assert.equal(clash.status, 409);
+  assert.equal((await call("POST", "/commy/invites/create", { body: { ticket: TICKET, card: CARD, keyHash: "nothex", inviteCode: generateCode() } })).status, 400);
+});
+
+test("revoking a short-key invite clears who used it", async () => {
+  const { db, call } = makeAuth();
+  const revoke = "revoke-secret";
+  const { key, code } = await keyedInvite(call, { maxUses: 2, revokeHash: hashRevokeSecret(revoke) });
+  await claim(call, code, key, claimId());
+  assert.equal(db.inviteClaim.length, 1);
+  assert.equal((await call("POST", "/commy/invites/revoke", { body: { code, secret: revoke } })).status, 200);
+  assert.equal(db.invite.length, 0);
+  assert.equal(db.inviteClaim.length, 0);
+});
+
+test("a custom name can carry a short key, a limit and a background", async () => {
+  const { db, call, signUp } = makeAuth();
+  const { cookie } = await signUp("keyed-custom@example.com");
+  const key = proof();
+  const background = "sealed1." + "BgBg-_0123456789".repeat(5);
+  const made = await call("POST", "/commy/invites/create", {
+    cookie,
+    body: { ticket: TICKET, card: CARD, keyHash: hashRevokeSecret(key), code: "pixel-pioneers", maxUses: 5, background, expiresIn: "4h" },
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.json));
+  assert.equal(made.json.code, "pixel-pioneers");
+  assert.equal(made.json.keyed, true);
+  assert.equal(db.invite[0].maxUses, 5);
+  assert.equal((await call("GET", "/commy/invites/background", { query: { code: "pixel-pioneers" } })).status, 404, "a short-key background needs the key");
+  const bg = await call("GET", "/commy/invites/background", { query: { code: "pixel-pioneers", proof: key } });
+  assert.equal(bg.json.background, background);
+  assert.equal((await open(call, "pixel-pioneers", key)).json.hasBackground, true);
 });

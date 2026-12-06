@@ -160,15 +160,17 @@ export function createLoaders(server) {
 
   async function resolveInvite(code) {
     if (!code) return null;
-    const data = await fetchAuth(`/commy/invites/resolve?code=${encodeURIComponent(code)}`);
+    const data = await fetchAuth(`/commy/invites/resolve?code=${encodeURIComponent(code)}&v=2`);
     if (!data) return null;
+    const keyed = data.keyed === true;
     return {
       code: data.code,
       url: data.url,
-      serverName: data.sealed ? null : (data.serverName ?? null),
-      sealed: data.sealed && data.ticket ? data.ticket : null,
+      serverName: data.sealed || keyed ? null : (data.serverName ?? null),
+      sealed: !keyed && data.sealed && data.ticket ? data.ticket : null,
+      keyed,
       expiresAt: data.expiresAt ?? null,
-      hasBackground: Boolean(data.sealed && data.hasBackground),
+      hasBackground: Boolean(!keyed && data.sealed && data.hasBackground),
     };
   }
 

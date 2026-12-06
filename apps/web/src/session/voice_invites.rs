@@ -49,7 +49,7 @@ impl Session {
             return None;
         }
         let expiry = if public { Expiry::Never } else { Expiry::Week };
-        self.create_invite(server, expiry, None).await.ok().map(|created| created.url)
+        self.create_invite(server, expiry, None, super::invites::Limits::default()).await.ok().map(|created| created.url)
     }
 }
 

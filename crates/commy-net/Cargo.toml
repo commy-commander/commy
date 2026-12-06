@@ -33,6 +33,7 @@ base64 = "0.23"
 n0-future = "0.3"
 sha2 = "0.11"
 url = "2"
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 
 [target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
 tokio = { workspace = true }

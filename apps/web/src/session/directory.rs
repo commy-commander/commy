@@ -100,7 +100,7 @@ impl Session {
     async fn permanent_link(&self, server: ServerId) -> Result<InviteLink, String> {
         let url = match self.reusable_link(server) {
             Some(url) => url,
-            None => self.create_invite(server, invite::Expiry::Never, None).await?.url,
+            None => self.create_invite(server, invite::Expiry::Never, None, super::invites::Limits::default()).await?.url,
         };
         invite::parse(&url)
             .filter(|link| link.origin == self.origin && link.key.is_some())

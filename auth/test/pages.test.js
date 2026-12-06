@@ -36,7 +36,7 @@ function listen(handler) {
 function buildAuth(config) {
   const options = buildAuthOptions(config, { pool: null, send: async () => {} });
   options.database = sealedAtRest(
-    memoryAdapter({ user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], doorbellRing: [], twoFactor: [], passkey: [] }),
+    memoryAdapter({ user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], twoFactor: [], passkey: [] }),
     options.secret,
   );
   options.rateLimit = { enabled: false };
@@ -198,6 +198,20 @@ test("an invite page opens the app this server's invites are for", async () => {
     beta.server.close();
   }
   assert.throws(() => loadConfig({ ...ENV, APP_LINK_SCHEME: "https" }), /APP_LINK_SCHEME must be one of commy, commy-beta/);
+});
+
+test("an invite locked with a typed key keeps its ticket out of the page", async () => {
+  const ticket = "sealed1." + "TiCk-_0123456789".repeat(5);
+  const created = await fetch(`${base}/api/auth/commy/invites/create`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGIN },
+    body: JSON.stringify({ ticket, card: "sealed1." + "CaRd-_0123456789".repeat(5), keyHash: "a".repeat(64), inviteCode: "VHC2EK4H", maxUses: 1 }),
+  });
+  assert.equal(created.status, 200);
+  const html = await (await fetch(`${base}/i/VHC2EK4H`)).text();
+  assert.match(html, /You have been invited to join|a Commy server/);
+  assert.doesNotMatch(html, /TiCk-_0123456789/);
+  assert.match(html, /"keyed":true/);
 });
 
 test("an unknown invite is a not found page", async () => {

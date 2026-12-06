@@ -26,7 +26,7 @@ function start() {
   const options = buildAuthOptions(loadConfig(ENV), { pool: null, send: async () => {} });
   const db = {
     user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [],
-    invite: [], inviteBackground: [], doorbellRing: [], directoryListing: [], commyMove: [], commyPassKey: [], commyPassBucket: [],
+    invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], directoryListing: [], commyMove: [], commyPassKey: [], commyPassBucket: [],
   };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };

@@ -6623,6 +6623,9 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 }
 .settings-layer .invite-custom-field input[type="text"]:focus { border: none; }
 .invite-custom-note { min-height: 36px; }
+.invite-custom-row > .invite-custom-password { flex: 1; min-width: 0; height: 36px; box-sizing: border-box; }
+#invite-password-input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; }
+#invite-password-note.error { color: var(--red); }
 .invite-custom-note.error { color: var(--red); }
 .invite-bg-preview {
   width: 240px;

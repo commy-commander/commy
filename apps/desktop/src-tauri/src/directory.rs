@@ -37,7 +37,7 @@ fn reusable_link(app: &App, sid: ServerId, origin: &str) -> Option<String> {
 async fn permanent_link(app: &App, handle: &AppHandle, server_id: &str, sid: ServerId, origin: &str) -> Result<InviteLink, String> {
     let url = match reusable_link(app, sid, origin) {
         Some(url) => url,
-        None => invite_link::create(app, handle, server_id, Expiry::Never, None).await?.url,
+        None => invite_link::create(app, handle, server_id, Expiry::Never, None, Default::default()).await?.url,
     };
     invite_link::parse(&url)
         .filter(|link| link.origin == origin && link.key.is_some())

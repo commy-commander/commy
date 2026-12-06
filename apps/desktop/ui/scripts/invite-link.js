@@ -1,11 +1,14 @@
 let inviteLinkBusy = false;
 let pendingInvite = null;
+let invitePasswordLink = null;
+const INVITE_NEEDS_PASSWORD = "This invite needs a password";
+const WRONG_INVITE_PASSWORD = /^That password is not right/;
 
-async function openInviteLink(link) {
+async function openInviteLink(link, password = null) {
   if (inviteLinkBusy) return;
   inviteLinkBusy = true;
   try {
-    const invite = await invoke("resolve_invite_link", { link });
+    const invite = await invoke("resolve_invite_link", { link, password });
     if (await openJoinedInvite(invite)) return;
     pendingInvite = invite;
     $("invite-link-name").textContent = serverShownName(invite.server_name);
@@ -25,10 +28,32 @@ async function openInviteLink(link) {
     $("invite-link-join").textContent = inviteJoinLabel(invite);
     showModal("modal-invite-link");
   } catch (e) {
-    toast(String(e));
+    const text = String(e);
+    if (text === INVITE_NEEDS_PASSWORD) askInvitePassword(link, "");
+    else if (password && WRONG_INVITE_PASSWORD.test(text)) askInvitePassword(link, text);
+    else {
+      if (password) hideModals();
+      toast(text);
+    }
   } finally {
     inviteLinkBusy = false;
   }
+}
+
+function askInvitePassword(link, problem) {
+  invitePasswordLink = link;
+  const note = $("invite-password-note");
+  note.textContent = problem || t("ui.ask-whoever-sent-you-the-link");
+  note.classList.toggle("error", Boolean(problem));
+  $("invite-password-input").value = "";
+  showModal("modal-invite-password");
+  setTimeout(() => $("invite-password-input").focus(), 0);
+}
+
+function sendInvitePassword() {
+  const password = $("invite-password-input").value.trim();
+  if (!invitePasswordLink || !password) return;
+  openInviteLink(invitePasswordLink, password);
 }
 
 function inviteJoinLabel(invite) {
@@ -96,7 +121,8 @@ function inviteLinkCard(link) {
   return card;
 }
 
-const INVITE_EXPIRY_NAMES = { "1h": "1 hour", "1d": "1 day", "7d": "7 days", "30d": "30 days" };
+const INVITE_EXPIRY_NAMES = { "15m": "15 minutes", "1h": "1 hour", "4h": "4 hours", "12h": "12 hours", "1d": "1 day", "7d": "7 days", "30d": "30 days" };
+const ONE_PERSON = 1;
 let inviteExpiry = "7d";
 let inviteLinkShown = false;
 
@@ -158,7 +184,7 @@ function resetInviteDialog() {
 }
 
 async function makeInviteLink() {
-  const invite = await invoke("create_invite_link", { serverId: state.currentServer.id, expires: inviteExpiry });
+  const invite = await invoke("create_invite_link", { serverId: state.currentServer.id, expires: inviteExpiry, uses: ONE_PERSON });
   $("invite-text").value = invite.url;
   $("invite-expiry-note").textContent = inviteExpiryText(invite.expires_at);
   inviteLinkShown = true;
@@ -230,6 +256,14 @@ $("invite-link-cancel").onclick = () => {
   hideModals();
 };
 $("invite-link-copy").onclick = copyInviteLink;
+$("invite-password-go").onclick = sendInvitePassword;
+$("invite-password-input").onkeydown = e => {
+  if (e.key === "Enter") sendInvitePassword();
+};
+$("invite-password-cancel").onclick = () => {
+  invitePasswordLink = null;
+  hideModals();
+};
 
 if (IS_TAURI) {
   window.__TAURI__.event.listen("invite-link", () => takePendingInviteLink());

@@ -29,6 +29,7 @@ const DIALOG_BLUE_ACTIONS = ["report-go"];
 
 const JOIN_DIALOGS = [
   "modal-invite-link",
+  "modal-invite-password",
   "modal-join-wait",
   "modal-server-welcome",
   "modal-onboarding",
@@ -39,6 +40,8 @@ const JOIN_DIALOGS = [
 const JOIN_ANSWERS = {
   "invite-link-cancel": "key",
   "invite-link-join": "key primary",
+  "invite-password-cancel": "key",
+  "invite-password-go": "key primary",
   "join-wait-cancel": "key out-k",
   "join-wait-send": "key",
   "join-wait-close": "key primary",
@@ -163,7 +166,7 @@ function joinAnswerClasses(ids) {
 }
 
 function joinTileServer(modalId, current, waiting) {
-  if (modalId === "modal-invite-link") return null;
+  if (modalId === "modal-invite-link" || modalId === "modal-invite-password") return null;
   if (modalId === "modal-join-wait") return waiting || null;
   return current || null;
 }

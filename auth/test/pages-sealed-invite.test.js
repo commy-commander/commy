@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keyBytes, keyFromHash, openBackground, openInvite } from "../pages/src/lib/sealed-invite.js";
+import { inviteSecrets, isTypedKey, keyBytes, keyFromHash, normalizeTypedKey, openBackground, openInvite } from "../pages/src/lib/sealed-invite.js";
 
 const KEY = Buffer.from([...Array(32).keys()]).toString("base64url");
 const SEALED = "sealed1.BwcHBwcHBwcHBwcHdEjIflUth52--H-g0Dib9cQ5_wCqijSd9uZ65jYZBCaQN0hGsV0";
@@ -69,4 +69,34 @@ test("an invite background opens only as an image, with its own purpose", async 
   assert.equal(await openBackground(await sealWith(SEED, "commy-invite-v1", jpeg), SEED), null, "an invite is not a background");
   assert.equal(await openBackground(await sealWith(SEED, "commy-invite-bg-v1", new TextEncoder().encode("<svg>")), SEED), null, "not an image");
   assert.equal(await openInvite(sealed, SEED), null, "a background is not an invite");
+});
+
+test("keys people can type are read from the fragment, forgiving case, dashes and look-alikes", () => {
+  assert.equal(keyFromHash("#k7m2x9q4t8"), "k7m2x9q4t8");
+  assert.equal(keyFromHash("#K7M2X-9Q4T8"), "k7m2x9q4t8");
+  assert.equal(normalizeTypedKey("ilo0123456"), "1100123456");
+  assert.equal(keyFromHash("#k7m2x9q4tu"), null);
+  assert.equal(keyFromHash("#k7m2x9q4t"), null);
+  assert.ok(isTypedKey("k7m2x9q4t8"));
+  assert.equal(isTypedKey(KEY), false);
+});
+
+const APP_VECTOR = {
+  proof: "cffe6785f8cba1a4ba073f54f3ecea1c51753b2ad2c4b94ad86246e424472e17",
+  seal: "dac6176104b3c94c6bacad6ee645c57dd354109779b1108916f40f5eea1251ca",
+};
+
+test("typed keys lock and open invites the same way the app does", async () => {
+  const secrets = await inviteSecrets("VHC2EK4H", "k7m2x9q4t8");
+  assert.equal(secrets.proof, APP_VECTOR.proof);
+  assert.equal(Buffer.from(secrets.seal).toString("hex"), APP_VECTOR.seal);
+  assert.equal((await inviteSecrets("vhc2ek4h", "k7m2x9q4t8")).proof, secrets.proof);
+  const cryptoKey = await crypto.subtle.importKey("raw", secrets.seal, "AES-GCM", false, ["encrypt"]);
+  const iv = new Uint8Array(12).fill(5);
+  const plain = new TextEncoder().encode(JSON.stringify({ n: "Pixel Pioneers", e: 1800000000 }));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode("commy-invite-v1") }, cryptoKey, plain));
+  const card = "sealed1." + Buffer.concat([iv, ct]).toString("base64url");
+  assert.deepEqual(await openInvite(card, secrets.seal), { name: "Pixel Pioneers", expires: 1800000000 });
+  const other = await inviteSecrets("VHC2EK4H", "k7m2x9q4t9");
+  assert.equal(await openInvite(card, other.seal), null);
 });

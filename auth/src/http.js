@@ -12,7 +12,7 @@ function sendJson(res, status, body) {
   res.end(body);
 }
 
-export const ANY_SITE_READS = ["/commy/invites/resolve", "/commy/invites/background"];
+export const ANY_SITE_READS = ["/commy/invites/resolve", "/commy/invites/open", "/commy/invites/claim", "/commy/invites/background"];
 
 export function readableFromAnySite(req, basePath, path) {
   return (req.method === "GET" || req.method === "HEAD") && ANY_SITE_READS.some((read) => path === `${basePath}${read}`);

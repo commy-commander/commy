@@ -33,7 +33,7 @@ function makeAuth(extraEnv = {}) {
   const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
   const db = {
     user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [],
-    invite: [], inviteBackground: [], doorbellRing: [], directoryListing: [],
+    invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], directoryListing: [],
   };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };

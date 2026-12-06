@@ -2,8 +2,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use chrono::Utc;
+use commy_core::server::ImageRef;
 use commy_core::{Permissions, ServerId};
-use commy_net::invite::{self, BackgroundResponse, CreateRequest, CreateResponse, InviteLink, ResolveResponse};
+use commy_net::invite::{self, BackgroundResponse, ClaimResponse, CreateRequest, CreateResponse, InviteLink, OpenResponse, ResolveResponse};
+use commy_net::invite_key::InviteSecrets;
 use commy_net::{KnockReply, ServerTicket};
 use commy_view::ServerSummary;
 use serde::de::DeserializeOwned;
@@ -20,6 +22,12 @@ const DEFAULT_ACCOUNT_SERVER: &str = "https://commy.chat";
 const OPEN_A_LINK: &str = "Open an invite link to join a server from the browser";
 const TURNED_AWAY: &str = "This server did not let you in";
 const ELSEWHERE_WAIT_MS: u32 = 15_000;
+
+#[derive(Default)]
+pub(super) struct Limits {
+    pub max_uses: Option<u32>,
+    pub password: Option<String>,
+}
 
 #[derive(Deserialize)]
 struct ErrorReply {
@@ -57,10 +65,11 @@ impl Session {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 let expiry = invite::expiry_choice(args.expires.as_deref())?;
                 let name = invite::name_choice(args.name.as_deref())?;
-                to_json(&self.create_invite(server, expiry, name).await?)
+                let limits = Limits { max_uses: invite::uses_choice(args.uses)?, password: invite::password_choice(args.password.as_deref())? };
+                to_json(&self.create_invite(server, expiry, name, limits).await?)
             }
             "resolve_invite_link" => {
-                let invite = self.resolve_invite(args.link.as_deref().unwrap_or("")).await?;
+                let invite = self.resolve_invite(args.link.as_deref().unwrap_or(""), args.password.as_deref()).await?;
                 let community_host = self.join_host(invite.sync_host.as_deref());
                 to_json(&commy_view::listed::InvitePreview { invite, community_host })
             }
@@ -116,7 +125,7 @@ impl Session {
         commy_view::manage::need(state.server.permissions_for(me), needed, action)
     }
 
-    pub(super) async fn create_invite(&self, server: ServerId, expiry: invite::Expiry, name: Option<String>) -> Result<invite::CreatedInvite, String> {
+    pub(super) async fn create_invite(&self, server: ServerId, expiry: invite::Expiry, name: Option<String>, limits: Limits) -> Result<invite::CreatedInvite, String> {
         let me = self.client.borrow().profile().ok_or("Your servers are not unlocked yet")?.id;
         {
             let client = self.client.borrow();
@@ -126,11 +135,14 @@ impl Session {
         }
         let given = self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server));
         let (ticket, community) = self.client.borrow().invite_ticket(server, given)?;
+        let asks_to_join = self.client.borrow().servers.lock().unwrap().get(&server).is_some_and(|state| state.server.join_approval);
+        let community = community.filter(|_| !asks_to_join);
+        let background = self.invite_background_bytes(server).await;
         let chosen = self.client.borrow().servers.lock().unwrap().get(&server).and_then(|state| state.server.sync_host.clone());
         let sync_host = commy_view::away::invite_host(chosen.as_deref(), self.place_of(server).as_deref());
         let raw = self.reachable(ticket.clone()).await.encode();
         let revoke_key = invite::new_revoke_key();
-        let (key, key_text) = invite::link_key(&revoke_key, name.is_some());
+        let made_invite = invite::new_invite(name.as_deref(), &revoke_key);
         let request = CreateRequest {
             raw_ticket: &raw,
             server_name: &ticket.server_name,
@@ -138,12 +150,14 @@ impl Session {
             custom: name.as_deref(),
             community: community.as_ref().map(|(id, secret)| (*id, secret)),
             sync_host: sync_host.as_deref(),
-            background: None,
+            background: background.as_deref(),
             revoke_key: &revoke_key,
+            max_uses: limits.max_uses,
+            password: limits.password.as_deref(),
         };
-        let (body, sealed_at) = invite::create_body(&key, &request, Utc::now());
+        let (body, sealed_at) = invite::create_body(&made_invite, &request, Utc::now());
         let reply: CreateResponse = invite_reply(self.request("POST", invite::CREATE_PATH, Some(body)).await?)?;
-        let made = invite::created(&self.origin, name.as_deref(), key_text, reply, sealed_at)?;
+        let made = invite::created(&self.origin, &made_invite, reply, sealed_at)?;
         let event = invite::track_event(server, me, self.origin.clone(), &made, revoke_key, Utc::now().timestamp_millis());
         let tracked = self.client.borrow().act(server, |_, _, _, _| Ok(event));
         if let Ok(payload) = tracked {
@@ -170,26 +184,81 @@ impl Session {
             let state = servers.get(&server).ok_or("This server is still loading")?;
             invite::revocable(state, me, origin, code)?
         };
+        let typed = invite::typed_tracked_link(&tracked);
+        let secrets = typed.secrets().ok_or(invite::OLD_LINK)?;
+        if let Ok(preview) = self.read_reply::<OpenResponse>(&typed, &typed.open_endpoint(&secrets)).await {
+            invite::open_preview(&secrets, &preview, Utc::now()).map_err(|_| invite::OLD_LINK.to_string())?;
+            return Ok(typed.url());
+        }
         let link = invite::tracked_link(&tracked);
         let body: ResolveResponse = invite_reply(self.invite_read(&link, invite::RESOLVE_PATH).await?)?;
         invite::open_reply(&link, &body, Utc::now()).map_err(|_| invite::OLD_LINK.to_string())?;
         Ok(link.url())
     }
 
-    async fn resolve_invite(&self, raw: &str) -> Result<invite::ResolvedInvite, String> {
+    async fn read_reply<T: DeserializeOwned>(&self, link: &InviteLink, url: &str) -> Result<T, String> {
+        let reply = if link.origin == self.origin {
+            self.request("GET", url, None).await?
+        } else {
+            let answer = self.host.storage_request("GET", url, "{}", &[], ELSEWHERE_WAIT_MS).await.map_err(|_| unreachable_host(link))?;
+            reply_of(answer).ok_or_else(|| unreachable_host(link))?
+        };
+        invite_reply(reply)
+    }
+
+    fn claim_id_for(&self, link: &InviteLink) -> String {
+        self.invite_claims.borrow_mut().entry(link.url()).or_insert_with(invite::new_claim_id).clone()
+    }
+
+    async fn invite_background_bytes(&self, server: ServerId) -> Option<Vec<u8>> {
+        let image = self.client.borrow().servers.lock().unwrap().get(&server)?.invite_background()?.to_string();
+        let image = ImageRef::parse(&image)?;
+        self.picture(&image.blob, Some(&image.provider), invite::MAX_INVITE_BACKGROUND_BYTES, commy_view::pictures::is_jpeg_or_png).await.ok()
+    }
+
+    async fn open_keyed(&self, link: &InviteLink, password: Option<&str>) -> Result<(invite::Opened, Option<String>), String> {
+        let secrets = link.secrets().ok_or("This invite link is damaged")?;
+        let preview: OpenResponse = self.read_reply(link, &link.open_endpoint(&secrets)).await?;
+        invite::open_preview(&secrets, &preview, Utc::now())?;
+        let password = invite::password_choice(password)?;
+        if preview.needs_password && password.is_none() {
+            return Err(invite::NEEDS_PASSWORD.into());
+        }
+        let claim = self.claim_id_for(link);
+        let claimed: ClaimResponse = self.read_reply(link, &link.claim_endpoint(&secrets, &claim, password.as_deref())).await?;
+        let opened = invite::open_claim(&secrets, &claimed, Utc::now())?;
+        let background = match preview.has_background {
+            true => self.keyed_background(link, &secrets).await,
+            false => None,
+        };
+        Ok((opened, background))
+    }
+
+    async fn keyed_background(&self, link: &InviteLink, secrets: &InviteSecrets) -> Option<String> {
+        let body: BackgroundResponse = self.read_reply(link, &link.background_endpoint(secrets)).await.ok()?;
+        let bytes = invite::open_background_with(&body.background, &secrets.seal).filter(|b| commy_view::pictures::is_jpeg_or_png(b))?;
+        Some(files::data_url(commy_view::pictures::picture_mime(&bytes), &bytes))
+    }
+
+    async fn resolve_invite(&self, raw: &str, password: Option<&str>) -> Result<invite::ResolvedInvite, String> {
         let link = invite::parse(raw).ok_or("That is not a Commy invite link")?;
-        let body: ResolveResponse = invite_reply(self.invite_read(&link, invite::RESOLVE_PATH).await?)?;
-        let opened = invite::open_reply(&link, &body, Utc::now())?;
+        let (opened, background) = if link.typed_key().is_some() {
+            self.open_keyed(&link, password).await?
+        } else {
+            let body: ResolveResponse = invite_reply(self.invite_read(&link, invite::RESOLVE_PATH).await?)?;
+            let opened = invite::open_reply(&link, &body, Utc::now())?;
+            let background = match (body.has_background, link.key.as_deref()) {
+                (true, Some(key)) => self.invite_background(&link, key).await,
+                _ => None,
+            };
+            (opened, background)
+        };
         if let Some(key) = opened.community.clone() {
             self.invited.borrow_mut().insert(opened.ticket.server_id, key);
         }
         match opened.sync_host.clone() {
             Some(host) => self.invited_hosts.borrow_mut().insert(opened.ticket.server_id, host),
             None => self.invited_hosts.borrow_mut().remove(&opened.ticket.server_id),
-        };
-        let background = match (body.has_background, link.key.as_deref()) {
-            (true, Some(key)) => self.invite_background(&link, key).await,
-            _ => None,
         };
         Ok(invite::resolved(&link, &opened, &self.origin, background))
     }

@@ -35,7 +35,7 @@ beforeEach(() => {
     deviceCode: [],
     linkedDevice: [],
     deviceRequest: [],
-    invite: [], inviteBackground: [],
+    invite: [], inviteBackground: [], inviteClaim: [],
     doorbellRing: [],
     twoFactor: [],
     passkey: [],

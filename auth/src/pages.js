@@ -17,7 +17,7 @@ const NOT_FOUND = '{"error":"not_found"}';
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://challenges.cloudflare.com",
+  "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
   "frame-src https://challenges.cloudflare.com",
   "connect-src 'self'",
   "img-src 'self' data: blob: https:",

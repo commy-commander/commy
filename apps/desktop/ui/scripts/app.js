@@ -1075,7 +1075,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "add_listed_bot": return { status: "joining", bot: args.bot };
     case "report_listed_bot": return { ok: true };
     case "create_invite_link": {
-      const hours = { "1h": 1, "1d": 24, "7d": 168, "30d": 720 }[args.expires || "7d"];
+      const hours = { "15m": 0.25, "1h": 1, "4h": 4, "12h": 12, "1d": 24, "7d": 168, "30d": 720 }[args.expires || "7d"];
       if (!hours && !mock.servers[args.serverId]?.public) throw "Only links to a public server can last forever";
       const name = args.name ? checkInviteName(args.name) : null;
       if (name?.error) throw name.error;
@@ -1084,11 +1084,11 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const expiresAt = hours ? Date.now() + hours * 3600e3 : null;
       mock.invites = mockInvites().filter(i => i.code !== code).concat({ origin: "https://commy.chat", host: "commy.chat", code, custom: Boolean(name),
         creator: "me", creator_name: mock.user ? mock.user.username : "you", created_at: Date.now(), expires_at: expiresAt, can_revoke: true });
-      return { url: `https://commy.chat/i/${code}#` + "q".repeat(name ? 22 : 43),
+      return { url: `https://commy.chat/i/${code}#k7m2x9q4t8`,
         expires_at: expiresAt ? new Date(expiresAt).toISOString() : null };
     }
     case "list_invites": return mockInvites().map(i => ({ ...i }));
-    case "invite_full_link": return `${args.origin}/i/${args.code}#` + "q".repeat(/^[A-Z2-9]{8}$/.test(args.code) ? 43 : 22);
+    case "invite_full_link": return `${args.origin}/i/${args.code}#k7m2x9q4t8`;
     case "revoke_invite": {
       if (!mockInvites().some(i => i.origin === args.origin && i.code === args.code)) throw "That invite is already gone";
       mock.invites = mock.invites.filter(i => !(i.origin === args.origin && i.code === args.code));
@@ -1140,6 +1140,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "server_listing": return (mock.listings || {})[args.serverId] || null;
     case "resolve_invite_link": {
+      if (/[?&]invitepassword\b/.test(location.search) && args.password !== "blue-otter") throw args.password ? "That password is not right. 4 tries left." : "This invite needs a password";
       const host = /commy(?:-beta)?:\/\/i\/([^/]+)\//.exec(args.link)?.[1] || new URL(args.link).host;
       const background = Object.values(mock.servers).map(s => s.invite_background).find(Boolean);
       return { server_name: "Pixel Pioneers", host, trusted: host === "commy.chat", account_server_host: "commy.chat",
@@ -32214,7 +32215,7 @@ function paintInviteNameCheck() {
   const { name, error } = checkInviteName($("invite-custom-name").value);
   const note = $("invite-custom-note");
   note.classList.toggle("error", Boolean(error));
-  note.textContent = error || t("ui.pick-a-name-people-can-remember-you-need");
+  note.textContent = error || t("ui.pick-a-name-people-can-remember-short-key");
   $("invite-custom-create").disabled = !name || Boolean(error);
 }
 
@@ -32225,9 +32226,12 @@ async function createCustomInvite() {
   const button = $("invite-custom-create");
   button.disabled = true;
   try {
-    const invite = await invoke("create_invite_link", { serverId: server.id, expires: $("invite-custom-expiry").value, name });
+    const uses = Number($("invite-custom-uses").value) || null;
+    const password = $("invite-custom-password").value.trim() || null;
+    const invite = await invoke("create_invite_link", { serverId: server.id, expires: $("invite-custom-expiry").value, name, uses, password });
     await shareFullInviteLink(invite.url, server.name, button);
     $("invite-custom-name").value = "";
+    $("invite-custom-password").value = "";
     await renderInvitesPage(server);
   } catch (e) {
     toast(String(e));
@@ -32562,7 +32566,7 @@ async function unbanRemoved(server, ban) {
 }
 
 async function inviteBack(server, person) {
-  const invite = (await invoke("create_invite_link", { serverId: server.id, expires: "7d" })).url;
+  const invite = (await invoke("create_invite_link", { serverId: server.id, expires: "7d", uses: 1 })).url;
   await invoke("open_dm", { userId: person.id });
   const sent = await invoke("send_dm", { userId: person.id, content: t("ui.come-back-to", { value: shownServerName(server), invite }) });
   dmSentToast(sent, person.name, t("ui.sent-an-invite-back-to", { name: person.name, value: shownServerName(server) }));

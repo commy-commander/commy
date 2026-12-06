@@ -25,6 +25,7 @@ export default function InvitePage({ invite }) {
           code={invite.code}
           url={invite.url}
           sealed={invite.sealed}
+          keyed={invite.keyed}
           plainName={invite.serverName}
           expiresAt={invite.expiresAt}
           hasBackground={invite.hasBackground}

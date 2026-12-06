@@ -3062,6 +3062,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .banner-card > .banner
 html[data-look="studio"][data-fit="slim"] .settings-layer .banner-actions > .setting-sub { flex: 1 0 100%; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .invite-custom-row { flex-wrap: wrap; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .invite-custom-row > .invite-custom-field { flex: 1 0 100%; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .invite-custom-row > .invite-custom-password { flex: 1 0 100%; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .invite-custom-row > .set-pick { flex: 1 1 0; min-width: 0; }
 html[data-look="studio"][data-fit="slim"] .settings-page .invite-custom-row select.compact-select { flex: 1 1 auto; width: 100%; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .invite-row { flex-wrap: wrap; height: auto; padding: 10px 12px; row-gap: 10px; }

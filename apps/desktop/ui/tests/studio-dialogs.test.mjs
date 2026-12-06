@@ -113,13 +113,14 @@ test("reporting is a blue action with a switch row to also block", () => {
 const J = `${P} .modal.dialog.join`;
 const JR = `${R} .modal.dialog.join`;
 
-test("joining a server: six dialogs, each answer named, red words on the left", () => {
-  assert.deepEqual(JOIN_DIALOGS, ["modal-invite-link", "modal-join-wait", "modal-server-welcome", "modal-onboarding", "modal-rules", "modal-server-info"]);
+test("joining a server: seven dialogs, each answer named, red words on the left", () => {
+  assert.deepEqual(JOIN_DIALOGS, ["modal-invite-link", "modal-invite-password", "modal-join-wait", "modal-server-welcome", "modal-onboarding", "modal-rules", "modal-server-info"]);
   for (const id of JOIN_DIALOGS) assert.ok(html.includes(`id="${id}"`), id);
   for (const id of Object.keys(JOIN_ANSWERS)) assert.ok(html.includes(`id="${id}"`), id);
   assert.deepEqual(joinAnswerClasses(["join-wait-cancel", "join-wait-send", "join-wait-close"]), ["key out-k", "key", "key primary"]);
   assert.deepEqual(joinAnswerClasses(["si-leave", "si-answers", "si-close"]), ["key out-k", "key", "key primary"]);
   assert.deepEqual(joinAnswerClasses(["invite-link-cancel", "invite-link-join"]), ["key", "key primary"]);
+  assert.deepEqual(joinAnswerClasses(["invite-password-cancel", "invite-password-go"]), ["key", "key primary"]);
   for (const id of Object.keys(JOIN_ANSWERS)) assert.ok(JOIN_ANSWERS[id].split(" ").filter(name => name === "primary").length <= 1, id);
   assert.equal(css.includes(".modal-actions.answers.spread"), false);
   assert.match(rule(`${J} > .answers > .key.out-k`), /margin-right: auto;\n  color: var\(--danger-text\);/);

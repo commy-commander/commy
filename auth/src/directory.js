@@ -14,7 +14,7 @@ export const PAGE_SIZE = 24;
 export const QUERY_MAX = 80;
 export const MAX_WORDS = 6;
 const MAX_SCAN = 5000;
-const KEY = /^[A-Za-z0-9_-]{22,43}$/;
+const KEY = /^(?:[A-Za-z0-9_-]{22,43}|[0-9a-hjkmnp-tv-z]{10})$/;
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 
 function tidy(value) {

@@ -26,7 +26,7 @@ async fn link_for_outsiders(app: &App, handle: &tauri::AppHandle, server_id: &st
         return None;
     }
     let expiry = if public { Expiry::Never } else { Expiry::Week };
-    invite_link::create(app, handle, server_id, expiry, None).await.ok().map(|created| created.url)
+    invite_link::create(app, handle, server_id, expiry, None, Default::default()).await.ok().map(|created| created.url)
 }
 
 #[tauri::command]

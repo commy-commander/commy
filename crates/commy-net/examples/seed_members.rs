@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use commy_core::{Identity, ServerEvent, SignedEvent, UserProfile};
 use commy_net::community_streams as streams;
-use commy_net::invite::{self, ResolveResponse};
+use commy_net::invite::{self, ClaimResponse, ResolveResponse};
 use commy_net::WirePayload;
 use commy_sync::SyncClient;
 
@@ -14,15 +14,23 @@ async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let [link] = args.as_slice() {
         let parsed = invite::parse(link).ok_or_else(|| anyhow::anyhow!("not a Commy invite link"))?;
-        println!("{}", parsed.endpoint(invite::RESOLVE_PATH));
+        let url = match parsed.secrets() {
+            Some(secrets) => parsed.claim_endpoint(&secrets, &invite::new_claim_id(), None),
+            None => parsed.endpoint(invite::RESOLVE_PATH),
+        };
+        println!("{url}");
         return Ok(());
     }
     let [link, resolved, sync_url, count] = args.as_slice() else {
-        anyhow::bail!("usage: seed_members <invite link>  (prints its resolve url)\n       seed_members <invite link> <resolve reply json file> <sync wss url, or auto> <member count>");
+        anyhow::bail!("usage: seed_members <invite link>  (prints the url to fetch)\n       seed_members <invite link> <fetched reply json file> <sync wss url, or auto> <member count>");
     };
     let parsed = invite::parse(link).ok_or_else(|| anyhow::anyhow!("not a Commy invite link"))?;
-    let reply: ResolveResponse = serde_json::from_slice(&std::fs::read(resolved)?)?;
-    let opened = invite::open_reply(&parsed, &reply, chrono::Utc::now()).map_err(anyhow::Error::msg)?;
+    let body = std::fs::read(resolved)?;
+    let opened = match parsed.secrets() {
+        Some(secrets) => invite::open_claim(&secrets, &serde_json::from_slice::<ClaimResponse>(&body)?, chrono::Utc::now()),
+        None => invite::open_reply(&parsed, &serde_json::from_slice::<ResolveResponse>(&body)?, chrono::Utc::now()),
+    }
+    .map_err(anyhow::Error::msg)?;
     let (key, secret) = opened.community.ok_or_else(|| anyhow::anyhow!("this invite carries no community key"))?;
     let server = opened.ticket.server_id;
     let keys = streams::bootstrap(server, key, &secret).keys;

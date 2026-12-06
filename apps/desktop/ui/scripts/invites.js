@@ -1,8 +1,9 @@
 const INVITE_KEY = "[A-Za-z0-9_-]";
+const TYPED_INVITE_KEY = "[0-9a-tv-z]{10}";
 const INVITE_LINK_RE = new RegExp(
   "\\b(?:https?:\\/\\/[a-z0-9.\\-:[\\]]+\\/i\\/|commy(?:-beta)?:\\/\\/i\\/[^\\s/]+\\/)" +
-  `(?:[a-hj-np-z2-9]{8}(?:#${INVITE_KEY}{43}(?!${INVITE_KEY})|\\b(?!#)\\/?)` +
-  `|[a-z0-9]+(?:-[a-z0-9]+)*#(?:${INVITE_KEY}{43}|${INVITE_KEY}{22})(?!${INVITE_KEY}))`,
+  `(?:[a-hj-np-z2-9]{8}(?:#(?:${INVITE_KEY}{43}|${TYPED_INVITE_KEY})(?!${INVITE_KEY})|\\b(?!#)\\/?)` +
+  `|[a-z0-9]+(?:-[a-z0-9]+)*#(?:${INVITE_KEY}{43}|${INVITE_KEY}{22}|${TYPED_INVITE_KEY})(?!${INVITE_KEY}))`,
   "i",
 );
 

@@ -45,7 +45,7 @@ impl Session {
         }
     }
 
-    async fn picture(&self, blob: &str, provider: Option<&str>, max: usize, valid: fn(&[u8]) -> bool) -> Result<Vec<u8>, String> {
+    pub(super) async fn picture(&self, blob: &str, provider: Option<&str>, max: usize, valid: fn(&[u8]) -> bool) -> Result<Vec<u8>, String> {
         let kept = self.kept.borrow().pictures.get(blob).filter(|bytes| bytes.len() <= max && valid(bytes)).cloned();
         if let Some(bytes) = kept {
             return Ok(bytes);

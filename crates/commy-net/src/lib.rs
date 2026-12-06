@@ -11,6 +11,7 @@ pub mod entry_list;
 pub mod gossip_seal;
 pub mod inbox;
 pub mod invite;
+pub mod invite_key;
 pub mod key_handoff;
 pub mod knock;
 pub mod media;

@@ -24,6 +24,15 @@ test("random codes and custom names with their key are found in messages", () =>
   assert.ok(looksLikeInviteLink(`  https://commy.chat/i/pixel-pioneers#${short} `));
 });
 
+test("links with a short key people can type are found too", () => {
+  assert.equal(findInviteLink("join https://commy.chat/i/KQ7M3N4P#k7m2x9q4t8 now"), "https://commy.chat/i/KQ7M3N4P#k7m2x9q4t8");
+  assert.equal(findInviteLink("come to https://commy.chat/i/pixel-pioneers#K7M2X9Q4T8."), "https://commy.chat/i/pixel-pioneers#K7M2X9Q4T8");
+  assert.ok(looksLikeInviteLink("commy://i/commy.chat/team42#k7m2x9q4t8"));
+  assert.equal(looksLikeInviteLink("https://commy.chat/i/pixel-pioneers#k7m2x9q4t"), false);
+  assert.equal(looksLikeInviteLink("https://commy.chat/i/pixel-pioneers#k7m2x9q4tu"), false);
+  assert.equal(looksLikeInviteLink("https://commy.chat/i/pixel-pioneers#k7m2x9q4t8z"), false);
+});
+
 test("ordinary links that only look a little like invites are left alone", () => {
   for (const text of [
     "https://example.org/i/pixel-pioneers",
