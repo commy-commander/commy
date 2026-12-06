@@ -7579,6 +7579,19 @@ function soundPadMark(emoji) {
   return studioDesk() ? null : svgIcon("soundboard", 14);
 }
 
+function setUpSoundSearch(grid) {
+  const search = $("sb-search");
+  const pads = grid.querySelectorAll(".sb-sound:not(.sb-plus)").length;
+  search.value = "";
+  search.classList.toggle("hidden", !soundSearchWanted(pads));
+  $("sb-nothing").classList.add("hidden");
+  search.oninput = () => {
+    const shown = filterSoundGrid(grid, search.value);
+    $("sb-nothing").classList.toggle("hidden", shown > 0);
+  };
+  if (!search.classList.contains("hidden") && !phoneLayout()) requestAnimationFrame(() => search.focus());
+}
+
 function soundGroupsAlone(grid) {
   let groups = 0;
   let open = false;
@@ -18655,7 +18668,7 @@ const EMOJI_TOKEN_RE = /<:([a-z0-9_]{2,32}):([A-Za-z0-9]{1,128}@[A-Za-z0-9]{1,12
 const MAX_EMOJIS = 50;
 const MAX_STICKERS = 30;
 const MAX_EMOTICONS = 50;
-const MAX_SOUNDS = 24;
+const MAX_SOUNDS = 75;
 const expressionUrls = new Map();
 
 function expressionUrl(ref) {
@@ -19710,6 +19723,7 @@ async function toggleSoundboardPop() {
   $("sb-add").onclick = () => openSoundUpload(server, toggleSoundboardPop);
   const addButton = (name, label, emoji) => {
     const btn = el("button", "sb-sound");
+    btn.dataset.search = label;
     const mark = soundPadMark(emoji);
     if (mark) btn.appendChild(mark);
     btn.appendChild(el("span", null, label));
@@ -19747,6 +19761,7 @@ async function toggleSoundboardPop() {
       lastServer = sound.server;
     }
     const btn = el("button", "sb-sound");
+    btn.dataset.search = sound.name;
     const mark = soundPadMark(sound.emoji);
     if (mark) btn.appendChild(mark);
     btn.appendChild(el("span", null, sound.name));
@@ -19769,6 +19784,7 @@ async function toggleSoundboardPop() {
   const alone = soundGroupsAlone(grid);
   grid.classList.toggle("sb-one", alone);
   if (alone && addPad) grid.appendChild(addPad);
+  setUpSoundSearch(grid);
   $("sb-muted").classList.toggle("hidden", soundboardPrefs().enabled);
   dressSoundboardPop(pop);
   pop.classList.remove("hidden");

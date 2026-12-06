@@ -1262,7 +1262,7 @@ mod image_ref_tests {
 }
 
 pub const MAX_EMOJIS: usize = 50;
-pub const MAX_SOUNDS: usize = 24;
+pub const MAX_SOUNDS: usize = 75;
 pub const MAX_STICKERS: usize = 30;
 pub const MAX_EMOTICONS: usize = 50;
 pub const MAX_EMOTICON_CHARS: usize = 64;

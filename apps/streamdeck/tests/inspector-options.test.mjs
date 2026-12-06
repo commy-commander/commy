@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   fileStem,
   findSound,
+  matchingGroups,
   preferredUploadServer,
   serverOptions,
   settingsFor,
@@ -105,4 +106,23 @@ test("the inspector says where a key plays", () => {
   assert.match(whereKeyPlays(sharing, "s3"), /only while you are in voice in Old app/);
   assert.equal(whereKeyPlays(sharing, "s4"), "");
   assert.equal(whereKeyPlays(sharing, "gone"), "");
+});
+
+const many = [
+  { label: "Friends", sounds: [{ name: "sad_trombone", label: "sad_trombone", emoji: null }, { name: "boom", label: "boom", emoji: "💥" }] },
+  { label: "Built in", sounds: [{ name: "default:airhorn", label: "Airhorn", emoji: null }] },
+];
+
+test("sound search keeps matching sounds and drops empty groups", () => {
+  assert.deepEqual(matchingGroups(many, "", undefined), many);
+  const found = matchingGroups(many, "SAD trom", undefined);
+  assert.deepEqual(found.map(g => g.label), ["Friends"]);
+  assert.deepEqual(found[0].sounds.map(s => s.name), ["sad_trombone"]);
+  assert.deepEqual(matchingGroups(many, "built", undefined).map(g => g.label), ["Built in"]);
+  assert.deepEqual(matchingGroups(many, "nothing", undefined), []);
+});
+
+test("the key's chosen sound stays listed while searching", () => {
+  const found = matchingGroups(many, "airhorn", "boom");
+  assert.deepEqual(found.map(g => g.sounds.map(s => s.name)), [["boom"], ["default:airhorn"]]);
 });

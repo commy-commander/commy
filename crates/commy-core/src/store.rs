@@ -5320,6 +5320,22 @@ mod tests {
     }
 
     #[test]
+    fn a_soundboard_holds_seventy_five_sounds() {
+        use crate::server::{SoundboardSound, MAX_SOUNDS};
+        let (mut state, _, _) = fixture();
+        let sid = state.server.id;
+        let clip = |i: usize| SoundboardSound { name: format!("clip{i:02}"), blob: "dd@bb".into(), volume: 1.0, emoji: None };
+        assert_eq!(MAX_SOUNDS, 75);
+        for i in 0..MAX_SOUNDS {
+            assert_eq!(state.apply(ServerEvent::SoundAdd { server: sid, sound: clip(i) }), Ok(true), "sound {i}");
+        }
+        assert_eq!(state.apply(ServerEvent::SoundAdd { server: sid, sound: clip(MAX_SOUNDS) }), Ok(false));
+        assert_eq!(state.server.soundboard.len(), MAX_SOUNDS);
+        let louder = SoundboardSound { volume: 1.5, ..clip(0) };
+        assert_eq!(state.apply(ServerEvent::SoundAdd { server: sid, sound: louder }), Ok(true));
+    }
+
+    #[test]
     fn old_sounds_without_an_emoji_still_load() {
         use crate::server::SoundboardSound;
         let json = r#"{"name":"airhorn","blob":"dd@bb","volume":1.0}"#;

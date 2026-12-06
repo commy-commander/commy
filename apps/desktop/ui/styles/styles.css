@@ -4468,6 +4468,8 @@ body.rail-dragging { user-select: none; -webkit-user-select: none; }
   gap: 8px;
 }
 .sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; color: var(--text-normal); }
+.sb-search { width: 100%; box-sizing: border-box; }
+.sb-nothing { font-size: 13px; color: var(--text-muted); padding: 4px 2px; }
 .sb-add { flex: none; }
 .sb-server { font-size: 12px; font-weight: 500; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-muted { font-size: 12px; color: var(--yellow, #f0b232); }

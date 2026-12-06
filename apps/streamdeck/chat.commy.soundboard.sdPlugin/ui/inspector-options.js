@@ -34,6 +34,22 @@ export function soundGroups(list, server) {
   return [...custom, { label: "Built in", sounds: list.defaults }];
 }
 
+function searchable(text) {
+  return String(text || "").toLowerCase().replace(/[_-]+/g, " ");
+}
+
+export function matchingGroups(groups, query, keep) {
+  const words = searchable(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return groups;
+  const matches = (group, sound) => {
+    const text = `${searchable(sound.label)} ${searchable(sound.name)} ${searchable(group.label)}`;
+    return sound.name === keep || words.every(word => text.includes(word));
+  };
+  return groups
+    .map(group => ({ ...group, sounds: group.sounds.filter(sound => matches(group, sound)) }))
+    .filter(group => group.sounds.length);
+}
+
 export function findSound(groups, name) {
   for (const group of groups) {
     const sound = group.sounds.find(s => s.name === name);

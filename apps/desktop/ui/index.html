@@ -3790,7 +3790,7 @@
 
         <section class="settings-page" data-page="soundboard">
           <h1 data-i18n="ui.soundboard">Soundboard</h1>
-          <div class="setting-sub expr-intro" data-i18n="ui.short-clips-anyone-in-a-voice-channel">Short clips anyone in a voice channel can play for everyone there. MP3, OGG or WAV, up to 15 seconds and 1 MB, 24 sounds per server. Long WAV files are large, so MP3 or OGG works best.</div>
+          <div class="setting-sub expr-intro" data-i18n="ui.short-clips-anyone-in-a-voice-channel">Short clips anyone in a voice channel can play for everyone there. MP3, OGG or WAV, up to 15 seconds and 1 MB, 75 sounds per server. Long WAV files are large, so MP3 or OGG works best.</div>
           <label class="settings-card setting-row" id="sound-open-row">
             <div>
               <div class="setting-title" data-i18n="ui.let-everyone-upload-sounds">Let everyone upload sounds</div>
@@ -4433,6 +4433,8 @@
   <div class="soundboard-pop hidden" id="soundboard-pop">
     <div class="sb-head"><span data-i18n="ui.soundboard">Soundboard</span><button class="btn-secondary btn-small sb-add hidden" id="sb-add" data-i18n="ui.add-sound">Add sound</button></div>
     <div class="sb-muted hidden" id="sb-muted" data-i18n="ui.you-muted-soundboard-clips-in-settings">You muted soundboard clips in Settings, so you will not hear them.</div>
+    <input class="sb-search hidden" id="sb-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search sounds" aria-label="Search sounds" data-i18n-placeholder="ui.search-sounds" data-i18n-aria-label="ui.search-sounds" />
+    <div class="sb-nothing hidden" id="sb-nothing" data-i18n="ui.no-sounds-match">No sounds match.</div>
     <div class="sb-grid" id="sb-grid"></div>
   </div>
 
@@ -4517,6 +4519,7 @@
   <script src="scripts/chat-video-pool.js"></script>
   <script src="scripts/voice-message.js"></script>
   <script src="scripts/sound-trim.js"></script>
+  <script src="scripts/sound-search.js"></script>
   <script src="scripts/alert-sounds.js"></script>
   <script src="scripts/link-preview.js"></script>
   <script src="scripts/link-safety.js"></script>

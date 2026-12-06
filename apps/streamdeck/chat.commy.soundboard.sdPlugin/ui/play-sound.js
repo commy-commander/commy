@@ -1,5 +1,5 @@
 import { createAddSound } from "./add-sound.js";
-import { findSound, serverOptions, settingsFor, soundGroups, whereKeyPlays } from "./inspector-options.js";
+import { findSound, matchingGroups, serverOptions, settingsFor, soundGroups, whereKeyPlays } from "./inspector-options.js";
 
 const $ = id => document.getElementById(id);
 
@@ -39,8 +39,9 @@ function renderWhere() {
 
 function renderSounds() {
   const select = $("sound");
-  const groups = soundGroups(list, settings.server ?? "");
-  const nodes = [option("", "Choose a sound", true)];
+  const all = soundGroups(list, settings.server ?? "");
+  const groups = matchingGroups(all, $("sound-search").value, settings.sound);
+  const nodes = [option("", groups.length ? "Choose a sound" : "No sounds match", true)];
   for (const group of groups) {
     const node = document.createElement("optgroup");
     node.label = group.label;
@@ -50,6 +51,7 @@ function renderSounds() {
   select.replaceChildren(...nodes);
   select.value = findSound(groups, settings.sound) ? settings.sound : "";
   select.disabled = false;
+  $("sound-search").disabled = false;
 }
 
 function save(next) {
@@ -77,6 +79,10 @@ $("server").addEventListener("change", e => {
   save(settingsFor(server, sound));
   renderWhere();
   renderSounds();
+});
+
+$("sound-search").addEventListener("input", () => {
+  if (list) renderSounds();
 });
 
 $("sound").addEventListener("change", e => {
