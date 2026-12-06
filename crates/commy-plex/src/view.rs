@@ -16,6 +16,25 @@ pub const CANT_PLAY: &str = "Commy can't play that title";
 pub const ART_WIDTH: u32 = 240;
 pub const ART_HEIGHT: u32 = 360;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Art {
+    Poster,
+    Banner,
+    Still,
+    Face,
+}
+
+impl Art {
+    pub fn size(self) -> (u32, u32) {
+        match self {
+            Art::Poster => (ART_WIDTH, ART_HEIGHT),
+            Art::Banner => (1280, 720),
+            Art::Still => (480, 270),
+            Art::Face => (160, 160),
+        }
+    }
+}
+
 pub fn failure(status: u16) -> String {
     match status {
         401 => SIGN_IN_EXPIRED.into(),
@@ -63,6 +82,35 @@ pub struct ItemView {
     pub show_key: Option<String>,
     pub show_title: Option<String>,
     pub watched: bool,
+    pub banner: Option<String>,
+    pub rating: Option<f32>,
+    pub content_rating: Option<String>,
+    pub resolution: Option<String>,
+    pub studio: Option<String>,
+    pub aired: Option<String>,
+    pub genres: Vec<String>,
+    pub directors: Vec<String>,
+    pub cast: Vec<PersonView>,
+    pub audio_languages: Vec<String>,
+    pub subtitle_languages: Vec<String>,
+    pub watched_episodes: Option<u32>,
+    pub seasons: Option<u32>,
+    pub children: Option<u32>,
+    pub next: Option<Box<ItemView>>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct PersonView {
+    pub name: String,
+    pub role: Option<String>,
+    pub photo: Option<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct ChoiceView {
+    pub value: String,
+    pub title: String,
+    pub count: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Default, PartialEq)]
@@ -70,6 +118,8 @@ pub struct BrowseView {
     pub sections: Vec<SectionView>,
     pub items: Vec<ItemView>,
     pub more: bool,
+    pub total: Option<u32>,
+    pub choices: Vec<ChoiceView>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -166,7 +216,17 @@ pub enum Place {
         unwatched: bool,
         #[serde(default)]
         shows: bool,
+        #[serde(default)]
+        size: Option<u32>,
+        #[serde(default)]
+        filters: library::Filters,
     },
+    Choices { key: String, field: library::Field },
+    Collections { key: String },
+    Playlists,
+    PlaylistItems { key: String },
+    Details { key: String },
+    Similar { key: String },
     Continue,
     Children { key: String },
     Item { key: String },
@@ -185,6 +245,8 @@ pub fn kind_name(kind: ItemKind) -> &'static str {
         ItemKind::Show => "show",
         ItemKind::Season => "season",
         ItemKind::Episode => "episode",
+        ItemKind::Collection => "collection",
+        ItemKind::Playlist => "playlist",
         ItemKind::Other => "other",
     }
 }
@@ -204,9 +266,13 @@ pub fn server_views(servers: Vec<Server>) -> Vec<ServerView> {
 pub fn place_request(device: &Device, base: &str, token: &str, place: &Place) -> Request {
     match place {
         Place::Libraries => library::sections(device, base, token),
-        Place::Library { key, start, sort, unwatched, shows } => {
-            library::items_in(device, base, token, key, library::Listing { start: start.unwrap_or(0), sort: *sort, unwatched: *unwatched, shows: *shows })
-        }
+        Place::Library { key, .. } => library::items_in(device, base, token, key, &listing(place)),
+        Place::Choices { key, field } => library::choices(device, base, token, key, *field),
+        Place::Collections { key } => library::collections(device, base, token, key),
+        Place::Playlists => library::playlists(device, base, token),
+        Place::PlaylistItems { key } => library::playlist_items(device, base, token, key),
+        Place::Details { key } => library::details(device, base, token, key),
+        Place::Similar { key } => library::similar(device, base, token, key),
         Place::Continue => library::continue_watching(device, base, token),
         Place::Children { key } => library::children(device, base, token, key),
         Place::Item { key } => library::item(device, base, token, key),
@@ -214,14 +280,29 @@ pub fn place_request(device: &Device, base: &str, token: &str, place: &Place) ->
     }
 }
 
-pub fn item_view(item: &Item, art: Option<String>, still: Option<String>) -> ItemView {
+fn listing(place: &Place) -> library::Listing {
+    match place {
+        Place::Library { start, sort, unwatched, shows, size, filters, .. } => {
+            library::Listing { start: start.unwrap_or(0), size: *size, sort: *sort, unwatched: *unwatched, shows: *shows, filters: filters.clone() }
+        }
+        _ => library::Listing::default(),
+    }
+}
+
+fn tags(found: &[library::Tag]) -> Vec<String> {
+    found.iter().map(|tag| tag.tag.clone()).filter(|name| !name.trim().is_empty()).collect()
+}
+
+pub fn item_view(item: &Item, art: &impl Fn(&str, Art) -> Option<String>) -> ItemView {
+    let still = if item.kind() == ItemKind::Episode { item.thumb.as_deref().and_then(|thumb| art(thumb, Art::Still)) } else { None };
+    let cast = item.cast.iter().map(|person| PersonView { name: person.tag.clone(), role: person.role.clone(), photo: person.thumb.as_deref().and_then(|thumb| art(thumb, Art::Face)) }).collect();
     ItemView {
         key: item.rating_key.clone(),
         title: item.display_title(),
         name: item.title.clone(),
         kind: kind_name(item.kind()),
         playable: item.playable(),
-        art,
+        art: item.artwork().and_then(|thumb| art(thumb, Art::Poster)),
         still,
         duration_ms: item.duration,
         offset_ms: item.view_offset,
@@ -233,6 +314,21 @@ pub fn item_view(item: &Item, art: Option<String>, still: Option<String>) -> Ite
         show_key: item.show_key().map(str::to_string),
         show_title: item.show_title().map(str::to_string),
         watched: item.watched(),
+        banner: item.banner().and_then(|thumb| art(thumb, Art::Banner)),
+        rating: item.score(),
+        content_rating: item.content_rating.clone().filter(|text| !text.trim().is_empty()),
+        resolution: item.resolution().map(str::to_string),
+        studio: item.studio.clone().filter(|text| !text.trim().is_empty()),
+        aired: item.originally_available_at.clone(),
+        genres: tags(&item.genres),
+        directors: tags(&item.directors),
+        cast,
+        audio_languages: item.languages(TrackKind::Audio),
+        subtitle_languages: item.languages(TrackKind::Subtitle),
+        watched_episodes: item.viewed_leaf_count.filter(|_| item.leaf_count.is_some()),
+        seasons: item.child_count.filter(|_| item.kind() == ItemKind::Show),
+        children: item.child_count,
+        next: item.next_episode().map(|next| Box::new(item_view(&next, art))),
     }
 }
 
@@ -246,25 +342,30 @@ fn ranked_for_search(items: Vec<Item>, sort: Option<library::Sort>, unwatched: b
     items
 }
 
-pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str) -> Option<String>) -> Result<BrowseView, String> {
+pub fn browse_view(body: &str, place: &Place, art: impl Fn(&str, Art) -> Option<String>) -> Result<BrowseView, String> {
     if matches!(place, Place::Libraries) {
         let sections = library::parse_sections(body).map_err(|e| e.to_string())?;
         let sections = sections.into_iter().map(|s| SectionView { key: s.key, title: s.title, kind: s.kind }).collect();
-        return Ok(BrowseView { sections, items: Vec::new(), more: false });
+        return Ok(BrowseView { sections, ..Default::default() });
+    }
+    if matches!(place, Place::Choices { .. }) {
+        let choices = library::parse_choices(body).map_err(|e| e.to_string())?;
+        let choices = choices.into_iter().map(|c| ChoiceView { value: c.value, title: c.title, count: c.count }).collect();
+        return Ok(BrowseView { choices, ..Default::default() });
     }
     let mut items = library::parse_items(body).map_err(|e| e.to_string())?;
     if let Place::Search { sort, unwatched, .. } = place {
         items = ranked_for_search(items, *sort, *unwatched);
     }
-    let view = |item: &Item| {
-        let still = if item.kind() == ItemKind::Episode { item.thumb.as_deref().and_then(&art) } else { None };
-        item_view(item, item.artwork().and_then(&art), still)
-    };
     let more = match place {
-        Place::Library { start, .. } => library::parse_total(body).is_some_and(|total| start.unwrap_or(0) + library::PAGE_SIZE < total),
+        Place::Library { .. } => {
+            let listed = listing(place);
+            library::parse_total(body).is_some_and(|total| listed.start + listed.page_size() < total)
+        }
         _ => false,
     };
-    Ok(BrowseView { sections: Vec::new(), items: items.iter().map(view).collect(), more })
+    let total = if matches!(place, Place::Library { .. }) { library::parse_total(body) } else { None };
+    Ok(BrowseView { items: items.iter().map(|item| item_view(item, &art)).collect(), more, total, ..Default::default() })
 }
 
 pub fn first_item(body: &str) -> Result<Item, String> {
@@ -286,7 +387,7 @@ mod tests {
         assert_eq!(place, Place::Item { key: "7".into() });
         let asked = place_request(&sample(), "https://plex.example", "token", &place);
         assert_eq!(asked, library::item(&sample(), "https://plex.example", "token", "7"));
-        let view = browse_view(ITEMS, &place, |thumb| Some(format!("art:{thumb}"))).unwrap();
+        let view = browse_view(ITEMS, &place, |thumb, _| Some(format!("art:{thumb}"))).unwrap();
         assert_eq!(view.items[0].key, "7");
         assert_eq!(view.items[0].art.as_deref(), Some("art:/library/metadata/7/thumb/1"));
         assert!(!view.more);
@@ -334,9 +435,9 @@ mod tests {
     #[test]
     fn places_read_from_the_ui_json() {
         let place: Place = serde_json::from_str(r#"{"at":"library","key":"1","start":60}"#).unwrap();
-        assert_eq!(place, Place::Library { key: "1".into(), start: Some(60), sort: library::Sort::Title, unwatched: false, shows: false });
+        assert_eq!(place, Place::Library { key: "1".into(), start: Some(60), sort: library::Sort::Title, unwatched: false, shows: false, size: None, filters: Default::default() });
         let sorted: Place = serde_json::from_str(r#"{"at":"library","key":"2","start":0,"sort":"added","unwatched":true,"shows":true}"#).unwrap();
-        assert_eq!(sorted, Place::Library { key: "2".into(), start: Some(0), sort: library::Sort::Added, unwatched: true, shows: true });
+        assert_eq!(sorted, Place::Library { key: "2".into(), start: Some(0), sort: library::Sort::Added, unwatched: true, shows: true, size: None, filters: Default::default() });
         assert!(serde_json::from_str::<Place>(r#"{"at":"library","key":"2","sort":"bogus"}"#).is_err(), "only known sorts reach Plex");
         assert_eq!(serde_json::from_str::<Place>(r#"{"at":"search","text":"night"}"#).unwrap(), Place::Search { text: "night".into(), sort: None, unwatched: false });
         let filtered: Place = serde_json::from_str(r#"{"at":"search","text":"night","sort":"added","unwatched":true}"#).unwrap();
@@ -348,7 +449,7 @@ mod tests {
 
     #[test]
     fn items_come_out_ready_for_the_picker_with_their_art() {
-        let view = browse_view(ITEMS, &Place::Continue, |thumb| Some(format!("art:{thumb}"))).unwrap();
+        let view = browse_view(ITEMS, &Place::Continue, |thumb, _| Some(format!("art:{thumb}"))).unwrap();
         assert!(view.sections.is_empty());
         assert_eq!(view.items.len(), 2);
         assert_eq!(view.items[0].kind, "movie");
@@ -373,7 +474,7 @@ mod tests {
             {"ratingKey":"10","type":"show","title":"Zephyr","leafCount":8,"viewedLeafCount":8,"addedAt":50},
             {"ratingKey":"11","type":"show","title":"Bay","leafCount":8,"viewedLeafCount":3,"addedAt":10}]}]}}"#;
         let keys = |sort: Option<library::Sort>, unwatched: bool| {
-            let view = browse_view(body, &Place::Search { text: "x".into(), sort, unwatched }, |_| None).unwrap();
+            let view = browse_view(body, &Place::Search { text: "x".into(), sort, unwatched }, |_, _| None).unwrap();
             view.items.iter().map(|i| i.key.clone()).collect::<Vec<_>>()
         };
         assert_eq!(keys(None, false), ["10", "11", "1", "2", "3"], "Plex's own order, shows first");
@@ -382,7 +483,7 @@ mod tests {
         assert_eq!(keys(Some(library::Sort::Released), false), ["10", "11", "2", "1", "3"]);
         assert_eq!(keys(Some(library::Sort::Watched), false), ["10", "11", "1", "3", "2"]);
         assert_eq!(keys(None, true), ["11", "2", "3"], "watched movies and fully watched shows drop out");
-        let view = browse_view(body, &Place::Search { text: "x".into(), sort: None, unwatched: false }, |_| None).unwrap();
+        let view = browse_view(body, &Place::Search { text: "x".into(), sort: None, unwatched: false }, |_, _| None).unwrap();
         assert_eq!(view.items.iter().map(|i| i.watched).collect::<Vec<_>>(), [true, false, true, false, false]);
     }
 
@@ -394,7 +495,7 @@ mod tests {
           {"type":"season","Metadata":[{"ratingKey":"20","type":"season","title":"Season 1","parentRatingKey":"300","parentTitle":"Harbor Lights"}]},
           {"type":"show","Metadata":[{"ratingKey":"300","type":"show","title":"Harbor Lights","leafCount":16},{"ratingKey":"7","type":"movie","title":"Harbor"}]}]}}"#;
         let place = Place::Search { text: "harbor".into(), sort: None, unwatched: false };
-        let view = browse_view(body, &place, |thumb| Some(format!("art:{thumb}"))).unwrap();
+        let view = browse_view(body, &place, |thumb, _| Some(format!("art:{thumb}"))).unwrap();
         assert_eq!(view.items.iter().map(|i| i.kind).collect::<Vec<_>>(), ["show", "movie", "season", "episode"]);
         assert_eq!(view.items[0].episodes, Some(16));
         let episode = &view.items[3];
@@ -403,25 +504,80 @@ mod tests {
         assert_eq!((episode.art.as_deref(), episode.still.as_deref()), (Some("art:/s.jpg"), Some("art:/e.jpg")));
         assert_eq!(episode.show_key.as_deref(), Some("300"));
         assert_eq!(view.items[2].show_title.as_deref(), Some("Harbor Lights"));
-        let listed = browse_view(body, &Place::Continue, |_| None).unwrap();
+        let listed = browse_view(body, &Place::Continue, |_, _| None).unwrap();
         assert_eq!(listed.items[0].kind, "episode", "only search is reordered");
     }
 
     #[test]
     fn a_library_page_says_when_more_titles_follow() {
-        let page = |start| Place::Library { key: "1".into(), start: Some(start), sort: library::Sort::Added, unwatched: false, shows: false };
+        let page = |start| Place::Library { key: "1".into(), start: Some(start), sort: library::Sort::Added, unwatched: false, shows: false, size: None, filters: Default::default() };
         let body = r#"{"MediaContainer":{"size":60,"totalSize":130,"offset":0,"Metadata":[{"ratingKey":"7","title":"Night Train","type":"movie"}]}}"#;
-        assert!(browse_view(body, &page(0), |_| None).unwrap().more);
-        assert!(browse_view(body, &page(60), |_| None).unwrap().more);
-        assert!(!browse_view(body, &page(120), |_| None).unwrap().more);
-        assert!(!browse_view(ITEMS, &page(0), |_| None).unwrap().more, "no total means one page");
-        assert!(!browse_view(body, &Place::Continue, |_| None).unwrap().more);
+        assert!(browse_view(body, &page(0), |_, _| None).unwrap().more);
+        assert!(browse_view(body, &page(60), |_, _| None).unwrap().more);
+        assert!(!browse_view(body, &page(120), |_, _| None).unwrap().more);
+        assert!(!browse_view(ITEMS, &page(0), |_, _| None).unwrap().more, "no total means one page");
+        assert!(!browse_view(body, &Place::Continue, |_, _| None).unwrap().more);
+    }
+
+    #[test]
+    fn the_new_places_read_from_the_ui_json_and_ask_plex_the_right_thing() {
+        let base = "https://a.plex.direct:32400";
+        let ask = |json: &str| place_request(&sample(), base, "t", &serde_json::from_str::<Place>(json).unwrap()).url;
+        let filtered = ask(r#"{"at":"library","key":"1","size":3,"filters":{"genre":"12","decade":"2010","status":"unwatched"}}"#);
+        assert!(filtered.ends_with("/library/sections/1/all?X-Plex-Container-Start=0&X-Plex-Container-Size=3&sort=titleSort&unwatched=1&genre=12&decade=2010"), "{filtered}");
+        assert!(ask(r#"{"at":"choices","key":"1","field":"content_rating"}"#).ends_with("/library/sections/1/contentRating"));
+        assert!(ask(r#"{"at":"collections","key":"1"}"#).ends_with("/library/sections/1/collections"));
+        assert!(ask(r#"{"at":"playlists"}"#).ends_with("/playlists?playlistType=video"));
+        assert!(ask(r#"{"at":"playlist_items","key":"77"}"#).ends_with("/playlists/77/items"));
+        assert!(ask(r#"{"at":"details","key":"7"}"#).ends_with("/library/metadata/7?includeOnDeck=1"));
+        assert!(ask(r#"{"at":"similar","key":"7"}"#).ends_with("/library/metadata/7/similar?count=20"));
+        assert!(serde_json::from_str::<Place>(r#"{"at":"choices","key":"1","field":"studio"}"#).is_err(), "only known filters reach Plex");
+        assert!(serde_json::from_str::<Place>(r#"{"at":"library","key":"1","filters":{"status":"halfway"}}"#).is_err());
+    }
+
+    #[test]
+    fn filter_choices_come_back_as_choices() {
+        let body = r#"{"MediaContainer":{"Directory":[{"fastKey":"/library/sections/1/all?genre=12","key":"12","title":"Comedy"}]}}"#;
+        let place = Place::Choices { key: "1".into(), field: library::Field::Genre };
+        let view = browse_view(body, &place, |_, _| None).unwrap();
+        assert_eq!(view.choices, vec![ChoiceView { value: "12".into(), title: "Comedy".into(), count: None }]);
+        assert!(view.items.is_empty());
+    }
+
+    #[test]
+    fn a_details_page_has_its_banner_people_and_next_episode_with_pictures() {
+        let body = r#"{"MediaContainer":{"Metadata":[{"ratingKey":"300","type":"show","title":"Harbor Lights","year":2021,"thumb":"/p.jpg","art":"/b.jpg",
+          "leafCount":18,"viewedLeafCount":12,"childCount":2,"contentRating":"TV-14","audienceRating":8.4,"Genre":[{"tag":"Drama"}],
+          "Role":[{"tag":"Ines Varga","role":"June","thumb":"https://metadata-static.plex.tv/p/1.jpg"}],
+          "OnDeck":{"Metadata":{"ratingKey":"325","type":"episode","title":"Dry Dock","parentIndex":2,"index":5,"duration":2700000,"thumb":"/still.jpg","grandparentThumb":"/p.jpg","grandparentTitle":"Harbor Lights"}}}]}}"#;
+        let sized = |thumb: &str, art: Art| Some(format!("{thumb}@{}x{}", art.size().0, art.size().1));
+        let view = browse_view(body, &Place::Details { key: "300".into() }, sized).unwrap();
+        let show = &view.items[0];
+        assert_eq!(show.art.as_deref(), Some("/p.jpg@240x360"));
+        assert_eq!(show.banner.as_deref(), Some("/b.jpg@1280x720"));
+        assert_eq!((show.watched_episodes, show.episodes, show.seasons), (Some(12), Some(18), Some(2)));
+        assert_eq!((show.rating, show.content_rating.as_deref()), (Some(8.4), Some("TV-14")));
+        assert_eq!(show.genres, ["Drama"]);
+        assert_eq!(show.cast, vec![PersonView { name: "Ines Varga".into(), role: Some("June".into()), photo: Some("https://metadata-static.plex.tv/p/1.jpg@160x160".into()) }]);
+        let next = show.next.as_deref().unwrap();
+        assert_eq!((next.key.as_str(), next.season, next.index), ("325", Some(2), Some(5)));
+        assert_eq!(next.still.as_deref(), Some("/still.jpg@480x270"));
+        assert!(next.next.is_none());
+    }
+
+    #[test]
+    fn a_filtered_page_counts_more_by_its_own_size() {
+        let body = r#"{"MediaContainer":{"totalSize":5,"Metadata":[{"ratingKey":"7","title":"Night Train","type":"movie"}]}}"#;
+        let place = |size| Place::Library { key: "1".into(), start: Some(0), sort: library::Sort::Title, unwatched: false, shows: false, size, filters: Default::default() };
+        assert!(browse_view(body, &place(Some(3)), |_, _| None).unwrap().more);
+        assert_eq!(browse_view(body, &place(Some(3)), |_, _| None).unwrap().total, Some(5));
+        assert!(!browse_view(body, &place(None), |_, _| None).unwrap().more);
     }
 
     #[test]
     fn libraries_list_only_movies_and_shows() {
         let body = r#"{"MediaContainer":{"Directory":[{"key":"1","title":"Movies","type":"movie"},{"key":"3","title":"Music","type":"artist"}]}}"#;
-        let view = browse_view(body, &Place::Libraries, |_| None).unwrap();
+        let view = browse_view(body, &Place::Libraries, |_, _| None).unwrap();
         assert_eq!(view.sections, vec![SectionView { key: "1".into(), title: "Movies".into(), kind: "movie".into() }]);
     }
 }

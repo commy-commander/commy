@@ -8,6 +8,7 @@
   <link rel="icon" href="images/favicon-32.png" sizes="32x32" />
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
   <link rel="stylesheet" href="styles/styles.css" />
+  <link rel="stylesheet" href="styles/plex-library.css" />
   <link rel="stylesheet" id="studio-tokens" href="styles/tokens.css" media="not all" />
   <link rel="stylesheet" id="studio-parts" href="styles/studio-parts.css" media="not all" />
   <link rel="stylesheet" id="studio-titlebar" href="styles/studio-titlebar.css" media="not all" />
@@ -1018,8 +1019,10 @@
               </div>
               <div class="activity-plex-places hidden" id="activity-plex-places" role="tablist" aria-label="Plex libraries" data-i18n-aria-label="ui.plex-libraries"></div>
             </div>
+            <div class="plex-views hidden" id="activity-plex-views" role="tablist" aria-label="Library view" data-i18n-aria-label="ui.plex-library-view"></div>
             <div class="activity-plex-filters">
               <div class="activity-plex-kinds hidden" id="activity-plex-kinds" role="tablist" aria-label="Show only" data-i18n-aria-label="ui.show-only"></div>
+              <div class="plex-refine hidden" id="activity-plex-refine"></div>
               <div class="activity-plex-tools hidden" id="activity-plex-tools">
                 <select id="activity-plex-sort" aria-label="Sort by" data-i18n-aria-label="ui.sort-by">
                   <option value="match" data-i18n="ui.plex-sort-match">Best match</option>
@@ -1027,6 +1030,8 @@
                   <option value="added" data-i18n="ui.plex-sort-added">Recently added</option>
                   <option value="released" data-i18n="ui.plex-sort-released">Release date</option>
                   <option value="watched" data-i18n="ui.plex-sort-watched">Recently watched</option>
+                  <option value="rating" data-i18n="ui.plex-sort-rating">Rating</option>
+                  <option value="runtime" data-i18n="ui.plex-sort-runtime">Runtime</option>
                 </select>
                 <button class="activity-plex-tab" id="activity-plex-unwatched" type="button" aria-pressed="false" data-i18n="ui.plex-unwatched">Unwatched</button>
               </div>
@@ -1034,7 +1039,12 @@
             <div class="activity-plex-rows hidden" id="activity-plex-rows"></div>
             <ul class="activity-plex-items hidden" id="activity-plex-items"></ul>
             <button class="btn-secondary btn-small activity-plex-more hidden" id="activity-plex-more" type="button" data-i18n="ui.plex-show-more">Show more</button>
+            <div class="plex-cats hidden" id="activity-plex-cats"></div>
+            <div class="plex-lists hidden" id="activity-plex-lists"></div>
+            <div class="plex-playlist hidden" id="activity-plex-playlist"></div>
+            <div class="plex-page hidden" id="activity-plex-page"></div>
             <div class="activity-plex-show hidden" id="activity-plex-show">
+              <div class="plex-show-hero hidden" id="activity-plex-show-hero"></div>
               <div class="activity-plex-show-head">
                 <button class="activity-plex-back" id="activity-plex-back" type="button" title="Back" aria-label="Back" data-i18n-title="ui.back" data-i18n-aria-label="ui.back"></button>
                 <span class="activity-plex-show-art" id="activity-plex-show-art"></span>
@@ -4534,6 +4544,8 @@
   <script src="scripts/watch-player.js"></script>
   <script src="scripts/watch-sound-stream.js"></script>
   <script src="scripts/watch-room.js"></script>
+  <script src="scripts/plex-pages.js"></script>
+  <script src="scripts/plex-library.js"></script>
   <script src="scripts/watch-echo.js"></script>
   <script src="scripts/read-state.js"></script>
   <script src="scripts/channel-access.js"></script>

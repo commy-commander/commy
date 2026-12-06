@@ -302,6 +302,7 @@ struct Args {
     change: Option<commy_core::QueueChange>,
     server: Option<String>,
     item: Option<String>,
+    watched: Option<bool>,
     place: Option<commy_plex::view::Place>,
     pin: Option<u64>,
     state: Option<String>,

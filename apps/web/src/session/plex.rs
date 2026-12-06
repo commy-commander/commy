@@ -67,6 +67,14 @@ impl Session {
                 let first = self.plex_play(&server, &item, choice).await;
                 to_json(&if self.worth_retrying(&first, &server) { self.plex_play(&server, &item, choice).await? } else { first? })
             }
+            "plex_mark" => {
+                let server = args.server.ok_or("missing Plex server")?;
+                let item = args.item.ok_or("missing Plex title")?;
+                let device = self.plex_device();
+                let at = self.plex_reach(&device, &server).await?;
+                self.plex_send(plex::mark_watched(&device, &at.base, &at.token, &item, args.watched.unwrap_or(true)), REQUEST_WAIT_MS).await?;
+                Ok(Value::Null)
+            }
             "plex_report" => {
                 let server = args.server.ok_or("missing Plex server")?;
                 let item = args.item.ok_or("missing Plex title")?;
@@ -225,7 +233,10 @@ impl Session {
         let device = self.plex_device();
         let at = self.plex_reach(&device, server).await?;
         let body = self.plex_send(view::place_request(&device, &at.base, &at.token, place), BROWSE_WAIT_MS).await?;
-        view::browse_view(&body, place, |thumb| Some(plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
+        view::browse_view(&body, place, |thumb, art| {
+            let (width, height) = art.size();
+            Some(plex::image_url(&at.base, &at.token, thumb, width, height))
+        })
     }
 
     async fn plex_stop_recorded(&self, device: &plex::Device, keep: &str) {

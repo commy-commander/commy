@@ -9525,6 +9525,7 @@ pub fn run() {
             plex::plex_sign_out,
             plex::plex_servers,
             plex::plex_browse,
+            plex::plex_mark,
             plex::plex_play,
             plex::plex_report,
             plex::plex_stop,

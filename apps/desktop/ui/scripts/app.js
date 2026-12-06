@@ -260,19 +260,82 @@ function mockLinkPreview(url) {
   return { url, site: "Spotify", title: "Night Swim", description: "Paper Comets · Album · 2026 · 11 songs", image: null, width: 0, height: 0 };
 }
 
+function mockBanner(title, hue) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 65% 42%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360} 55% 12%)"/></linearGradient></defs><rect width="1280" height="720" fill="url(#g)"/><circle cx="980" cy="220" r="210" fill="hsl(${(hue + 180) % 360} 80% 72%)" opacity=".28"/><path d="M0 560 Q320 470 640 560 T1280 540 V720 H0Z" fill="hsl(${hue} 50% 8%)" opacity=".7"/><text x="80" y="640" font-family="sans-serif" font-size="44" font-weight="800" fill="#fff" opacity=".5">${title}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+function mockFace(name, hue) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="hsl(${hue} 45% 62%)"/><circle cx="80" cy="64" r="30" fill="hsl(${hue} 30% 88%)"/><ellipse cx="80" cy="150" rx="52" ry="42" fill="hsl(${hue} 30% 88%)"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const MOCK_PLEX_CHOICES = {
+  genre: [["8", "Drama", 412], ["12", "Comedy", 286], ["3", "Thriller", 198], ["20", "Sci-Fi", 141], ["5", "Animation", 97], ["14", "Documentary", 64], ["9", "Romance", 58], ["2", "Adventure", 121]],
+  decade: [["2020", "2020s", 88], ["2010", "2010s", 240], ["2000", "2000s", 131], ["1990", "1990s", 52]],
+  content_rating: [["G", "G", 22], ["PG", "PG", 91], ["PG-13", "PG-13", 203], ["R", "R", 176]],
+  resolution: [["4k", "4k", 64], ["1080", "1080", 388], ["720", "720", 61], ["sd", "sd", 18]],
+};
+
+function mockPlexCast(hue) {
+  return [["Mara Quell", "Ines Holt"], ["Dev Okafor", "Captain Rook"], ["Lena Sato", "Juno"], ["Arlo Price", "The Keeper"], ["Bea Lindqvist", "Ada"], ["Tom Achebe", "Ferryman"]]
+    .map(([name, role], i) => ({ name, role, photo: i === 4 ? null : mockFace(name, (hue + i * 47) % 360) }));
+}
+
+function mockPlexStatus(item) {
+  if (item.offset_ms) return "in_progress";
+  if (item.kind === "show") return item.watched ? "watched" : item.watched_episodes ? "in_progress" : "unwatched";
+  return item.watched ? "watched" : "unwatched";
+}
+
+function mockPlexFiltered(items, filters) {
+  const wanted = filters || {};
+  return items.filter(item => {
+    if (wanted.genre && !(item.genre_ids || []).includes(wanted.genre)) return false;
+    if (wanted.decade && Math.floor((item.year || 0) / 10) * 10 !== Number(wanted.decade)) return false;
+    if (wanted.content_rating && item.content_rating !== wanted.content_rating) return false;
+    if (wanted.resolution && item.resolution !== wanted.resolution) return false;
+    if (wanted.status && wanted.status !== "all" && mockPlexStatus(item) !== wanted.status) return false;
+    return true;
+  });
+}
+
 function mockPlexBrowse(place) {
   if (!mock.plexSignedIn) throw "Sign in with Plex first";
   if (place.at === "libraries") return { sections: [{ key: "1", title: "Movies", kind: "movie" }, { key: "4", title: "Anime", kind: "show" }, { key: "2", title: "TV Shows", kind: "show" }], items: [] };
   const blank = { art: null, still: null, duration_ms: null, offset_ms: null, index: null, season: null, year: null, summary: null, episodes: null, show_key: null, show_title: null, watched: false };
-  const film = (key, name, year, hue = 210, extra = {}) => ({ ...blank, key, title: `${name} (${year})`, name, kind: "movie", playable: true, duration_ms: 6_120_000, year, art: mockPoster(name, hue), ...extra });
-  const show = (key, name, episodes, hue = 20, extra = {}) => ({ ...blank, key, title: name, name, kind: "show", playable: false, episodes, show_key: key, show_title: name, art: mockPoster(name, hue), ...extra });
+  const genreIds = ["8", "12", "3", "20", "5", "14", "9", "2"];
+  const ratings = ["PG-13", "R", "PG", "PG-13", "G", "R"];
+  const qualities = ["1080", "4k", "1080", "720", "1080", "sd"];
+  const film = (key, name, year, hue = 210, extra = {}) => ({ ...blank, key, title: `${name} (${year})`, name, kind: "movie", playable: true, duration_ms: 5_400_000 + (hue % 7) * 600_000, year, art: mockPoster(name, hue), rating: 6 + (hue % 30) / 10, content_rating: ratings[hue % ratings.length], resolution: qualities[hue % qualities.length], genre_ids: [genreIds[hue % 8], genreIds[(hue + 3) % 8]], genres: [], ...extra });
+  const show = (key, name, episodes, hue = 20, extra = {}) => ({ ...blank, key, title: name, name, kind: "show", playable: false, episodes, show_key: key, show_title: name, art: mockPoster(name, hue), year: 2015 + (hue % 9), rating: 7 + (hue % 20) / 10, content_rating: "TV-14", genre_ids: [genreIds[hue % 8], genreIds[(hue + 5) % 8]], genres: [], ...extra });
   const season = (key, n, episodes) => ({ ...blank, key, title: n ? `Season ${n}` : "Specials", name: n ? `Season ${n}` : "Specials", kind: "season", playable: false, index: n, episodes, show_key: "300", show_title: "Harbor Lights", art: mockPoster("Harbor Lights", 190) });
   const names = ["Low Tide", "The Bridge", "Fog Signal", "Harbor Night", "Dry Dock", "North Light", "Salt", "Homecoming"];
   const episode = (s, n, extra = {}) => ({ ...blank, key: `3${s}${n}`, title: `Harbor Lights S${s}E${n}: ${names[(n + s) % names.length]}`, name: names[(n + s) % names.length], kind: "episode", playable: true, duration_ms: 2_520_000 + n * 60_000, index: n, season: s, summary: "The keeper's logbook turns up a name nobody in town will say out loud, and the ferry runs late again.", show_key: "300", show_title: "Harbor Lights", art: mockPoster("Harbor Lights", 190), ...extra });
   const films = [film("4512", "Night Train", 2019, 220), film("4513", "Paper Kites", 2021, 330, { watched: true }), film("4514", "The Long Field", 2017, 95), film("4518", "Copper Moon", 2022, 28), film("4519", "Signal Fire", 2020, 0), film("4520", "Glass Orchard", 2018, 160), film("4521", "Last Ferry Home", 2023, 250), film("4522", "Static Bloom", 2016, 290)];
-  const shows = [show("300", "Harbor Lights", 18, 190), show("301", "Quiet Orbit", 10, 260, { watched: true }), show("302", "Lantern Street", 24, 40), show("303", "Starfall Academy", 12, 300), show("304", "Paper Tigers", 8, 120)];
+  const shows = [show("300", "Harbor Lights", 18, 190, { watched_episodes: 11 }), show("301", "Quiet Orbit", 10, 260, { watched: true }), show("302", "Lantern Street", 24, 40), show("303", "Starfall Academy", 12, 300), show("304", "Paper Tigers", 8, 120)];
   const anime = [show("400", "Sky Forge", 26, 200), show("401", "Kitsune Post", 13, 15), show("402", "Moon Garden", 24, 280), show("403", "Iron Petal", 12, 340)];
   const seasons = { "3000": 0, "3001": 1, "3002": 2 };
+  const library = { "1": films, "2": shows, "4": anime }[place.key];
+  if (place.at === "choices") return { sections: [], items: [], choices: (MOCK_PLEX_CHOICES[place.field] || []).map(([value, title, count]) => ({ value, title, count })) };
+  if (place.at === "library" && library && (place.size || Object.keys(place.filters || {}).length)) {
+    const found = mockPlexFiltered(library, place.filters);
+    const start = place.start || 0;
+    const size = place.size || 60;
+    return { sections: [], items: found.slice(start, start + size), more: start + size < found.length, total: found.length };
+  }
+  if (place.at === "collections") return { sections: [], items: [["900", "Lighthouse Stories", 6, 190], ["901", "Rainy Day Picks", 14, 230], ["902", "Award Winners", 22, 40], ["903", "Late Night", 9, 300]].map(([key, name, count, hue]) => ({ ...blank, key, title: name, name, kind: "collection", playable: false, children: count, art: mockPoster(name, hue) })) };
+  if (place.at === "playlists") return { sections: [], items: [["950", "Movie night", 5, 18_000_000, 210], ["951", "Harbor Lights rewatch", 18, 46_000_000, 190], ["952", "Short ones", 7, 11_200_000, 120]].map(([key, name, count, length, hue]) => ({ ...blank, key, title: name, name, kind: "playlist", playable: true, children: count, duration_ms: length, art: mockPoster(name, hue) })) };
+  if (place.at === "playlist_items") return { sections: [], items: [films[0], films[3], episode(1, 2, { offset_ms: 1_300_000 }), films[5], { ...films[6], playable: false }, films[1]] };
+  if (place.at === "similar") return { sections: [], items: films.slice(2, 8) };
+  if (place.at === "details") {
+    const base = [...films, ...shows, ...anime].find(item => item.key === place.key) || films[0];
+    const hue = Number(base.key) % 360;
+    const genres = MOCK_PLEX_CHOICES.genre.filter(([value]) => (base.genre_ids || []).includes(value)).map(([, title]) => title);
+    const common = { ...base, banner: mockBanner(base.name, hue), genres, cast: mockPlexCast(hue), directors: ["Noor Vance"], studio: "Lantern Pictures", aired: `${base.year || 2020}-03-14`, summary: "A lighthouse keeper's last winter on the island turns strange when the ferry stops coming and a stranger washes ashore with her name in his pocket." };
+    if (base.kind === "show") return { sections: [], items: [{ ...common, seasons: 2, watched_episodes: base.watched ? base.episodes : 11, next: base.watched ? null : episode(2, 4, { offset_ms: 900_000, aired: "2024-02-09" }) }] };
+    return { sections: [], items: [{ ...common, audio_languages: ["English", "Japanese"], subtitle_languages: ["English", "Spanish", "French"] }] };
+  }
   if (place.at === "library" && place.key === "2") return { sections: [], items: place.unwatched ? shows.filter(item => !item.watched) : shows };
   if (place.at === "library" && place.key === "4") return { sections: [], items: anime };
   if (place.at === "children" && place.key === "300") return { sections: [], items: [season("3000", 0, 2), season("3001", 1, 8), season("3002", 2, 8)] };
@@ -1378,6 +1441,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       if (!mock.plexSignedIn) throw "Sign in with Plex first";
       return [{ id: "mockplexserver", name: "Living room", owned: true }, { id: "friendplexserver", name: "Nova's server", owned: false }];
     case "plex_browse": return mockPlexBrowse(args.place);
+    case "plex_mark": return null;
     case "plex_play":
       if (mock.plexStream) return mock.plexStream;
       throw "Plex playback needs the desktop app";
@@ -21448,11 +21512,11 @@ function freshPlexView() {
 }
 
 function freshPlexBrowse() {
-  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "home" }, items: [], more: false, busy: false, error: null, show: null, unwatched: false, kind: "all", rows: [], searchSort: "match" };
+  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "home" }, items: [], more: false, total: null, busy: false, error: null, show: null, page: null, playlist: null, sheet: false, filters: {}, choices: {}, fans: {}, unwatched: false, kind: "all", rows: [], searchSort: "match" };
 }
 
 const PLEX_SORT_KEY = "commy.plex.sort";
-const PLEX_SORTS = ["title", "added", "released", "watched"];
+const PLEX_SORTS = ["title", "added", "released", "watched", "rating", "runtime"];
 const PLEX_PAGE_SIZE = 60;
 
 function plexSort() {
@@ -21480,7 +21544,7 @@ function plexSearchPlace(text) {
 function plexLibraryPlace(key, start = 0) {
   const browse = activityUi.plexBrowse;
   const section = browse.sections.find(item => item.key === key);
-  return { at: "library", key, start, sort: plexSort(), unwatched: Boolean(browse.unwatched), shows: Boolean(section && section.kind === "show") };
+  return { at: "library", key, start, sort: plexSort(), unwatched: false, shows: Boolean(section && section.kind === "show"), filters: plexLibraryFilters(key) };
 }
 
 function loadActivityDuck() {
@@ -23493,6 +23557,10 @@ async function rememberPlexPlace() {
 async function browsePlex(place) {
   const browse = activityUi.plexBrowse;
   if (!browse.server) return;
+  browse.page = null;
+  browse.playlist = null;
+  browse.sheet = false;
+  if (place.at === "categories") return openPlexCategories(place.key);
   if (place.at === "home") return loadPlexHome();
   if (place.at === "library" && !place.sort) place = plexLibraryPlace(place.key, place.start || 0);
   const adding = place.at === "library" && (place.start || 0) > 0;
@@ -23503,6 +23571,7 @@ async function browsePlex(place) {
   if (!adding) {
     if (place.at !== "search") browse.kind = "all";
     browse.more = false;
+    browse.total = null;
   }
   renderPlexPicker();
   try {
@@ -23510,6 +23579,7 @@ async function browsePlex(place) {
     if (activityUi.plexBrowse.place !== place) return;
     browse.items = adding ? [...browse.items, ...found.items] : found.items;
     browse.more = Boolean(found.more);
+    browse.total = typeof found.total === "number" ? found.total : null;
   } catch (e) {
     if (activityUi.plexBrowse.place !== place) return;
     if (!adding) browse.items = [];
@@ -23533,7 +23603,7 @@ async function loadPlexHome() {
     { title: t("ui.continue-watching"), place: { at: "continue" }, open: null, items: [], busy: true, error: null },
     ...browse.sections.map(section => ({
       title: t("ui.plex-recently-added-in", { name: section.title }),
-      place: { ...plexLibraryPlace(section.key), sort: "added", unwatched: false },
+      place: { ...plexLibraryPlace(section.key), sort: "added", unwatched: false, filters: {} },
       open: () => browsePlex(plexLibraryPlace(section.key)),
       items: [],
       busy: true,
@@ -23614,9 +23684,12 @@ async function plexChildren(key) {
 async function openPlexShow(key, title, season = null, art = null) {
   const browse = activityUi.plexBrowse;
   if (!browse.server || !key) return;
-  const show = { key, title, art, year: null, episodes: null, seasons: [], season: null, list: [], busy: true, error: null };
+  const show = { key, title, art, year: null, episodes: null, seasons: [], season: null, list: [], busy: true, error: null, details: null, menu: false };
   browse.show = show;
+  browse.page = null;
+  browse.playlist = null;
   renderPlexPicker();
+  loadPlexShowDetails(show);
   try {
     const children = await plexChildren(key);
     if (browse.show !== show) return;
@@ -23667,6 +23740,8 @@ function closePlexShow() {
 
 function openPlexItem(item) {
   clearTimeout(activityUi.plexSearchTimer);
+  if (item.kind === "movie") return openPlexPage(item);
+  if (item.kind === "playlist") return openPlexPlaylist(item);
   if (item.playable) return pickPlexItem(item);
   if (item.kind === "show") return openPlexShow(item.key, item.title, null, item.art);
   if (item.kind === "season" && item.show_key) return openPlexShow(item.show_key, item.show_title || item.title, item.key, item.art);
@@ -23733,6 +23808,7 @@ function plexEpisodeRow(item) {
   if (minutes) text.appendChild(el("span", "activity-plex-episode-meta", minutes));
   if (item.summary) text.appendChild(el("span", "activity-plex-episode-summary", item.summary));
   pick.append(plexArt("activity-plex-still", item.still || item.art), text);
+  plexEpisodeExtras(pick, item);
   pick.onclick = () => openPlexItem(item);
   row.appendChild(pick);
   return row;
@@ -23819,7 +23895,7 @@ function plexPlaceTab(label, place) {
   const tab = el("button", "activity-plex-tab", label);
   tab.type = "button";
   tab.setAttribute("role", "tab");
-  const current = browse.place.at === place.at && (browse.place.key || null) === (place.key || null);
+  const current = place.at === "library" ? plexLibraryKeyOf(browse.place) === place.key : browse.place.at === place.at && (browse.place.key || null) === (place.key || null);
   tab.setAttribute("aria-selected", String(current));
   tab.onclick = () => browsePlex(place);
   return tab;
@@ -23854,6 +23930,7 @@ function plexItemRow(item) {
     fill.style.width = `${watched.toFixed(1)}%`;
     bar.appendChild(fill);
     art.appendChild(bar);
+    plexTimeLeftBadge(art, item);
   } else if (item.watched) {
     const seen = el("span", "activity-plex-seen");
     seen.title = t("ui.plex-watched");
@@ -23861,7 +23938,7 @@ function plexItemRow(item) {
     art.appendChild(seen);
   }
   pick.append(art, el("span", "activity-plex-name", plexCardName(item)));
-  const sub = plexCardSub(item);
+  const sub = plexCardMeta(item) ?? plexCardSub(item);
   if (sub) pick.appendChild(el("span", "activity-plex-sub", sub));
   pick.onclick = () => openPlexItem(item);
   row.appendChild(pick);
@@ -23899,6 +23976,7 @@ function renderPlexPicker() {
   $("activity-plex-places").replaceChildren(
     plexPlaceTab(t("ui.plex-home"), { at: "home" }),
     ...browse.sections.map(section => plexPlaceTab(section.title, plexLibraryPlace(section.key))),
+    plexPlaceTab(t("ui.plex-playlists"), { at: "playlists" }),
   );
   const listing = browsing && !show && browse.place.at === "library";
   const searching = browsing && !show && browse.place.at === "search";
@@ -23932,6 +24010,7 @@ function renderPlexPicker() {
   else if (searching && !kept.length) note = t(browse.unwatched ? "ui.plex-no-unwatched-matches" : "ui.plex-no-matches", { text: browse.place.text });
   else if (browsing && !searchRows && !items.length) note = t("ui.nothing-here-yet");
   $("activity-plex-note").textContent = note;
+  renderPlexLibraryExtras();
 }
 
 function pickedPlexActivity(now, id) {

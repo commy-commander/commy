@@ -364,7 +364,10 @@ async fn browse_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, 
         Err(e) if e == SLOW => return Err(still_there(http, device, &at).await.unwrap_or(e)),
         other => other?,
     };
-    view::browse_view(&body, place, |thumb| proxied(server, &at, &plex::image_url(&at.base, &at.token, thumb, view::ART_WIDTH, view::ART_HEIGHT)))
+    view::browse_view(&body, place, |thumb, art| {
+        let (width, height) = art.size();
+        proxied(server, &at, &plex::image_url(&at.base, &at.token, thumb, width, height))
+    })
 }
 
 async fn still_there(http: &reqwest::Client, device: &plex::Device, at: &Reached) -> Option<String> {
@@ -471,6 +474,14 @@ pub async fn plex_browse(app: tauri::State<'_, App>, handle: tauri::AppHandle, s
         return browse_once(&app.http, &device, &dir, &server, &place).await;
     }
     first
+}
+
+#[tauri::command]
+pub async fn plex_mark(app: tauri::State<'_, App>, handle: tauri::AppHandle, server: String, item: String, watched: bool) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    let device = device(&handle, &dir);
+    let at = reach(&app.http, &device, &dir, &server).await?;
+    send(&app.http, plex::mark_watched(&device, &at.base, &at.token, &item, watched), REQUEST_TIMEOUT).await.map(|_| ())
 }
 
 #[tauri::command]
