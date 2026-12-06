@@ -23001,7 +23001,7 @@ async function attachPlexStream(video, stream, load) {
       else hls.destroy();
     });
     if (watchStreamCopyWanted()) {
-      const copy = watchStreamCopy();
+      const copy = watchStreamCopy(globalThis, watchStreamFirstHere());
       activityUi.plex.soundCopy = copy;
       hls.on(Hls.Events.BUFFER_APPENDING, (_, piece) => {
         if (activityUi.plex.hls === hls) feedWatchStreamCopy(copy, piece);
@@ -23024,8 +23024,12 @@ function watchSoundWanted(video) {
     && activityUi.plex.key && !activityUi.plex.nativeHls && video && video.isConnected);
 }
 
+function watchStreamFirstHere() {
+  return watchStreamFirst(IS_TAURI && !inBrowserApp(), navigator.userAgent) || Boolean(mock.streamFirst);
+}
+
 function watchStreamCopyWanted() {
-  return typeof AudioDecoder === "function" && (typeof ManagedMediaSource === "function" || Boolean(mock.streamSound));
+  return typeof AudioDecoder === "function" && (typeof ManagedMediaSource === "function" || watchStreamFirstHere() || Boolean(mock.streamSound));
 }
 
 function feedWatchStreamCopy(copy, piece) {
@@ -23045,7 +23049,9 @@ function dropWatchStreamCopy(view) {
 function watchSoundPiece(sound, at, samples, rate) {
   if (watchSoundIsLoud(samples)) sound.heardPlayer = true;
   const copy = activityUi.plex.soundCopy;
-  if (sound.heardPlayer || !copy) return { samples, leadMs: WATCH_SOUND_LEAD_MS };
+  const tapped = { samples, leadMs: WATCH_SOUND_LEAD_MS };
+  sound.fromStream = false;
+  if (!copy || (sound.heardPlayer && !copy.first)) return tapped;
   const video = sound.video;
   if (video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
     sound.anchor = watchAnchor();
@@ -23056,6 +23062,8 @@ function watchSoundPiece(sound, at, samples, rate) {
     watchStreamFollow(copy, video.currentTime);
   }
   sound.followed += 1;
+  if (copy.first && !watchStreamReady(copy)) return tapped;
+  sound.fromStream = true;
   return { samples: watchStreamPiece(copy, at, rate, sound.anchor.at, samples.length), leadMs: WATCH_STREAM_LEAD_MS };
 }
 
@@ -23102,7 +23110,7 @@ async function tapWatchSound(video) {
     const lead = context.createDelay(1);
     lead.delayTime.value = WATCH_SOUND_LEAD_MS / 1000;
     source.connect(tap).connect(lead).connect(context.destination);
-    activityUi.sound = { context, video, sent: watchSoundSent(), arrived: null, heardPlayer: false, anchor: watchAnchor(), followed: 0 };
+    activityUi.sound = { context, video, sent: watchSoundSent(), arrived: null, heardPlayer: false, fromStream: false, anchor: watchAnchor(), followed: 0 };
     activityUi.soundTriedAt = 0;
     noteWatch("sound-on", context.sampleRate);
   } catch (e) {
@@ -24396,7 +24404,7 @@ function watchReport() {
     `chunks ${view.chunks} added ${view.added}`,
     `sound ${watchSoundWord()}`,
     ...watchSoundCopyWords(activityUi.sound && activityUi.sound.sent, activityUi.sound && activityUi.sound.arrived),
-    ...watchStreamWords(view.soundCopy, activityUi.sound && activityUi.sound.anchor, Boolean(activityUi.sound && !activityUi.sound.heardPlayer)),
+    ...watchStreamWords(view.soundCopy, activityUi.sound && activityUi.sound.anchor, Boolean(activityUi.sound && activityUi.sound.fromStream)),
     ...watchEchoWords(),
     `audio session ${watchAudioSessionWord()}`,
     `page ${document.visibilityState}`,

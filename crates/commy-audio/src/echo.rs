@@ -826,13 +826,31 @@ mod tests {
         (5 + (piece * 37) % 110) * MS
     }
 
+    fn android_tablet(piece: i64) -> i64 {
+        (10 + (4 - piece % 5) * 20 + (piece * 53) % 60) * MS
+    }
+
     fn removed_with_a_copy_from_the_stream(line_up_off: i64, talking: bool) -> f64 {
+        removed_while_watching(Watching { talking, ..Watching::with_a_copy_from_the_stream(busy_phone, line_up_off) })
+    }
+
+    fn removed_while_watching(mut watching: Watching) -> f64 {
         let mut room = mic_close_to_the_speaker();
         let mut aec = EchoCanceller::new();
-        let mut watching = Watching::with_a_copy_from_the_stream(busy_phone, line_up_off);
-        watching.talking = talking;
         watching.removed_db(&mut room, &mut aec, 0..500);
         watching.removed_db(&mut room, &mut aec, 500..2500)
+    }
+
+    #[test]
+    fn on_an_android_tablet_only_the_copy_from_the_stream_outruns_its_late_and_clumped_delivery() {
+        let from_the_player = removed_while_watching(Watching::on_a_phone_speaker(android_tablet));
+        assert!(from_the_player < 15.0, "the player's copy removed {from_the_player:.1} dB");
+        for speaker_later in [-50 * MS, 0, 120 * MS] {
+            let removed = removed_while_watching(Watching::with_a_copy_from_the_stream(android_tablet, speaker_later));
+            assert!(removed > 30.0, "the stream copy removed {removed:.1} dB with the speaker {} ms later", speaker_later / MS);
+        }
+        let removed = removed_while_watching(Watching { talking: true, ..Watching::with_a_copy_from_the_stream(android_tablet, 120 * MS) });
+        assert!(removed > 20.0, "the stream copy removed {removed:.1} dB with voices on top");
     }
 
     #[test]

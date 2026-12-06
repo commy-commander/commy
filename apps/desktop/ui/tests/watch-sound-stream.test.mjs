@@ -5,7 +5,7 @@ import { clicksAac, clicksOpus } from "./watch-sound-clips.mjs";
 
 const require = createRequire(import.meta.url);
 const {
-  WATCH_STREAM_RATE, WATCH_STREAM_LEAD_MS, WATCH_STREAM_EARLY_SECS, WATCH_ANCHOR_READINGS,
+  WATCH_STREAM_RATE, WATCH_STREAM_LEAD_MS, WATCH_STREAM_EARLY_SECS, WATCH_ANCHOR_READINGS, watchStreamFirst, watchStreamReady,
   mp4Boxes, mp4AacTrack, mp4AudioTrack, mp4AudioSamples, watchFramesAdd, watchFramesFrom,
   watchSoundRing, watchRingWrite, watchRingRead, watchSoundMono, watchSoundOnGrid, watchAnchor, watchAnchorAdd, watchStreamPlace,
   watchStreamCopy, watchStreamAppend, watchStreamFollow, watchStreamPiece, watchStreamClose, watchStreamWords,
@@ -217,4 +217,27 @@ test("a device without a sound decoder leaves the stream copy alone", () => {
   watchStreamFollow(copy, 0);
   assert.equal(copy.decoder, null);
   assert.equal(copy.problems, 0);
+});
+
+const TABLET = "Mozilla/5.0 (Linux; Android 16; SM-X110 Build/BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Safari/537.36";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+
+test("the Android app copies from the stream first, because its copy of the player's sound reaches the echo remover too late", () => {
+  assert.equal(watchStreamFirst(true, TABLET), true);
+  assert.equal(watchStreamFirst(false, TABLET), false);
+  assert.equal(watchStreamFirst(true, IPHONE), false);
+  assert.equal(watchStreamFirst(true, undefined), false);
+  assert.equal(watchStreamCopy(fakeTools()).first, false);
+  assert.equal(watchStreamCopy(fakeTools(), true).first, true);
+});
+
+test("the stream copy is ready once it has decoded sound and has not given up", () => {
+  const copy = watchStreamCopy(fakeTools());
+  assert.equal(watchStreamReady(copy), false);
+  filled(copy);
+  assert.equal(watchStreamReady(copy), false);
+  watchStreamFollow(copy, 0);
+  assert.equal(watchStreamReady(copy), true);
+  copy.problems = 3;
+  assert.equal(watchStreamReady(copy), false);
 });

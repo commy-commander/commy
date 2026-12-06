@@ -114,3 +114,42 @@ test("when the player hands over silence, the copy is made from the stream's own
     assert.deepEqual(page.uiErrors, []);
   });
 });
+
+test("in the Android app the copy comes from the stream even while the player hands over its sound, once the stream copy has sound", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWatchWithSound(browser, url);
+    await page.waitForFunction(() => Boolean(activityUi.sound), null, { timeout: 8000 });
+    await page.evaluate(text => {
+      const copy = watchStreamCopy(globalThis, true);
+      watchStreamAppend(copy, "audio", Uint8Array.from(atob(text), letter => letter.charCodeAt(0)), 0);
+      activityUi.plex.soundCopy = copy;
+    }, CLICKS_OPUS_TEXT);
+    const offset = await page.evaluate(() => {
+      const video = document.getElementById("activity-video");
+      const soundClock = activityUi.sound.context;
+      const startedAt = soundClock.currentTime;
+      const place = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => soundClock.currentTime - startedAt, set: to => place.set.call(video, to) });
+      toggleWatchPlay();
+      return -startedAt;
+    });
+    await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 2.6, null, { timeout: 15000 });
+    const copies = await page.evaluate(() => mock.soundCopies.slice());
+    const fromPlayer = copies.filter(copy => copy["x-commy-lead"] === String(LEAD_MS));
+    const fromStream = copies.filter(copy => copy["x-commy-lead"] === String(STREAM_LEAD_MS));
+    assert.equal(fromPlayer.length + fromStream.length, copies.length, "every piece comes from the player or from the stream");
+    assert.ok(fromStream.length >= 100, `the stream copy takes over: ${fromPlayer.length} from the player, ${fromStream.length} from the stream`);
+    assert.ok(fromPlayer.length < 25, `the player's copy only fills in while the stream copy warms up: ${fromPlayer.length}`);
+    const firstFromStream = copies.indexOf(fromStream[0]);
+    const back = copies.slice(firstFromStream).filter(copy => copy["x-commy-lead"] !== String(STREAM_LEAD_MS)).map(copy => copy["x-commy-at"]);
+    assert.deepEqual(back, [], `and it does not switch back after piece ${firstFromStream} of ${copies.length}`);
+    const clicks = fromStream.filter(copy => copy.loudest.level > 0.2).map(copy => (Number(copy["x-commy-at"]) + copy.loudest.at) / RATE + STREAM_LEAD_MS / 1000 + STREAM_EARLY_SECS + offset);
+    for (const second of CLICK_SECS) {
+      assert.ok(clicks.some(heard => Math.abs(heard - second) < LINE_UP_SLACK_SECS), `the click at ${second} s is in the piece for that moment: ${clicks.map(heard => heard.toFixed(3))}`);
+    }
+    const report = await page.evaluate(() => watchReport().split("\n"));
+    assert.ok(report.some(line => /^stream copy used opus 48000 frames 151 decoded [1-9]\d* line-up -?\d+ ms$/.test(line)), report.join(" | "));
+    await settle(page, 200);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

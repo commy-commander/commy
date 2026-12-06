@@ -272,8 +272,16 @@ function watchStreamPlace(at, rate, anchorAt) {
   return Math.round((audible + anchorAt + WATCH_STREAM_EARLY_SECS) * WATCH_STREAM_RATE);
 }
 
-function watchStreamCopy(tools = globalThis) {
-  return { tools, track: null, frames: [], ring: watchSoundRing(), decoder: null, fedFrom: 0, fedTo: 0, parsed: 0, decoded: 0, problems: 0, problem: "" };
+function watchStreamFirst(inApp, userAgent) {
+  return Boolean(inApp) && /\bAndroid\b/.test(String(userAgent || ""));
+}
+
+function watchStreamCopy(tools = globalThis, first = false) {
+  return { tools, first, track: null, frames: [], ring: watchSoundRing(), decoder: null, fedFrom: 0, fedTo: 0, parsed: 0, decoded: 0, problems: 0, problem: "" };
+}
+
+function watchStreamReady(copy) {
+  return Boolean(copy.track) && copy.decoded > 0 && copy.problems < WATCH_STREAM_PROBLEMS_MAX;
 }
 
 function watchStreamTrouble(copy, problem) {
@@ -382,6 +390,6 @@ if (typeof module !== "undefined" && module.exports) {
     WATCH_STREAM_RATE, WATCH_STREAM_LEAD_MS, WATCH_STREAM_EARLY_SECS, WATCH_STREAM_FOLLOW_EVERY, WATCH_ANCHOR_READINGS, WATCH_ANCHOR_SLACK_SECS,
     mp4Boxes, mp4AacTrack, mp4AudioTrack, mp4AudioSamples, watchFramesAdd, watchFramesFrom,
     watchSoundRing, watchRingWrite, watchRingRead, watchSoundMono, watchSoundOnGrid, watchAnchor, watchAnchorAdd, watchStreamPlace,
-    watchStreamCopy, watchStreamAppend, watchStreamFollow, watchStreamPiece, watchStreamClose, watchStreamWords,
+    watchStreamFirst, watchStreamCopy, watchStreamReady, watchStreamAppend, watchStreamFollow, watchStreamPiece, watchStreamClose, watchStreamWords,
   };
 }

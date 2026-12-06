@@ -37,6 +37,8 @@ test("a sent message settling in place leaves the rest of the chat untouched", a
   try {
     const page = await openBusiestChannel(browser, ui.url);
     const result = await page.evaluate(async () => {
+      const frozenNow = performance.now();
+      performance.now = () => frozenNow;
       const stored = await sendWaitingMessage("On its way");
       const box = document.getElementById("messages");
       const kept = box.querySelector(":scope > .msg");
