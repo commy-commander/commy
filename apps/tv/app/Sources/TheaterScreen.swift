@@ -38,6 +38,8 @@ struct TheaterScreen: View {
         case skip
         case upNext
         case more
+        case hear
+        case panel
         case plex
         case close
         case people
@@ -50,11 +52,11 @@ struct TheaterScreen: View {
         var id: Self { self }
     }
 
-    enum Tracks: Identifiable {
-        case subtitles
+    enum MorePage: Hashable {
+        case main
+        case quality
         case audio
-
-        var id: Self { self }
+        case subtitles
     }
 
     @ObservedObject var theater: Theater
@@ -62,16 +64,15 @@ struct TheaterScreen: View {
     @State private var pressed = Date()
     @State private var woke = Date.distantPast
     @State private var upNext = false
-    @State private var more = false
+    @State private var more: MorePage?
     @State private var people = false
-    @State private var tracks: Tracks?
     @State private var plex: PlexUse?
     @State private var removing: QueuedWatch?
     @FocusState private var focus: Key?
 
     private var listening: Bool { theater.room?.run.listen ?? false }
     private var playing: Bool { theater.room?.playback.playing ?? false }
-    private var hides: Bool { theater.stage == .ready && playing && !listening && !upNext && !people && !more && tracks == nil }
+    private var hides: Bool { theater.stage == .ready && playing && !listening && !upNext && !people && more == nil }
     private var shown: Bool { chrome || !hides }
 
     var body: some View {
@@ -85,17 +86,19 @@ struct TheaterScreen: View {
             }
             if upNext { upNextPanel.transition(.move(edge: .trailing)) }
             if people { peoplePanel.transition(.move(edge: .trailing)) }
+            if let page = more { morePanel(page).transition(.move(edge: .trailing)) }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.25), value: shown)
         .animation(.easeInOut(duration: 0.25), value: upNext)
         .animation(.easeInOut(duration: 0.25), value: people)
+        .animation(.easeInOut(duration: 0.25), value: more == nil)
         .onPlayPauseCommand {
             theater.togglePlay()
             press()
         }
         .onChange(of: theater.canControl) { _, now in
-            if now, shown, !upNext, !people, !more, tracks == nil, focus != .more { focus = .play }
+            if now, shown, !upNext, !people, more == nil, focus != .more { focus = .play }
         }
         .onExitCommand(perform: closesPanel)
         .task(id: "\(pressed.timeIntervalSince1970) \(hides)") {
@@ -115,8 +118,9 @@ struct TheaterScreen: View {
         .onChange(of: people) { _, now in
             focus = now ? .people : .more
         }
-        .confirmationDialog("More", isPresented: $more, titleVisibility: .hidden) { moreKeys }
-        .confirmationDialog(tracks == .audio ? "Audio" : "Subtitles", isPresented: Binding(get: { tracks != nil }, set: { if !$0 { tracks = nil } })) { trackKeys }
+        .onChange(of: more) { _, now in
+            focus = now == nil ? .more : .panel
+        }
         .confirmationDialog(removing?.label(listen: listening) ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             if let item = removing {
                 Button("Remove from Up next", role: .destructive) { theater.remove(item) }
@@ -134,6 +138,7 @@ struct TheaterScreen: View {
     }
 
     private var closesPanel: (() -> Void)? {
+        if let page = more { return { more = page == .main ? nil : .main } }
         if upNext { return { upNext = false } }
         if people { return { people = false } }
         return nil
@@ -272,29 +277,29 @@ struct TheaterScreen: View {
                     }
                     .focused($focus, equals: .play)
                     .disabled(!theater.canControl)
-                    if theater.canSkip {
-                        Button {
-                            key { theater.skip() }
-                        } label: {
-                            Label("Skip", systemImage: "forward.end")
-                        }
-                        .focused($focus, equals: .skip)
-                    }
                     Button {
                         key { upNext = true }
                     } label: {
                         Label(queued == 0 ? "Up next" : "Up next · \(queued)", systemImage: "list.bullet")
                     }
                     .focused($focus, equals: .upNext)
+                    if let model = theater.model, model.listening != nil {
+                        Button {
+                            key { Task { await model.toggleHearingRoom() } }
+                        } label: {
+                            Label("Hear the room", systemImage: model.hearsRoom ? "checkmark" : "headphones")
+                        }
+                        .focused($focus, equals: .hear)
+                    }
                     Button {
-                        key { more = true }
+                        key { more = .main }
                     } label: {
                         Label("More", systemImage: "ellipsis")
                     }
                     .focused($focus, equals: .more)
                 }
                 .buttonStyle(KeyStyle())
-                .disabled(upNext || people)
+                .disabled(upNext || people || more != nil)
                 .frame(height: 100)
             }
         }
@@ -471,47 +476,136 @@ struct TheaterScreen: View {
         .padding(lit ? 14 : 0)
     }
 
-    @ViewBuilder private var moreKeys: some View {
-        if theater.canControl {
-            Button("Back 30 seconds for everyone") { theater.move(by: -30) }
-            Button("Forward 30 seconds for everyone") { theater.move(by: 30) }
-            Button("Start over for everyone") { theater.startOver() }
-        }
-        Button("Who's here") {
-            Task {
-                try? await Task.sleep(for: .milliseconds(450))
-                people = true
+    private func morePanel(_ page: MorePage) -> some View {
+        HStack(spacing: 0) {
+            Spacer()
+            VStack(alignment: .leading, spacing: 14) {
+                if page != .main {
+                    Label("More", systemImage: "chevron.left").font(.system(size: 24)).foregroundStyle(Tone.muted).padding(.horizontal, 14)
+                }
+                Text(moreTitle(page)).font(.system(size: 44, weight: .bold)).foregroundStyle(Tone.header).padding(.horizontal, 14).padding(.bottom, 8)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        switch page {
+                        case .main: moreMain
+                        case .quality: qualityList
+                        case .audio: audioList
+                        case .subtitles: subtitleList
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+                .scrollClipDisabled()
             }
+            .padding(.horizontal, 34)
+            .padding(.vertical, 60)
+            .frame(width: 720)
+            .frame(maxHeight: .infinity)
+            .background(Tone.pane.opacity(0.97))
+            .focusSection()
         }
-        if !theater.subtitles.isEmpty { Button("Subtitles") { later(.subtitles) } }
-        if theater.audio.count > 1 { Button("Audio") { later(.audio) } }
-        if let model = theater.model, model.mic != nil {
-            Button(model.muted ? "Unmute my mic" : "Mute my mic") { Task { await model.setMuted(!model.muted) } }
-        }
-        if theater.mine { Button("Stop for everyone", role: .destructive) { theater.stopForEveryone() } }
-        Button("Back to the room") { theater.open = false }
-        Button("Cancel", role: .cancel) {}
     }
 
-    private func later(_ which: Tracks) {
-        Task {
-            try? await Task.sleep(for: .milliseconds(450))
-            tracks = which
+    private func moreTitle(_ page: MorePage) -> String {
+        switch page {
+        case .main: return "More"
+        case .quality: return "Quality"
+        case .audio: return "Audio"
+        case .subtitles: return "Subtitles"
         }
     }
 
-    @ViewBuilder private var trackKeys: some View {
-        if tracks == .audio {
-            ForEach(theater.audio) { track in
-                Button(track.picked ? "\(track.label) (on now)" : track.label) { theater.pick(audio: track.id) }
-            }
+    private func group(_ title: String) -> some View {
+        Text(title.uppercased()).font(.system(size: 20, weight: .bold)).kerning(1.5).foregroundStyle(Tone.accentLit).padding(.horizontal, 14).padding(.top, 14)
+    }
+
+    @ViewBuilder private func row(_ title: String, value: String? = nil, picked: Bool = false, opens: Bool = false, first: Bool = false, act: @escaping () -> Void) -> some View {
+        if first {
+            rowKey(title, value: value, picked: picked, opens: opens, act: act).focused($focus, equals: .panel)
         } else {
-            Button(theater.subtitles.contains(where: \.picked) ? "Off" : "Off (on now)") { theater.pick(subtitle: 0) }
-            ForEach(theater.subtitles) { track in
-                Button(track.picked ? "\(track.label) (on now)" : track.label) { theater.pick(subtitle: track.id) }
+            rowKey(title, value: value, picked: picked, opens: opens, act: act)
+        }
+    }
+
+    private func rowKey(_ title: String, value: String?, picked: Bool, opens: Bool, act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            HStack(spacing: 16) {
+                Text(title).font(.system(size: 28, weight: .semibold)).foregroundStyle(Tone.header)
+                Spacer(minLength: 12)
+                if let value { Text(value).font(.system(size: 26)).foregroundStyle(Tone.muted).lineLimit(1) }
+                if picked {
+                    Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundStyle(.white).frame(width: 36, height: 36).background(Tone.accent, in: Circle())
+                }
+                if opens { Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(Tone.muted) }
+            }
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(RowStyle())
+    }
+
+    @ViewBuilder private var moreMain: some View {
+        let model = theater.model
+        if theater.canControl || theater.canSkip {
+            group("Playback for everyone")
+            if theater.canControl {
+                row("Back 30 seconds", first: true) { theater.move(by: -30) }
+                row("Ahead 30 seconds") { theater.move(by: 30) }
+                row("Start over") { theater.startOver() }
+            }
+            if theater.canSkip { row("Skip to the next one", first: !theater.canControl) { theater.skip(); more = nil } }
+        }
+        if theater.playsPlex || theater.audio.count > 1 || !theater.subtitles.isEmpty {
+            group("Picture and sound")
+            if theater.playsPlex { row("Quality", value: theater.quality, opens: true, first: !theater.canControl && !theater.canSkip) { more = .quality } }
+            if theater.audio.count > 1 { row("Audio", value: theater.audio.first(where: \.picked)?.label ?? "", opens: true) { more = .audio } }
+            if !theater.subtitles.isEmpty { row("Subtitles", value: theater.subtitles.first(where: \.picked)?.label ?? "Off", opens: true) { more = .subtitles } }
+        }
+        group("Room")
+        if let model, model.listening != nil {
+            row("Hear the room on this TV", picked: model.hearsRoom, first: !theater.canControl && !theater.canSkip && !theater.playsPlex && theater.audio.count <= 1 && theater.subtitles.isEmpty) { Task { await model.toggleHearingRoom() } }
+            if !model.screenOnly {
+                if model.mic == nil {
+                    row("Use iPhone as mic") { more = nil; Task { await model.wantMic() } }
+                } else {
+                    row(model.muted ? "Unmute my mic" : "Mute my mic", value: model.mic) { Task { await model.setMuted(!model.muted) } }
+                }
             }
         }
-        Button("Cancel", role: .cancel) {}
+        row("Who's here", value: theater.watchers.isEmpty ? nil : "\(theater.watchers.count)") {
+            more = nil
+            people = true
+        }
+        row("Back to the room") { more = nil; theater.open = false }
+        if theater.mine {
+            Button(role: .destructive) {
+                more = nil
+                theater.stopForEveryone()
+            } label: {
+                Text("Stop for everyone").font(.system(size: 28, weight: .semibold)).foregroundStyle(Color(hex: 0xFFB3B3)).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(RowStyle())
+            .padding(.top, 18)
+        }
+    }
+
+    @ViewBuilder private var qualityList: some View {
+        ForEach(Array(Theater.qualities.enumerated()), id: \.offset) { place, level in
+            row(level.name, value: level.kbps.map { "up to \($0 / 1000) Mbps" } ?? "As the file is", picked: theater.quality == level.name, first: place == 0) { theater.pick(quality: level.name) }
+        }
+    }
+
+    @ViewBuilder private var audioList: some View {
+        ForEach(Array(theater.audio.enumerated()), id: \.element.id) { place, track in
+            row(track.label, picked: track.picked, first: place == 0) { theater.pick(audio: track.id) }
+        }
+    }
+
+    @ViewBuilder private var subtitleList: some View {
+        row("Off", picked: !theater.subtitles.contains(where: \.picked), first: true) { theater.pick(subtitle: 0) }
+        ForEach(theater.subtitles) { track in
+            row(track.label, picked: track.picked) { theater.pick(subtitle: track.id) }
+        }
+        Text("Subtitles only change on this TV.").font(.system(size: 22)).foregroundStyle(Tone.muted).padding(14)
     }
 }
 

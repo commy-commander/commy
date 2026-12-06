@@ -81,6 +81,12 @@ final class Speakers: @unchecked Sendable {
 
     private let log = Logger(subsystem: "chat.commy.tv", category: "voice")
     private let heard = OSAllocatedUnfairLock(initialState: 0)
+    private let hushed = OSAllocatedUnfairLock(initialState: false)
+
+    func hush(_ on: Bool) {
+        hushed.withLock { $0 = on }
+        if on { queues.withLockUnchecked { $0.removeAll() } }
+    }
     private let engine = AVAudioEngine()
     private let format = AVAudioFormat(standardFormatWithSampleRate: Speakers.rate, channels: 1)!
     private let queues = OSAllocatedUnfairLock<[String: Queue]>(initialState: [:])
@@ -235,6 +241,7 @@ final class Speakers: @unchecked Sendable {
     }
 
     func play(peer: String, pcm: [Int16]) {
+        if hushed.withLock({ $0 }) { return }
         if !engine.isRunning { start() }
         let known = queues.withLockUnchecked { queues in
             let known = queues[peer] != nil

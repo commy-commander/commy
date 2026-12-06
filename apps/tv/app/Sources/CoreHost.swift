@@ -123,6 +123,10 @@ final class CoreHost: TvHost, @unchecked Sendable {
         speakers.stop()
     }
 
+    func hush(_ on: Bool) {
+        speakers.hush(on)
+    }
+
     func playVoice(peer: String, pcm: [Int16]) {
         speakers.play(peer: peer, pcm: pcm)
     }

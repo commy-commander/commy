@@ -90,6 +90,29 @@ final class Theater: ObservableObject {
     private var plex: PlexPlay?
     private var plexReportedAt = Date.distantPast
     private var picks: [String: UInt64] = [:]
+    static let qualityKey = "watch.quality"
+    static let qualities: [(name: String, kbps: UInt32?, height: UInt32?)] = [("Original", nil, nil), ("1080p", 20_000, 1080), ("720p", 4_000, 720), ("480p", 1_500, 480)]
+    @Published private(set) var quality = UserDefaults.standard.string(forKey: Theater.qualityKey) ?? "Original"
+    var playsPlex: Bool {
+        if case .plex = room?.run.source { return true }
+        return false
+    }
+
+    private var choice: [String: Any] {
+        var out: [String: Any] = picks
+        if let level = Theater.qualities.first(where: { $0.name == quality }) {
+            if let kbps = level.kbps { out["maxKbps"] = kbps }
+            if let height = level.height { out["maxHeight"] = height }
+        }
+        return out
+    }
+
+    func pick(quality name: String) {
+        guard name != quality else { return }
+        quality = name
+        UserDefaults.standard.set(name, forKey: Theater.qualityKey)
+        if playsPlex { reload() }
+    }
     private var started: Set<String> = []
     private var synced = true
     private var syncWait: Task<Void, Never>?
@@ -266,7 +289,7 @@ final class Theater: ObservableObject {
             return
         }
         do {
-            let stream: PlexStream = try await model.fetch("plex_play", ["server": server, "item": item, "choice": picks])
+            let stream: PlexStream = try await model.fetch("plex_play", ["server": server, "item": item, "choice": choice])
             guard turn == loading else {
                 if let session = stream.session { _ = try? await model.send("plex_stop", ["server": server, "session": session]) }
                 return
@@ -574,17 +597,20 @@ final class Theater: ObservableObject {
 
     func pick(audio id: UInt64) {
         picks["audio"] = id
-        reload()
+        reload(audio: audio.map { Track(id: $0.id, label: $0.label, picked: $0.id == id) }, subtitles: subtitles)
     }
 
     func pick(subtitle id: UInt64) {
         picks["subtitle"] = id
-        reload()
+        reload(audio: audio, subtitles: subtitles.map { Track(id: $0.id, label: $0.label, picked: $0.id == id) })
     }
 
-    private func reload() {
+    private func reload(audio keptAudio: [Track]? = nil, subtitles keptSubtitles: [Track]? = nil) {
         guard open, room != nil else { return }
+        let (heldAudio, heldSubtitles) = (keptAudio ?? audio, keptSubtitles ?? subtitles)
         releaseMedia()
+        audio = heldAudio
+        subtitles = heldSubtitles
         load()
     }
 

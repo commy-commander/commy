@@ -44,6 +44,7 @@ final class TvModel: ObservableObject {
     @Published private(set) var muted = true
     @Published var pickingMic = false
     @Published var micProblem: String?
+    @Published private(set) var hushed = false
     private var atHome = true
     var pendingChannel: String?
 
@@ -148,6 +149,22 @@ final class TvModel: ObservableObject {
     func fetch<T: Decodable>(_ cmd: String, _ args: [String: Any]) async throws -> T {
         let reply = try await send(cmd, args)
         return try JSONDecoder().decode(T.self, from: Data(reply.utf8))
+    }
+
+    var hearsRoom: Bool { listening != nil && !screenOnly && !hushed }
+
+    func toggleHearingRoom() async {
+        if screenOnly, let channel = listening {
+            hush(false)
+            _ = await takeVoice(in: channel)
+        } else {
+            hush(!hushed)
+        }
+    }
+
+    private func hush(_ on: Bool) {
+        hushed = on
+        host.hush(on)
     }
 
     func listen(to channel: ChannelInfo) async {
