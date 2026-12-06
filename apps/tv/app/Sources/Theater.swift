@@ -43,6 +43,21 @@ final class Theater: ObservableObject {
     static let syncAsks = 3
     static let cantPlay = "Apple TV can't play this kind of file."
 
+    static func words(for error: Error?) -> String {
+        guard let error = error as NSError? else { return cantPlay }
+        if error.domain == NSURLErrorDomain {
+            switch error.code {
+            case NSURLErrorAppTransportSecurityRequiresSecureConnection, NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted:
+                return "This link's site doesn't offer a secure address, so Apple TV won't open it."
+            case NSURLErrorFileDoesNotExist, NSURLErrorBadServerResponse, NSURLErrorNoPermissionsToReadFile, NSURLErrorUserAuthenticationRequired:
+                return "The site wouldn't hand this video to Apple TV."
+            default:
+                return "Apple TV couldn't reach this link."
+            }
+        }
+        return cantPlay
+    }
+
     @Published var open = false
     @Published private(set) var room: WatchRoom?
     @Published private(set) var stage: Stage = .idle
@@ -223,7 +238,12 @@ final class Theater: ObservableObject {
         case .file:
             stage = .problem("This was shared as a file. Apple TV can't play shared files yet.")
         case .link(let text):
-            guard let url = URL(string: text), url.scheme == "https" else {
+            guard var parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), let scheme = parts.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+                stage = .problem(Theater.cantPlay)
+                return
+            }
+            parts.scheme = "https"
+            guard let url = parts.url else {
                 stage = .problem(Theater.cantPlay)
                 return
             }
@@ -327,7 +347,8 @@ final class Theater: ObservableObject {
                 player.replaceCurrentItem(with: nil)
                 if retryPlex(server: failed.server, item: failed.item) { return }
             }
-            stage = .problem(plexItem == nil ? Theater.cantPlay : "Plex couldn't play this title.")
+            log.error("the video failed: \(item.error.map { String(describing: $0) } ?? "no reason", privacy: .public)")
+            stage = .problem(plexItem == nil ? Theater.words(for: item.error) : "Plex couldn't play this title.")
             return
         case .readyToPlay:
             if stage == .loading {
