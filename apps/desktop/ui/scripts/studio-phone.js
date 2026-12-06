@@ -145,6 +145,7 @@ function watchMarkup() {
 
 function youMarkup() {
   return `<div class="acct slab">
+<div class="ban hidden" id="pt-me-ban" aria-hidden="true"></div>
 <button type="button" class="key sq tap edit" id="pt-edit" aria-label="Edit profile" data-i18n-aria-label="ui.edit-profile-2"><i data-i="pencil"></i></button>
 <span class="avatar" id="pt-me-avatar"></span>
 <div class="t"><b id="pt-me-name"></b><button type="button" class="presence" id="pt-presence"><span class="pw" id="pt-me-status"></span><span class="pend" id="pt-me-until"></span><i data-i="chevron-down" class="pchev"></i></button></div>
@@ -1169,6 +1170,7 @@ function paintYouPage() {
   avatar.replaceChildren();
   paintAvatar(avatar, state.user.id, name);
   avatar.appendChild(el("span", "presence-dot " + (state.user.presence || "online")));
+  paintYouBanner();
   paintBarEffect(avatar.parentElement, state.user.card_effect);
   paintYouBubble();
   $("pt-me-name").textContent = name;
@@ -1183,6 +1185,17 @@ function paintYouPage() {
   const level = notifyPrefs().level;
   for (const row of document.querySelectorAll("#pt-you [data-notify]")) row.setAttribute("aria-checked", String(row.dataset.notify === level));
   $("pt-switch-account").classList.toggle("hidden", !accountRows(account).length);
+}
+
+function paintYouBanner() {
+  const ban = $("pt-me-ban");
+  const banner = state.user.banner || "";
+  ban.classList.toggle("hidden", !banner);
+  if (ban.dataset.shown === banner && (!banner || ban.style.backgroundImage)) return;
+  ban.dataset.shown = banner;
+  ban.dataset.banner = "";
+  if (banner) paintProfileBanner(ban, banner, state.user.node, null, bannerColor(state.user.id));
+  else ban.style.background = "";
 }
 
 function ownPresence() {
@@ -1633,6 +1646,7 @@ async function chooseProfileBanner() {
     toast(String(err));
   }
   paintProfileTop();
+  paintYouPage();
   paintProfileLooks();
 }
 
@@ -1691,6 +1705,7 @@ function wireProfileEditor() {
   $("pt-prof-ban-rm").onclick = async () => {
     await saveAccountBanner(null);
     paintProfileTop();
+    paintYouPage();
     paintProfileLooks();
   };
   window.addEventListener("popstate", () => {

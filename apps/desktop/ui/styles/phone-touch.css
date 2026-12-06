@@ -835,6 +835,9 @@ html[data-look="studio"][data-fit="slim"] .acct .t .presence:not([data-presence=
 html[data-look="studio"][data-fit="slim"] .acct .t .presence .pend { color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .acct .t .presence .pend.hidden { display: none; }
 html[data-look="studio"][data-fit="slim"] .acct .t .presence .pchev { flex: none; width: 15px; height: 15px; margin-left: 5px; color: var(--text-muted); }
+html[data-look="studio"][data-fit="slim"] .acct > .ban { position: absolute; inset: 0; z-index: -2; overflow: hidden; border-radius: inherit; background-size: cover; background-position: center; -webkit-mask-image: linear-gradient(90deg, color-mix(in srgb, #000 40%, transparent), color-mix(in srgb, #000 75%, transparent) 45%, #000 85%); mask-image: linear-gradient(90deg, color-mix(in srgb, #000 40%, transparent), color-mix(in srgb, #000 75%, transparent) 45%, #000 85%); pointer-events: none; }
+html[data-look="studio"][data-fit="slim"] .acct > .ban::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--panel) 70%, transparent), transparent 75%); }
+html[data-look="studio"][data-fit="slim"] .acct > .ban.hidden { display: none; }
 html[data-look="studio"][data-fit="slim"] .acct .edit { position: absolute; right: -4px; top: -16px; z-index: 4; width: 50px; height: 50px; }
 html[data-look="studio"][data-fit="slim"] .acct .edit .i { width: 21px; height: 21px; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"][data-tab="you"] > .pt-you { display: flex; flex-direction: column; margin-top: -8px; padding-top: 16px; padding-bottom: calc(var(--hz-clear) + 6px); }
