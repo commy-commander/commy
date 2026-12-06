@@ -155,6 +155,14 @@ function toggledGroup(onNames, names) {
   return next;
 }
 
+function memberRoleSplit(roles, heldIds) {
+  const held = new Set(heldIds || []);
+  return {
+    held: roles.filter(role => held.has(role.id)),
+    addable: roles.filter(role => !held.has(role.id)),
+  };
+}
+
 function matchedPresets(onNames) {
   return PERMISSION_PRESETS.filter(preset => groupState(onNames, preset.names) === "on");
 }
@@ -164,6 +172,6 @@ if (typeof module !== "undefined" && module.exports) {
     PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, HISTORY_NOTICE, LINK_EMBED_OFF,
     permissionHint, isRestriction, switchOn, namesToSave, grantedNames, everyoneLacks, canEmbedLinks, canReadHistory, canCreateThreads, canSendPolls, canCreateEvents,
     showsEmbeds, threadEntryShown, historyWindow,
-    PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets,
+    PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets, memberRoleSplit,
   };
 }

@@ -10,7 +10,7 @@ const {
   PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, HISTORY_NOTICE, LINK_EMBED_OFF,
   permissionHint, isRestriction, switchOn, namesToSave, grantedNames, everyoneLacks, canEmbedLinks, canReadHistory, canCreateThreads, canSendPolls, canCreateEvents,
   showsEmbeds, threadEntryShown, historyWindow,
-  PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets,
+  PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets, memberRoleSplit,
 } = require("../scripts/permissions.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
@@ -171,4 +171,23 @@ test("the role form saves every switch the permission editor shows, Administrato
   assert.ok(editor.includes("PERMISSION_CATEGORIES.map(category => permissionCategory("));
   assert.ok(editor.includes("PERMISSION_PRESETS.map(preset => permissionPresetKey("));
   assert.ok(!appSource.includes("PERMISSION_GROUPS"));
+});
+
+test("a member row lists only the roles they hold and offers the rest through Add role", () => {
+  const roles = [{ id: "a", name: "Admin" }, { id: "m", name: "Mod" }, { id: "g", name: "Guest" }];
+  assert.deepEqual(memberRoleSplit(roles, ["m"]), { held: [roles[1]], addable: [roles[0], roles[2]] });
+  assert.deepEqual(memberRoleSplit(roles, undefined), { held: [], addable: roles });
+  assert.deepEqual(memberRoleSplit(roles, ["a", "m", "g", "gone"]), { held: roles, addable: [] }, "a role that no longer exists is not shown");
+});
+
+test("Members and bot cards edit roles with removable chips and an Add role menu, not a toggle per role", () => {
+  const members = /function renderMemberSettings\(server\) \{[\s\S]*?\n\}/.exec(appSource)[0];
+  const card = /function botCard\(server, bot\) \{[\s\S]*?\n\}/.exec(appSource)[0];
+  const chips = /function memberRoleChips\(server, member, changed\) \{[\s\S]*?\n\}/.exec(appSource)[0];
+  assert.ok(members.includes("memberRoleChips(server, member, reopenServerSettings)"));
+  assert.ok(card.includes("memberRoleChips(server, member, reopenServerSettings)"));
+  assert.ok(!members.includes("roleChip(role, held, true)"));
+  assert.ok(chips.includes("memberRoleSplit(server.roles, member.roles)"));
+  assert.ok(chips.includes("removableRoleChip(role, () => setMemberRole(server, member, role, false, changed))"));
+  assert.ok(chips.includes("addRoleButton(member, addable, role => setMemberRole(server, member, role, true, changed))"));
 });

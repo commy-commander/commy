@@ -32694,28 +32694,7 @@ function renderMemberSettings(server) {
     row.appendChild(top);
 
     if (server.can_manage_roles && server.roles.length) {
-      const chips = el("div", "role-chips");
-      for (const role of server.roles) {
-        const held = (member.roles || []).includes(role.id);
-        const chip = roleChip(role, held, true);
-        chip.title = held ? t("ui.click-to-remove-role") : t("ui.click-to-grant-role");
-        chip.onclick = async () => {
-          try {
-            await invoke("set_member_role", {
-              serverId: server.id,
-              userId: member.id,
-              roleId: role.id,
-              grant: !held,
-            });
-            await refreshCurrentServer();
-            openServerSettings();
-          } catch (e) {
-            toast(String(e));
-          }
-        };
-        chips.appendChild(chip);
-      }
-      row.appendChild(chips);
+      row.appendChild(memberRoleChips(server, member, reopenServerSettings));
     }
     list.appendChild(row);
   }
@@ -32770,10 +32749,7 @@ function botCard(server, bot) {
 
   const roles = el("div", "bot-card-row");
   roles.appendChild(el("div", "bot-card-key", t("ui.roles")));
-  roles.appendChild(botRoleChips(server, member, async () => {
-    await refreshCurrentServer();
-    openServerSettings();
-  }));
+  roles.appendChild(memberRoleChips(server, member, reopenServerSettings));
   card.appendChild(roles);
 
   const where = el("div", "bot-card-row");
@@ -32812,6 +32788,72 @@ function roleChip(role, held, toggles) {
   chip.appendChild(el("span", "role-chip-name", role.name));
   if (toggles && held) chip.appendChild(svgIcon("check", 14)).classList.add("role-chip-check");
   return chip;
+}
+
+async function reopenServerSettings() {
+  await refreshCurrentServer();
+  openServerSettings();
+}
+
+async function setMemberRole(server, member, role, grant, changed) {
+  try {
+    await invoke("set_member_role", { serverId: server.id, userId: member.id, roleId: role.id, grant });
+    await changed();
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
+function removableRoleChip(role, remove) {
+  const chip = roleChip(role, false, false);
+  chip.classList.add("assigned");
+  const x = el("button", "role-chip-remove");
+  x.type = "button";
+  x.title = t("ui.remove-role-name", { name: role.name });
+  x.setAttribute("aria-label", x.title);
+  x.appendChild(svgIcon("close", 12));
+  x.onclick = remove;
+  chip.appendChild(x);
+  return chip;
+}
+
+function openAddRoleMenu(member, roles, anchor, add) {
+  closeFloating();
+  const menu = $("member-menu");
+  menu.replaceChildren(el("div", "ctx-title", t("ui.add-a-role-to", { name: member.name })));
+  const { item } = contextMenuBuilder(menu);
+  for (const role of roles) {
+    const button = item(role.name, () => add(role), "add-role-option");
+    const dot = el("span", "role-dot");
+    if (role.color) dot.style.background = `#${role.color}`;
+    button.prepend(dot);
+  }
+  const rect = anchor.getBoundingClientRect();
+  placeMenuAt(menu, rect.left, rect.bottom + 4);
+}
+
+function addRoleButton(member, roles, add) {
+  const button = el("button", "role-chip role-chip-add");
+  button.type = "button";
+  button.setAttribute("aria-haspopup", "menu");
+  button.append(svgIcon("plus", 14), el("span", "role-chip-name", t("ui.add-role")));
+  button.onclick = e => {
+    e.stopPropagation();
+    openAddRoleMenu(member, roles, button, add);
+  };
+  return button;
+}
+
+function memberRoleChips(server, member, changed) {
+  const chips = el("div", "role-chips member-role-chips");
+  const { held, addable } = memberRoleSplit(server.roles, member.roles);
+  const manage = Boolean(server.can_manage_roles);
+  for (const role of held) {
+    chips.appendChild(manage ? removableRoleChip(role, () => setMemberRole(server, member, role, false, changed)) : roleChip(role, true, false));
+  }
+  if (manage && addable.length) chips.appendChild(addRoleButton(member, addable, role => setMemberRole(server, member, role, true, changed)));
+  if (!chips.children.length) chips.appendChild(el("span", "bot-card-none", manage ? t("ui.no-roles-yet-make-one-in-roles") : t("ui.no-roles")));
+  return chips;
 }
 
 function botRoleChips(server, member, changed) {

@@ -28,7 +28,6 @@ for (const layoutName of ["desktop", "iphone"]) {
       const page = await openLayout(browser, url, LAYOUTS[layoutName]);
       await openRustHangout(page);
       const states = [...(await pickStates(page)).map(found => ({ ...found, where: "server view" })), ...await serverSettingsPicks(page)];
-      assert.ok(states.some(found => found.group.includes("role-chip")), "the Members role chips were not checked");
       const lookAlikes = lookAlikePicks(states).map(({ where, group, on, off }) => `${where}: ${group} "${on.label}" and "${off.label}" share the fill ${on.fill}`);
       assert.deepEqual(lookAlikes, []);
       assert.deepEqual(page.uiErrors, []);

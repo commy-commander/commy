@@ -8682,6 +8682,12 @@ html:root #modal-activities.plex-wide .activity-card[aria-checked="true"]::after
 button.role-chip { background: none; font-family: inherit; line-height: inherit; }
 .role-chip.readonly { cursor: default; }
 .role-chip.readonly:hover { background: none; }
+.role-chip.assigned { color: var(--text-normal); padding-right: 4px; }
+.role-chip-remove { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
+.role-chip-remove:hover { background: var(--bg-hover); color: var(--header-primary); }
+.role-chip-add { border-style: dashed; }
+#member-menu .add-role-option { display: flex; align-items: center; gap: 8px; }
+#member-menu .add-role-option .role-dot { width: 10px; height: 10px; margin: 0; }
 
 #modal-add-bot { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 .bot-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 18px; counter-reset: bot-step; }
