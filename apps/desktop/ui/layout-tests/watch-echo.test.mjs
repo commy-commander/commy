@@ -5,8 +5,8 @@ import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
 const CLIP_SECS = 6;
 const AHEAD_SECS = 1;
 
-async function openPlexWithTheTvAsScreen(browser, url) {
-  const page = await openLayout(browser, url, LAYOUTS.desktop, "moviechannel");
+async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop) {
+  const page = await openLayout(browser, url, layout, "moviechannel");
   await page.evaluate(async seconds => {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
@@ -104,3 +104,31 @@ test("a link video gets no silent copy, and the copy aims a second past where th
     assert.deepEqual(page.uiErrors, []);
   });
 });
+
+for (const name of ["iphone", "android"]) {
+  test(`on ${name} the hush key sits in the remote's key row where a tap reaches it`, async () => {
+    await withBrowser(async (browser, url) => {
+      const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS[name]);
+      await settle(page, 400);
+      const key = await page.evaluate(() => {
+        const button = document.getElementById("watch-away-hush");
+        const screen = document.getElementById("activity-screen").getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return {
+          row: button.parentElement.classList.contains("watch-away-keys"),
+          height: Math.round(box.height),
+          inScreen: box.left >= screen.left - 1 && box.right <= screen.right + 1 && box.top >= screen.top - 1 && box.bottom <= screen.bottom + 1,
+          onTop: Boolean(top) && (top === button || button.contains(top)),
+        };
+      });
+      assert.equal(key.row, true);
+      assert.ok(key.height >= 44, `the hush key is ${key.height}px tall`);
+      assert.ok(key.inScreen, "the hush key leaves the screen area");
+      assert.ok(key.onTop, "the hush key is covered");
+      await page.locator("#watch-away-hush").tap();
+      await page.waitForFunction(() => document.getElementById("watch-away-hush").classList.contains("hidden"), null, { timeout: 20000 });
+      assert.deepEqual(page.uiErrors, []);
+    });
+  });
+}

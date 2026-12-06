@@ -58,7 +58,11 @@ async function wakeWatchEchoSound() {
   if (!watchEchoWanted()) return;
   try {
     if (!watchEchoSound.context || watchEchoSound.context.state === "closed") {
-      watchEchoSound.context = new AudioContext({ sampleRate: WATCH_SOUND_RATE });
+      watchEchoSound.context = newWatchEchoContext();
+      watchEchoSound.context.onstatechange = () => {
+        paintWatchEchoHush();
+        if (watchEchoSoundOn()) syncWatchEcho();
+      };
       watchEchoSound.ready = watchEchoSound.context.audioWorklet.addModule(WATCH_SOUND_WORKLET).then(() => (watchEchoSound.ready = true));
     }
     const resumed = watchEchoSound.context.resume();
@@ -71,8 +75,19 @@ async function wakeWatchEchoSound() {
   if (watchEchoSoundOn()) syncWatchEcho();
 }
 
+function newWatchEchoContext() {
+  try {
+    return new AudioContext({ sampleRate: WATCH_SOUND_RATE });
+  } catch (e) {
+    noteWatch("echo-rate", e && e.name);
+    return new AudioContext();
+  }
+}
+
 function wireWatchEchoSound() {
   for (const kind of ["pointerdown", "touchend", "keydown"]) document.addEventListener(kind, wakeWatchEchoSound, { capture: true, passive: true });
+  const key = document.getElementById("watch-away-hush");
+  if (key) key.addEventListener("click", wakeWatchEchoSound);
 }
 
 wireWatchEchoSound();
