@@ -1,13 +1,13 @@
 import Foundation
 import os
 
-struct PlexServer: Decodable, Identifiable, Hashable {
+struct PlexServer: Decodable, Sendable, Identifiable, Hashable {
     let id: String
     let name: String
     let owned: Bool
 }
 
-struct PlexSection: Decodable, Identifiable, Hashable {
+struct PlexSection: Decodable, Sendable, Identifiable, Hashable {
     let key: String
     let title: String
     let kind: String
@@ -17,7 +17,7 @@ struct PlexSection: Decodable, Identifiable, Hashable {
     var holdsVideo: Bool { kind == "movie" || kind == "show" }
 }
 
-struct PlexItem: Decodable, Identifiable, Hashable {
+struct PlexItem: Decodable, Sendable, Identifiable, Hashable {
     let key: String
     let title: String
     let name: String
@@ -35,8 +35,49 @@ struct PlexItem: Decodable, Identifiable, Hashable {
     let show_key: String?
     let show_title: String?
     let watched: Bool
+    let banner: String?
+    let rating: Double?
+    let content_rating: String?
+    let resolution: String?
+    let studio: String?
+    let aired: String?
+    let genres: [String]?
+    let directors: [String]?
+    let cast: [PlexPerson]?
+    let audio_languages: [String]?
+    let subtitle_languages: [String]?
+    let watched_episodes: UInt32?
+    let seasons: UInt32?
+    let children: UInt32?
+    let next: PlexNext?
 
     var id: String { key }
+    var isMovie: Bool { kind == "movie" }
+    var isShow: Bool { kind == "show" }
+    var isGroup: Bool { kind == "playlist" || kind == "collection" }
+    var hasPage: Bool { kind == "movie" || kind == "show" || isGroup || (kind == "season" && show_key != nil) }
+    var count: UInt32? { isGroup ? (children ?? episodes) : nil }
+    var nextUp: PlexItem? { next?.item }
+
+    var leftMs: UInt64? {
+        guard !watched, let offset_ms, let duration_ms, offset_ms > 0, offset_ms < duration_ms else { return nil }
+        return duration_ms - offset_ms
+    }
+
+    var watchedShare: String? {
+        guard let episodes, episodes > 0 else { return nil }
+        return "\(min(watched_episodes ?? 0, episodes)) of \(episodes) watched"
+    }
+
+    static func stub(key: String, title: String, kind: String, art: String?) -> PlexItem {
+        PlexItem(key: key, title: title, name: title, kind: kind, playable: false, art: art, still: nil, duration_ms: nil, offset_ms: nil, index: nil, season: nil, year: nil, summary: nil, episodes: nil, show_key: nil, show_title: nil, watched: false, banner: nil, rating: nil, content_rating: nil, resolution: nil, studio: nil, aired: nil, genres: nil, directors: nil, cast: nil, audio_languages: nil, subtitle_languages: nil, watched_episodes: nil, seasons: nil, children: nil, next: nil)
+    }
+
+    static func runtime(_ ms: UInt64?) -> String? {
+        guard let ms, ms >= 60_000 else { return nil }
+        let minutes = Int(ms / 60_000)
+        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
+    }
     var isEpisode: Bool { kind == "episode" }
     var resumeAt: Double? {
         guard let offset_ms, offset_ms > 60_000 else { return nil }
@@ -63,16 +104,80 @@ struct PlexItem: Decodable, Identifiable, Hashable {
             return episodes.map { $0 == 1 ? "1 episode" : "\($0) episodes" } ?? ""
         case "season":
             return episodes.map { $0 == 1 ? "1 episode" : "\($0) episodes" } ?? ""
+        case "collection", "playlist":
+            let count = children ?? episodes
+            return count.map { $0 == 1 ? "1 title" : "\($0) titles" } ?? ""
         default:
-            return year.map(String.init) ?? ""
+            return [year.map(String.init), PlexItem.runtime(duration_ms)].compactMap { $0 }.joined(separator: " · ")
         }
     }
 }
 
-struct PlexBrowse: Decodable {
+struct PlexPerson: Decodable, Sendable, Hashable, Identifiable {
+    let name: String
+    let role: String?
+    let photo: String?
+
+    var id: String { "\(name) \(role ?? "")" }
+}
+
+indirect enum PlexNext: Decodable, Hashable, Sendable {
+    case one(PlexItem)
+
+    init(from decoder: Decoder) throws {
+        self = .one(try PlexItem(from: decoder))
+    }
+
+    var item: PlexItem {
+        switch self {
+        case .one(let item): return item
+        }
+    }
+}
+
+struct PlexChoice: Decodable, Sendable, Hashable, Identifiable {
+    let value: String
+    let title: String
+    let count: UInt32?
+
+    var id: String { value }
+}
+
+struct PlexFilters: Equatable {
+    var genre: PlexChoice?
+    var decade: PlexChoice?
+    var contentRating: PlexChoice?
+    var resolution: PlexChoice?
+    var status = "all"
+    var sort = "title"
+
+    var wire: [String: Any] {
+        var out: [String: Any] = ["status": status]
+        if let genre { out["genre"] = genre.value }
+        if let decade { out["decade"] = decade.value }
+        if let contentRating { out["content_rating"] = contentRating.value }
+        if let resolution { out["resolution"] = resolution.value }
+        return out
+    }
+
+    var words: [String] {
+        var out = [genre, decade, contentRating, resolution].compactMap { $0?.title }
+        switch status {
+        case "unwatched": out.append("Unwatched")
+        case "in_progress": out.append("In progress")
+        case "watched": out.append("Watched")
+        default: break
+        }
+        return out
+    }
+}
+
+struct PlexBrowse: Decodable, Sendable {
     let sections: [PlexSection]
     let items: [PlexItem]
     let more: Bool
+    let total: UInt32?
+    let choices: [PlexChoice]?
 }
 
 @MainActor
@@ -99,29 +204,59 @@ final class PlexLibrary: ObservableObject {
 
     struct Shelf: Identifiable, Equatable {
         enum Kind: Equatable {
-            case library(PlexSection)
+            case library(PlexSection, PlexFilters)
+            case collections(PlexSection)
+            case playlists
             case inside(PlexItem)
             case search(String)
+            case page(PlexItem)
         }
 
         let id = UUID()
-        let kind: Kind
+        var kind: Kind
         var items: [PlexItem] = []
         var more = false
         var busy = true
         var problem: String?
+        var total: UInt32?
+        var details: PlexItem?
+        var episodes: [PlexItem] = []
+        var season: String?
+        var episodesBusy = false
 
         var title: String {
             switch kind {
-            case .library(let section): return section.title
+            case .library(let section, _): return section.title
+            case .collections(let section): return "Collections in \(section.title)"
+            case .playlists: return "Playlists"
             case .inside(let item): return item.kind == "season" ? "\(item.show_title ?? "") · \(item.name)" : item.name
             case .search(let text): return "Results for \u{201C}\(text)\u{201D}"
+            case .page(let item): return details?.name ?? item.name
             }
         }
 
         var lists: Bool {
-            if case .inside(let item) = kind { return item.kind == "season" }
+            switch kind {
+            case .inside(let item): return item.kind == "season"
+            default: return false
+            }
+        }
+
+        var isPage: Bool {
+            if case .page = kind { return true }
             return false
+        }
+
+        var section: PlexSection? {
+            switch kind {
+            case .library(let section, _), .collections(let section): return section
+            default: return nil
+            }
+        }
+
+        var filters: PlexFilters? {
+            if case .library(_, let filters) = kind { return filters }
+            return nil
         }
     }
 
@@ -136,12 +271,18 @@ final class PlexLibrary: ObservableObject {
     @Published private(set) var rows: [Row] = []
     @Published private(set) var problem: String?
     @Published private(set) var shelves: [Shelf] = []
+    @Published private(set) var sections: [PlexSection] = []
+    @Published private(set) var playlists: [PlexItem] = []
+    @Published private(set) var categories: [PlexChoice] = []
+    @Published private(set) var categorySection: PlexSection?
+    @Published private(set) var mosaics: [String: [URL]] = [:]
 
     weak var model: TvModel?
     private let log = Logger(subsystem: "chat.commy.tv", category: "plex")
     private var waiting: Task<Void, Never>?
     private var turn = 0
     private var arts: [String: URL] = [:]
+    private var choiceCache: [String: [PlexChoice]] = [:]
 
     func picture(of source: WatchSource) async -> URL? {
         switch source {
@@ -276,6 +417,11 @@ final class PlexLibrary: ObservableObject {
         server = pick
         shelves = []
         rows = []
+        sections = []
+        playlists = []
+        categories = []
+        categorySection = nil
+        mosaics = [:]
         problem = nil
         turn += 1
         let mine = turn
@@ -283,6 +429,8 @@ final class PlexLibrary: ObservableObject {
             let found: PlexBrowse = try await model.fetch("plex_browse", ["server": pick.id, "place": ["at": "libraries"]])
             guard mine == turn else { return }
             let sections = found.sections.filter(\.holdsVideo)
+            self.sections = sections
+            Task { await fillGroups(sections, server: pick.id, turn: mine) }
             rows = [Row(id: "continue", title: "Continue watching", section: nil)] + sections.map { Row(id: $0.key, title: "Recently added in \($0.title)", section: $0) }
             for row in rows {
                 let place: [String: Any] = row.section.map { ["at": "library", "key": $0.key, "sort": "added", "unwatched": false, "shows": $0.holdsShows] } ?? ["at": "continue"]
@@ -293,6 +441,17 @@ final class PlexLibrary: ObservableObject {
             log.error("no libraries: \(String(describing: error), privacy: .public)")
             problem = words(error)
         }
+    }
+
+    private func fillGroups(_ sections: [PlexSection], server: String, turn mine: Int) async {
+        let lists = await browse(server, ["at": "playlists"])?.items ?? []
+        guard mine == turn else { return }
+        playlists = lists
+        guard let first = sections.first(where: { !$0.holdsShows }) ?? sections.first else { return }
+        let genres = await choices(in: first, field: "genre")
+        guard mine == turn else { return }
+        categorySection = first
+        categories = genres.sorted { ($0.count ?? 0) > ($1.count ?? 0) }
     }
 
     private func fill(_ id: String, _ place: [String: Any], server: String, turn mine: Int) async {
@@ -311,8 +470,109 @@ final class PlexLibrary: ObservableObject {
         }
     }
 
-    func open(library section: PlexSection) {
-        push(Shelf(kind: .library(section)))
+    func open(library section: PlexSection, filters: PlexFilters = PlexFilters()) {
+        push(Shelf(kind: .library(section, filters)))
+    }
+
+    func open(collectionsIn section: PlexSection) {
+        push(Shelf(kind: .collections(section)))
+    }
+
+    func openPlaylists() {
+        push(Shelf(kind: .playlists))
+    }
+
+    func goHome() {
+        shelves = []
+    }
+
+    func show(section: PlexSection) {
+        shelves = []
+        open(library: section)
+    }
+
+    func showPlaylists() {
+        shelves = []
+        openPlaylists()
+    }
+
+    func keep(mosaic pictures: [URL], for key: String) {
+        mosaics[key] = pictures
+    }
+
+    func mosaic(of item: PlexItem) async -> [URL] {
+        guard let server else { return [] }
+        let place: [String: Any] = item.kind == "playlist" ? ["at": "playlist_items", "key": item.key] : ["at": "children", "key": item.key]
+        return posters(await browse(server.id, place)?.items ?? [])
+    }
+
+    func mosaic(genre: PlexChoice, in section: PlexSection) async -> [URL] {
+        guard let server else { return [] }
+        let place: [String: Any] = ["at": "library", "key": section.key, "start": 0, "size": 4, "sort": "added", "unwatched": false, "shows": section.holdsShows, "filters": ["genre": genre.value, "status": "all"]]
+        return posters(await browse(server.id, place)?.items ?? [])
+    }
+
+    private func posters(_ items: [PlexItem]) -> [URL] {
+        Array(items.compactMap { ($0.art ?? $0.still).flatMap(URL.init(string:)) }.prefix(4))
+    }
+
+    func open(genre: PlexChoice, in section: PlexSection) {
+        var filters = PlexFilters()
+        filters.genre = genre
+        shelves = []
+        open(library: section, filters: filters)
+    }
+
+    func open(page item: PlexItem) {
+        if item.kind == "season", let show = item.show_key {
+            var shelf = Shelf(kind: .page(item))
+            shelf.season = item.key
+            shelf.kind = .page(PlexItem.stub(key: show, title: item.show_title ?? item.title, kind: "show", art: item.art))
+            push(shelf)
+        } else {
+            push(Shelf(kind: .page(item)))
+        }
+    }
+
+    func refilter(_ filters: PlexFilters) {
+        guard let at = shelves.indices.last, case .library(let section, _) = shelves[at].kind else { return }
+        let fresh = Shelf(kind: .library(section, filters))
+        shelves[at] = fresh
+        Task { await load(fresh.id, from: 0) }
+    }
+
+    func choices(in section: PlexSection, field: String) async -> [PlexChoice] {
+        let key = "\(server?.id ?? "") \(section.key) \(field)"
+        if let known = choiceCache[key] { return known }
+        guard let model, let server else { return [] }
+        do {
+            let found: PlexBrowse = try await model.fetch("plex_browse", ["server": server.id, "place": ["at": "choices", "key": section.key, "field": field]])
+            let picked = found.choices ?? []
+            choiceCache[key] = picked
+            return picked
+        } catch {
+            log.error("no choices: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+
+    func pick(season key: String) {
+        guard let at = shelves.indices.last, shelves[at].isPage else { return }
+        shelves[at].season = key
+        let id = shelves[at].id
+        Task { await loadEpisodes(id) }
+    }
+
+    func mark(_ item: PlexItem, watched: Bool) async -> String? {
+        guard let model, let server else { return "Plex could not be reached." }
+        do {
+            _ = try await model.send("plex_mark", ["server": server.id, "item": item.key, "watched": watched])
+        } catch {
+            log.error("could not mark: \(String(describing: error), privacy: .public)")
+            return words(error)
+        }
+        if let shelf = shelves.last, shelf.isPage { await loadPage(shelf.id) }
+        return nil
     }
 
     func open(inside item: PlexItem) {
@@ -332,7 +592,68 @@ final class PlexLibrary: ObservableObject {
 
     private func push(_ shelf: Shelf) {
         shelves.append(shelf)
-        Task { await load(shelf.id, from: 0) }
+        Task {
+            if shelf.isPage {
+                await loadPage(shelf.id)
+            } else {
+                await load(shelf.id, from: 0)
+            }
+        }
+    }
+
+    private func loadPage(_ id: UUID) async {
+        guard let model, let server, let shelf = shelves.first(where: { $0.id == id }), case .page(let item) = shelf.kind else { return }
+        if item.isGroup {
+            let place: [String: Any] = item.kind == "playlist" ? ["at": "playlist_items", "key": item.key] : ["at": "children", "key": item.key]
+            let found = await browse(server.id, place)
+            guard let at = shelves.firstIndex(where: { $0.id == id }) else { return }
+            shelves[at].busy = false
+            shelves[at].details = item
+            shelves[at].items = found?.items ?? []
+            shelves[at].problem = found == nil ? "Plex could not be reached." : nil
+            return
+        }
+        let result: Result<PlexBrowse, Error>
+        do {
+            result = .success(try await model.fetch("plex_browse", ["server": server.id, "place": ["at": "details", "key": item.key]]))
+        } catch {
+            result = .failure(error)
+        }
+        let found = await browse(server.id, ["at": item.isShow ? "children" : "similar", "key": item.key])?.items.filter { $0.key != item.key } ?? []
+        guard let at = shelves.firstIndex(where: { $0.id == id }) else { return }
+        shelves[at].busy = false
+        switch result {
+        case .success(let browse):
+            shelves[at].details = browse.items.first
+            shelves[at].problem = browse.items.isEmpty ? "Plex has nothing more on this title." : nil
+        case .failure(let error):
+            log.error("no details: \(String(describing: error), privacy: .public)")
+            if shelves[at].details == nil { shelves[at].problem = words(error) }
+        }
+        if item.isShow {
+            shelves[at].items = found
+            let wanted = shelves[at].season
+            let next = shelves[at].details?.nextUp
+            let season = found.first(where: { $0.key == wanted }) ?? found.first(where: { next?.season != nil && $0.index == next?.season }) ?? found.first(where: { ($0.watched_episodes ?? 0) < ($0.episodes ?? 1) }) ?? found.first
+            shelves[at].season = season?.key
+            await loadEpisodes(id)
+        } else {
+            shelves[at].items = found
+        }
+    }
+
+    private func browse(_ server: String, _ place: [String: Any]) async -> PlexBrowse? {
+        guard let model else { return nil }
+        return try? await model.fetch("plex_browse", ["server": server, "place": place])
+    }
+
+    private func loadEpisodes(_ id: UUID) async {
+        guard let server, let at = shelves.firstIndex(where: { $0.id == id }), let season = shelves[at].season else { return }
+        shelves[at].episodesBusy = true
+        let found = await browse(server.id, ["at": "children", "key": season])
+        guard let now = shelves.firstIndex(where: { $0.id == id }), shelves[now].season == season else { return }
+        shelves[now].episodesBusy = false
+        shelves[now].episodes = found?.items ?? []
     }
 
     func loadMore() {
@@ -343,8 +664,14 @@ final class PlexLibrary: ObservableObject {
 
     private func place(of shelf: Shelf, from start: Int) -> [String: Any] {
         switch shelf.kind {
-        case .library(let section):
-            return ["at": "library", "key": section.key, "start": start, "sort": "title", "unwatched": false, "shows": section.holdsShows]
+        case .library(let section, let filters):
+            return ["at": "library", "key": section.key, "start": start, "size": 60, "sort": filters.sort, "unwatched": false, "shows": section.holdsShows, "filters": filters.wire]
+        case .collections(let section):
+            return ["at": "collections", "key": section.key]
+        case .playlists:
+            return ["at": "playlists"]
+        case .page(let item):
+            return ["at": "details", "key": item.key]
         case .inside(let item):
             return ["at": "children", "key": item.key]
         case .search(let text):
@@ -367,6 +694,7 @@ final class PlexLibrary: ObservableObject {
             let known = Set(shelves[at].items.map(\.key))
             shelves[at].items += found.items.filter { !known.contains($0.key) }
             shelves[at].more = found.more
+            shelves[at].total = found.total ?? shelves[at].total
             shelves[at].problem = nil
         case .failure(let error):
             log.error("could not browse: \(String(describing: error), privacy: .public)")

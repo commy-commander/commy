@@ -10,11 +10,22 @@ struct PlexScreen: View {
     @State private var choosingServer = false
     @State private var wanted = ""
     @State private var problem: String?
+    @State private var filtering: PlexSection?
+    @State private var choosingGenre: PlexSection?
+    @State private var genres: [PlexChoice] = []
+    @State private var choosingSort = false
     var connectOnly = false
+
+    static let sorts: [(String, String)] = [("title", "Title"), ("added", "Recently added"), ("released", "Release date"), ("rating", "Rating"), ("runtime", "Runtime"), ("watched", "Recently watched")]
 
     private var goesBack: (() -> Void)? {
         library.shelves.isEmpty ? nil : { library.back() }
     }
+
+    private var canStart: Bool { theater.room == nil || theater.mine }
+    private var canQueue: Bool { theater.room != nil && theater.takesPlex }
+    private var listenBlocks: Bool { theater.room != nil && !theater.mine && !theater.takesPlex }
+    private let listenWords = "Listen together is on in this room. Plex titles can be added once it ends."
 
     var body: some View {
         ZStack {
@@ -25,10 +36,17 @@ struct PlexScreen: View {
             case .missing:
                 PlexConnect(library: library)
             case .linked:
-                if let shelf = library.shelves.last {
-                    PlexShelfView(library: library, shelf: shelf, pick: pick).id(shelf.id)
+                if let shelf = library.shelves.last, shelf.isPage {
+                    PlexPageView(library: library, shelf: shelf, canStart: canStart, canQueue: canQueue, pick: pick, start: start, startAll: startAll, queue: queue, queueAll: queueAll, refused: { problem = $0 }).id(shelf.id)
                 } else {
-                    home
+                    VStack(alignment: .leading, spacing: 0) {
+                        nav
+                        if let shelf = library.shelves.last {
+                            PlexShelfView(library: library, shelf: shelf, pick: pick, filter: { filtering = $0 }, genres: chooseGenre, sort: { choosingSort = true }).id(shelf.id)
+                        } else {
+                            home
+                        }
+                    }
                 }
             }
         }
@@ -41,6 +59,30 @@ struct PlexScreen: View {
         .onDisappear { library.close() }
         .confirmationDialog(picked?.title ?? "", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }), titleVisibility: .visible) {
             if let picked { keys(for: picked) }
+        }
+        .sheet(item: $filtering) { section in
+            PlexFilterSheet(library: library, section: section, filters: library.shelves.last?.filters ?? PlexFilters()) { chosen in
+                filtering = nil
+                library.refilter(chosen)
+            }
+        }
+        .confirmationDialog("Categories", isPresented: Binding(get: { choosingGenre != nil }, set: { if !$0 { choosingGenre = nil } }), titleVisibility: .visible) {
+            Button("All categories") { setGenre(nil) }
+            ForEach(genres) { genre in
+                Button(genre.count.map { "\(genre.title) (\($0))" } ?? genre.title) { setGenre(genre) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Sort by", isPresented: $choosingSort, titleVisibility: .visible) {
+            ForEach(PlexScreen.sorts, id: \.0) { sort in
+                Button(library.shelves.last?.filters?.sort == sort.0 ? "\(sort.1) (now)" : sort.1) {
+                    if var filters = library.shelves.last?.filters {
+                        filters.sort = sort.0
+                        library.refilter(filters)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Plex server", isPresented: $choosingServer, titleVisibility: .visible) {
             ForEach(library.servers) { server in
@@ -57,9 +99,47 @@ struct PlexScreen: View {
         }
     }
 
+    private var navOn: String {
+        switch library.shelves.first?.kind {
+        case .none: return "home"
+        case .playlists: return "playlists"
+        case .library(let section, _): return library.shelves.count == 1 ? section.key : ""
+        default: return ""
+        }
+    }
+
+    private var nav: some View {
+        HStack(spacing: 18) {
+            Button("Home") { library.goHome() }.buttonStyle(PlexChipStyle(on: navOn == "home"))
+            ForEach(library.sections) { section in
+                Button(section.title) { library.show(section: section) }.buttonStyle(PlexChipStyle(on: navOn == section.key))
+            }
+            Button("Playlists") { library.showPlaylists() }.buttonStyle(PlexChipStyle(on: navOn == "playlists"))
+            Spacer(minLength: 24)
+            WordsField(prompt: "Search", text: $wanted) {
+                library.search(wanted)
+                wanted = ""
+            }
+            .frame(width: 420)
+            if library.servers.count > 1, let server = library.server {
+                Button {
+                    choosingServer = true
+                } label: {
+                    Label(server.name, systemImage: "server.rack")
+                }
+                .buttonStyle(PlexChipStyle())
+            }
+        }
+        .padding(.horizontal, 96)
+        .padding(.top, 54)
+        .focusSection()
+    }
+
     private func pick(_ item: PlexItem) {
-        if item.playable, theater.room != nil, !theater.mine, !theater.takesPlex {
-            problem = "Listen together is on in this room. Plex titles can be added once it ends."
+        if item.hasPage {
+            library.open(page: item)
+        } else if item.playable, listenBlocks {
+            problem = listenWords
         } else if item.playable {
             picked = item
         } else {
@@ -67,28 +147,43 @@ struct PlexScreen: View {
         }
     }
 
-    @ViewBuilder private func keys(for item: PlexItem) -> some View {
-        if theater.room == nil || theater.mine {
-            if let resume = item.resumeAt {
-                Button("Resume for everyone from \(PlexScreen.clock(resume))") { play(item, from: resume) }
-                Button("Play for everyone from the start") { play(item, from: 0) }
+    private func chooseGenre(_ section: PlexSection) {
+        Task {
+            genres = await library.choices(in: section, field: "genre")
+            if genres.isEmpty {
+                problem = "Plex has no categories for \(section.title)."
             } else {
-                Button(theater.room == nil ? "Play for everyone" : "Play now for everyone") { play(item, from: 0) }
+                choosingGenre = section
             }
         }
-        if theater.room != nil, theater.takesPlex {
-            Button("Add to Up next") {
-                if let refusal = theater.queue(plex: library.server?.id ?? "", item: item.key, title: item.title) {
-                    later { problem = refusal }
-                } else {
-                    dismiss()
-                }
+    }
+
+    private func setGenre(_ genre: PlexChoice?) {
+        guard var filters = library.shelves.last?.filters else { return }
+        filters.genre = genre
+        library.refilter(filters)
+    }
+
+    @ViewBuilder private func keys(for item: PlexItem) -> some View {
+        if canStart {
+            if let resume = item.resumeAt {
+                Button("Resume together from \(PlexScreen.clock(resume))") { start(item, resume) }
+                Button("Start over together") { start(item, 0) }
+            } else {
+                Button("Watch together") { start(item, 0) }
             }
+        }
+        if canQueue {
+            Button("Add to Up next") { queue(item) }
         }
         Button("Cancel", role: .cancel) {}
     }
 
-    private func play(_ item: PlexItem, from seconds: Double) {
+    private func start(_ item: PlexItem, _ seconds: Double) {
+        if listenBlocks {
+            problem = listenWords
+            return
+        }
         guard let server = library.server?.id else { return }
         Task {
             if let refusal = await theater.play(plex: server, item: item.key, title: item.title, from: seconds) {
@@ -97,6 +192,53 @@ struct PlexScreen: View {
                 dismiss()
             }
         }
+    }
+
+    private func startAll(_ items: [PlexItem]) {
+        let playable = items.filter(\.playable)
+        guard let first = playable.first, let server = library.server?.id else {
+            problem = "Nothing in here can be played."
+            return
+        }
+        if listenBlocks {
+            problem = listenWords
+            return
+        }
+        Task {
+            if let refusal = await theater.play(plex: server, item: first.key, title: first.title, from: first.resumeAt ?? 0) {
+                problem = refusal
+                return
+            }
+            for item in playable.dropFirst() {
+                if theater.queue(plex: server, item: item.key, title: item.title) != nil { break }
+            }
+            dismiss()
+        }
+    }
+
+    private func queue(_ item: PlexItem) {
+        if let refusal = theater.queue(plex: library.server?.id ?? "", item: item.key, title: item.title) {
+            later { problem = refusal }
+        } else {
+            dismiss()
+        }
+    }
+
+    private func queueAll(_ items: [PlexItem]) {
+        let playable = items.filter(\.playable)
+        guard !playable.isEmpty else {
+            problem = "Nothing in here can be played."
+            return
+        }
+        var added = 0
+        for item in playable {
+            if let refusal = theater.queue(plex: library.server?.id ?? "", item: item.key, title: item.title) {
+                if added == 0 { later { problem = refusal } }
+                break
+            }
+            added += 1
+        }
+        if added > 0 { dismiss() }
     }
 
     private func later(_ act: @escaping () -> Void) {
@@ -114,144 +256,219 @@ struct PlexScreen: View {
 
     private var home: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 24) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Plex").font(.system(size: 56, weight: .bold)).foregroundStyle(Tone.header)
-                        Text(theater.room == nil ? "Pick something to watch together" : "Pick something for Up next").font(.system(size: 28)).foregroundStyle(Tone.muted)
-                    }
-                    Spacer()
-                    WordsField(prompt: "Search", text: $wanted) {
-                        library.search(wanted)
-                        wanted = ""
-                    }
-                    .frame(width: 520)
-                    if library.servers.count > 1, let server = library.server {
-                        Button {
-                            choosingServer = true
-                        } label: {
-                            Label(server.name, systemImage: "server.rack").font(.system(size: 28, weight: .semibold)).padding(.horizontal, 28).frame(height: 72)
-                        }
-                        .buttonStyle(PillStyle())
-                    }
-                }
-                .focusSection()
+            VStack(alignment: .leading, spacing: 20) {
                 if let problem = library.problem {
                     VStack(alignment: .leading, spacing: 24) {
-                        Text(problem).font(.system(size: 32)).foregroundStyle(Tone.text)
+                        Text(problem).font(PlexLook.body(32)).foregroundStyle(PlexLook.text)
                         Button {
                             library.retry()
                         } label: {
-                            Label("Try again", systemImage: "arrow.clockwise")
+                            Label("Try again", systemImage: "arrow.clockwise").padding(.horizontal, 34)
                         }
-                        .buttonStyle(KeyStyle())
+                        .buttonStyle(PlexKeyStyle(primary: true))
                     }
-                    .padding(.top, 60)
+                    .padding(.top, 40)
                 } else if library.rows.isEmpty {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 200)
                 }
-                ForEach(library.rows) { row in
-                    if row.busy || row.problem != nil || !row.items.isEmpty {
-                        PlexRowView(row: row, pick: pick) {
-                            if let section = row.section { library.open(library: section) }
+                ForEach(library.rows.filter { $0.section == nil }) { row in
+                    rowView(row)
+                }
+                if !library.playlists.isEmpty {
+                    PlexShelfRow(title: "Playlists") {
+                        ForEach(library.playlists) { item in
+                            Button { pick(item) } label: { PlexCard(library: library, item: item) }
+                                .buttonStyle(PlexCardStyle())
                         }
-                        .padding(.top, 36)
                     }
+                }
+                if let section = library.categorySection, !library.categories.isEmpty {
+                    PlexShelfRow(title: "Categories") {
+                        ForEach(library.categories.prefix(16)) { genre in
+                            Button { library.open(genre: genre, in: section) } label: { PlexCategoryCard(library: library, genre: genre, section: section) }
+                                .buttonStyle(PlexCardStyle())
+                        }
+                    }
+                }
+                ForEach(library.rows.filter { $0.section != nil }) { row in
+                    rowView(row)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 80)
-            .padding(.vertical, 60)
+            .padding(.horizontal, 96)
+            .padding(.top, 30)
+            .padding(.bottom, 80)
         }
         .scrollClipDisabled()
-        .ignoresSafeArea()
+    }
+
+    @ViewBuilder private func rowView(_ row: PlexLibrary.Row) -> some View {
+        if row.busy {
+            Text(row.title).font(PlexLook.display(36, bold: true)).foregroundStyle(PlexLook.text)
+            ProgressView().frame(height: 200).padding(.leading, 80)
+        } else if let failed = row.problem {
+            Text(row.title).font(PlexLook.display(36, bold: true)).foregroundStyle(PlexLook.text)
+            Text(failed).font(PlexLook.body(26)).foregroundStyle(PlexLook.muted)
+        } else if !row.items.isEmpty {
+            PlexShelfRow(title: row.title) {
+                ForEach(row.items) { item in
+                    Button { pick(item) } label: { PlexCard(library: library, item: item, wide: row.section == nil) }
+                        .buttonStyle(PlexCardStyle())
+                }
+                if let section = row.section {
+                    Button {
+                        library.show(section: section)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 0) {
+                            PlexArtFrame(size: PlexLook.poster) {
+                                ZStack {
+                                    PlexLook.surface
+                                    VStack(spacing: 16) {
+                                        Image(systemName: "square.grid.2x2").font(.system(size: 56)).foregroundStyle(PlexLook.lit)
+                                        Text("See everything").font(PlexLook.body(26, .semibold)).foregroundStyle(PlexLook.text)
+                                    }
+                                }
+                            }
+                            PlexCaption(title: section.title, meta: "All titles", width: PlexLook.poster.width)
+                        }
+                    }
+                    .buttonStyle(PlexCardStyle())
+                }
+            }
+        }
     }
 }
 
-struct PlexRowView: View {
-    let row: PlexLibrary.Row
+struct PlexShelfView: View {
+    @ObservedObject var library: PlexLibrary
+    let shelf: PlexLibrary.Shelf
     let pick: (PlexItem) -> Void
-    let all: () -> Void
+    var filter: (PlexSection) -> Void = { _ in }
+    var genres: (PlexSection) -> Void = { _ in }
+    var sort: () -> Void = {}
+
+    private let columns = [GridItem(.adaptive(minimum: PlexLook.poster.width, maximum: PlexLook.poster.width), spacing: 40, alignment: .top)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(row.title).font(.system(size: 34, weight: .semibold)).foregroundStyle(Tone.muted)
-            if row.busy {
-                ProgressView().frame(height: 300).padding(.leading, 80)
-            } else if let problem = row.problem {
-                Text(problem).font(.system(size: 28)).foregroundStyle(Tone.muted).padding(.vertical, 24)
-            }
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 32) {
-                    ForEach(row.items) { item in
-                        Button {
-                            pick(item)
-                        } label: {
-                            PlexTile(item: item, wide: row.section == nil)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                Text(shelf.title).font(PlexLook.display(56)).foregroundStyle(PlexLook.text).lineLimit(1)
+                if let section = shelf.section, let filters = shelf.filters {
+                    let others = filters.words.filter { $0 != filters.genre?.title }
+                    HStack(spacing: 18) {
+                        Button { genres(section) } label: { Label(filters.genre?.title ?? "Categories", systemImage: "square.grid.2x2") }
+                            .buttonStyle(PlexChipStyle(on: filters.genre != nil))
+                        Button { library.open(collectionsIn: section) } label: { Label("Collections", systemImage: "rectangle.stack") }
+                            .buttonStyle(PlexChipStyle())
+                        Button { filter(section) } label: { Label(others.isEmpty ? "Filter" : "Filter (\(others.count))", systemImage: "line.3.horizontal.decrease") }
+                            .buttonStyle(PlexChipStyle(on: !others.isEmpty))
+                        Button { sort() } label: { Label("Sort: \(PlexScreen.sorts.first(where: { $0.0 == filters.sort })?.1 ?? "Title")", systemImage: "arrow.up.arrow.down") }
+                            .buttonStyle(PlexChipStyle())
+                        if let total = shelf.total {
+                            Text(total == 1 ? "1 title" : "\(total) titles").font(PlexLook.body(24)).foregroundStyle(PlexLook.muted).padding(.leading, 12)
                         }
                     }
-                    if row.section != nil, !row.items.isEmpty {
-                        Button(action: all) {
-                            VStack(spacing: 16) {
-                                Image(systemName: "square.grid.2x2").font(.system(size: 56)).foregroundStyle(Tone.accentLit)
-                                Text("See everything").font(.system(size: 28, weight: .semibold)).foregroundStyle(Tone.header)
+                    .focusSection()
+                }
+                if let problem = shelf.problem {
+                    Text(problem).font(PlexLook.body(30)).foregroundStyle(PlexLook.text)
+                    Button {
+                        library.back()
+                    } label: {
+                        Label("Back", systemImage: "chevron.left").padding(.horizontal, 34)
+                    }
+                    .buttonStyle(PlexKeyStyle())
+                } else if !shelf.busy, shelf.items.isEmpty {
+                    Text("Nothing here.").font(PlexLook.body(30)).foregroundStyle(PlexLook.muted)
+                }
+                if shelf.lists {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(shelf.items) { item in
+                            Button {
+                                pick(item)
+                            } label: {
+                                PlexEpisodeRow(item: item)
                             }
-                            .frame(width: PlexTile.tall.width + 24, height: PlexTile.tall.height + 24)
+                            .buttonStyle(RowStyle())
+                        }
+                    }
+                } else {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 44) {
+                        ForEach(shelf.items) { item in
+                            Button {
+                                pick(item)
+                            } label: {
+                                PlexCard(library: library, item: item)
+                            }
+                            .buttonStyle(PlexCardStyle())
+                            .onAppear {
+                                if item.id == shelf.items.last?.id { library.loadMore() }
+                            }
                         }
                     }
                 }
-                .buttonStyle(TileStyle())
-                .padding(.vertical, 24)
+                if shelf.busy { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
             }
-            .scrollClipDisabled()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 96)
+            .padding(.vertical, 40)
         }
-        .focusSection()
+        .scrollClipDisabled()
     }
 }
 
-struct PlexTile: View {
-    static let tall = CGSize(width: 240, height: 360)
-    static let flat = CGSize(width: 400, height: 225)
-
+struct PlexEpisodeRow: View {
     let item: PlexItem
-    var wide = false
-
-    private var flat: Bool { wide || item.isEpisode }
-    private var size: CGSize { flat ? PlexTile.flat : PlexTile.tall }
-    private var picture: URL? { ((flat ? item.still : nil) ?? item.art ?? item.still).flatMap(URL.init(string:)) }
+    var numbered = true
+    var next = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PlexPicture(url: picture, movie: item.kind != "show" && item.kind != "season")
-                .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+        HStack(spacing: 28) {
+            PlexPicture(url: (item.still ?? item.art).flatMap(URL.init(string:)), movie: true)
+                .frame(width: 320, height: 180)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(alignment: .bottom) {
-                    if let share = item.progress {
+                    if item.leftMs != nil, let share = item.progress {
                         GeometryReader { box in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.black.opacity(0.6))
-                                Capsule().fill(Tone.accentLit).frame(width: box.size.width * share)
+                                Capsule().fill(Color.white.opacity(0.28))
+                                Capsule().fill(PlexLook.lit).frame(width: box.size.width * share)
                             }
                         }
-                        .frame(height: 8)
-                        .padding(12)
+                        .frame(height: 6)
+                        .padding(10)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
                     if item.watched {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 30)).foregroundStyle(.white, Tone.accent).padding(10)
+                        Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                            .frame(width: 32, height: 32).background(Color.black.opacity(0.6), in: Circle()).padding(8)
                     }
                 }
-            Text(flat && item.isEpisode ? (item.show_title ?? item.name) : item.name).font(.system(size: 26, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
-            Text(flat && item.isEpisode ? episodeWords : item.detail).font(.system(size: 22)).foregroundStyle(Tone.muted).lineLimit(1)
+            VStack(alignment: .leading, spacing: 8) {
+                if next {
+                    Text("UP NEXT").font(PlexLook.body(18, .bold)).foregroundStyle(PlexLook.lit)
+                }
+                Text(numbered ? item.label : (item.isEpisode ? "\(item.show_title ?? "") · \(item.name)" : item.name)).font(PlexLook.body(30, .semibold)).foregroundStyle(PlexLook.text).lineLimit(1)
+                Text(words).font(PlexLook.body(22)).foregroundStyle(PlexLook.muted)
+                if let summary = item.summary {
+                    Text(summary).font(PlexLook.body(22)).foregroundStyle(PlexLook.muted).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
         }
-        .frame(width: size.width, alignment: .leading)
-        .padding(12)
     }
 
-    private var episodeWords: String {
-        if let season = item.season, let index = item.index { return "S\(season) E\(index) · \(item.name)" }
-        return item.name
+    private var words: String {
+        var parts: [String] = []
+        if let length = PlexItem.runtime(item.duration_ms) { parts.append(length) }
+        if let aired = item.aired { parts.append(aired) }
+        if let left = item.leftMs, item.resumeAt != nil {
+            parts.append("\(PlexItem.runtime(left) ?? "1 min") left")
+        } else if item.watched {
+            parts.append("Watched")
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -277,114 +494,21 @@ struct WatchArt: View {
 struct PlexPicture: View {
     let url: URL?
     let movie: Bool
+    var plain = false
 
     var body: some View {
         AsyncImage(url: url, transaction: Transaction(animation: nil)) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFill()
+            } else if plain {
+                Color.clear
             } else {
                 ZStack {
-                    Tone.raised
-                    Image(systemName: movie ? "film" : "tv").font(.system(size: 54)).foregroundStyle(Tone.muted)
+                    PlexLook.surface
+                    Image(systemName: movie ? "film" : "tv").font(.system(size: 54)).foregroundStyle(PlexLook.muted)
                 }
             }
         }
-    }
-}
-
-struct PlexShelfView: View {
-    @ObservedObject var library: PlexLibrary
-    let shelf: PlexLibrary.Shelf
-    let pick: (PlexItem) -> Void
-
-    private let columns = [GridItem(.adaptive(minimum: PlexTile.tall.width + 24, maximum: PlexTile.tall.width + 24), spacing: 32, alignment: .top)]
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                Text(shelf.title).font(.system(size: 48, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
-                if let problem = shelf.problem {
-                    Text(problem).font(.system(size: 30)).foregroundStyle(Tone.text)
-                    Button {
-                        library.back()
-                    } label: {
-                        Label("Back", systemImage: "chevron.left")
-                    }
-                    .buttonStyle(KeyStyle())
-                } else if !shelf.busy, shelf.items.isEmpty {
-                    Text("Nothing here.").font(.system(size: 30)).foregroundStyle(Tone.muted)
-                    Button {
-                        library.back()
-                    } label: {
-                        Label("Back", systemImage: "chevron.left")
-                    }
-                    .buttonStyle(KeyStyle())
-                }
-                if shelf.lists {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(shelf.items) { item in
-                            Button {
-                                pick(item)
-                            } label: {
-                                PlexEpisodeRow(item: item)
-                            }
-                            .buttonStyle(RowStyle())
-                        }
-                    }
-                } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 32) {
-                        ForEach(shelf.items) { item in
-                            Button {
-                                pick(item)
-                            } label: {
-                                PlexTile(item: item)
-                            }
-                            .buttonStyle(TileStyle())
-                            .onAppear {
-                                if item.id == shelf.items.last?.id { library.loadMore() }
-                            }
-                        }
-                    }
-                }
-                if shelf.busy { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 80)
-            .padding(.vertical, 60)
-        }
-        .scrollClipDisabled()
-        .ignoresSafeArea()
-    }
-}
-
-struct PlexEpisodeRow: View {
-    let item: PlexItem
-
-    var body: some View {
-        HStack(spacing: 28) {
-            PlexPicture(url: (item.still ?? item.art).flatMap(URL.init(string:)), movie: true)
-                .frame(width: 320, height: 180)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            VStack(alignment: .leading, spacing: 8) {
-                Text(item.label).font(.system(size: 32, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
-                Text(words).font(.system(size: 24)).foregroundStyle(Tone.muted)
-                if let summary = item.summary {
-                    Text(summary).font(.system(size: 24)).foregroundStyle(Tone.text).lineLimit(2)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var words: String {
-        var parts: [String] = []
-        if let length = item.duration_ms { parts.append("\(max(1, Int(length / 60_000))) min") }
-        if item.watched {
-            parts.append("Watched")
-        } else if let at = item.resumeAt {
-            parts.append("Stopped at \(PlexScreen.clock(at))")
-        }
-        return parts.joined(separator: " · ")
     }
 }
 

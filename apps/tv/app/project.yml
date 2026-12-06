@@ -14,6 +14,7 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
+      - Fonts
       - Core/commy_tv.swift
     dependencies:
       - framework: Core/CommyCore.xcframework
@@ -34,6 +35,7 @@ targets:
         NSCameraUsageDescription: Commy connects to your iPhone so it can be this Apple TV's microphone. Commy does not turn the camera on.
         NSMicrophoneUsageDescription: Commy uses your iPhone as a microphone so people in a voice room can hear you.
         UILaunchScreen: {}
+        UIAppFonts: [FunnelDisplay-Bold.ttf, FunnelDisplay-ExtraBold.ttf, Onest-Regular.ttf, Onest-SemiBold.ttf, Onest-Bold.ttf]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: chat.commy.tv.dev
