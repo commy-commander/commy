@@ -6881,6 +6881,10 @@ async fn set_server_tag(
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
     let me = current_profile(&app)?;
+    let emoji = match emoji {
+        Some(emoji) => Some(carry_profile_emojis(&app, emoji).await),
+        None => None,
+    };
     let event = managed(&app, sid, me.id, |state, perms| {
         view::server_tags::set_tag(state, perms, letters.as_deref(), emoji.as_deref(), &color, &effect)
     })?;

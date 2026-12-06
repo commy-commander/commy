@@ -5023,6 +5023,8 @@ html[data-reduced-motion] .tx-shake { animation: none !important; }
   cursor: default;
 }
 .server-tag-emoji { font-size: 11px; letter-spacing: 0; }
+.server-tag-emoji.custom { display: inline-flex; align-items: center; }
+.server-tag-emoji.custom .custom-emoji { width: 1.5em; height: 1.5em; margin: 0; vertical-align: 0; }
 .st-red { --st-bg: #c4303a; --st-ink: #ffffff; }
 .st-orange { --st-bg: #b0500e; --st-ink: #ffffff; }
 .st-yellow { --st-bg: #f2c94c; --st-ink: #2a2100; }

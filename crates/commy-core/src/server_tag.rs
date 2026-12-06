@@ -44,7 +44,7 @@ impl ServerTag {
 
     pub fn is_valid(&self) -> bool {
         clean_letters(&self.letters).as_deref() == Some(self.letters.as_str())
-            && self.emoji.as_deref().is_none_or(crate::user::is_emoji_like)
+            && self.emoji.as_deref().is_none_or(crate::user::valid_status_emoji)
             && TAG_COLORS.contains(&self.color.as_str())
             && TAG_EFFECTS.contains(&self.effect.as_str())
     }
@@ -119,6 +119,17 @@ mod tests {
         assert!(ServerTag::new("ok", Some("abc"), "teal", "none").is_none());
         let forged = ServerTag { letters: "lower".into(), ..tag("ok") };
         assert!(!forged.is_valid());
+    }
+
+    #[test]
+    fn a_tag_may_wear_a_custom_or_animated_server_emoji() {
+        let token = format!("<:party:{}@{}>", "a".repeat(64), "b".repeat(64));
+        let custom = ServerTag::new("qa", Some(&token), "purple", "glow").unwrap();
+        assert_eq!(custom.emoji.as_deref(), Some(token.as_str()));
+        assert!(custom.is_valid());
+        assert!(ServerTag::new("qa", Some(&format!("{token} hi")), "purple", "glow").is_none());
+        assert!(ServerTag::new("qa", Some(":party:"), "purple", "glow").is_none());
+        assert!(ServerTag::new("qa", Some(&format!("<sticker:party:{}@{}>", "a".repeat(64), "b".repeat(64))), "purple", "glow").is_none());
     }
 
     #[test]

@@ -16122,10 +16122,18 @@ function botTag() {
 
 function serverTagChip(tag) {
   const chip = el("span", `server-tag st-${tag.color} st-fx-${tag.effect}`);
-  if (tag.emoji) chip.appendChild(el("span", "server-tag-emoji", tag.emoji));
+  if (tag.emoji) chip.appendChild(serverTagEmoji(tag.emoji));
   chip.appendChild(document.createTextNode(tag.letters));
   chip.title = serverTagTitle(tag);
   return chip;
+}
+
+function serverTagEmoji(emoji) {
+  const custom = parseEmojiToken(emoji);
+  if (!custom) return el("span", "server-tag-emoji", emoji);
+  const holder = el("span", "server-tag-emoji custom");
+  holder.appendChild(customEmojiImg(custom.name, custom.image));
+  return holder;
 }
 
 let serverTagEdit = serverTagDraft(null);
@@ -16463,7 +16471,7 @@ function wireServerTagEditor() {
       serverTagEdit.emoji = emoji;
       paintServerTagEditor();
     };
-    openEmojiPop(e.currentTarget, set, { onClear: serverTagEdit.emoji ? () => set("") : null });
+    openEmojiPop(e.currentTarget, set, { custom: true, onClear: serverTagEdit.emoji ? () => set("") : null, onPicture: pictureAsEmoji(set) });
   };
   $("server-tag-save").onclick = () => saveServerTag(false);
   $("server-tag-remove").onclick = () => saveServerTag(true);
