@@ -39,7 +39,25 @@ for (const [name, layout] of [["desktop", LAYOUTS.desktop], ["iphone", LAYOUTS.i
     await withBrowser(async (browser, url) => {
       const page = await openPlexBrowser(browser, url, layout);
 
+      const home = await page.evaluate(() => {
+        const wide = [...document.querySelectorAll("#activity-plex-rows .activity-plex-strip.wide .activity-plex-art")].map(art => art.getBoundingClientRect());
+        return { wide: wide.length, landscape: wide.every(box => box.width > box.height * 1.5), menu: !document.getElementById("activity-plex-menu-key").classList.contains("hidden"), connectHidden: !document.getElementById("activity-plex-connect").getClientRects().length };
+      });
+      assert.deepEqual(home, { wide: 3, landscape: true, menu: true, connectHidden: true });
+      await page.locator("#activity-plex-menu-key").click();
+      await settle(page, 300);
+      assert.equal(await page.locator("#activity-plex-connect").isVisible(), true);
+      assert.equal(await page.locator("#activity-plex-menu-key").getAttribute("aria-expanded"), "true");
+      await page.locator("#activity-plex-menu-key").click();
+      await settle(page, 300);
+
       await run(page, async () => { await browsePlex({ at: "library", key: "1" }); });
+      const grid = await page.evaluate(() => {
+        const arts = [...document.querySelectorAll("#activity-plex-items .activity-plex-art")].map(art => art.getBoundingClientRect());
+        const heights = new Set(arts.map(box => Math.round(box.height)));
+        return { cards: arts.length, sameShape: heights.size === 1, portrait: arts.every(box => box.height > box.width * 1.4), watched: document.querySelectorAll("#activity-plex-items .activity-plex-art.seen .plex-seen[role=img]").length };
+      });
+      assert.ok(grid.cards >= 6 && grid.sameShape && grid.portrait && grid.watched >= 1, JSON.stringify(grid));
       assert.equal(await page.locator("#activity-plex-refine").isVisible(), true);
       assert.equal(await page.locator("#activity-plex-refine .plex-seg button").count(), 4);
       await run(page, async () => { await setPlexFilter("1", "genre", "8"); });
@@ -49,12 +67,16 @@ for (const [name, layout] of [["desktop", LAYOUTS.desktop], ["iphone", LAYOUTS.i
       assert.ok(seen.count >= 2 && !seen.broken.length, JSON.stringify(seen));
 
       await run(page, async () => { await browsePlex({ at: "categories", key: "1" }); }, 1200);
-      assert.ok(await page.locator("#activity-plex-cats .plex-cat").count() >= 6);
+      assert.ok(await page.locator("#activity-plex-cats .plex-group").count() >= 6);
       seen = await pictures(page);
       assert.ok(seen.count >= 3 && !seen.broken.length, JSON.stringify(seen));
 
-      await run(page, async () => { await browsePlex({ at: "playlists" }); await openPlexItem(activityUi.plexBrowse.items[0]); });
+      await run(page, async () => { await browsePlex({ at: "playlists" }); }, 1000);
+      const lists = await page.evaluate(() => [...document.querySelectorAll("#activity-plex-lists .plex-group")].map(card => card.querySelectorAll(".plex-mosaic img").length));
+      assert.ok(lists.length >= 2 && lists.every(count => count === 4), JSON.stringify(lists));
+      await run(page, async () => { await openPlexItem(activityUi.plexBrowse.items[0]); });
       assert.ok(await page.locator("#activity-plex-playlist").isVisible());
+      assert.equal(await page.locator("#activity-plex-playlist .plex-hero .plex-poster.plex-mosaic img").count(), 4);
       seen = await pictures(page);
       assert.ok(seen.count >= 4 && !seen.broken.length, JSON.stringify(seen));
 

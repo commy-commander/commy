@@ -309,11 +309,11 @@ function mockPlexBrowse(place) {
   const genreIds = ["8", "12", "3", "20", "5", "14", "9", "2"];
   const ratings = ["PG-13", "R", "PG", "PG-13", "G", "R"];
   const qualities = ["1080", "4k", "1080", "720", "1080", "sd"];
-  const film = (key, name, year, hue = 210, extra = {}) => ({ ...blank, key, title: `${name} (${year})`, name, kind: "movie", playable: true, duration_ms: 5_400_000 + (hue % 7) * 600_000, year, art: mockPoster(name, hue), rating: 6 + (hue % 30) / 10, content_rating: ratings[hue % ratings.length], resolution: qualities[hue % qualities.length], genre_ids: [genreIds[hue % 8], genreIds[(hue + 3) % 8]], genres: [], ...extra });
+  const film = (key, name, year, hue = 210, extra = {}) => ({ ...blank, key, title: `${name} (${year})`, name, kind: "movie", playable: true, duration_ms: 5_400_000 + (hue % 7) * 600_000, year, art: mockPoster(name, hue), banner: mockBanner(name, hue), rating: 6 + (hue % 30) / 10, content_rating: ratings[hue % ratings.length], resolution: qualities[hue % qualities.length], genre_ids: [genreIds[hue % 8], genreIds[(hue + 3) % 8]], genres: [], ...extra });
   const show = (key, name, episodes, hue = 20, extra = {}) => ({ ...blank, key, title: name, name, kind: "show", playable: false, episodes, show_key: key, show_title: name, art: mockPoster(name, hue), year: 2015 + (hue % 9), rating: 7 + (hue % 20) / 10, content_rating: "TV-14", genre_ids: [genreIds[hue % 8], genreIds[(hue + 5) % 8]], genres: [], ...extra });
   const season = (key, n, episodes) => ({ ...blank, key, title: n ? `Season ${n}` : "Specials", name: n ? `Season ${n}` : "Specials", kind: "season", playable: false, index: n, episodes, show_key: "300", show_title: "Harbor Lights", art: mockPoster("Harbor Lights", 190) });
   const names = ["Low Tide", "The Bridge", "Fog Signal", "Harbor Night", "Dry Dock", "North Light", "Salt", "Homecoming"];
-  const episode = (s, n, extra = {}) => ({ ...blank, key: `3${s}${n}`, title: `Harbor Lights S${s}E${n}: ${names[(n + s) % names.length]}`, name: names[(n + s) % names.length], kind: "episode", playable: true, duration_ms: 2_520_000 + n * 60_000, index: n, season: s, summary: "The keeper's logbook turns up a name nobody in town will say out loud, and the ferry runs late again.", show_key: "300", show_title: "Harbor Lights", art: mockPoster("Harbor Lights", 190), ...extra });
+  const episode = (s, n, extra = {}) => ({ ...blank, key: `3${s}${n}`, title: `Harbor Lights S${s}E${n}: ${names[(n + s) % names.length]}`, name: names[(n + s) % names.length], kind: "episode", playable: true, duration_ms: 2_520_000 + n * 60_000, index: n, season: s, summary: "The keeper's logbook turns up a name nobody in town will say out loud, and the ferry runs late again.", show_key: "300", show_title: "Harbor Lights", art: mockPoster("Harbor Lights", 190), still: mockBanner(names[(n + s) % names.length], 190 + n * 23), ...extra });
   const films = [film("4512", "Night Train", 2019, 220), film("4513", "Paper Kites", 2021, 330, { watched: true }), film("4514", "The Long Field", 2017, 95), film("4518", "Copper Moon", 2022, 28), film("4519", "Signal Fire", 2020, 0), film("4520", "Glass Orchard", 2018, 160), film("4521", "Last Ferry Home", 2023, 250), film("4522", "Static Bloom", 2016, 290)];
   const shows = [show("300", "Harbor Lights", 18, 190, { watched_episodes: 11 }), show("301", "Quiet Orbit", 10, 260, { watched: true }), show("302", "Lantern Street", 24, 40), show("303", "Starfall Academy", 12, 300), show("304", "Paper Tigers", 8, 120)];
   const anime = [show("400", "Sky Forge", 26, 200), show("401", "Kitsune Post", 13, 15), show("402", "Moon Garden", 24, 280), show("403", "Iron Petal", 12, 340)];
@@ -327,7 +327,7 @@ function mockPlexBrowse(place) {
     return { sections: [], items: found.slice(start, start + size), more: start + size < found.length, total: found.length };
   }
   if (place.at === "collections") return { sections: [], items: [["900", "Lighthouse Stories", 6, 190], ["901", "Rainy Day Picks", 14, 230], ["902", "Award Winners", 22, 40], ["903", "Late Night", 9, 300]].map(([key, name, count, hue]) => ({ ...blank, key, title: name, name, kind: "collection", playable: false, children: count, art: mockPoster(name, hue) })) };
-  if (place.at === "playlists") return { sections: [], items: [["950", "Movie night", 5, 18_000_000, 210], ["951", "Harbor Lights rewatch", 18, 46_000_000, 190], ["952", "Short ones", 7, 11_200_000, 120]].map(([key, name, count, length, hue]) => ({ ...blank, key, title: name, name, kind: "playlist", playable: true, children: count, duration_ms: length, art: mockPoster(name, hue) })) };
+  if (place.at === "playlists") return { sections: [], items: [["950", "Movie night", 5, 18_000_000, 210], ["951", "Harbor Lights rewatch", 18, 46_000_000, 190], ["952", "Short ones", 7, 11_200_000, 120]].map(([key, name, count, length, hue]) => ({ ...blank, key, title: name, name, kind: "playlist", playable: true, children: count, duration_ms: length, art: null })) };
   if (place.at === "playlist_items") return { sections: [], items: [films[0], films[3], episode(1, 2, { offset_ms: 1_300_000 }), films[5], { ...films[6], playable: false }, films[1]] };
   if (place.at === "similar") return { sections: [], items: films.slice(2, 8) };
   if (place.at === "details") {
@@ -343,7 +343,7 @@ function mockPlexBrowse(place) {
   if (place.at === "children" && place.key === "300") return { sections: [], items: [season("3000", 0, 2), season("3001", 1, 8), season("3002", 2, 8)] };
   if (place.at === "children" && place.key in seasons) {
     const s = seasons[place.key];
-    return { sections: [], items: Array.from({ length: s ? 8 : 2 }, (_, i) => episode(s, i + 1)) };
+    return { sections: [], items: Array.from({ length: s ? 8 : 2 }, (_, i) => episode(s, i + 1, s === 1 && i < 3 ? { watched: true } : {})) };
   }
   if (place.at === "children") return { sections: [], items: [1, 2, 3].map(n => episode(1, n)) };
   if (place.at === "search") {
@@ -21646,7 +21646,7 @@ function freshPlexView() {
 }
 
 function freshPlexBrowse() {
-  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "home" }, items: [], more: false, total: null, busy: false, error: null, show: null, page: null, playlist: null, sheet: false, filters: {}, choices: {}, fans: {}, unwatched: false, kind: "all", rows: [], searchSort: "match" };
+  return { signedIn: null, signingIn: false, servers: [], server: null, sections: [], place: { at: "home" }, items: [], more: false, total: null, busy: false, error: null, show: null, page: null, playlist: null, sheet: false, filters: {}, choices: {}, fans: {}, broken: {}, menu: false, unwatched: false, kind: "all", rows: [], searchSort: "match" };
 }
 
 const PLEX_SORT_KEY = "commy.plex.sort";
@@ -23740,7 +23740,7 @@ async function loadPlexHome() {
   browse.items = [];
   browse.more = false;
   browse.rows = [
-    { title: t("ui.continue-watching"), place: { at: "continue" }, open: null, items: [], busy: true, error: null },
+    { title: t("ui.continue-watching"), place: { at: "continue" }, open: null, items: [], busy: true, error: null, wide: true },
     ...browse.sections.map(section => ({
       title: t("ui.plex-recently-added-in", { name: section.title }),
       place: { ...plexLibraryPlace(section.key), sort: "added", unwatched: false, filters: {} },
@@ -23773,10 +23773,10 @@ function plexRow(row) {
     all.onclick = row.open;
     head.appendChild(all);
   }
-  const strip = el("ul", "activity-plex-strip");
+  const strip = el("ul", `activity-plex-strip${row.wide ? " wide" : ""}`);
   strip.setAttribute("aria-label", row.title);
   if (row.busy) strip.append(...Array.from({ length: 6 }, () => el("li", "activity-plex-ghost")));
-  else strip.append(...row.items.map(plexItemRow));
+  else strip.append(...row.items.map(item => plexItemRow(item, Boolean(row.wide))));
   section.append(head, strip);
   return section;
 }
@@ -24055,28 +24055,15 @@ function plexCardSub(item) {
   return "";
 }
 
-function plexItemRow(item) {
+function plexItemRow(item, wide = false) {
   const row = el("li");
-  const pick = el("button", "activity-plex-item");
+  const pick = el("button", `activity-plex-item${wide ? " wide" : ""}${item.kind === "collection" ? " plex-group" : ""}`);
   pick.type = "button";
   pick.dataset.kind = item.kind;
   pick.title = item.title;
   pick.setAttribute("aria-pressed", String(plexPicked(item)));
-  const art = plexArt("activity-plex-art", item.art);
-  const watched = item.offset_ms && item.duration_ms ? Math.min(100, Math.max(2, (item.offset_ms / item.duration_ms) * 100)) : 0;
-  if (watched) {
-    const bar = el("span", "activity-plex-progress");
-    const fill = el("span");
-    fill.style.width = `${watched.toFixed(1)}%`;
-    bar.appendChild(fill);
-    art.appendChild(bar);
-    plexTimeLeftBadge(art, item);
-  } else if (item.watched) {
-    const seen = el("span", "activity-plex-seen");
-    seen.title = t("ui.plex-watched");
-    seen.appendChild(svgIcon("check", 12));
-    art.appendChild(seen);
-  }
+  const art = plexArt("activity-plex-art", wide ? plexWideArt(item) : item.art);
+  plexCardMarks(art, item);
   pick.append(art, el("span", "activity-plex-name", plexCardName(item)));
   const sub = plexCardMeta(item) ?? plexCardSub(item);
   if (sub) pick.appendChild(el("span", "activity-plex-sub", sub));
@@ -24102,6 +24089,7 @@ function renderPlexPicker() {
   }));
   servers.onchange = () => choosePlexServer(servers.value);
   const browsing = signedIn && Boolean(browse.server);
+  paintPlexMenu(signedIn);
   const show = browsing ? browse.show : null;
   paintPlexRemember(browsing, show);
   const home = browsing && !show && browse.place.at === "home";
@@ -24131,7 +24119,7 @@ function renderPlexPicker() {
   $("activity-plex-kinds").classList.toggle("hidden", !chips.length);
   $("activity-plex-kinds").replaceChildren(...chips);
   const kept = browse.kind === "all" ? browse.items : browse.items.filter(item => item.kind === browse.kind);
-  const items = searchRows ? [] : kept.map(plexItemRow);
+  const items = searchRows ? [] : kept.map(item => plexItemRow(item));
   $("activity-plex-items").replaceChildren(...items);
   const rows = home ? browse.rows.filter(row => row.busy || row.items.length) : searchRows ? plexSearchGroups(browse.items) : [];
   $("activity-plex-rows").replaceChildren(...rows.map(plexRow));

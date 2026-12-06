@@ -1010,8 +1010,11 @@
             <div class="activity-plex-head">
               <span class="activity-setup-title" data-i18n="ui.from-plex">From Plex</span>
               <select class="hidden" id="activity-plex-server" aria-label="Plex server" data-i18n-aria-label="ui.plex-server"></select>
-              <button class="btn-secondary btn-small" id="activity-plex-connect" type="button" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
-              <button class="btn-link activity-plex-remember hidden" id="activity-plex-remember" type="button" data-i18n="ui.open-here-next-time">Open here next time</button>
+              <button class="activity-plex-menu-key hidden" id="activity-plex-menu-key" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Plex options" data-i18n-aria-label="ui.plex-options"></button>
+              <span class="activity-plex-menu" id="activity-plex-menu">
+                <button class="btn-secondary btn-small" id="activity-plex-connect" type="button" data-i18n="ui.sign-in-with-plex">Sign in with Plex</button>
+                <button class="btn-link activity-plex-remember hidden" id="activity-plex-remember" type="button" data-i18n="ui.open-here-next-time">Open here next time</button>
+              </span>
             </div>
             <div class="activity-plex-bar">
               <div class="activity-plex-find hidden" id="activity-plex-find">
@@ -1040,8 +1043,8 @@
             <div class="activity-plex-rows hidden" id="activity-plex-rows"></div>
             <ul class="activity-plex-items hidden" id="activity-plex-items"></ul>
             <button class="btn-secondary btn-small activity-plex-more hidden" id="activity-plex-more" type="button" data-i18n="ui.plex-show-more">Show more</button>
-            <div class="plex-cats hidden" id="activity-plex-cats"></div>
-            <div class="plex-lists hidden" id="activity-plex-lists"></div>
+            <ul class="plex-cats hidden" id="activity-plex-cats"></ul>
+            <ul class="plex-lists hidden" id="activity-plex-lists"></ul>
             <div class="plex-playlist hidden" id="activity-plex-playlist"></div>
             <div class="plex-page hidden" id="activity-plex-page"></div>
             <div class="activity-plex-show hidden" id="activity-plex-show">

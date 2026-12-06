@@ -2,7 +2,7 @@ const PLEX_STATUSES = ["all", "unwatched", "in_progress", "watched"];
 const PLEX_FIELDS = ["genre", "decade", "content_rating", "resolution"];
 const PLEX_LIBRARY_VIEWS = ["all", "collections", "categories"];
 const PLEX_CATEGORY_FANS = 12;
-const PLEX_FAN_SIZE = 3;
+const PLEX_FAN_SIZE = 4;
 const PLEX_RESUME_MIN_MS = 60_000;
 const PLEX_RESUME_TAIL_MS = 120_000;
 

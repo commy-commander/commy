@@ -45,8 +45,7 @@
 .plex-banner.from-poster img { filter: blur(26px) saturate(1.2); transform: scale(1.2); opacity: .7; }
 .plex-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 13, 32, .94) 0%, rgba(10, 13, 32, .78) 45%, rgba(10, 13, 32, .15) 100%), linear-gradient(0deg, rgba(10, 13, 32, .9), transparent 55%); }
 .plex-back { position: absolute; top: 14px; left: 14px; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(8, 10, 20, .6); color: #fff; cursor: pointer; }
-.plex-list-head .plex-back { position: static; background: var(--bg-raised); color: var(--header-primary); flex: none; }
-.plex-poster { position: relative; z-index: 1; flex: none; width: 150px; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--bg-raised); color: var(--text-muted); box-shadow: 0 14px 34px rgba(0, 0, 0, .5); }
+.plex-poster { position: relative; z-index: 1; flex: none; width: 132px; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--bg-raised); color: var(--text-muted); box-shadow: 0 14px 34px rgba(0, 0, 0, .5); }
 .plex-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .plex-hero-info { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 680px; color: #fff; }
 .plex-title { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; color: #fff; overflow-wrap: anywhere; }
@@ -56,7 +55,6 @@
 .plex-genres { display: flex; flex-wrap: wrap; gap: 6px; }
 .plex-genres span { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .13); font-size: 12px; font-weight: 600; }
 .plex-status { display: inline-flex; align-items: center; gap: 10px; width: max-content; max-width: 100%; padding: 6px 12px 6px 8px; border-radius: 999px; background: rgba(255, 255, 255, .11); font-weight: 600; }
-.plex-status.watched { background: color-mix(in srgb, var(--green, #4fd69c) 24%, transparent); }
 .plex-ring { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(var(--accent-lit, var(--accent)) var(--share, 0%), rgba(255, 255, 255, .2) 0); }
 .plex-ring::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #1a2047; }
 .plex-summary { margin: 0; max-width: 62ch; color: rgba(255, 255, 255, .88); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -75,7 +73,6 @@
 .plex-info dt { color: var(--text-muted); }
 .plex-info dd { margin: 0; color: var(--text-normal); overflow-wrap: anywhere; }
 
-.plex-left { position: absolute; top: 7px; left: 7px; padding: 2px 7px; border-radius: 999px; background: rgba(8, 10, 20, .74); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
 
 .activity-plex-show.has-hero > .activity-plex-show-head { display: none; }
 .plex-show-hero { flex: none; }
@@ -88,37 +85,14 @@
 .activity-plex-still { position: relative; }
 .plex-tag { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-lit, var(--accent)); }
 
-.plex-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; overflow-y: auto; min-height: 0; }
-#modal-activities.plex-wide .plex-cats { flex: 1; align-content: start; }
-.plex-cat { position: relative; height: 112px; padding: 14px; border: 0; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; background: linear-gradient(135deg, var(--cat-a), var(--cat-b)); color: #fff; font: inherit; text-align: left; cursor: pointer; }
-.plex-cat strong { position: relative; z-index: 2; font-size: 16px; text-shadow: 0 1px 8px rgba(0, 0, 0, .5); }
-.plex-cat small { position: relative; z-index: 2; font-size: 12px; opacity: .88; }
-.plex-cat:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
-.plex-cat-fan { position: absolute; top: 10px; right: 4px; z-index: 1; display: flex; }
-.plex-cat-card { width: 52px; aspect-ratio: 2 / 3; margin-left: -22px; border-radius: 7px; overflow: hidden; display: grid; place-items: center; background: rgba(0, 0, 0, .25); box-shadow: -4px 4px 14px rgba(0, 0, 0, .4); transform: rotate(var(--tilt, 0deg)); }
-.plex-cat-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-.plex-lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; overflow-y: auto; min-height: 0; }
-#modal-activities.plex-wide .plex-lists { flex: 1; align-content: start; }
-.plex-list-card { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.plex-list-card:hover { border-color: var(--accent); }
-.plex-list-art { flex: none; width: 76px; height: 76px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: var(--bg-active); color: var(--text-muted); }
-.plex-list-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .plex-list-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .plex-list-name { font-weight: 700; color: var(--header-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plex-list-meta { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plex-list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: none; }
-.plex-list-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.plex-list-title strong { font-size: 18px; color: var(--header-primary); }
-.plex-list-title span { font-size: 12px; color: var(--text-muted); }
 .plex-list-rows { display: flex; flex-direction: column; gap: 4px; }
-.plex-list-row { display: grid; grid-template-columns: 24px 44px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 7px 10px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--bg-raised) 60%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .plex-list-row:hover { background: var(--bg-hover); }
 .plex-list-num { color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
-.plex-list-thumb { width: 44px; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--bg-active); color: var(--text-muted); }
 .plex-list-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.plex-list-state, .plex-list-length { font-size: 12px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.plex-list-state.watched { color: var(--green, #4fd69c); }
 
 html[data-fit="slim"] .plex-views { gap: 18px; overflow-x: auto; scrollbar-width: none; }
 html[data-fit="slim"] .plex-view-tab { white-space: nowrap; min-height: 40px; }
@@ -143,16 +117,58 @@ html[data-fit="slim"] .plex-keys .plex-key.primary { flex-basis: 100%; }
 html[data-fit="slim"] .plex-keys .plex-key.icon { flex: 0 0 44px; width: 44px; }
 html[data-fit="slim"] .plex-hero .plex-key:not(.primary) { background: var(--bg-raised); border-color: var(--line-strong, var(--line)); color: var(--header-primary); }
 html[data-fit="slim"] .plex-page-body { grid-template-columns: minmax(0, 1fr); }
-html[data-fit="slim"] .plex-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html[data-fit="slim"] .plex-cat { height: 96px; }
-html[data-fit="slim"] .plex-lists { grid-template-columns: minmax(0, 1fr); }
-html[data-fit="slim"] .plex-list-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
-html[data-fit="slim"] .plex-list-row .plex-list-num, html[data-fit="slim"] .plex-list-row .plex-list-length { display: none; }
 html[data-fit="slim"] .plex-list-head .plex-keys { flex-basis: 100%; }
 html[data-fit="slim"] .plex-back { width: 44px; height: 44px; }
 
-@media (prefers-reduced-motion: reduce) { .plex-cat-card { transform: none; } }
 html:not([data-fit="slim"]) .activity-plex-filters:has(> .plex-refine:not(.hidden)) { justify-content: flex-start; }
 html:not([data-fit="slim"]) .activity-plex-filters > .plex-refine:not(.hidden) { display: contents; }
 html:not([data-fit="slim"]) .activity-plex-filters > .plex-refine:not(.hidden)::after { content: ""; flex-basis: 100%; order: 1; }
 html:not([data-fit="slim"]) .activity-plex-filters > .plex-refine:not(.hidden) > :is(.plex-seg, .plex-count) { order: 2; }
+
+.activity-plex-head { position: relative; }
+.activity-plex-menu { display: contents; }
+.activity-plex-menu-key { flex: none; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--bg-raised); color: var(--header-primary); cursor: pointer; }
+.activity-plex-menu-key.hidden, .activity-plex-head.menued .activity-plex-menu { display: none; }
+.activity-plex-menu-key[aria-expanded="true"] { background: var(--bg-active); }
+.activity-plex-head.menued.menu-open .activity-plex-menu { display: flex; flex-direction: column; gap: 2px; position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 230px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-raised); box-shadow: 0 18px 44px rgba(0, 0, 0, .45); }
+.activity-plex-head.menued .activity-plex-menu > button { width: 100%; min-height: 40px; height: auto; padding: 8px 12px; justify-content: flex-start; border: 0; border-radius: 10px; background: transparent; color: var(--text-normal); font-weight: 600; text-align: left; text-decoration: none; }
+.activity-plex-head.menued .activity-plex-menu > button:hover { background: var(--bg-hover); }
+.activity-plex-head.menued .activity-plex-menu > button.hidden { display: none; }
+.activity-plex-head.menued .activity-plex-menu > button:disabled { color: var(--text-muted); }
+
+#modal-activities :is(.activity-plex-items, .plex-cats, .plex-lists) { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px; align-content: start; }
+#modal-activities.plex-wide :is(.activity-plex-items, .plex-cats, .plex-lists) { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; flex: 1; min-height: 0; overflow-y: auto; }
+#modal-activities :is(.plex-cats, .plex-lists).hidden { display: none; }
+html[data-fit="slim"] #modal-activities :is(.activity-plex-items, .plex-cats, .plex-lists) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 11px; max-height: none; }
+#modal-activities .activity-plex-item { gap: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+#modal-activities .activity-plex-item:hover { background: transparent; }
+#modal-activities .activity-plex-item .activity-plex-art { position: relative; border-radius: 12px; }
+#modal-activities .activity-plex-item[aria-pressed="true"] .activity-plex-art { box-shadow: 0 0 0 2px var(--accent-lit, var(--accent)); }
+#modal-activities .activity-plex-item .activity-plex-name { margin-top: 7px; font-size: 13px; }
+#modal-activities .activity-plex-item .activity-plex-sub { margin-top: 2px; font-size: 11.5px; }
+#modal-activities .activity-plex-item.wide .activity-plex-art { aspect-ratio: 16 / 9; }
+#modal-activities .activity-plex-strip.wide { grid-auto-columns: 232px; }
+html[data-fit="slim"] #modal-activities .activity-plex-strip.wide { grid-auto-columns: 210px; }
+#modal-activities.plex-wide .activity-plex-strip.wide { grid-auto-columns: 260px; }
+.activity-plex-art.seen::after, .activity-plex-still.seen::after, .plex-list-thumb.seen::after { content: ""; position: absolute; inset: 0; background: rgba(12, 15, 36, .38); pointer-events: none; }
+.activity-plex-still, .plex-list-thumb { position: relative; }
+.plex-seen { position: absolute; top: 7px; right: 7px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 4px 10px rgba(0, 0, 0, .4); }
+.plex-list-thumb .plex-seen, .activity-plex-still .plex-seen { top: 5px; right: 5px; width: 20px; height: 20px; }
+.plex-list-thumb .plex-seen svg, .activity-plex-still .plex-seen svg { width: 12px; height: 12px; }
+.activity-plex-progress { z-index: 1; }
+.activity-plex-progress > span { background: var(--accent-lit, var(--accent)); }
+.plex-watched-word { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--accent-lit, var(--accent)); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.activity-plex-episode .plex-watched-word { align-self: center; padding-right: 6px; }
+.plex-mosaic { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; place-items: stretch; }
+.plex-mosaic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; }
+.plex-mosaic > svg { grid-area: 1 / 1 / 3 / 3; place-self: center; }
+.plex-mosaic[data-count="1"] img { grid-area: 1 / 1 / 3 / 3; }
+#modal-activities .activity-plex-item.plex-group:hover .activity-plex-art img { transform: none; }
+.plex-ring.done { background: var(--accent); color: #fff; }
+.plex-ring.done::after { display: none; }
+.plex-list-rows { display: flex; flex-direction: column; gap: 2px; }
+.plex-list-row { display: grid; grid-template-columns: 22px 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px; border: 0; border-radius: 14px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.plex-list-thumb { width: 96px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: var(--bg-active); color: var(--text-muted); }
+.plex-list-length { font-size: 12px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+html[data-fit="slim"] .plex-list-row { grid-template-columns: 18px 72px minmax(0, 1fr) auto; gap: 10px; }
+html[data-fit="slim"] .plex-list-thumb { width: 72px; }

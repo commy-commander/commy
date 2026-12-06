@@ -8447,7 +8447,6 @@ html[data-fit="slim"] #modal-activities.plex-wide .activity-plex-season { width:
 .activity-plex-item .activity-plex-sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .activity-plex-progress { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 3px; border-radius: 2px; background: rgb(0 0 0 / .5); overflow: hidden; }
 .activity-plex-progress > span { display: block; height: 100%; background: var(--accent); }
-.activity-plex-seen { position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .activity-plex-item .activity-plex-art img { transition: none; } .activity-plex-item:hover .activity-plex-art img { transform: none; } }
 .activity-plex-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .activity-plex-filters:not(:has(> :not(.hidden))) { display: none; }
