@@ -197,6 +197,8 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content inpu
   background: var(--cream);
   box-shadow: none;
 }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content input.switch:indeterminate { background: var(--accent-deep, var(--accent)); box-shadow: none; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content input.switch:indeterminate::after { top: 14px; left: 20px; width: 14px; height: 4px; border-radius: 2px; translate: 0 0; background: var(--cream); }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content input.switch:disabled { opacity: .5; }
 
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .segmented:not(.voice-filters) {

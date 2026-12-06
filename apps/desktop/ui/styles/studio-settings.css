@@ -452,6 +452,8 @@ html[data-look="studio"] .settings-layer input.switch:checked::after {
   background: linear-gradient(180deg, var(--white), var(--star));
   box-shadow: none;
 }
+html[data-look="studio"] .settings-layer input.switch:indeterminate { background: var(--accent-deep, var(--accent)); }
+html[data-look="studio"] .settings-layer input.switch:indeterminate::after { top: 12px; left: 17px; width: 14px; height: 4px; border-radius: 2px; translate: 0 0; background: var(--white); }
 html[data-look="studio"] .settings-layer input.switch:disabled {
   background: rgb(var(--lamp) / .06);
   box-shadow: none;

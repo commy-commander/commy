@@ -10,6 +10,7 @@ const {
   PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, HISTORY_NOTICE, LINK_EMBED_OFF,
   permissionHint, isRestriction, switchOn, namesToSave, grantedNames, everyoneLacks, canEmbedLinks, canReadHistory, canCreateThreads, canSendPolls, canCreateEvents,
   showsEmbeds, threadEntryShown, historyWindow,
+  PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets,
 } = require("../scripts/permissions.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
@@ -20,7 +21,7 @@ const rolesSource = read("crates", "commy-view", "src", "roles.rs");
 
 const editable = [...(/pub const EDITABLE_PERMISSIONS[\s\S]*?\];/.exec(viewSource)[0]).matchAll(/\("([a-z_]+)", Permissions::([A-Z_]+)\)/g)].map(m => [m[1], m[2]]);
 const labels = [...(/const PERMISSION_LABELS = \[([\s\S]*?)\n\];/.exec(appSource)[1]).matchAll(/\["([a-z_]+)", "([^"]+)"\]/g)].map(m => [m[1], m[2]]);
-const grouped = [...(/const PERMISSION_GROUPS = \[([\s\S]*?)\n\];/.exec(appSource)[1]).matchAll(/"([a-z_]+)"/g)].map(m => m[1]).filter(n => n !== n.toUpperCase());
+const grouped = categorizedPermissions();
 
 test("the six restrictions take bits 36 to 41 in order and sit in the editor under positive names", () => {
   const core = read("crates", "commy-core", "src", "permissions.rs");
@@ -65,11 +66,10 @@ test("every editable permission has a label, a one-line hint and a place in the 
   assert.equal(labels.length, editable.length);
   assert.equal(Object.keys(PERMISSION_HINTS).length, editable.length);
   assert.equal(permissionHint("made_up"), "");
-  const groupText = /const PERMISSION_GROUPS = \[([\s\S]*?)\n\];/.exec(appSource)[1];
-  const chat = /\["Chat", \[([^\]]*)\]/.exec(groupText)[1];
-  for (const name of ["embed_links", "read_message_history", "create_threads", "send_polls"]) assert.ok(chat.includes(`"${name}"`), `${name} is a chat permission`);
-  assert.ok(/\["Server", \[[^\]]*"create_events", "manage_events"/.test(groupText), "create events sits next to manage events");
-  assert.ok(/\["Voice", \[[^\]]*"use_voice_filters"/.test(groupText), "voice filters sit with the voice permissions");
+  const category = key => PERMISSION_CATEGORIES.find(c => c.key === key).names;
+  for (const name of ["embed_links", "read_message_history", "create_threads", "send_polls"]) assert.ok(category("chat").includes(name), `${name} is a chat permission`);
+  assert.equal(category("server").indexOf("manage_events"), category("server").indexOf("create_events") + 1, "create events sits next to manage events");
+  assert.ok(category("voice").includes("use_voice_filters"), "voice filters sit with the voice permissions");
 });
 
 test("the everyone switches name settings the backend knows and flags the view reports", () => {
@@ -123,4 +123,52 @@ test("without history only messages from after the channel was opened remain", (
   assert.deepEqual(historyWindow(null, 1), []);
   assert.equal(HISTORY_NOTICE, "You can see new messages only");
   assert.ok(LINK_EMBED_OFF.title && LINK_EMBED_OFF.sub);
+});
+
+test("every editable permission but Administrator sits in exactly one category, so saving a role keeps them all", () => {
+  const names = editable.map(([name]) => name).filter(name => name !== "administrator");
+  assert.deepEqual([...grouped].sort(), [...names].sort());
+  assert.equal(new Set(grouped).size, grouped.length, "no permission is listed twice");
+  for (const name of ["add_emojis", "add_stickers", "add_emoticons", "use_external_emojis", "manage_expressions"]) {
+    assert.ok(PERMISSION_CATEGORIES.find(c => c.key === "assets").names.includes(name), `${name} is a custom asset`);
+  }
+  for (const c of PERMISSION_CATEGORIES) assert.ok(c.title && c.sub && c.names.length, `${c.key} has words and permissions`);
+});
+
+test("presets only name permissions the editor shows, and Admin covers everything a Moderator has", () => {
+  const known = new Set(grouped);
+  assert.deepEqual(PERMISSION_PRESETS.map(p => p.key), ["member", "moderator", "admin", "assets"]);
+  for (const preset of PERMISSION_PRESETS) {
+    assert.ok(preset.title && preset.sub, `${preset.key} has words`);
+    for (const name of preset.names) assert.ok(known.has(name), `${preset.key} names ${name}, which the editor shows`);
+    assert.ok(!preset.names.includes("administrator"), "Administrator stays its own switch");
+  }
+  const preset = key => PERMISSION_PRESETS.find(p => p.key === key).names;
+  for (const name of preset("moderator")) assert.ok(preset("admin").includes(name), `Admin includes ${name}`);
+  assert.ok(PERMISSION_PRESETS.length <= 4, "no more than four presets in a row");
+});
+
+test("a preset or category switch turns the whole group on, or off when it is all on already", () => {
+  const group = ["kick_members", "ban_members", "move_members"];
+  assert.equal(groupState(new Set(), group), "off");
+  assert.equal(groupState(new Set(["ban_members"]), group), "some");
+  assert.equal(groupState(new Set(group), group), "on");
+  assert.equal(heldCount(new Set(["ban_members", "send_polls"]), group), 1);
+  assert.deepEqual([...toggledGroup(new Set(["send_polls", "ban_members"]), group)].sort(), ["ban_members", "kick_members", "move_members", "send_polls"]);
+  assert.deepEqual([...toggledGroup(new Set(["send_polls", ...group]), group)], ["send_polls"], "an all-on group switches off and leaves the rest alone");
+  const assets = PERMISSION_PRESETS.find(p => p.key === "assets").names;
+  const member = PERMISSION_PRESETS.find(p => p.key === "member").names;
+  assert.deepEqual(matchedPresets(new Set([...member, ...assets])).map(p => p.key), ["member", "assets"], "presets stack");
+  assert.deepEqual(matchedPresets(new Set(["send_polls"])), []);
+});
+
+test("the role form saves every switch the permission editor shows, Administrator included", () => {
+  const form = /function roleForm\(server, role, onClose\) \{[\s\S]*?\n\}/.exec(appSource)[0];
+  const editor = /function rolePermissionEditor\(role\) \{[\s\S]*?\n\}/.exec(appSource)[0];
+  assert.ok(form.includes("const perms = rolePermissionEditor(role);"));
+  assert.ok(form.includes("namesToSave(perms.switches())"));
+  assert.ok(editor.includes('.concat([["administrator", admin.input.checked]])'));
+  assert.ok(editor.includes("PERMISSION_CATEGORIES.map(category => permissionCategory("));
+  assert.ok(editor.includes("PERMISSION_PRESETS.map(preset => permissionPresetKey("));
+  assert.ok(!appSource.includes("PERMISSION_GROUPS"));
 });

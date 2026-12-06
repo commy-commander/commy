@@ -114,10 +114,56 @@ function historyWindow(messages, openedAt) {
   return (messages || []).filter(m => Date.parse(m.created_at) >= from);
 }
 
+const PERMISSION_CATEGORIES = [
+  { key: "server", get title() { return t("ui.server"); }, get sub() { return t("ui.perm-cat-server-sub"); }, names: ["manage_server", "manage_channels", "manage_roles", "create_events", "manage_events", "view_audit_log", "manage_file_storage", "add_bots", "create_invites"] },
+  { key: "moderation", get title() { return t("ui.perm-cat-moderation"); }, get sub() { return t("ui.perm-cat-moderation-sub"); }, names: ["manage_messages", "pin_messages", "kick_members", "ban_members", "time_out_members", "mute_members", "move_members", "manage_nicknames", "bypass_slow_mode"] },
+  { key: "assets", get title() { return t("ui.perm-cat-assets"); }, get sub() { return t("ui.perm-cat-assets-sub"); }, names: ["add_emojis", "add_stickers", "add_emoticons", "use_external_emojis", "manage_expressions"] },
+  { key: "chat", get title() { return t("appearance.stackPanel.chat"); }, get sub() { return t("ui.perm-cat-chat-sub"); }, names: ["attach_files", "send_voice_messages", "send_tts_messages", "embed_links", "read_message_history", "create_threads", "send_polls", "post_announcements", "mention_everyone"] },
+  { key: "voice", get title() { return t("ui.perm-cat-voice"); }, get sub() { return t("ui.perm-cat-voice-sub"); }, names: ["priority_speaker", "use_voice_filters", "change_nickname"] },
+];
+
+const MODERATOR_PERMISSIONS = ["manage_messages", "pin_messages", "kick_members", "ban_members", "time_out_members", "mute_members", "move_members", "manage_nicknames", "bypass_slow_mode", "view_audit_log"];
+
+const PERMISSION_PRESETS = [
+  { key: "member", get title() { return t("ui.preset-member"); }, get sub() { return t("ui.preset-member-sub"); }, names: ["attach_files", "send_voice_messages", "send_tts_messages", "embed_links", "read_message_history", "create_threads", "send_polls", "use_external_emojis", "use_voice_filters", "change_nickname", "create_events"] },
+  { key: "moderator", get title() { return t("ui.preset-moderator"); }, get sub() { return t("ui.preset-moderator-sub"); }, names: MODERATOR_PERMISSIONS },
+  { key: "admin", get title() { return t("ui.preset-admin"); }, get sub() { return t("ui.preset-admin-sub"); }, names: [...MODERATOR_PERMISSIONS, "manage_server", "manage_channels", "manage_roles", "manage_events", "manage_file_storage", "add_bots", "create_invites", "manage_expressions", "post_announcements", "mention_everyone", "priority_speaker"] },
+  { key: "assets", get title() { return t("ui.perm-cat-assets"); }, get sub() { return t("ui.preset-assets-sub"); }, names: ["add_emojis", "add_stickers", "add_emoticons", "use_external_emojis", "manage_expressions"] },
+];
+
+function categorizedPermissions() {
+  return PERMISSION_CATEGORIES.flatMap(category => category.names);
+}
+
+function heldCount(onNames, names) {
+  return names.filter(name => onNames.has(name)).length;
+}
+
+function groupState(onNames, names) {
+  const count = heldCount(onNames, names);
+  if (count === names.length) return "on";
+  return count ? "some" : "off";
+}
+
+function toggledGroup(onNames, names) {
+  const turnOn = groupState(onNames, names) !== "on";
+  const next = new Set(onNames);
+  for (const name of names) {
+    if (turnOn) next.add(name);
+    else next.delete(name);
+  }
+  return next;
+}
+
+function matchedPresets(onNames) {
+  return PERMISSION_PRESETS.filter(preset => groupState(onNames, preset.names) === "on");
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, HISTORY_NOTICE, LINK_EMBED_OFF,
     permissionHint, isRestriction, switchOn, namesToSave, grantedNames, everyoneLacks, canEmbedLinks, canReadHistory, canCreateThreads, canSendPolls, canCreateEvents,
     showsEmbeds, threadEntryShown, historyWindow,
+    PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets,
   };
 }

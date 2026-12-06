@@ -17299,12 +17299,130 @@ async function removeRoleBanner(server, role) {
 
 const ROLE_COLORS = ["ff4d4d", "ff8a4d", "5fd08a", "3dc4b8", "4d9bff", "7b6bff", "c05ccf", "ff6fa8", "99aab5"];
 
-const PERMISSION_GROUPS = [
-  [t("ui.server"), ["manage_server", "manage_channels", "manage_roles", "manage_expressions", "create_events", "manage_events", "view_audit_log", "manage_file_storage", "add_bots"]],
-  [t("appearance.stackPanel.chat"), ["manage_messages", "pin_messages", "attach_files", "send_voice_messages", "send_tts_messages", "embed_links", "read_message_history", "create_threads", "send_polls", "post_announcements", "mention_everyone", "bypass_slow_mode", "create_invites"]],
-  [t("ui.members"), ["kick_members", "ban_members", "mute_members", "time_out_members", "move_members", "manage_nicknames", "change_nickname"]],
-  [t("settings.tab.voice"), ["priority_speaker", "use_voice_filters"]],
-];
+function permissionSwitchRow(name, label, checked, cls) {
+  const row = el("label", cls || "rf-perm");
+  const input = el("input", "switch");
+  input.type = "checkbox";
+  input.value = name;
+  input.checked = checked;
+  const text = el("span", "perm-text");
+  text.appendChild(el("span", "perm-name", label));
+  const hint = permissionHint(name);
+  if (hint && !cls) text.appendChild(el("span", "perm-hint", hint));
+  row.append(text, input);
+  return { row, input };
+}
+
+function permissionPresetKey(preset, onPick) {
+  const key = el("button", "rf-preset");
+  key.type = "button";
+  const top = el("span", "rf-preset-top");
+  const mark = el("span", "rf-preset-mark");
+  top.append(el("span", "rf-preset-name", preset.title), mark);
+  key.append(top, el("span", "rf-preset-sub", preset.sub));
+  key.onclick = () => onPick(preset.names);
+  return { preset, key, mark };
+}
+
+function permissionCategory(category, rows, onToggleAll) {
+  const section = el("section", "rf-cat");
+  const top = el("div", "rf-cat-top");
+  const head = el("button", "rf-cat-head");
+  head.type = "button";
+  head.setAttribute("aria-expanded", "false");
+  const chevron = el("span", "rf-cat-chev");
+  chevron.appendChild(svgIcon("chevronDown", 18));
+  const text = el("span", "rf-cat-text");
+  text.append(el("span", "rf-cat-name", category.title), el("span", "rf-cat-sub", category.sub));
+  const count = el("span", "rf-cat-count");
+  head.append(chevron, text, count);
+  const all = el("input", "switch rf-cat-switch");
+  all.type = "checkbox";
+  all.setAttribute("aria-label", t("ui.turn-all-category-permissions", { name: category.title }));
+  all.onchange = () => onToggleAll(category.names);
+  top.append(head, all);
+  const body = el("div", "rf-cat-body");
+  const inner = el("div", "rf-cat-inner");
+  const grid = el("div", "perm-grid");
+  grid.append(...rows);
+  inner.appendChild(grid);
+  body.appendChild(inner);
+  body.inert = true;
+  head.onclick = () => {
+    const open = section.classList.toggle("open");
+    head.setAttribute("aria-expanded", String(open));
+    body.inert = !open;
+  };
+  section.append(top, body);
+  return { category, section, count, all };
+}
+
+function rolePermissionEditor(role) {
+  const labels = new Map(PERMISSION_LABELS);
+  const held = new Set(role ? role.permissions : []);
+  const inputs = new Map();
+  const switchFor = name => {
+    const { row, input } = permissionSwitchRow(name, labels.get(name), switchOn(held, name));
+    input.onchange = () => paint();
+    inputs.set(name, input);
+    return row;
+  };
+  const onNames = () => new Set([...inputs].filter(([, input]) => input.checked).map(([name]) => name));
+  const setOn = next => {
+    for (const [name, input] of inputs) input.checked = next.has(name);
+    paint();
+  };
+  const toggleGroup = names => setOn(toggledGroup(onNames(), names));
+
+  const node = el("div", "rf-perms");
+  const head = el("div", "rf-perms-head");
+  const match = el("span", "rf-match");
+  head.append(el("div", "setting-title", t("ui.permissions")), match);
+  const presetsHead = el("div", "rf-presets-head");
+  const clear = el("button", "rf-clear", t("ui.clear-all-permissions"));
+  clear.type = "button";
+  presetsHead.append(el("div", "setting-sub", t("ui.role-presets-sub")), clear);
+  const presets = el("div", "rf-presets");
+  const presetKeys = PERMISSION_PRESETS.map(preset => permissionPresetKey(preset, toggleGroup));
+  presets.append(...presetKeys.map(entry => entry.key));
+  const cats = el("div", "rf-cats");
+  const categories = PERMISSION_CATEGORIES.map(category => permissionCategory(category, category.names.map(switchFor), toggleGroup));
+  cats.append(...categories.map(entry => entry.section));
+  const admin = permissionSwitchRow("administrator", labels.get("administrator"), held.has("administrator"), "rf-admin");
+  admin.row.querySelector(".perm-text").appendChild(el("span", "setting-sub", t("ui.everything-above-and-nothing-can-be")));
+  admin.input.onchange = () => paint();
+  clear.onclick = () => {
+    admin.input.checked = false;
+    setOn(new Set());
+  };
+  node.append(head, presetsHead, presets, cats, admin.row);
+
+  function paint() {
+    const on = onNames();
+    for (const { preset, key, mark } of presetKeys) {
+      const state = groupState(on, preset.names);
+      key.classList.toggle("on", state === "on");
+      key.classList.toggle("some", state === "some");
+      key.setAttribute("aria-pressed", state === "on" ? "true" : state === "some" ? "mixed" : "false");
+      mark.textContent = state === "on" ? t("ui.preset-on") : state === "some" ? t("ui.preset-some") : "";
+    }
+    for (const { category, count, all } of categories) {
+      const state = groupState(on, category.names);
+      count.textContent = t("ui.perm-count", { on: heldCount(on, category.names), total: category.names.length });
+      all.checked = state === "on";
+      all.indeterminate = state === "some";
+    }
+    const isAdmin = admin.input.checked;
+    node.classList.toggle("admin-on", isAdmin);
+    const matched = matchedPresets(on).map(preset => preset.title);
+    const name = isAdmin ? labels.get("administrator") : matched.length ? matched.join(" + ") : t("ui.perm-custom");
+    match.textContent = t("ui.perm-matches", { name });
+  }
+  paint();
+
+  const switches = () => [...inputs].map(([name, input]) => [name, input.checked]).concat([["administrator", admin.input.checked]]);
+  return { node, switches };
+}
 
 function roleForm(server, role, onClose) {
   const creating = !role;
@@ -17420,33 +17538,8 @@ function roleForm(server, role, onClose) {
   body.appendChild(swatches);
 
 
-  const labels = new Map(PERMISSION_LABELS);
-  const held = new Set(role ? role.permissions : []);
-  const permInputs = [];
-  const permRow = (value, cls) => {
-    const wrap = el("label", cls);
-    const input = el("input");
-    input.type = "checkbox";
-    input.value = value;
-    input.checked = switchOn(held, value);
-    permInputs.push(input);
-    const text = el("span", "perm-text");
-    text.appendChild(el("span", "perm-name", labels.get(value)));
-    const hint = permissionHint(value);
-    if (hint && cls !== "rf-admin") text.appendChild(el("span", "perm-hint", hint));
-    wrap.append(input, text);
-    return wrap;
-  };
-  body.appendChild(el("div", "setting-title role-perms-title", t("ui.permissions")));
-  for (const [title, values] of PERMISSION_GROUPS) {
-    body.appendChild(el("div", "rf-group", title));
-    const grid = el("div", "perm-grid");
-    for (const value of values) grid.appendChild(permRow(value));
-    body.appendChild(grid);
-  }
-  const admin = permRow("administrator", "rf-admin");
-  admin.appendChild(el("span", "setting-sub", t("ui.everything-above-and-nothing-can-be")));
-  body.appendChild(admin);
+  const perms = rolePermissionEditor(role);
+  body.appendChild(perms.node);
 
   const pick = el("label", "role-self");
   const check = el("input");
@@ -17482,7 +17575,7 @@ function roleForm(server, role, onClose) {
       name.focus();
       return;
     }
-    const permissions = namesToSave(permInputs.map(input => [input.value, input.checked]));
+    const permissions = namesToSave(perms.switches());
     try {
       let roleId = role && role.id;
       if (creating) {
