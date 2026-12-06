@@ -97,7 +97,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.layout == 'true'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       UI_BROWSER_CHANNEL: msedge
     defaults:
@@ -113,7 +113,7 @@ jobs:
         run: node --test flag-emoji.test.mjs tall-layout.test.mjs paste-waits.test.mjs
       - name: Feature journeys in Edge
         if: github.event_name != 'pull_request'
-        run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --out "$RUNNER_TEMP/reach-edge"
+        run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --workers 4 --out "$RUNNER_TEMP/reach-edge"
       - name: Keep the journey report
         if: always() && github.event_name != 'pull_request'
         uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5

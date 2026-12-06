@@ -8,10 +8,11 @@ import { FEATURES, STARTS, featurePrsSince, runsOn, uncovered } from "./features
 import { LAYOUTS, openOn, pickLayouts } from "./layouts.mjs";
 import { settle } from "./settle.mjs";
 import { plexAccount } from "./plex.mjs";
+import { runAtOnce, workerCount } from "./at-once.mjs";
 import { mockNames, reachFeature, signInAccount, walk, watchAlerts } from "./reach.mjs";
 
 function options(argv) {
-  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, fresh: false, help: false };
+  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, fresh: false, workers: 1, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") opts.help = true;
@@ -29,6 +30,7 @@ function options(argv) {
     else if (arg === "--shared-voice") opts.sharedVoice = argv[++i];
     else if (arg === "--server") opts.server = argv[++i];
     else if (arg === "--fresh") opts.fresh = true;
+    else if (arg === "--workers") opts.workers = workerCount(argv[++i]);
     else throw new Error(`unknown option ${arg}`);
   }
   return opts;
@@ -122,7 +124,7 @@ ${staging.length ? `<section><h2>Run only against staging with a partner</h2><p>
 async function run() {
   const opts = options(process.argv.slice(2));
   if (opts.help) {
-    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL] [--fresh, with BENCH_SIGNIN_EMAIL and BENCH_SIGNIN_PASSWORD for the --profile account]");
+    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--workers N, browser build only] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL] [--fresh, with BENCH_SIGNIN_EMAIL and BENCH_SIGNIN_PASSWORD for the --profile account]");
     return 0;
   }
   const out = resolve(opts.out);
@@ -131,54 +133,55 @@ async function run() {
   const features = FEATURES.filter(feature => !wanted || wanted.includes(feature.id));
   const missing = opts.since ? uncovered(featurePrsSince(opts.since)) : [];
   if (opts.url && (!opts.profile || !opts.friend)) throw new Error("a real web client needs --profile (a signed-in browser profile folder) and --friend");
+  if (opts.url && opts.workers > 1) throw new Error("--workers is for the browser build only; the real web client runs one check at a time on one account");
+  const have = haves(opts);
+  const checks = pickLayouts(opts.layout).flatMap(([layoutName, layout]) => features.filter(feature => runsOn(feature, layoutName, layout, have)).map(feature => ({ layoutName, layout, feature })));
   const ui = opts.url ? null : await serveUi();
   const browser = opts.url ? null : await launchBrowser({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
   const real = { server: opts.server || `Reach ${stamp}`, made: Boolean(opts.server) };
-  const rows = [];
-  const have = haves(opts);
   const partners = await openPartners(opts);
-  try {
-    for (const [layoutName, layout] of pickLayouts(opts.layout)) {
-      for (const feature of features.filter(feature => runsOn(feature, layoutName, layout, have))) {
-        let page = null;
-        let result;
-        try {
-          page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
-          if (!opts.url) await watchAlerts(page);
-          const serverName = opts.url && feature.ownServer ? `${real.server}-${(real.own = (real.own || 0) + 1)}` : real.server;
-          const names = opts.url ? { ...(await mockNames(page, serverName)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
-          for (const partner of Object.values(partners)) {
-            if (partner.fresh) continue;
-            if (!partner.page) partner.page = await partner.open();
-            else await openApp(partner.page, opts.url, partner.layout);
-          }
-          const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
-          let shown = feature;
-          if (opts.url && feature.start === "new-server" && real.made && !feature.ownServer) {
-            const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer, partners });
-            shown = back.ok ? { ...feature, start: null } : feature;
-          }
-          result = await reachFeature(page, layout, shown, names, { answer, partners });
-          if (opts.url && feature.start === "new-server" && result.ok && !feature.ownServer) real.made = true;
-        } catch (error) {
-          result = { ok: false, index: 0, step: "running the check", kind: "crashed", during: String(error && error.message || error).split("\n")[0], onScreen: [], shot: page ? await page.screenshot().catch(() => Buffer.alloc(0)) : Buffer.alloc(0) };
-        }
-        const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [], ...(page && page.uxOpening ? { opening: page.uxOpening } : {}) };
-        row.picture = `${layoutName}__${feature.id}.png`;
-        writeFileSync(join(out, row.picture), result.shot);
-        delete row.shot;
-        rows.push(row);
-        console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
-        for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);
-        if (row.opening && row.opening.longestStallMs >= 5000) console.log(`       slow-open: the page stopped answering for up to ${Math.round(row.opening.longestStallMs / 1000)} s while it opened, and settled after ${Math.round(row.opening.settledMs / 1000)} s`);
-        if (page) await page.context().close().catch(() => {});
-        if (partners.fresh && partners.fresh.page) {
-          await partners.fresh.page.context().close().catch(() => {});
-          partners.fresh.page = null;
-        }
+  const checkOne = async ({ layoutName, layout, feature }) => {
+    let page = null;
+    let result;
+    try {
+      page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
+      if (!opts.url) await watchAlerts(page);
+      const serverName = opts.url && feature.ownServer ? `${real.server}-${(real.own = (real.own || 0) + 1)}` : real.server;
+      const names = opts.url ? { ...(await mockNames(page, serverName)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
+      for (const partner of Object.values(partners)) {
+        if (partner.fresh) continue;
+        if (!partner.page) partner.page = await partner.open();
+        else await openApp(partner.page, opts.url, partner.layout);
       }
+      const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
+      let shown = feature;
+      if (opts.url && feature.start === "new-server" && real.made && !feature.ownServer) {
+        const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer, partners });
+        shown = back.ok ? { ...feature, start: null } : feature;
+      }
+      result = await reachFeature(page, layout, shown, names, { answer, partners });
+      if (opts.url && feature.start === "new-server" && result.ok && !feature.ownServer) real.made = true;
+    } catch (error) {
+      result = { ok: false, index: 0, step: "running the check", kind: "crashed", during: String(error && error.message || error).split("\n")[0], onScreen: [], shot: page ? await page.screenshot().catch(() => Buffer.alloc(0)) : Buffer.alloc(0) };
     }
+    const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [], ...(page && page.uxOpening ? { opening: page.uxOpening } : {}) };
+    row.picture = `${layoutName}__${feature.id}.png`;
+    writeFileSync(join(out, row.picture), result.shot);
+    delete row.shot;
+    console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
+    for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);
+    if (row.opening && row.opening.longestStallMs >= 5000) console.log(`       slow-open: the page stopped answering for up to ${Math.round(row.opening.longestStallMs / 1000)} s while it opened, and settled after ${Math.round(row.opening.settledMs / 1000)} s`);
+    if (page) await page.context().close().catch(() => {});
+    if (partners.fresh && partners.fresh.page) {
+      await partners.fresh.page.context().close().catch(() => {});
+      partners.fresh.page = null;
+    }
+    return row;
+  };
+  let rows;
+  try {
+    rows = await runAtOnce(checks, opts.workers, checkOne);
   } finally {
     for (const partner of Object.values(partners)) if (partner.page) await partner.page.context().close().catch(() => {});
     if (browser) await browser.close();
