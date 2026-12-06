@@ -22,6 +22,8 @@ enum PlexLook {
         }
     }
 
+    static let dim = Color(red: 12 / 255, green: 15 / 255, blue: 36 / 255).opacity(0.38)
+
     static func ends(after ms: UInt64) -> String {
         Date().addingTimeInterval(Double(ms) / 1000).formatted(date: .omitted, time: .shortened)
     }
@@ -141,15 +143,9 @@ struct PlexArtFrame<Art: View>: View {
         art()
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay { if watched { PlexLook.dim.clipShape(RoundedRectangle(cornerRadius: 16)) } }
             .overlay(alignment: .topTrailing) {
-                if watched {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .heavy))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Color(red: 10 / 255, green: 12 / 255, blue: 30 / 255).opacity(0.72), in: Circle())
-                        .padding(10)
-                }
+                if watched { PlexWatchedBadge(size: 40).padding(12) }
             }
             .overlay(alignment: .bottom) {
                 if let progress {
@@ -177,6 +173,20 @@ struct PlexArtFrame<Art: View>: View {
             .overlay { if focused { RoundedRectangle(cornerRadius: 16).stroke(Color.white, lineWidth: 4) } }
             .scaleEffect(focused ? 1.06 : 1)
             .shadow(color: .black.opacity(focused ? 0.5 : 0.25), radius: focused ? 24 : 10, y: focused ? 16 : 6)
+    }
+}
+
+struct PlexWatchedBadge: View {
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: size * 0.45, weight: .heavy))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(PlexLook.key, in: Circle())
+            .overlay { Circle().stroke(Color.white, lineWidth: max(2, size * 0.08)) }
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
     }
 }
 
@@ -257,13 +267,13 @@ struct PlexCard: View {
 
     private var seen: Bool {
         if item.watched { return true }
-        if let episodes = item.episodes, episodes > 0, item.kind != "playlist" { return (item.watched_episodes ?? 0) >= episodes }
+        if let episodes = item.episodes, episodes > 0, let done = item.watched_episodes { return done >= episodes }
         return false
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PlexArtFrame(size: size, progress: item.leftMs == nil ? nil : item.progress, watched: seen && !item.isGroup, count: item.count.map { String($0) }) {
+            PlexArtFrame(size: size, progress: item.leftMs == nil ? nil : item.progress, watched: seen, count: item.count.map { String($0) }) {
                 if item.isGroup {
                     PlexGroupArt(library: library, key: "item \(item.key)", art: picture) { await library.mosaic(of: item) }
                 } else {
@@ -279,6 +289,12 @@ struct PlexCard: View {
     }
 
     private var meta: String {
+        let words = plainMeta
+        guard seen, item.leftMs == nil else { return words }
+        return words.isEmpty ? "Watched" : "Watched · \(words)"
+    }
+
+    private var plainMeta: String {
         if flat, item.isEpisode {
             var parts: [String] = []
             if let season = item.season, let index = item.index { parts.append("S\(season) E\(index)") }

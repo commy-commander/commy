@@ -126,14 +126,25 @@ struct PlexPageView: View {
         if item.isShow || item.isGroup {
             if let episodes = item.episodes, episodes > 0, item.kind != "collection" {
                 let watched = min(item.watched_episodes ?? 0, episodes)
-                ring(Double(watched) / Double(episodes), "\(watched) of \(episodes) watched")
+                if watched >= episodes {
+                    done("\(watched) of \(episodes) watched")
+                } else {
+                    ring(Double(watched) / Double(episodes), "\(watched) of \(episodes) watched")
+                }
             }
         } else if let left = item.leftMs, let duration = item.duration_ms, duration > 0 {
             ring(Double(duration - left) / Double(duration), "\(PlexItem.runtime(left) ?? "1 min") left · ends \(PlexLook.ends(after: left))")
         } else if item.watched {
-            ring(1, "Watched")
-        } else if let duration = item.duration_ms, duration > 0 {
-            ring(0, "Ends \(PlexLook.ends(after: duration)) if you start now")
+            done("Watched")
+        } else if shelf.details != nil {
+            ring(0, "Not watched yet")
+        }
+    }
+
+    private func done(_ words: String) -> some View {
+        HStack(spacing: 12) {
+            PlexWatchedBadge(size: 30)
+            Text(words).font(PlexLook.body(24, .semibold)).foregroundStyle(PlexLook.text)
         }
     }
 

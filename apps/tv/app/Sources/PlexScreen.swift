@@ -439,11 +439,9 @@ struct PlexEpisodeRow: View {
                         .padding(10)
                     }
                 }
+                .overlay { if item.watched { PlexLook.dim.clipShape(RoundedRectangle(cornerRadius: 14)) } }
                 .overlay(alignment: .topTrailing) {
-                    if item.watched {
-                        Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
-                            .frame(width: 32, height: 32).background(Color.black.opacity(0.6), in: Circle()).padding(8)
-                    }
+                    if item.watched { PlexWatchedBadge(size: 34).padding(10) }
                 }
             VStack(alignment: .leading, spacing: 8) {
                 if next {
@@ -456,17 +454,23 @@ struct PlexEpisodeRow: View {
                 }
             }
             Spacer(minLength: 0)
+            Group {
+                if item.watched {
+                    Text("\u{2713} Watched").foregroundStyle(PlexLook.lit)
+                } else if let length = PlexItem.runtime(item.duration_ms) {
+                    Text(length).foregroundStyle(PlexLook.muted)
+                }
+            }
+            .font(PlexLook.body(22, .semibold))
+            .padding(.trailing, 20)
         }
     }
 
     private var words: String {
         var parts: [String] = []
-        if let length = PlexItem.runtime(item.duration_ms) { parts.append(length) }
         if let aired = item.aired { parts.append(aired) }
         if let left = item.leftMs, item.resumeAt != nil {
             parts.append("\(PlexItem.runtime(left) ?? "1 min") left")
-        } else if item.watched {
-            parts.append("Watched")
         }
         return parts.joined(separator: " · ")
     }
