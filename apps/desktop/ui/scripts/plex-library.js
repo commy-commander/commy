@@ -567,9 +567,10 @@ function plexShowKeys(show, details) {
   const nextKey = plexNextEpisodeKey(details, show.list);
   const next = (details && details.next && details.next.key === nextKey ? details.next : null) || show.list.find(item => item.key === nextKey) || null;
   const queueing = Boolean(activityUi.queueing);
-  if (next) {
-    const word = queueing ? t("ui.add-to-up-next") : next.season != null && next.index != null ? t("ui.plex-play-episode-together", { season: next.season, number: next.index }) : t("ui.plex-play-together");
-    keys.appendChild(plexKey(word, () => startPlexTitle(next.key, next.title, queueing ? 0 : plexResumeMs(next)), { primary: true, icon: queueing ? "plus" : "play" }));
+  const target = show.list.find(item => item.kind === "episode" && plexPicked(item)) || next;
+  if (target) {
+    const word = queueing ? t("ui.add-to-up-next") : target.season != null && target.index != null ? t("ui.plex-play-episode-together", { season: target.season, number: target.index }) : t("ui.plex-play-together");
+    keys.appendChild(plexKey(word, () => startPlexTitle(target.key, target.title, queueing ? 0 : plexResumeMs(target)), { primary: true, icon: queueing ? "plus" : "play" }));
   }
   if (!queueing && mayQueuePlex(activityUi.run) && show.list.length) keys.appendChild(plexKey(t("ui.plex-add-season"), () => queuePlexTitles(show.list), { icon: "plus" }));
   keys.appendChild(plexKey("", () => {

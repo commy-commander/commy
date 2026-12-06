@@ -98,7 +98,6 @@ test("the phone filter sheet covers the dialog keys and shows its results key", 
   await withBrowser(async (browser, url) => {
     const page = await openPlexBrowser(browser, url, LAYOUTS.iphone);
     await run(page, async () => { await browsePlex({ at: "library", key: "1" }); });
-    assert.equal(await page.locator("#activity-plex-tools").isVisible(), false);
     await page.locator("#activity-plex-refine .plex-filter-key").click();
     await settle(page, 400);
     const sheet = await page.evaluate(() => {

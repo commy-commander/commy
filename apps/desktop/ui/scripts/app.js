@@ -295,7 +295,8 @@ function mockPlexFiltered(items, filters) {
     if (wanted.decade && Math.floor((item.year || 0) / 10) * 10 !== Number(wanted.decade)) return false;
     if (wanted.content_rating && item.content_rating !== wanted.content_rating) return false;
     if (wanted.resolution && item.resolution !== wanted.resolution) return false;
-    if (wanted.status && wanted.status !== "all" && mockPlexStatus(item) !== wanted.status) return false;
+    if (wanted.status === "unwatched" && item.watched) return false;
+    if ((wanted.status === "in_progress" || wanted.status === "watched") && mockPlexStatus(item) !== wanted.status) return false;
     return true;
   });
 }

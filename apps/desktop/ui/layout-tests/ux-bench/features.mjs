@@ -47,7 +47,7 @@ const RENAME_BACK = [{ on: "friend", tap: "Display Name" }, { on: "friend", pres
 
 const PLEX_ROOM = room => [{ tap: "Create Channel" }, { tap: "Activity" }, { tap: "Watch together" }, { tap: "Plex" }, { tap: "Channel Name" }, { type: room }, { tap: "Create Channel" }, { tap: room }];
 const PLEX_SIGN_IN = [{ tap: "Sign in with Plex", optional: true }, { plexSignIn: true, optional: true }, { see: "Search movies and shows", within: 60000 }];
-const PLEX_SHOW = [...PLEX_SIGN_IN, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Start watching" }];
+const PLEX_SHOW = [...PLEX_SIGN_IN, { tap: "Search movies and shows" }, { type: "harbor" }, { wait: 1500 }, { tap: "Harbor Lights" }, { see: "Season 1" }, { tap: "Season 2" }, { see: "2. Dry Dock" }, { tap: "2. Dry Dock" }, { see: "Play S2 E2 together" }];
 const PLEX_ROWS = (search, show, unwatched = true) => [...PLEX_SIGN_IN, { see: "See all", within: 30000 }, { tap: "See all" }, { tap: "Home" }, { see: "See all", within: 30000 }, { tap: "Search movies and shows" }, { type: search }, { tap: "Shows", within: 15000 }, { choose: "Title" }, ...(unwatched ? [{ tap: "Unwatched" }] : []), { tap: show, within: 15000 }, { see: "Season 1", within: 15000 }];
 const STICKER = "#emoji-pop-sticker-grid .catalog-sticker:not([disabled])";
 const AFK_ROOM = "AFK room: join and you're muted and deafened";

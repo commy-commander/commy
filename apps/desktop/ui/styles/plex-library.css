@@ -156,4 +156,3 @@ html:not([data-fit="slim"]) .activity-plex-filters:has(> .plex-refine:not(.hidde
 html:not([data-fit="slim"]) .activity-plex-filters > .plex-refine:not(.hidden) { display: contents; }
 html:not([data-fit="slim"]) .activity-plex-filters > .plex-refine:not(.hidden)::after { content: ""; flex-basis: 100%; order: 1; }
 html:not([data-fit="slim"]) .activity-plex-filters > .plex-refine:not(.hidden) > :is(.plex-seg, .plex-count) { order: 2; }
-html[data-fit="slim"] .activity-plex-filters:has(> .plex-refine:not(.hidden)) .activity-plex-tools { display: none; }
