@@ -1684,6 +1684,15 @@
       </div>
     </div>
 
+    <div class="modal hidden" id="modal-ask-to-join">
+      <h2 data-i18n="ui.turn-on-ask-to-join">Turn on Ask to join?</h2>
+      <p data-i18n="ui.ask-to-join-changes-the-key">This changes the server's key, so invite links made before now stop opening its message history.</p>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="ask-to-join-cancel" data-i18n="signin.cancel">Cancel</button>
+        <button class="btn-primary" id="ask-to-join-go" data-i18n="ui.turn-on">Turn On</button>
+      </div>
+    </div>
+
     <div class="modal hidden" id="modal-clear-all">
       <h2 data-i18n="ui.clear-all-data-on-this-computer">Clear all data on this computer?</h2>
       <ul class="modal-list">
@@ -3981,16 +3990,17 @@
         </section>
         <section class="settings-page" data-page="joins">
           <h1 data-i18n="ui.join-requests">Join Requests</h1>
-          <div class="setting-sub expr-intro" data-i18n="ui.with-ask-to-join-on-new-people-wait">With Ask to join on, new people wait outside until a moderator lets them in. Until then they can't see channels, messages or who is here.</div>
           <label class="settings-card setting-row" id="join-approval-row">
             <div>
               <div class="setting-title" data-i18n="ui.ask-to-join">Ask to join</div>
-              <div class="setting-sub" data-i18n="ui.people-with-an-invite-send-a-request">People with an invite send a request instead of coming straight in. Anyone who can kick members can answer. Turning it on also changes the server's key, so older invite links stop opening its history.</div>
+              <div class="setting-sub" data-i18n="ui.ask-to-join-who-answers">New people wait outside, seeing nothing, until someone who can kick members lets them in.</div>
             </div>
             <input type="checkbox" id="join-approval-toggle" class="switch" />
           </label>
-          <h2 class="settings-subhead" id="join-requests-count" data-i18n="ui.waiting">Waiting</h2>
-          <div id="join-request-list" class="report-list"></div>
+          <div id="join-requests-waiting">
+            <h2 class="settings-subhead" id="join-requests-count" data-i18n="ui.waiting">Waiting</h2>
+            <div id="join-request-list" class="report-list"></div>
+          </div>
         </section>
         <section class="settings-page" data-page="message-privacy" data-search="daily keys encryption encrypted history read back lost stolen device">
           <h1 data-i18n="ui.message-privacy">Message Privacy</h1>

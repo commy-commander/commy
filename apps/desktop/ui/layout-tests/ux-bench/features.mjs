@@ -77,7 +77,7 @@ const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type
 const ALL_BOT_ASKS = STORE_EVERY_BOT.flatMap(([bot, command, replies]) => BOT_ASKS(bot, command, replies));
 const SPOTIFY_ON = [{ tap: "Spotify" }, { see: "Turn it on for a server" }, { choose: "{server}" }, { tap: "Turn on" }, { see: "Spotify is on in {server}.", within: 20000 }, { tap: "Close" }];
 const SPOTIFY_TAB = [{ tap: "Listen together" }, { tap: "Spotify" }, { see: "Spotify link" }, { see: "Your Jam link (optional)" }];
-const ASK_TO_JOIN_ON = [{ tap: "Join Requests" }, { tap: "Ask to join" }, { wait: 1500 }];
+const ASK_TO_JOIN_ON = [{ tap: "Join Requests" }, { tap: "Ask to join" }, { tap: "Turn On" }, { wait: 1500 }];
 const ASK_BOT = "Telemetry";
 const ASK_BOT_ADD = [{ tap: ASK_BOT }, { choose: "{server}", from: "Server" }, { see: `This server has Ask to join on. Adding ${ASK_BOT} lets it in.` }, { tap: "Add to server" }, { see: `${ASK_BOT} joined {server}`, within: 180000 }, { tap: "Go to server" }];
 const AWAY_BOT = "Moonrock";

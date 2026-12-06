@@ -4239,11 +4239,11 @@ function renderJoinRequestSettings(server) {
   const requests = server.can_answer_joins ? server.join_requests || [] : [];
   $("tab-joins").textContent = joinRequestsLabel(requests.length);
   $("join-requests-count").textContent = requests.length ? t("ui.waiting-2", { count: requests.length }) : t("ui.waiting");
+  $("join-requests-waiting").classList.toggle("hidden", !server.join_approval && !requests.length);
   const list = $("join-request-list");
   list.replaceChildren();
   if (!requests.length) {
-    const empty = server.join_approval ? t("ui.nobody-is-waiting-right-now") : t("ui.turn-on-ask-to-join-to-meet-new-people");
-    list.appendChild(el("div", "manage-empty", empty));
+    list.appendChild(el("div", "manage-empty", t("ui.nobody-is-waiting-right-now")));
     return;
   }
   for (const request of requests) {
@@ -4265,6 +4265,20 @@ function renderJoinRequestSettings(server) {
     card.appendChild(actions);
     list.appendChild(card);
   }
+}
+
+async function setJoinApproval(enabled) {
+  const server = state.currentServer;
+  if (!server) return;
+  const toggle = $("join-approval-toggle");
+  toggle.checked = enabled;
+  try {
+    await invoke("set_join_approval", { serverId: server.id, enabled });
+    await refreshCurrentServer();
+  } catch (err) {
+    toast(String(err));
+  }
+  if (state.currentServer) renderJoinRequestSettings(state.currentServer);
 }
 
 async function answerJoinRequest(server, request, admit, buttons) {
@@ -29253,18 +29267,20 @@ function wireEvents() {
       toast(String(err));
     }
   });
-  $("join-approval-toggle").addEventListener("change", async e => {
-    const server = state.currentServer;
-    if (!server) return;
-    try {
-      await invoke("set_join_approval", { serverId: server.id, enabled: e.target.checked });
-      await refreshCurrentServer();
-      renderJoinRequestSettings(state.currentServer);
-    } catch (err) {
-      e.target.checked = !e.target.checked;
-      toast(String(err));
+  $("join-approval-toggle").addEventListener("change", e => {
+    if (!state.currentServer) return;
+    if (e.target.checked) {
+      e.target.checked = false;
+      showModal("modal-ask-to-join");
+      return;
     }
+    setJoinApproval(false);
   });
+  $("ask-to-join-cancel").onclick = hideModals;
+  $("ask-to-join-go").onclick = () => {
+    hideModals();
+    setJoinApproval(true);
+  };
   $("server-upload-limit").addEventListener("change", async e => {
     const server = state.currentServer;
     if (!server) return;
