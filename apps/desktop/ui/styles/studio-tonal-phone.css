@@ -127,6 +127,7 @@ html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.pt-sw
   color: var(--text-muted) !important;
   font: 400 15.5px/1 var(--font);
   translate: none;
+  transition: opacity var(--t-hover) var(--ease-out);
 }
 html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]):root .app.pt-switch[data-pane="list"][data-tab="home"]:not(.dm-mode) > .sidebar > .pt-find.key:active { scale: none; opacity: .7; }
 html[data-look="studio"][data-fit="slim"]:root .pt-find .i { width: 19px; height: 19px; color: var(--text-faint); }

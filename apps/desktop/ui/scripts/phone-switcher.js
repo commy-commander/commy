@@ -187,7 +187,7 @@ function wireServerSwitcher() {
   if (!$("app") || !$("server-list") || !$("server-name-header")) return;
   buildServerSwitcher();
   const later = () => requestAnimationFrame(paintSwitcher);
-  new MutationObserver(later).observe($("app"), { attributes: true, attributeFilter: ["class", "data-tab", "data-pane"] });
+  new MutationObserver(paintSwitcher).observe($("app"), { attributes: true, attributeFilter: ["class", "data-tab", "data-pane"] });
   new MutationObserver(later).observe($("server-list"), { childList: true, subtree: true });
   new MutationObserver(later).observe($("server-name"), { childList: true, characterData: true, subtree: true });
   new MutationObserver(later).observe(document.documentElement, { attributes: true, attributeFilter: ["data-fit", "data-look"] });

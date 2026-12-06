@@ -38,6 +38,7 @@ const state = {
   people: new Map(),
   speaking: new Set(),
   dmThreads: [],
+  dmThreadsKnown: false,
   showDmProfile: true,
   historyAnchor: null,
   previousChannel: null,
@@ -26216,6 +26217,7 @@ async function enterDmMode(openFirst = true) {
   if (!openFirst) state.currentDm = null;
   syncGifButton();
   renderServerRail();
+  paintKnownDmThreads();
   await refreshPeople();
   const threads = await renderDmThreads();
   if (!openFirst) {
@@ -26279,6 +26281,16 @@ function buildWelcomeHome() {
 
 async function renderDmThreads() {
   const threads = await invoke("list_dm_threads");
+  state.dmThreadsKnown = true;
+  return paintDmThreads(threads);
+}
+
+function paintKnownDmThreads() {
+  if (state.dmThreadsKnown) paintDmThreads(state.dmThreads);
+  else $("channel-list").replaceChildren();
+}
+
+function paintDmThreads(threads) {
   const list = $("channel-list");
   list.innerHTML = "";
   state.dmThreads = threads;
