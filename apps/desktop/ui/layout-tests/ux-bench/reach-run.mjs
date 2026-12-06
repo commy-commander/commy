@@ -146,7 +146,8 @@ async function run() {
         try {
           page = opts.url ? await openReal(opts, layout) : await openOn(browser, ui.url, layout);
           if (!opts.url) await watchAlerts(page);
-          const names = opts.url ? { ...(await mockNames(page, real.server)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
+          const serverName = opts.url && feature.ownServer ? `${real.server}-${(real.own = (real.own || 0) + 1)}` : real.server;
+          const names = opts.url ? { ...(await mockNames(page, serverName)), friend: opts.friend, shared: opts.shared, sharedVoice: opts.sharedVoice } : await mockNames(page, "Reach Test");
           for (const partner of Object.values(partners)) {
             if (partner.fresh) continue;
             if (!partner.page) partner.page = await partner.open();
@@ -154,12 +155,12 @@ async function run() {
           }
           const answer = partners.friend ? async () => walk(partners.friend.page, partners.friend.layout, [{ tap: "Accept", within: 20000 }], names) : opts.answer ? async () => execSync(opts.answer, { stdio: "inherit" }) : undefined;
           let shown = feature;
-          if (opts.url && feature.start === "new-server" && real.made) {
+          if (opts.url && feature.start === "new-server" && real.made && !feature.ownServer) {
             const back = await walk(page, layout, layout.phone ? STARTS["open-server"].phone : STARTS["open-server"].wide, names, { answer, partners });
             shown = back.ok ? { ...feature, start: null } : feature;
           }
           result = await reachFeature(page, layout, shown, names, { answer, partners });
-          if (opts.url && feature.start === "new-server" && result.ok) real.made = true;
+          if (opts.url && feature.start === "new-server" && result.ok && !feature.ownServer) real.made = true;
         } catch (error) {
           result = { ok: false, index: 0, step: "running the check", kind: "crashed", during: String(error && error.message || error).split("\n")[0], onScreen: [], shot: page ? await page.screenshot().catch(() => Buffer.alloc(0)) : Buffer.alloc(0) };
         }

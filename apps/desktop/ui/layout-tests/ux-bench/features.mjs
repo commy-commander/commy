@@ -69,7 +69,10 @@ const STORE_EVERY_BOT = [
   ["Holo", "/characters", ["You have no characters yet."]],
   ["Orbit FM", "/queue", ["Nothing is playing."]],
 ];
-const STORE_JOIN = bot => [{ tap: bot }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { tap: "Every channel", optional: true }, { tap: "Add to server" }, { see: `${bot} joined {server}`, within: 180000 }, { tap: "Go to server" }, { gone: "Add to server" }];
+const STORE_JOIN = (bot, within = 180000) => [{ tap: bot }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { tap: "Every channel", optional: true }, { tap: "Add to server" }, { see: `${bot} joined {server}`, within }, { tap: "Go to server" }, { gone: "Add to server" }];
+const RIGHT_AWAY = 30000;
+const FAST_ASK_ADD = [{ tap: "Hatch" }, { choose: "{server}", from: "Server" }, { tap: "Add to server" }, { see: "Hatch joined {server}", within: RIGHT_AWAY }, { tap: "Go to server" }];
+const KICK_BOT = [{ tap: "Members" }, { tap: `Actions for ${STORE_BOT}` }, { tap: "Kick..." }, { see: `Kick ${STORE_BOT}` }, { tap: "Kick" }, { see: `Kicked ${STORE_BOT}`, within: 20000 }];
 const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type: command }, { press: "Enter" }, { press: "Enter" }, { see: [...replies, `${bot} heard ${command}`], inside: "#messages", within: 60000 }];
 const ALL_BOT_ASKS = STORE_EVERY_BOT.flatMap(([bot, command, replies]) => BOT_ASKS(bot, command, replies));
 const SPOTIFY_ON = [{ tap: "Spotify" }, { see: "Turn it on for a server" }, { choose: "{server}" }, { tap: "Turn on" }, { see: "Spotify is on in {server}.", within: 20000 }, { tap: "Close" }];
@@ -390,6 +393,24 @@ export const FEATURES = [
     start: "new-server",
     phone: [{ tap: "{server}" }, { tap: "Store" }, ...SPOTIFY_ON, ...PHONE_VOICE, ...SPOTIFY_TAB],
     wide: [{ tap: "Store" }, ...SPOTIFY_ON, ...WIDE_VOICE, ...SPOTIFY_TAB, { press: "Escape" }, { tap: "Store" }, { tap: "Spotify" }, { choose: "{server} (on)" }, { tap: "Turn off" }, { see: "Spotify is off in {server}.", within: 20000 }, { tap: "Close" }],
+  },
+  {
+    id: "store-ask-add-fast",
+    prs: [773],
+    about: "Make a server, turn on Ask to join and add a Store bot a few seconds later: the bot joins right away",
+    start: "new-server",
+    ownServer: true,
+    phone: [...PHONE_SETTINGS, ...ASK_TO_JOIN_ON, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, ...FAST_ASK_ADD],
+    wide: [{ tap: "Server Settings" }, ...ASK_TO_JOIN_ON, { press: "Escape" }, { tap: "Store" }, ...FAST_ASK_ADD],
+  },
+  {
+    id: "store-kick-then-add",
+    prs: [773],
+    about: "Add a Store bot, kick it from Members so the server's key changes, then add another bot: it joins right away",
+    start: "new-server",
+    ownServer: true,
+    phone: [{ tap: "{server}" }, { tap: "Store" }, ...STORE_JOIN(STORE_BOT), ...PHONE_SETTINGS, ...KICK_BOT, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, ...STORE_JOIN("Hatch", RIGHT_AWAY)],
+    wide: [{ tap: "Store" }, ...STORE_JOIN(STORE_BOT), { tap: "Server Settings" }, ...KICK_BOT, { press: "Escape" }, { tap: "Store" }, ...STORE_JOIN("Hatch", RIGHT_AWAY)],
   },
   {
     id: "store-ask-to-join",
