@@ -5,6 +5,7 @@ import { serveUi } from "./serve.mjs";
 
 async function openBusiestChannel(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.clock.install();
   await page.goto(`${url}/index.html`);
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 1 && document.getElementById("startup").classList.contains("hidden"));
   await page.evaluate(async () => {
@@ -16,19 +17,26 @@ async function openBusiestChannel(browser, url) {
       .sort((a, b) => b.count - a.count)[0];
     await selectServer(busiest.server);
     await selectChannel(state.currentServer.channels.find(channel => channel.id === busiest.channel));
-    const box = document.getElementById("messages");
-    box.scrollTop = box.scrollHeight;
-    noteChatScroll();
     window.sendWaitingMessage = async text => {
       const channel = state.currentChannel;
       const sent = await invoke("send_message", { serverId: state.currentServer.id, channelId: channel.id, content: text, replyTo: null, previewUrl: null });
       const stored = mock.messages[channel.id].find(message => message.id === sent.id);
       stored.pending = true;
-      renderChannelLog(await fetchChannelMessages(channel));
+      const messages = await fetchChannelMessages(channel);
+      const box = document.getElementById("messages");
+      box.scrollTop = box.scrollHeight;
+      noteChatScroll();
+      renderChannelLog(messages);
       return stored;
     };
   });
+  await holdClock(page);
   return page;
+}
+
+async function holdClock(page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 1000);
 }
 
 test("a sent message settling in place leaves the rest of the chat untouched", async () => {
@@ -37,8 +45,6 @@ test("a sent message settling in place leaves the rest of the chat untouched", a
   try {
     const page = await openBusiestChannel(browser, ui.url);
     const result = await page.evaluate(async () => {
-      const frozenNow = performance.now();
-      performance.now = () => frozenNow;
       const stored = await sendWaitingMessage("On its way");
       const box = document.getElementById("messages");
       const kept = box.querySelector(":scope > .msg");
@@ -74,7 +80,7 @@ test("a redraw while a message lands carries the slide on instead of starting it
     const result = await page.evaluate(async () => {
       await sendWaitingMessage("Landing now");
       const box = document.getElementById("messages");
-      nudge.since = performance.now() - 150;
+      nudge.since -= 150;
       const before = box.scrollTop;
       renderMessages(state.renderedMessages);
       const slid = box.querySelector(":scope > .msg:not(.land)");
