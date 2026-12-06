@@ -15,7 +15,7 @@ struct ServerScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .focusSection()
         }
-        .background(Tone.night.ignoresSafeArea())
+        .background(HomeSky().ignoresSafeArea())
         .overlay {
             if model.openServer?.id != row.id { ProgressView() }
         }
@@ -107,7 +107,11 @@ struct ChannelLabel: View {
     private func icon(_ run: WatchRun?) -> String {
         if !channel.isVoice { return "number" }
         if let run { return run.listen ? "headphones" : "play.fill" }
-        return "speaker.wave.2"
+        switch channel.activity_channel?["kind"]?.text {
+        case "listen": return "headphones"
+        case .some: return "film"
+        case nil: return "speaker.wave.2"
+        }
     }
 
     private func count(_ run: WatchRun?) -> String {
@@ -380,7 +384,7 @@ struct RoomScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Tone.night.ignoresSafeArea())
+        .background(HomeSky().ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $plex) {
             PlexScreen(library: model.plex, theater: theater)
@@ -406,7 +410,7 @@ struct RoomMain: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(server.name).font(.system(size: 28)).foregroundStyle(Tone.muted)
             HStack(spacing: 20) {
-                Image(systemName: "speaker.wave.2.fill").font(.system(size: 44)).foregroundStyle(Tone.accentLit)
+                Image(systemName: channel.activity_channel == nil ? "speaker.wave.2.fill" : (channel.activity_channel?["kind"]?.text == "listen" ? "headphones" : "film")).font(.system(size: 44)).foregroundStyle(Tone.accentLit)
                 NameText(name: channel.name, emojis: server.emojis ?? [], side: 66).font(.system(size: 60, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
             }
             let streams = server.screens(in: channel) + server.cameras(in: channel)

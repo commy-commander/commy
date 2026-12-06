@@ -140,12 +140,11 @@ struct NameText: View {
 
     var body: some View {
         let parts = parts
-        Group {
-            if let parts, let picture = expressions.inline(parts.ref, side: side) {
-                Text(Image(uiImage: picture)).baselineOffset(-side * 0.2) + Text(" " + parts.rest)
-            } else {
-                Text(parts?.rest ?? name)
+        HStack(spacing: side * 0.25) {
+            if let parts, let picture = expressions.pictures[parts.ref] {
+                FittedPicture(picture: picture).frame(width: side, height: side)
             }
+            Text(parts?.rest ?? name)
         }
         .task(id: parts?.ref) {
             if let parts { expressions.want(parts.ref) }

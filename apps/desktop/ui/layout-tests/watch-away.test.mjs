@@ -112,3 +112,66 @@ test("the starter's phone answers its own TV's join with where the movie is, so 
     assert.deepEqual(page.uiErrors, []);
   });
 });
+
+test("a phone that did not start the movie still answers its own TV's join, so the TV comes back as the screen in the right place", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWithTheTvAsScreen(browser, url, LAYOUTS.iphone);
+    const answers = await page.evaluate(async () => {
+      const run = activityUi.run;
+      run.starter = "someone-else";
+      run.playback = { playing: true, position: 300, at: Date.now() };
+      mock.inputsSent = [];
+      onActivityInput({ server: state.voiceServer.id, channel: state.voiceChannelId, seq: Date.now() + 5000, by: activityMe(), input: "join" });
+      onActivityInput({ server: state.voiceServer.id, channel: state.voiceChannelId, seq: Date.now() + 6000, by: "someone-new", input: "join" });
+      await new Promise(done => setTimeout(done, 50));
+      return mock.inputsSent.map(args => (typeof args.input === "string" ? args.input : Object.keys(args.input)[0]));
+    });
+    assert.deepEqual(answers, ["sync"], "only its own TV gets an answer; the starter answers everyone else");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("a phone that joins while its TV already plays asks where the movie is and does not answer anyone with an old place", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWithTheTvAsScreen(browser, url, LAYOUTS.iphone);
+    const seen = await page.evaluate(async () => {
+      const run = activityUi.run;
+      activityUi.knows = null;
+      watchUi.askedWhere = null;
+      mock.inputsSent = [];
+      paintWatchAway();
+      const asked = mock.inputsSent.map(args => args.input);
+      mock.inputsSent = [];
+      onActivityInput({ server: state.voiceServer.id, channel: state.voiceChannelId, seq: Date.now() + 5000, by: activityMe(), input: "join" });
+      const quiet = mock.inputsSent.length;
+      onActivityInput({ server: state.voiceServer.id, channel: state.voiceChannelId, seq: Date.now() + 6000, by: activityMe(), input: syncInput({ ...run, playback: { playing: true, position: 420, at: Date.now() } }, Date.now()) });
+      await new Promise(done => setTimeout(done, 50));
+      return { asked, quiet, playing: activityUi.run.playback.playing, label: document.getElementById("watch-away-play").getAttribute("aria-label"), knows: activityUi.knows === run.id };
+    });
+    assert.deepEqual(seen.asked, ["join"], "the phone asks the room where the movie is");
+    assert.equal(seen.quiet, 0, "until it knows, it does not answer with an old place");
+    assert.equal(seen.playing, true);
+    assert.equal(seen.label, "Pause for everyone");
+    assert.equal(seen.knows, true);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("while the TV is the screen the phone never stalls or holds the room, even when its empty player still remembers the old video", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openWithTheTvAsScreen(browser, url, LAYOUTS.iphone);
+    const seen = await page.evaluate(async () => {
+      const video = document.getElementById("activity-video");
+      Object.defineProperty(video, "currentSrc", { configurable: true, get: () => "https://media.example/clip.webm" });
+      activityUi.run.playback = { playing: true, position: 900, at: Date.now() };
+      mock.inputsSent = [];
+      activityUi.stall = { at: Date.now() - 5000, from: 0 };
+      holdForBuffering();
+      syncActivityVideo(true);
+      await new Promise(done => setTimeout(done, 1500));
+      return { applies: watchStallApplies(), sent: mock.inputsSent.length, paused: video.paused, playing: activityUi.run.playback.playing };
+    });
+    assert.deepEqual(seen, { applies: false, sent: 0, paused: true, playing: true }, "the phone must not play its empty player or send a hold at 0:00");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

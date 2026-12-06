@@ -51,7 +51,11 @@ async function openPlexWithTheTvAsScreen(browser, url) {
 test("while the TV is the screen, the computer plays the Plex sound silently a second ahead so the TV's sound can be taken out of the mic", async () => {
   await withBrowser(async (browser, url) => {
     const page = await openPlexWithTheTvAsScreen(browser, url);
-    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 10000 });
+    assert.match(await page.evaluate(() => watchReport()), /^tv echo waiting for a tap/m, "no Plex stream is asked for before the phone may play sound");
+    assert.equal(await page.locator("#watch-away-hush").isVisible(), true, "the phone asks for one tap");
+    await page.locator("#watch-away-hush").click();
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
+    assert.equal(await page.locator("#watch-away-hush").isVisible(), false);
     await page.evaluate(() => { mock.inputsSent = []; mock.soundCopies = []; });
     await page.locator("#watch-away-play").click();
     await page.waitForFunction(() => mock.soundCopies.length >= 30, null, { timeout: 15000 });
@@ -75,7 +79,7 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     assert.ok(Math.abs(now.ahead - AHEAD_SECS) < 0.4, `the copy runs about a second ahead of the TV: ${now.ahead.toFixed(2)} s`);
     assert.deepEqual(now.inputs, ["playback"], "only the press of Play went to everyone; the copy sends nothing");
     assert.deepEqual(now.rooms, ["1"], "every piece says the speaker is in the room, not on this device");
-    assert.match(now.report, /^tv echo sent \d+ with sound \d+ from player/m);
+    assert.match(now.report, /^tv echo tries \d+ sent \d+ with sound \d+ from player/m);
 
     await page.locator("#watch-away-here").click();
     await page.evaluate(() => refreshCurrentServer());

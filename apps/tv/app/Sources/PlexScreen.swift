@@ -18,7 +18,7 @@ struct PlexScreen: View {
 
     var body: some View {
         ZStack {
-            Tone.night.ignoresSafeArea()
+            HomeSky().ignoresSafeArea()
             switch library.link {
             case .checking:
                 ProgressView()

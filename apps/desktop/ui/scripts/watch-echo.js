@@ -2,7 +2,10 @@ const WATCH_ECHO_AHEAD_SECS = 1;
 const WATCH_ECHO_DRIFT_SECS = 0.3;
 const WATCH_ECHO_RETRY_MS = 10000;
 const WATCH_ECHO_LEAD_MS = 80;
-const watchEcho = { key: null, load: null, triedAt: 0, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null };
+const WATCH_ECHO_SETTLE_MS = 8000;
+const WATCH_ECHO_TRIES = 3;
+const watchEchoSound = { context: null, ready: null };
+const watchEcho = { tries: 0, triedKey: null, nodes: null, awaySince: 0, key: null, load: null, triedAt: 0, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null };
 
 function watchEchoWanted(run = activityUi.run) {
   return Boolean(run && !inBrowserApp() && state.voiceServer && watchElsewhere(run)
@@ -19,17 +22,60 @@ function watchEchoTarget(playback, now = Date.now()) {
 }
 
 function syncWatchEcho(run = activityUi.run) {
-  if (!watchEchoWanted(run)) return dropWatchEcho();
+  if (!watchEchoWanted(run)) {
+    watchEcho.awaySince = 0;
+    return dropWatchEcho();
+  }
   const key = watchEchoKey(run);
   if (watchEcho.key !== key) {
     dropWatchEcho();
+    if (!watchEcho.awaySince) watchEcho.awaySince = Date.now();
+    if (Date.now() - watchEcho.awaySince < WATCH_ECHO_SETTLE_MS) return;
+    paintWatchEchoHush(run);
+    if (!watchEchoSoundOn()) return;
+    if (watchEcho.triedKey !== key) Object.assign(watchEcho, { triedKey: key, tries: 0 });
+    if (watchEcho.tries >= WATCH_ECHO_TRIES) return;
     if (Date.now() - watchEcho.triedAt < WATCH_ECHO_RETRY_MS) return;
     watchEcho.triedAt = Date.now();
+    watchEcho.tries += 1;
     startWatchEcho(run, key);
     return;
   }
   followWatchEcho(run);
 }
+
+function watchEchoSoundOn() {
+  const context = watchEchoSound.context;
+  return Boolean(context && context.state === "running" && watchEchoSound.ready === true);
+}
+
+function paintWatchEchoHush(run = activityUi.run) {
+  const key = document.getElementById("watch-away-hush");
+  if (key) key.classList.toggle("hidden", !watchEchoWanted(run) || watchEchoSoundOn());
+}
+
+async function wakeWatchEchoSound() {
+  if (!watchEchoWanted()) return;
+  try {
+    if (!watchEchoSound.context || watchEchoSound.context.state === "closed") {
+      watchEchoSound.context = new AudioContext({ sampleRate: WATCH_SOUND_RATE });
+      watchEchoSound.ready = watchEchoSound.context.audioWorklet.addModule(WATCH_SOUND_WORKLET).then(() => (watchEchoSound.ready = true));
+    }
+    const resumed = watchEchoSound.context.resume();
+    await watchEchoSound.ready;
+    await Promise.race([resumed, waitMs(WATCH_SOUND_RESUME_MS)]);
+  } catch (e) {
+    noteWatch("echo-sound", e && e.name);
+  }
+  paintWatchEchoHush();
+  if (watchEchoSoundOn()) syncWatchEcho();
+}
+
+function wireWatchEchoSound() {
+  for (const kind of ["pointerdown", "touchend", "keydown"]) document.addEventListener(kind, wakeWatchEchoSound, { capture: true, passive: true });
+}
+
+wireWatchEchoSound();
 
 function followWatchEcho(run) {
   const video = watchEcho.video;
@@ -49,7 +95,7 @@ async function startWatchEcho(run, key) {
   Object.assign(watchEcho, { key, load, server: plex.library });
   const current = () => watchEcho.load === load;
   try {
-    const stream = await invoke("plex_play", { server: plex.library, item: plex.item, choice: plexChoice({}) });
+    const stream = await invoke("plex_play", { server: plex.library, item: plex.item, choice: { ...plexChoice({}), maxKbps: 720, maxHeight: 360 } });
     if (!current()) return stopPlexSession(plex.library, stream && stream.session);
     watchEcho.session = stream.session || null;
     const video = document.createElement("video");
@@ -95,20 +141,19 @@ async function startWatchEcho(run, key) {
 }
 
 async function tapWatchEcho(video, current) {
-  const context = new AudioContext({ sampleRate: WATCH_SOUND_RATE });
-  watchEcho.context = context;
-  await context.audioWorklet.addModule(WATCH_SOUND_WORKLET);
-  await Promise.race([context.resume(), waitMs(WATCH_SOUND_RESUME_MS)]);
+  const context = watchEchoSound.context;
   if (!current()) return;
-  if (context.state !== "running") return dropWatchEcho();
+  if (!watchEchoSoundOn()) return dropWatchEcho();
+  watchEcho.context = context;
   const source = context.createMediaElementSource(video);
   const tap = new AudioWorkletNode(context, "watch-sound-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
   const silent = context.createGain();
   silent.gain.value = 0;
   tap.port.onmessage = event => sendWatchEcho(event.data, context.sampleRate);
   source.connect(tap).connect(silent).connect(context.destination);
+  watchEcho.nodes = [source, tap, silent];
   watchEcho.anchor = watchAnchor();
-  watchEcho.triedAt = 0;
+  watchEcho.tries = 0;
   noteWatch("echo-on", video.muted ? "stream" : "player");
   if (activityUi.run) followWatchEcho(activityUi.run);
 }
@@ -147,8 +192,8 @@ function sendWatchEcho({ at, samples: tapped }, rate) {
 
 function dropWatchEcho() {
   const had = watchEcho.key !== null;
-  const { video, hls, context, copy, server, session } = watchEcho;
-  Object.assign(watchEcho, { key: null, load: null, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null });
+  const { video, hls, nodes, copy, server, session } = watchEcho;
+  Object.assign(watchEcho, { nodes: null, key: null, load: null, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null });
   if (hls) hls.destroy();
   if (copy) watchStreamClose(copy);
   if (video) {
@@ -157,14 +202,22 @@ function dropWatchEcho() {
     video.load();
     video.remove();
   }
-  if (context) context.close().catch(() => {});
+  for (const node of nodes || []) {
+    try {
+      node.disconnect();
+    } catch {
+      noteWatch("echo-unhook");
+    }
+  }
+  if (nodes) nodes[1].port.onmessage = null;
   if (session) stopPlexSession(server, session);
   if (had) invoke("watch_sound_stop").catch(() => {});
 }
 
 function watchEchoWords() {
-  if (!watchEcho.key) return [];
+  if (!watchEchoWanted()) return [];
   const arrived = watchEcho.arrived;
   const found = arrived && arrived.room ? ` tv ${arrived.foundMs} ms moved ${arrived.movedMs} ms` : "";
-  return [`tv echo sent ${watchEcho.sent} with sound ${watchEcho.loud} from ${watchEcho.heardPlayer ? "player" : watchEcho.copy ? "stream" : "nothing yet"}${found}`];
+  if (!watchEchoSoundOn()) return [`tv echo waiting for a tap, sound ${watchEchoSound.context ? watchEchoSound.context.state : "none"}`];
+  return [`tv echo tries ${watchEcho.tries} sent ${watchEcho.sent} with sound ${watchEcho.loud} from ${watchEcho.heardPlayer ? "player" : watchEcho.copy ? "stream" : "nothing yet"}${found}`];
 }

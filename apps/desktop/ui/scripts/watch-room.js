@@ -1,6 +1,8 @@
 const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null, side: false, sideTab: "chat", heard: null, awayTimer: 0, awayNoted: 0 };
 const WATCH_AWAY_TICK_MS = 1000;
 const WATCH_AWAY_ACTIVE_MS = 60e3;
+const WATCH_AWAY_ASKS = 3;
+const WATCH_AWAY_ASK_MS = 3000;
 
 StudioIcons.paint(document.getElementById("activity-watch"));
 
@@ -29,9 +31,20 @@ function releaseWatchHere() {
   showActivityScreenNote("", false);
 }
 
+function askWhereTheTvIs(run) {
+  if (activityUi.knows === run.id) return;
+  const now = Date.now();
+  const asked = watchUi.askedWhere;
+  if (asked && asked.run === run.id && (asked.times >= WATCH_AWAY_ASKS || now - asked.at < WATCH_AWAY_ASK_MS)) return;
+  watchUi.askedWhere = { run: run.id, at: now, times: asked && asked.run === run.id ? asked.times + 1 : 1 };
+  sendActivityInput("join", false);
+}
+
 function paintWatchAway() {
   const run = activityUi.run;
   if (!watchElsewhere(run)) return stopWatchAway();
+  askWhereTheTvIs(run);
+  paintWatchEchoHush(run);
   const playing = Boolean(run.playback.playing);
   const word = watchPlayWord(playing);
   const key = $("watch-away-play");

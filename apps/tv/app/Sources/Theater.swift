@@ -40,6 +40,7 @@ final class Theater: ObservableObject {
     static let plexReportEvery = 10.0
     static let betweenVideos = 4.0
     static let syncWaits = 6.0
+    static let syncAsks = 3
     static let cantPlay = "Apple TV can't play this kind of file."
 
     @Published var open = false
@@ -60,6 +61,9 @@ final class Theater: ObservableObject {
     private var channel: String?
     private var loaded: String?
     private var loading = 0
+    private var plexTries = 0
+    static let plexRetries = 2
+    static let plexRetryWait = 3.0
     private var ticker: Task<Void, Never>?
     private var closing: Task<Void, Never>?
     private var plexStop: Task<Void, Never>?
@@ -142,17 +146,24 @@ final class Theater: ObservableObject {
     }
 
     private func askForSync(of run: String) {
-        send(input: "join")
         syncWait?.cancel()
         syncWait = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Theater.syncWaits))
+            for _ in 0..<Theater.syncAsks {
+                guard !Task.isCancelled, let self, self.room?.run.id == run, !self.synced else { return }
+                self.send(input: "join")
+                try? await Task.sleep(for: .seconds(Theater.syncWaits / Double(Theater.syncAsks)))
+            }
             guard !Task.isCancelled, let self, self.room?.run.id == run else { return }
             self.synced = true
+            self.sync()
         }
     }
 
     private func endRun() {
-        if let room { log.info("run \(room.run.id, privacy: .public) ended") }
+        if let room {
+            log.info("run \(room.run.id, privacy: .public) ended")
+            started.remove(room.run.id)
+        }
         room = nil
         releaseMedia()
         guard open else { return }
@@ -245,14 +256,31 @@ final class Theater: ObservableObject {
                 return
             }
             plex = PlexPlay(server: server, item: item, session: stream.session)
+            plexItem = (server, item)
             audio = stream.audio
             subtitles = stream.subtitles
             start(url)
         } catch TvError.Refused(let message) {
-            if turn == loading { stage = .problem(message) }
+            if turn == loading, !retryPlex(server: server, item: item) { stage = .problem(message) }
         } catch {
-            if turn == loading { stage = .problem("Plex couldn't play this title.") }
+            if turn == loading, !retryPlex(server: server, item: item) { stage = .problem("Plex couldn't play this title.") }
         }
+    }
+
+    private var plexItem: (server: String, item: String)?
+
+    private func retryPlex(server: String, item: String) -> Bool {
+        guard plexTries < Theater.plexRetries else { return false }
+        plexTries += 1
+        log.info("Plex refused, trying again (\(self.plexTries))")
+        stage = .loading
+        let turn = loading
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Theater.plexRetryWait))
+            guard let self, turn == self.loading else { return }
+            await self.loadPlex(server: server, item: item, turn: turn)
+        }
+        return true
     }
 
     private func start(_ url: URL) {
@@ -265,6 +293,8 @@ final class Theater: ObservableObject {
 
     private func releaseMedia() {
         loading += 1
+        plexTries = 0
+        plexItem = nil
         loaded = nil
         seeking = false
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -291,11 +321,18 @@ final class Theater: ObservableObject {
         guard open, let item = player.currentItem else { return }
         switch item.status {
         case .failed:
-            if stage == .loading || stage == .ready { stage = .problem(plex == nil ? Theater.cantPlay : "Plex couldn't play this title.") }
+            guard stage == .loading || stage == .ready else { return }
+            if let failed = plexItem, plex != nil {
+                plex = nil
+                player.replaceCurrentItem(with: nil)
+                if retryPlex(server: failed.server, item: failed.item) { return }
+            }
+            stage = .problem(plexItem == nil ? Theater.cantPlay : "Plex couldn't play this title.")
             return
         case .readyToPlay:
             if stage == .loading {
                 stage = .ready
+                plexTries = 0
                 opening()
             }
         default:

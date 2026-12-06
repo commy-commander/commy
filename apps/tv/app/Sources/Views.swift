@@ -62,6 +62,25 @@ struct CodeView: View {
     }
 }
 
+enum HomeCard {
+    static let width: CGFloat = 480
+    static let height: CGFloat = 176
+    static let picture: CGFloat = 104
+}
+
+struct HomeSky: View {
+    var body: some View {
+        ZStack {
+            Tone.sky
+            Image("Stars-a").resizable(resizingMode: .tile)
+            Image("Stars-b").resizable(resizingMode: .tile).scaleEffect(x: -1, y: 1)
+            RadialGradient(colors: [Color(hex: 0x7686FF).opacity(0.22), Color(hex: 0x5466F0).opacity(0.08), .clear], center: UnitPoint(x: 0.88, y: -0.14), startRadius: 0, endRadius: 1400)
+            RadialGradient(colors: [Tone.accent.opacity(0.18), Tone.accent.opacity(0.05), .clear], center: UnitPoint(x: -0.12, y: 1.12), startRadius: 0, endRadius: 1300)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 struct ServersView: View {
     @EnvironmentObject var model: TvModel
     @State private var path: [ServerRow] = []
@@ -101,14 +120,16 @@ struct ServersView: View {
                         HStack(spacing: 40) {
                             ForEach(model.servers) { server in
                                 NavigationLink(value: server) {
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        LetterTile(id: server.id, name: server.name, icon: server.icon)
+                                    HStack(spacing: 24) {
+                                        LetterTile(id: server.id, name: server.name, size: HomeCard.picture, icon: server.icon)
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Text(server.name).font(.system(size: 32, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(2)
+                                            Text(server.member_count == 1 ? "1 member" : "\(server.member_count) members").font(.system(size: 26)).foregroundStyle(Tone.muted)
+                                        }
                                         Spacer(minLength: 0)
-                                        Text(server.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
-                                        Text(server.member_count == 1 ? "1 member" : "\(server.member_count) members").font(.system(size: 26)).foregroundStyle(Tone.muted)
                                     }
                                     .padding(28)
-                                    .frame(width: 320, height: 220, alignment: .leading)
+                                    .frame(width: HomeCard.width, height: HomeCard.height, alignment: .leading)
                                 }
                                 .buttonStyle(TileStyle())
                             }
@@ -139,7 +160,7 @@ struct ServersView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollClipDisabled()
-            .background(Tone.night.ignoresSafeArea())
+            .background(HomeSky().ignoresSafeArea())
             .navigationDestination(for: ServerRow.self) { server in
                 ServerScreen(row: server)
             }

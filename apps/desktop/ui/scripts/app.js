@@ -21471,6 +21471,7 @@ const WATCH_SOURCE_KEY = "commy.watch.source";
 const RECENT_VIDEOS_KEY = "commy.watch.recent";
 
 const activityUi = {
+  knows: null,
   run: null,
   open: false,
   seq: Date.now(),
@@ -21771,11 +21772,14 @@ function onActivityInput(payload) {
   const result = applyActivityInput(run, payload.input, payload.by, payload.seq);
   const rejoined = payload.input === "join" && result.reason === "already in";
   if (!result.ok && !rejoined) return;
-  if (payload.input === "join" && run.starter === activityMe()) {
+  const away = watchElsewhere(run);
+  const answers = run.starter === activityMe() || (payload.by === activityMe() && away);
+  if (payload.input === "join" && answers && (!away || activityUi.knows === run.id)) {
     sendActivityInput(syncInput(run, Date.now()), false);
     if (activityUi.queue.items.length) sendActivityInput(queueLineupChange(activityUi.queue), false);
   }
   if (rejoined) return;
+  if (payload.input && (payload.input.playback || payload.input.sync)) activityUi.knows = run.id;
   if (payload.input && payload.input.playback) {
     activityUi.playbackBy = payload.by;
     activityUi.playbackHeardAt = Date.now();
@@ -21799,6 +21803,7 @@ async function sendActivityInput(input, applyLocally = true) {
       return;
     }
     if (inputKind(input) === "playback") {
+      activityUi.knows = run.id;
       activityUi.playbackBy = activityMe();
       activityUi.playbackHeardAt = Date.now();
       noteWatch("sent", watchPlaybackWords(input.playback, true));
@@ -21994,6 +21999,7 @@ async function startActivity(activity) {
     else await invoke("set_activity", { serverId: activityServerId(), activity });
     hideModals();
     if (!activityUi.run || activityUi.run.id !== activity.id) adoptActivity(activity, activityMe());
+    activityUi.knows = activity.id;
     activityUi.open = true;
     if (activityKindKey(activity) === "trivia") hostTrivia(activity.id, activityUi.triviaDeck);
     renderActivityUi();
@@ -22560,6 +22566,7 @@ function renderActivityWatch(run, me) {
   $("activity-queue").classList.remove("hidden");
   renderActivityAutoplay(run, me, kind);
   renderActivityQueue(run, me);
+  if (!away) activityUi.knows = run.id;
   if (away) {
     releaseWatchHere();
     paintWatchAway();
@@ -24289,7 +24296,7 @@ function syncActivityVideo(follow = false) {
   const video = $("activity-video");
   if (!runPlaysMedia(run)) return;
   if (watchSourceKind(run.activity) === "youtube") return syncActivityYouTube();
-  if (!activityVideoLoaded(video)) return;
+  if (watchElsewhere(run) || !activityVideoLoaded(video)) return;
   if (video.ended && holdsAtEnd(activityUi.videoEndedAt, run.playback)) {
     renderActivitySyncLabel(run);
     return;
@@ -24330,9 +24337,17 @@ function holdingForBuffer() {
   return Boolean(activityUi.stall && activityUi.stall.heldAt);
 }
 
+function noteWatchingActivity(run) {
+  if (!state.voiceServer || !isParticipant(run, activityMe())) return;
+  const now = Date.now();
+  if (now - (activityUi.watchNotedAt || 0) < WATCH_AWAY_ACTIVE_MS) return;
+  activityUi.watchNotedAt = now;
+  invoke("note_user_activity").catch(() => {});
+}
+
 function watchStallApplies() {
   const run = activityUi.run;
-  return runPlaysMedia(run) && watchSourceKind(run.activity) !== "youtube" && isParticipant(run, activityMe()) && activityVideoLoaded($("activity-video"));
+  return runPlaysMedia(run) && watchSourceKind(run.activity) !== "youtube" && isParticipant(run, activityMe()) && !watchElsewhere(run) && activityVideoLoaded($("activity-video"));
 }
 
 function noteWatchStall(video, how) {
@@ -24365,7 +24380,7 @@ function holdForBuffering() {
   const run = activityUi.run;
   const video = $("activity-video");
   const stall = activityUi.stall;
-  if (!stall || !watchStallApplies() || !run.playback.playing) return;
+  if (!stall || !watchStallApplies() || !run.playback.playing || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
   stall.heldAt = Date.now();
   stall.heldFrom = video.currentTime;
   noteWatch("hold");
@@ -25048,7 +25063,10 @@ function initActivityUi() {
   wireActivityVideo($("activity-video"));
   setInterval(() => {
     const run = activityUi.run;
-    if (runPlaysMedia(run) && run.playback.playing) syncActivityVideo();
+    if (runPlaysMedia(run) && run.playback.playing) {
+      syncActivityVideo();
+      noteWatchingActivity(run);
+    }
     if (run && watchSourceKind(run.activity) === "plex") {
       reportPlexProgress(false);
       tapWatchSound($("activity-video"));

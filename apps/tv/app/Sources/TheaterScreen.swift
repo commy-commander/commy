@@ -367,14 +367,14 @@ struct TheaterScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Up next").font(.system(size: 44, weight: .bold)).foregroundStyle(Tone.header).padding(.horizontal, 14).padding(.bottom, 12)
                 if let room = theater.room {
-                    queueRow(title: room.run.title, detail: "Playing now", lit: true)
+                    queueRow(title: room.run.title, detail: "Playing now", lit: true, source: room.run.source)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(room.queue) { item in
                                 Button {
                                     if theater.mayRemove(item) { removing = item }
                                 } label: {
-                                    queueRow(title: item.label(listen: room.run.listen), detail: "Added by \(theater.name(of: item.by))", lit: false)
+                                    queueRow(title: item.label(listen: room.run.listen), detail: "Added by \(theater.name(of: item.by))", lit: false, source: item.source)
                                 }
                                 .buttonStyle(RowStyle())
                             }
@@ -452,12 +452,17 @@ struct TheaterScreen: View {
         }
     }
 
-    private func queueRow(title: String, detail: String, lit: Bool) -> some View {
+    private func queueRow(title: String, detail: String, lit: Bool, source: WatchSource) -> some View {
         HStack(spacing: 20) {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(lit ? AnyShapeStyle(Tone.mainKey) : AnyShapeStyle(Tone.raised))
-                .frame(width: 88, height: 88)
-                .overlay { Image(systemName: listening ? "music.note" : "play.fill").font(.system(size: 32)).foregroundStyle(lit ? Color.white : Tone.muted) }
+            Group {
+                if let model = theater.model {
+                    QueueArt(plex: model.plex, source: source, lit: lit, listening: listening)
+                } else {
+                    Tone.raised
+                }
+            }
+            .frame(width: 156, height: 88)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 4) {
                 Text(detail).font(.system(size: 24, weight: lit ? .semibold : .regular)).foregroundStyle(lit ? Tone.accentLit : Tone.muted)
                 Text(title).font(.system(size: 30, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(2)
@@ -507,5 +512,26 @@ struct TheaterScreen: View {
             }
         }
         Button("Cancel", role: .cancel) {}
+    }
+}
+
+struct QueueArt: View {
+    @ObservedObject var plex: PlexLibrary
+    let source: WatchSource
+    let lit: Bool
+    let listening: Bool
+    @State private var picture: URL?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(lit ? AnyShapeStyle(Tone.mainKey) : AnyShapeStyle(Tone.raised))
+            Image(systemName: listening ? "music.note" : "play.fill").font(.system(size: 32)).foregroundStyle(lit ? Color.white : Tone.muted)
+            if let picture {
+                AsyncImage(url: picture, transaction: Transaction(animation: nil)) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                }
+            }
+        }
+        .task(id: "\(source.title(listen: false)) \(plex.link == .linked)") { picture = await plex.picture(of: source) }
     }
 }

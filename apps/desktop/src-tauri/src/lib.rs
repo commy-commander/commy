@@ -2001,8 +2001,19 @@ fn idle_secs(app: &App) -> i64 {
         .filter(|_| !parked)
         .map(|s| s.last_activity.load(std::sync::atomic::Ordering::Relaxed));
     let last_ui = app.last_user_activity.load(std::sync::atomic::Ordering::Relaxed);
-    let sharing = app.screen_share.lock_or_recover().is_some();
+    let sharing = app.screen_share.lock_or_recover().is_some() || watching_on_a_screen(app);
     view::afk::idle_secs(chrono::Utc::now().timestamp(), last_ui, last_voice, sharing)
+}
+
+fn watching_on_a_screen(app: &App) -> bool {
+    let Some(server) = app.voice_session.lock_or_recover().as_ref().map(|s| s.server) else {
+        return false;
+    };
+    let Some(me) = app.profile.lock_or_recover().as_ref().map(|p| p.id) else {
+        return false;
+    };
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    app.servers.lock_or_recover().get(&server).is_some_and(|state| state.screen_device(me, now_ms).is_some())
 }
 
 async fn run_seat_beats(handle: tauri::AppHandle) {

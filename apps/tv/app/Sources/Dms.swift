@@ -30,15 +30,15 @@ struct DmTile: View {
 
     var body: some View {
         HStack(spacing: 22) {
-            Face(id: thread.user, name: thread.name, size: 88)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(thread.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
+            Face(id: thread.user, name: thread.name, size: HomeCard.picture)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(thread.name).font(.system(size: 32, weight: .semibold)).foregroundStyle(Tone.header).lineLimit(1)
                 Text(thread.last_message.isEmpty ? "No messages yet" : thread.last_message).font(.system(size: 26)).foregroundStyle(Tone.muted).lineLimit(2)
             }
             Spacer(minLength: 0)
         }
         .padding(28)
-        .frame(width: 520, height: 160, alignment: .leading)
+        .frame(width: HomeCard.width, height: HomeCard.height, alignment: .leading)
     }
 }
 
@@ -91,7 +91,7 @@ struct DmScreen: View {
         .background(Tone.pane, in: RoundedRectangle(cornerRadius: 28))
         .padding(.horizontal, 200)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Tone.night.ignoresSafeArea())
+        .background(HomeSky().ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task(id: thread.user) { await model.open(dm: thread) }
         .onDisappear { model.closeDm(thread) }

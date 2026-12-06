@@ -8,6 +8,7 @@ extension Color {
 
 enum Tone {
     static let night = Color(hex: 0x121526)
+    static let sky = Color(hex: 0x0B0E24)
     static let pane = Color(hex: 0x161A2E)
     static let section = Color(hex: 0x1A2042)
     static let raised = Color(hex: 0x252C55)
@@ -46,15 +47,34 @@ struct Face: View {
             case .emoji(let emoji):
                 Text(emoji).font(.system(size: size * 0.56)).frame(width: size, height: size).background(look.fill.opacity(0.35), in: Circle())
             case nil:
-                Text(String(name.prefix(1)).uppercased())
-                    .font(.system(size: size * 0.46, weight: .bold))
-                    .foregroundStyle(look.ink)
+                Image(GeneratedFace.asset(for: id))
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
                     .frame(width: size, height: size)
-                    .background(look.fill, in: Circle())
+                    .clipShape(Circle())
+                    .accessibilityLabel(name)
             }
         }
         .overlay { if lit { Circle().stroke(Tone.live.opacity(0.6), lineWidth: size * 0.1).padding(-size * 0.08) } }
         .task(id: faces.known[id]) { faces.want(id) }
+    }
+}
+
+enum GeneratedFace {
+    static let names = ["fox", "owl", "finch", "visor", "moon", "frog", "cat", "bear", "rabbit", "planet"]
+
+    static func hash(_ id: String) -> UInt32 {
+        var hash: UInt32 = 2166136261
+        for character in id {
+            hash ^= UInt32(String(character).utf16.first ?? 0)
+            hash = hash &* 16777619
+        }
+        return hash
+    }
+
+    static func asset(for id: String) -> String {
+        "Face-" + names[Int(hash(id) & 65535) % names.count]
     }
 }
 
