@@ -2,7 +2,7 @@ name: commy-forge
 
 services:
   forgejo:
-    image: codeberg.org/forgejo/forgejo:15.0.11-rootless
+    image: codeberg.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
     container_name: commy-forge
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
@@ -63,6 +63,33 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  caddy:
+    image: caddy:2.11-alpine
+    profiles: [own-host]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    pids_limit: 512
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      FORGE_DOMAIN: ${FORGE_DOMAIN:-git.commy.chat}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - /var/log/commy-caddy:/var/log/caddy
+    networks: [forge]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   forge:
     external: true
@@ -71,3 +98,5 @@ networks:
 volumes:
   forge-data:
   forge-config:
+  caddy_data:
+  caddy_config:

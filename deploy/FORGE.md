@@ -9,13 +9,14 @@ stops downloads or updates.
 
 | Piece | Host | Files |
 |-------|------|-------|
-| Forgejo (git, pull requests, Actions queue, package registry) | VPS, `/srv/commy-forge` | `deploy/forge/` |
-| Route for git.commy.chat | VPS edge Caddy | `deploy/edge/` |
+| Forgejo (git, pull requests, Actions queue, package registry) | its own server, `/srv/commy-forge` | `deploy/forge/` |
+| Route for git.commy.chat | Caddy on the forge server (`own-host` profile) | `deploy/forge/Caddyfile` |
 | Linux jobs (tests, Linux builds, Android, images) | Docker Desktop on the build PC | `deploy/forge-runner/` |
 | Windows desktop builds | build PC, host runner (not set up yet) | |
 | macOS builds | a Mac, host runner, only when cutting a release | |
 
-The VPS only serves git. It never runs builds.
+The forge server only serves git. It never runs builds, and it shares nothing with the
+servers that run Commy, so a forge problem never touches them.
 
 ## The forge
 
@@ -24,9 +25,15 @@ docker network inspect commy-forge >/dev/null 2>&1 || docker network create comm
 cd /srv/commy-forge && docker compose up -d
 ```
 
+On a server of its own, `.env` sets `COMPOSE_PROFILES=own-host`, which adds a Caddy that
+serves git.commy.chat on 80 and 443 (`deploy/host/harden-vps.sh` with `PUBLIC_PORTS=" "`
+keeps 443 to Cloudflare only). `FORGE_CPUS`, `FORGE_MEM_LIMIT` and `FORGE_GOMEMLIMIT` size
+the forge for the machine. The database is SQLite, so the whole forge is the two volumes
+`commy-forge_forge-data` and `commy-forge_forge-config` plus `.env`. `app.ini` in the config
+volume holds the keys that unlock the Actions secrets: it always moves with the data.
+
 Registration is closed. The admin is `commy-commander`; its first password is in
-`/srv/commy-forge/admin-password` (owner only). The edge and the forge share the `commy-forge`
-network, which `setup-vps.sh` creates along with the other edge networks. Workflows in
+`/srv/commy-forge/admin-password` (owner only). Workflows in
 `.github/workflows` run as Forgejo Actions; `uses:` actions are fetched from github.com.
 
 Settings applied to both repositories: squash merge only, branches deleted on merge,
@@ -39,7 +46,7 @@ with a shared secret, which never leaves the two machines:
 
 ```bash
 node -e "process.stdout.write(require('crypto').randomBytes(20).toString('hex'))" > runner-secret
-ssh commy-vps "docker exec -i commy-forge forgejo forgejo-cli actions register --name commy-pc --scope commy --secret-file /dev/stdin" < runner-secret
+ssh commy-forge-host "docker exec -i commy-forge forgejo forgejo-cli actions register --name commy-pc --scope commy --secret-file /dev/stdin" < runner-secret
 docker compose up -d --wait dind
 docker compose run --rm --no-deps -T -v "$PWD/runner-secret:/run/runner-secret:ro" --entrypoint sh runner \
   -c 'forgejo-runner create-runner-file --connect --instance https://git.commy.chat --name commy-pc --secret "$(cat /run/runner-secret)"'
