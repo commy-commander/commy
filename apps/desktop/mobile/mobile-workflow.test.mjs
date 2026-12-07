@@ -53,3 +53,14 @@ test("the phone smoke check runs only on the device runner, only when asked, and
   assert.match(job, /\[ "\$status" = 0 \] \|\| \[ "\$status" = 3 \] \|\| exit "\$status"/);
   assert.match(job, /- name: Put the phones to sleep\n\s+if: always\(\)/);
 });
+
+test("every Mac job hides the personal name on the development signing identity before anything can print it", () => {
+  const masks = workflow.split("- name: Keep the runner's home folder and signing names out of the log").slice(1);
+  assert.equal(masks.length, 3);
+  for (const step of masks) {
+    const body = step.slice(0, step.indexOf("\n      - "));
+    assert.match(body, /security find-identity -v -p codesigning/);
+    assert.match(body, /sed -En 's\/\^\.\*"\(Apple Development\|iPhone Developer\): \(\.\*\) \\\(\[A-Z0-9\]\+\\\)"\$\/\\2\/p'/);
+    assert.match(body, /echo "::add-mask::\$name"/);
+  }
+});
