@@ -6,7 +6,7 @@ import { serveUi } from "./serve.mjs";
 async function openApp(browser, url) {
   const context = await browser.newContext({ ...devices["iPhone 14"] });
   await context.addInitScript(() => {
-    try { localStorage.setItem("commy.privacyNoticeSeen", "reports-to-moderators-2026"); } catch {}
+    try { localStorage.setItem("commy.privacyNoticeSeen", "store-bots-2026"); } catch {}
   });
   const page = await context.newPage();
   await page.goto(`${url}/index.html?mobile&ios&fileBackupTour`);

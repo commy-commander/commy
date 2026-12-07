@@ -1,6 +1,6 @@
 const PRIVACY_NOTICE = {
-  id: "reports-to-moderators-2026",
-  updatedOn: "2026-11-27",
+  id: "store-bots-2026",
+  updatedOn: "2026-12-07",
   url: "https://commy.chat/privacy",
 };
 const PRIVACY_NOTICE_KEY = "commy.privacyNoticeSeen";

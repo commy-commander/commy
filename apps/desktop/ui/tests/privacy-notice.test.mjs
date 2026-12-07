@@ -59,7 +59,7 @@ test("the notice links to the privacy page and keeps no tracking", () => {
   const modal = html.slice(html.indexOf('id="modal-privacy-notice"'), html.indexOf('id="modal-stream-deck"'));
   assert.ok(modal.includes("Read the Privacy Policy") && modal.includes('id="privacy-notice-done"'));
   assert.equal((modal.match(/<li[\s>]/g) || []).length, 2);
-  assert.ok(modal.includes("moderators") && modal.includes("encrypted"));
-  assert.ok(modal.includes("leaked in past data breaches"));
+  assert.ok(modal.includes("bots") && modal.includes("on our computers"));
+  assert.ok(modal.includes("what our bots keep"));
   assert.ok(html.includes('<script src="scripts/privacy-notice.js"></script>'));
 });
