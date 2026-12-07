@@ -21,18 +21,28 @@ A bot is a member, and nothing more.
 When someone adds a bot from the Store they can pick **Only channels I
 pick**. Be exact about what that means:
 
-- A bot built on this kit keeps to those channels. It does not ask for the
-  others, drops messages from them, and saves nothing from them.
-- For private channels the limit is kept by keys: without access the bot
-  never gets the key.
-- For ordinary channels the limit is kept by the bot's own code. The bot
-  holds the server's key, as every member does. The one day of messages is
-  kept the same way.
+- The limit is kept by keys. A limited bot gets a key for each channel it
+  may read and a key for the server's settings. It does not get the
+  server's own key, so it cannot open the other channels, whatever its code
+  does. This is the same for Commy's bots and for yours.
+- It still sees member names, roles, the channel list and the names of
+  files in the server's drive. Those are part of the server's settings,
+  which every member needs.
+- For private channels nothing changes: without access the bot never gets
+  the key.
+- A member whose Commy app is older than 1.2.5 does not know about the
+  limit, and that app can still hand the bot the server's key. While the
+  bot holds it, it can open every channel that everyone can see. The bot's
+  card in Server settings, Bots says so, and Commy changes the server's key
+  once that member updates.
+- A limited bot works through the sync service only, so start it with sync
+  on.
 
-So do not change the kit to read outside the limit, and do not tell people
-the limit is more than it is. The Store tells them the same thing in plain
-words, and says that for a bot from another developer, keeping to the limit
-is up to that developer's code.
+A bot built on this kit also keeps to the limit in its own code. It does
+not ask for the other channels, drops messages from them, and saves nothing
+from them. So do not change the kit to read outside the limit, and do not
+tell people the limit is more than it is. The Store tells them the same
+thing in plain words.
 
 ## What a bot may keep
 
