@@ -587,6 +587,45 @@ and run `sudo commy-firewall apply`. The rule applies to the interface of the
 default route; set `COMMY_FW_IFACE` in the same file if the public interface is
 a different one. `sudo commy-firewall remove` undoes the Cloudflare-only rule.
 
+## Backing up
+
+`deploy/backup/commy-backup.sh` takes a nightly encrypted backup with
+[restic](https://restic.net) to any S3-compatible bucket, such as Cloudflare R2.
+Each run dumps the Postgres databases (`commy_auth` and `commy_sync`, plus
+roles), and saves them with the stack folder (which holds `.env`, needed to read
+the encrypted account rows) and the `crewdata`, `redisdata` and
+`relay_meter_data` volumes that exist. A volume that does not exist yet is
+skipped, so the Store bots' keys join the backup on the first night after the
+crew starts. restic encrypts everything on the server before it leaves, keeps
+7 daily, 4 weekly and 6 monthly snapshots, and on Sundays reads back 5% of the
+stored data to check it.
+
+Write `/etc/commy-backup.env`, readable by root only:
+
+```bash
+RESTIC_REPOSITORY=s3:https://<account id>.r2.cloudflarestorage.com/<bucket>
+RESTIC_PASSWORD=<a long random password, also kept somewhere off the server>
+AWS_ACCESS_KEY_ID=<R2 token access key, scoped to that bucket>
+AWS_SECRET_ACCESS_KEY=<R2 token secret>
+BACKUP_PROJECT=commy-prod
+BACKUP_STACK_DIR=/srv/commy-prod/deploy
+```
+
+Then install it and take the first backup:
+
+```bash
+sudo sh /srv/commy-prod/deploy/backup/commy-backup.sh install
+sudo systemctl start commy-backup.service
+sudo commy-backup restore-test
+```
+
+`install` adds restic, copies the script to `/usr/local/sbin/commy-backup` and
+starts `commy-backup.timer` (11:00 UTC; `BACKUP_TIME` changes it).
+`restore-test` restores the newest snapshot to a temporary folder, loads each
+dump into a throwaway Postgres container with no network, and prints the tables
+and rows it found. Without the password in `RESTIC_PASSWORD` the backups cannot
+be read, so keep a copy of it off the server.
+
 ## One environment only
 
 For a single server running only production with the stack's own Caddy, follow
@@ -735,8 +774,9 @@ To pause automatic updates, `docker compose stop agent`.
 
 ## Testing these scripts
 
-`sh deploy/agent/commy-agent.test.sh` and `sh deploy/host/commy-firewall.test.sh`
-run against fake `docker`, `iptables`, `ufw` and `curl` commands, so they need
+`sh deploy/agent/commy-agent.test.sh`, `sh deploy/host/commy-firewall.test.sh` and
+`sh deploy/backup/commy-backup.test.sh` run against fake `docker`, `iptables`,
+`ufw`, `restic` and `curl` commands, so they need
 nothing installed. `sh deploy/agent/integration.test.sh` runs the agent against
 a real Docker engine with Compose v2 and a local registry.
 `sh deploy/edge/edge.test.sh` checks the edge Caddyfile in a real Caddy, which it
