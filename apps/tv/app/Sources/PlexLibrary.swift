@@ -324,6 +324,26 @@ final class PlexLibrary: ObservableObject {
         waiting = nil
     }
 
+    func forget() {
+        close()
+        turn += 1
+        link = .checking
+        code = nil
+        codeProblem = nil
+        servers = []
+        server = nil
+        rows = []
+        problem = nil
+        shelves = []
+        sections = []
+        playlists = []
+        categories = []
+        categorySection = nil
+        mosaics = [:]
+        arts = [:]
+        choiceCache = [:]
+    }
+
     func linkChanged(_ linked: Bool) {
         log.info("link changed, linked \(linked)")
         Task {

@@ -68,14 +68,7 @@ final class TvModel: ObservableObject {
             Task { @MainActor in self?.show(feed, user, frame) }
         }
         self.frames = frames
-        host = CoreHost(server: server) { [weak self] event, payload in
-            if let feed = FrameDecoder.feed(of: event) {
-                frames.offer(feed, payload)
-            } else {
-                Task { @MainActor in self?.heard(event, payload) }
-            }
-        }
-        core = TvClient(host: host, origin: server.absoluteString, relays: nil)
+        startCore()
         theater.model = self
         plex.model = self
         Faces.shared.model = self
@@ -125,14 +118,44 @@ final class TvModel: ObservableObject {
         }
     }
 
+    private func startCore() {
+        let frames = frames!
+        host = CoreHost(server: server) { [weak self] event, payload in
+            if let feed = FrameDecoder.feed(of: event) {
+                frames.offer(feed, payload)
+            } else {
+                Task { @MainActor in self?.heard(event, payload) }
+            }
+        }
+        core = TvClient(host: host, origin: server.absoluteString, relays: nil)
+    }
+
     func signOut() async {
+        signIn?.cancel()
+        if let watch = watching { await stopWatching(watch) }
+        if listening != nil, let id = openServer?.id {
+            _ = try? await send(screenOnly ? "set_screen_room" : "set_voice_channel", ["serverId": id])
+            listening = nil
+        }
+        closeServer()
         _ = try? await core.invoke(cmd: "account_sign_out", args: "{}")
         Keychain.remove(CoreHost.sessionTokenKey)
+        host.stopVoice()
+        keepActive?.cancel()
+        liveSoon?.cancel()
+        plex.forget()
         servers = []
         dmThreads = []
         openDm = nil
         dmMessages = []
-        closeServer()
+        live = []
+        me = nil
+        myName = nil
+        hushed = false
+        watchProblem = nil
+        micProblem = nil
+        pendingChannel = nil
+        startCore()
         stage = .signedOut(problem: nil)
     }
 
