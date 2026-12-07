@@ -136,6 +136,15 @@ function phoneDialogStep() {
   }
 }
 
+function phoneDialogHandOver(key) {
+  const entry = history.state;
+  if (!entry || !entry.ptDialog || !phoneDialogs.held || phoneDialogShown() || phoneStoreShown()) return false;
+  const { ptDialog, ...rest } = entry;
+  history.replaceState({ ...rest, [key]: true }, "");
+  phoneDialogs.held = false;
+  return true;
+}
+
 function phoneDialogSync() {
   phoneDialogDress();
   phoneDialogStep();

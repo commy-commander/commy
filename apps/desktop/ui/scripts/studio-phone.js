@@ -3187,7 +3187,9 @@ function syncInvite() {
   if (open && !page.classList.contains("on")) fillInvite();
   page.classList.toggle("on", open);
   const step = layerStep("ptInvite", open, studioPhone.inviteStep, history.state);
-  if (step === "push") history.pushState({ ...(history.state || { pane: phonePane() }), ptInvite: true }, "");
+  if (step === "push" && !(typeof phoneDialogHandOver === "function" && phoneDialogHandOver("ptInvite"))) {
+    history.pushState({ ...(history.state || { pane: phonePane() }), ptInvite: true }, "");
+  }
   studioPhone.inviteStep = open;
   if (step === "back") history.back();
 }
