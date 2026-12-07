@@ -1140,6 +1140,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "server_listing": return (mock.listings || {})[args.serverId] || null;
     case "resolve_invite_link": {
+      if (/[?&]invitegone\b/.test(location.search)) throw "This invite was already used. Ask for a new link.";
       if (/[?&]invitepassword\b/.test(location.search) && args.password !== "blue-otter") throw args.password ? "That password is not right. 4 tries left." : "This invite needs a password";
       const host = /commy(?:-beta)?:\/\/i\/([^/]+)\//.exec(args.link)?.[1] || new URL(args.link).host;
       const background = Object.values(mock.servers).map(s => s.invite_background).find(Boolean);
@@ -15046,6 +15047,13 @@ function openServerWelcome(step) {
 }
 
 const rolePromptPending = new Set();
+
+function showJoinError(text) {
+  const note = $("join-ticket-error");
+  note.textContent = text;
+  note.classList.toggle("hidden", !text);
+  if (text && $("modal-add-server").classList.contains("hidden")) toast(text);
+}
 
 async function enterJoinedServer(summary) {
   holdFileBackupTour(summary.id);
@@ -29054,25 +29062,30 @@ function wireEvents() {
     }
   };
 
+  $("join-ticket-input").addEventListener("input", () => showJoinError(""));
   $("join-server-save").onclick = async () => {
-    const ticket = $("join-ticket-input").value.trim();
+    const input = $("join-ticket-input");
+    const ticket = input.value.trim();
+    showJoinError("");
     if (!ticket) return;
     if (looksLikeTemplateCode(ticket)) {
-      $("join-ticket-input").value = "";
+      input.value = "";
       return openCreateServer(ticket);
     }
+    input.blur();
     const inviteLink = looksLikeInviteLink(ticket) ? ticket : typedInviteLink(ticket);
     if (inviteLink) {
-      $("join-ticket-input").value = "";
-      return openInviteLink(inviteLink);
+      await openInviteLink(inviteLink, null, showJoinError);
+      if ($("modal-add-server").classList.contains("hidden")) input.value = "";
+      return;
     }
     try {
       const summary = await invoke("join_server", { ticket });
       hideModals();
-      $("join-ticket-input").value = "";
+      input.value = "";
       await enterJoinedServer(summary);
     } catch (e) {
-      toast(String(e));
+      showJoinError(String(e));
     }
   };
 

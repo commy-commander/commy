@@ -4,7 +4,7 @@ let invitePasswordLink = null;
 const INVITE_NEEDS_PASSWORD = "This invite needs a password";
 const WRONG_INVITE_PASSWORD = /^(?:That password is not right|Too many wrong passwords)/;
 
-async function openInviteLink(link, password = null) {
+async function openInviteLink(link, password = null, fail = toast) {
   if (inviteLinkBusy) return;
   inviteLinkBusy = true;
   try {
@@ -33,7 +33,7 @@ async function openInviteLink(link, password = null) {
     else if (password && WRONG_INVITE_PASSWORD.test(text)) askInvitePassword(link, text);
     else {
       if (password) hideModals();
-      toast(text);
+      fail(text);
     }
   } finally {
     inviteLinkBusy = false;
