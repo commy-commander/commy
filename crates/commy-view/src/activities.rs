@@ -147,6 +147,38 @@ pub fn heard_input(state: &ServerState, my_channel: ChannelId, event: &ServerEve
     Some(InputView { server: server.to_string(), channel: channel.to_string(), seq, input: heard?, by: by.to_string() })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoiceSeen {
+    channel: Option<ChannelId>,
+    flags: (bool, bool),
+}
+
+pub fn voice_seen(state: &ServerState, user: UserId) -> VoiceSeen {
+    VoiceSeen { channel: state.voice_states.get(&user).copied(), flags: state.voice_flags(user) }
+}
+
+pub fn runs_for_newcomer(state: &ServerState, me: UserId, before: VoiceSeen, heard: &ServerEvent) -> Vec<ServerEvent> {
+    let ServerEvent::VoiceState { user, channel: Some(channel), muted, deafened, .. } = heard else { return Vec::new() };
+    let toggled = before.channel == Some(*channel) && before.flags != (*muted, *deafened);
+    if *user == me || toggled || !present(state, me, *channel) || !present(state, *user, *channel) {
+        return Vec::new();
+    }
+    let server = state.server.id;
+    let activity = state.activities.get(channel).filter(|a| a.starter == me).map(|a| ServerEvent::ActivitySet {
+        server,
+        channel: *channel,
+        activity: Some(a.clone()),
+        by: me,
+    });
+    let media = state.media_watches.get(channel).filter(|w| w.starter == me).map(|w| ServerEvent::MediaWatchSet {
+        server,
+        channel: *channel,
+        watch: Some(w.clone()),
+        by: me,
+    });
+    activity.into_iter().chain(media).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +289,49 @@ mod tests {
         assert_eq!(set_media(&state, member, voice, Some(bad), now), Err(UNSUPPORTED_MEDIA.into()));
         state.server.activities_enabled = false;
         assert_eq!(set_media(&state, member, voice, Some(plex_film(member)), now), Err(ACTIVITIES_OFF.into()));
+    }
+
+    fn walk_in(state: &mut ServerState, user: UserId, channel: Option<ChannelId>, muted: bool) -> (VoiceSeen, ServerEvent) {
+        if !state.server.members.iter().any(|m| m.user == user) {
+            state.server.members.push(Member { user, nickname: None, roles: vec![], joined_at: Utc::now(), timeout: None });
+        }
+        let before = voice_seen(state, user);
+        let event = ServerEvent::VoiceState { user, channel, muted, deafened: false, since: None };
+        state.apply(event.clone()).unwrap();
+        (before, event)
+    }
+
+    #[test]
+    fn the_starter_hands_a_running_watch_to_whoever_walks_in_later() {
+        let (mut state, voice, owner, member) = room();
+        let late = UserId::new();
+        let now = Utc::now();
+        let mut theirs = state.clone();
+        state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
+        let (before, heard) = walk_in(&mut state, late, Some(voice), false);
+        let sent = runs_for_newcomer(&state, owner, before, &heard);
+        assert_eq!(sent, vec![ServerEvent::ActivitySet { server: state.server.id, channel: voice, activity: Some(film(owner)), by: owner }]);
+        assert!(runs_for_newcomer(&state, member, before, &heard).is_empty(), "only the starter can send it");
+        assert!(runs_for_newcomer(&state, late, before, &heard).is_empty(), "nobody answers their own arrival");
+        walk_in(&mut theirs, late, Some(voice), false);
+        theirs.apply(sent[0].clone()).unwrap();
+        assert_eq!(theirs.activities.get(&voice), Some(&film(owner)), "the late device takes it as the running watch");
+    }
+
+    #[test]
+    fn a_device_coming_back_gets_it_again_but_a_mute_does_not() {
+        let (mut state, voice, owner, member) = room();
+        let now = Utc::now();
+        state.apply(set_media(&state, owner, voice, Some(plex_film(owner)), now).unwrap()).unwrap();
+        let (before, again) = walk_in(&mut state, member, Some(voice), false);
+        assert!(matches!(runs_for_newcomer(&state, owner, before, &again).as_slice(), [ServerEvent::MediaWatchSet { watch: Some(_), .. }]));
+        let (before, muted) = walk_in(&mut state, member, Some(voice), true);
+        assert!(runs_for_newcomer(&state, owner, before, &muted).is_empty());
+        let (before, left) = walk_in(&mut state, member, None, true);
+        assert!(runs_for_newcomer(&state, owner, before, &left).is_empty());
+        let elsewhere = state.server.channels.iter().find(|c| c.id != voice).map(|c| c.id).unwrap();
+        let (before, away) = walk_in(&mut state, member, Some(elsewhere), false);
+        assert!(runs_for_newcomer(&state, owner, before, &away).is_empty());
     }
 
     #[test]

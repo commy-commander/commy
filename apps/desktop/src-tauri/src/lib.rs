@@ -8296,6 +8296,7 @@ async fn run_net_loop(
                     ServerEvent::VoiceState { user, channel, .. } => Some((*user, *channel)),
                     _ => None,
                 };
+                let voice_heard = voice_update.is_some().then(|| event.clone());
                 let deletion = deleted::is_notice(&event)
                     .then(|| action.map(|action| SignedEvent { action, event: event.clone() }))
                     .flatten();
@@ -8326,10 +8327,12 @@ async fn run_net_loop(
                 let seat_news = liveness::seat_news(&event);
                 let lanes_changed = commy_net::community_streams::changes_lanes(&event);
                 let speaker = liveness::speaker(&event, action.as_ref()).filter(|_| !replayed);
+                let mut runs_to_hand_over = Vec::new();
                 let (applied, was_online, new_message, pinned) = {
                     let mut servers = app.servers.lock_or_recover();
                     match servers.get_mut(&server) {
                         Some(state) => {
+                            let voice_before = voice_update.map(|(user, _)| view::activities::voice_seen(state, user));
                             let was_online = presence.map(|(user, _)| {
                                 state.profiles.get(&user).is_some_and(|p| p.presence.is_visible_online())
                             });
@@ -8339,6 +8342,9 @@ async fn run_net_loop(
                             let fresh_presence = device_presence.is_some() && state.signed_recently(&event, action.as_ref(), chrono::Utc::now().timestamp_millis());
                             let was_member = my_id.is_some_and(|me| state.server.is_member(me));
                             let (mut applied, new_message, pinned) = catchup::apply_live(state, event, action);
+                            if let (Ok(true), Some(me), Some(before), Some(heard)) = (&applied, my_id, voice_before, &voice_heard) {
+                                runs_to_hand_over = view::activities::runs_for_newcomer(state, me, before, heard);
+                            }
                             home_put_me_out = blocks_homes && was_member && my_id.is_some_and(|me| state.put_out_by_home(me));
                             if applied.is_ok() {
                                 liveness::heard_seat_news(&app, state, seat_news, std::time::Instant::now());
@@ -8438,6 +8444,9 @@ async fn run_net_loop(
                         }
                         if let Some((user, channel)) = voice_update {
                             react_to_voice_change(&app, &handle, server, user, channel);
+                        }
+                        for run in runs_to_hand_over {
+                            outbox::broadcast_local(&app, server, run).await;
                         }
                         if let Some(message) = new_message {
                             doorbell::arrived(&handle, server, message.id);

@@ -172,3 +172,19 @@ test("a GIF server avatar skips the crop step and is saved as it is so it keeps 
     assert.deepEqual(page.uiErrors, []);
   });
 });
+
+test("each Save in server settings has its own name for screen readers and test drivers", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openLayout(browser, url, LAYOUTS.iphone);
+    await openServerOverview(page);
+    assert.equal(await page.getByRole("textbox", { name: "Server Name", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: "Save server name", exact: true }).count(), 1);
+    await offerPicture(page, 512, 512);
+    await page.evaluate(() => { document.getElementById("overview-icon").click(); document.getElementById("server-avatar-upload").click(); });
+    await shownCropDialog(page);
+    const save = page.getByRole("button", { name: "Save picture", exact: true });
+    assert.equal(await save.count(), 1);
+    assert.equal(await save.isVisible(), true);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

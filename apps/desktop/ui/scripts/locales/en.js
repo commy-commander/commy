@@ -388,6 +388,8 @@ const LOCALE_EN = {
   "ui.drag-to-move-it-scroll-or-use-the-slider": "Drag to move it. Scroll or use the slider to zoom.",
   "ui.zoom": "Zoom",
   "ui.save": "Save",
+  "ui.save-picture": "Save picture",
+  "ui.save-server-name": "Save server name",
   "ui.activities": "Activities",
   "ui.everyone-in-your-voice-channel-can-take": "Everyone in your voice channel can take part. One activity runs at a time.",
   "ui.you-and-name-both-take-part": "You and {value} both take part. One activity runs at a time.",

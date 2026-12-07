@@ -816,9 +816,11 @@ impl Session {
         };
         let moved = self.moved_me(server, &event);
         let sibling = self.node_hex().and_then(|ours| self.client.borrow().sibling_greeting(&event, &ours));
+        let heard_voice = self.voice_before(server, &event);
         if !self.client.borrow().apply_signal(server, &node, event, action) {
             return;
         }
+        self.hand_over_runs(server, heard_voice);
         if let Some(sibling) = sibling {
             self.answer_sibling(server, sibling);
         }

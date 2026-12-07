@@ -2,10 +2,11 @@ use std::rc::Rc;
 
 use chrono::Utc;
 use commy_core::{Action, CallActivity, ServerEvent, ServerId};
-use commy_view::activities;
+use commy_view::activities::{self, VoiceSeen};
 use serde_json::{json, Value};
 
 use super::{parse, to_json, Args, Session};
+use crate::rt::spawn_local;
 
 impl Session {
     pub(super) async fn activity_command(self: &Rc<Self>, cmd: &str, args: Args) -> Result<Value, String> {
@@ -78,5 +79,21 @@ impl Session {
             self.emit("activity-input", view);
         }
         true
+    }
+
+    pub(super) fn voice_before(&self, server: ServerId, event: &ServerEvent) -> Option<(VoiceSeen, ServerEvent)> {
+        let ServerEvent::VoiceState { user, .. } = event else { return None };
+        let before = self.read_state(server, |state, _| Ok(activities::voice_seen(state, *user))).ok()?;
+        Some((before, event.clone()))
+    }
+
+    pub(super) fn hand_over_runs(self: &Rc<Self>, server: ServerId, heard: Option<(VoiceSeen, ServerEvent)>) {
+        let Some((before, heard)) = heard else { return };
+        let Ok(payloads) = self.client.borrow().act_all(server, |state, me| Ok(activities::runs_for_newcomer(state, me.user, before, &heard))) else { return };
+        for payload in payloads {
+            self.publish(server, &payload);
+            let this = self.clone();
+            spawn_local(async move { this.tell_neighbors(server, &payload).await });
+        }
     }
 }
