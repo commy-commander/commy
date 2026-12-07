@@ -644,7 +644,9 @@ impl Session {
             "get_dm_messages" => {
                 let partner: UserId = parse(args.user_id.as_ref(), "user")?;
                 let Some((me, _)) = self.me_and_key() else { return Ok(json!([])) };
-                to_json(&self.dms.borrow().messages(me.id, partner, Utc::now().timestamp_millis()))
+                let client = self.client.borrow();
+                let servers = client.servers.lock().unwrap();
+                to_json(&self.dms.borrow().messages(me.id, partner, Utc::now().timestamp_millis(), &servers))
             }
             "open_dm" => {
                 let partner: UserId = parse(args.user_id.as_ref(), "user")?;

@@ -347,14 +347,33 @@ impl DmBook {
 
     pub fn threads(&self, me: UserId, servers: &Servers) -> Vec<DmThreadView> {
         let mut views = dm_thread_views(&self.store, me);
+        for view in &mut views {
+            if let Ok(partner) = view.user.parse::<UserId>() {
+                view.name = known_name(&self.store, servers, partner);
+            }
+        }
         views.extend(dms::group_threads(servers.values(), me));
         dms::sort_threads(&mut views, &self.store, &self.safety, me);
         views
     }
 
-    pub fn messages(&self, me: UserId, partner: UserId, now_ms: i64) -> Vec<DmMessageView> {
+    pub fn messages(&self, me: UserId, partner: UserId, now_ms: i64, servers: &Servers) -> Vec<DmMessageView> {
         let waiting = self.waiting(partner, now_ms);
-        self.store.posts(partner).map(|m| dm_message_view(m, me, &self.store, waiting.contains(&m.id))).collect()
+        let name = known_name(&self.store, servers, partner);
+        let partner_id = partner.to_string();
+        self.store
+            .posts(partner)
+            .map(|m| {
+                let mut view = dm_message_view(m, me, &self.store, waiting.contains(&m.id));
+                if !view.outgoing {
+                    view.from_name = name.clone();
+                }
+                if let Some(preview) = view.reply_preview.as_mut().filter(|p| p.author_id == partner_id) {
+                    preview.author_name = name.clone();
+                }
+                view
+            })
+            .collect()
     }
 }
 
@@ -427,9 +446,9 @@ mod tests {
         assert_eq!(book.threads(me.0.id, &servers)[0].kind, "inbox");
         let now = Utc::now().timestamp_millis();
         assert!(book.follows(friend.0.id, now), "they wrote recently, so they read our conversation stream");
-        assert!(book.messages(me.0.id, friend.0.id, now).iter().any(|m| m.id == id.to_string() && m.pending));
+        assert!(book.messages(me.0.id, friend.0.id, now, &servers).iter().any(|m| m.id == id.to_string() && m.pending));
         book.stored(id);
-        assert!(book.messages(me.0.id, friend.0.id, now).iter().all(|m| !m.pending));
+        assert!(book.messages(me.0.id, friend.0.id, now, &servers).iter().all(|m| !m.pending));
         book.safety.set_blocked(friend.0.id, true);
         assert!(book.threads(me.0.id, &servers).is_empty());
     }
@@ -556,5 +575,19 @@ mod tests {
         assert!(book.store.conversation(friend.0.id).is_empty());
         book.safety.blocked.push(friend.0.id);
         assert_eq!(book.receive(me.0.id, &servers, ring(&friend), NODE, at), Received::Dropped);
+    }
+
+    #[test]
+    fn a_renamed_server_friend_shows_their_new_name_in_direct_messages() {
+        let me = person("me");
+        let friend = person("friend");
+        let mut book = DmBook::default();
+        let at = Utc::now().timestamp();
+        book.receive(me.0.id, &shared(&me.0, &friend.0), from(&friend, me.0.id, "hi"), NODE, at);
+        let mut renamed = friend.0.clone();
+        renamed.display_name = Some("Tango".into());
+        let servers = shared(&me.0, &renamed);
+        assert_eq!(book.threads(me.0.id, &servers)[0].name, "Tango");
+        assert_eq!(book.messages(me.0.id, friend.0.id, at * 1000, &servers)[0].from_name, "Tango");
     }
 }

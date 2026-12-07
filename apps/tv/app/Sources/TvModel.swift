@@ -598,6 +598,7 @@ final class TvModel: ObservableObject {
             Faces.shared.learn(info.members)
         }
         live = found.sorted { $0.rank < $1.rank }
+        await refreshDms()
     }
 
     private func refreshLiveSoon() {
