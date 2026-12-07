@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-notification = "2"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "brotli", "deflate", "cookies"] }
 url = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "ico"] }
 serde = { workspace = true }
@@ -95,3 +95,6 @@ windows = { version = "0.62", features = [
   "Media_SpeechSynthesis",
   "Storage_Streams",
 ] }
+
+[dev-dependencies]
+flate2 = "1"

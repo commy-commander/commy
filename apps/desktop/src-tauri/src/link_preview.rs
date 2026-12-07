@@ -1,20 +1,28 @@
 use crate::lock_or_recover::LockOrRecover;
+use commy_core::link_preview::amazon::{amazon_preview, amazon_product, is_amazon_host, is_amazon_short_host, is_product_page, AmazonProduct};
 use commy_core::link_preview::reddit::{is_reddit_host, reddit_post, reddit_preview, RedditPost, REDDIT_OEMBED, REDDIT_PICTURE};
 use commy_core::link_preview::tiktok::{is_tiktok_host, tiktok_preview};
-use commy_core::link_preview::{read_page_meta, LinkPreview, PreviewImage};
+use commy_core::link_preview::fallback::{is_bot_check, link_only_preview};
+use commy_core::link_preview::oembed::{known_endpoint, read_oembed, OembedAnswer};
+use commy_core::link_preview::{read_page_meta, LinkPreview, PageMeta, PreviewImage};
 use image::{DynamicImage, ImageFormat};
 use reqwest::header::{ACCEPT, LOCATION};
-use reqwest::Url;
+use reqwest::{StatusCode, Url};
 use serde::Serialize;
 use std::io::Cursor;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const MAX_PAGE_BYTES: usize = 768 * 1024;
-const MAX_TIKTOK_PAGE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_OEMBED_BYTES: usize = 256 * 1024;
 const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
-const MAX_REDIRECTS: usize = 4;
+const MAX_REDIRECTS: usize = 8;
+const AMAZON_PAGE_TRIES: usize = 2;
+const AMAZON_PAGE_BUDGET: Duration = Duration::from_secs(6);
+const MIN_PICTURE_SIDE: u32 = 32;
+const WEB_PAGE: &str = "text/html,application/xhtml+xml";
+const JSON: &str = "application/json";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(10);
 const THUMBNAIL_SIDES: [u32; 3] = [640, 400, 240];
@@ -89,16 +97,34 @@ async fn build(raw: &str) -> Result<Prepared, String> {
     if url.host_str().is_some_and(is_tiktok_host) {
         return build_tiktok(raw, &url).await;
     }
-    let page = fetch(&url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES).await?;
-    if !is_web_page(&page.content_type) {
+    if url.host_str().is_some_and(is_amazon_host) {
+        if let Some(product) = amazon_product_behind(&url).await? {
+            return build_amazon(raw, &product).await;
+        }
+    }
+    build_page(raw, &url).await
+}
+
+async fn build_page(raw: &str, url: &Url) -> Result<Prepared, String> {
+    let (landed, response) = respond(url, WEB_PAGE).await?;
+    if matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::GONE) {
+        return Err(format!("the site answered {}", response.status()));
+    }
+    let page = if response.status().is_success() { Some(read(landed.clone(), response, MAX_PAGE_BYTES).await?) } else { None };
+    if page.as_ref().is_some_and(|p| !is_web_page(&p.content_type)) {
         return Err("that link is not a web page".into());
     }
-    let meta = read_page_meta(&String::from_utf8_lossy(&page.body));
-    let picture = match page.url.join(&meta.image) {
-        Ok(image_url) if !meta.image.is_empty() => thumbnail(&image_url).await.ok(),
+    let host = landed.host_str().unwrap_or_default().to_string();
+    let meta = page
+        .map(|p| read_page_meta(&String::from_utf8_lossy(&p.body)))
+        .filter(|meta| !is_bot_check(meta, &host))
+        .unwrap_or_default();
+    let meta = with_oembed(raw, &landed, meta).await;
+    let picture = match landed.join(&meta.image) {
+        Ok(image_url) if !meta.image.is_empty() => real_picture(&image_url).await,
         _ => None,
     };
-    let site = if meta.site.is_empty() { site_from_host(&page.url) } else { meta.site };
+    let site = if meta.site.is_empty() { site_from_host(&landed) } else { meta.site };
     let preview = LinkPreview {
         url: raw.to_string(),
         site,
@@ -106,17 +132,51 @@ async fn build(raw: &str) -> Result<Prepared, String> {
         description: meta.description,
         image: picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height }),
     }
-    .tidy()
-    .ok_or_else(|| "that page has nothing to preview".to_string())?;
-    let picture = picture.filter(|_| preview.image.is_some()).map(|t| t.bytes);
-    Ok(Prepared { preview, picture })
+    .tidy();
+    match preview {
+        Some(preview) => {
+            let picture = picture.filter(|_| preview.image.is_some()).map(|t| t.bytes);
+            Ok(Prepared { preview, picture })
+        }
+        None => link_only_preview(landed.as_str())
+            .map(|preview| Prepared { preview: LinkPreview { url: raw.to_string(), ..preview }, picture: None })
+            .ok_or_else(|| "that page has nothing to preview".to_string()),
+    }
+}
+
+async fn with_oembed(raw: &str, landed: &Url, mut meta: PageMeta) -> PageMeta {
+    if !meta.title.is_empty() && !meta.image.is_empty() {
+        return meta;
+    }
+    let Some(answer) = oembed_answer(raw, landed, &meta.oembed).await else { return meta };
+    let fill = |slot: &mut String, value: String| {
+        if slot.is_empty() {
+            *slot = value;
+        }
+    };
+    fill(&mut meta.title, answer.title);
+    fill(&mut meta.description, answer.author);
+    fill(&mut meta.site, answer.provider);
+    fill(&mut meta.image, answer.thumbnail);
+    meta
+}
+
+async fn oembed_answer(raw: &str, landed: &Url, discovered: &str) -> Option<OembedAnswer> {
+    let endpoint = if discovered.is_empty() {
+        let known = known_endpoint(landed.host_str()?).or_else(|| Url::parse(raw).ok()?.host_str().and_then(known_endpoint))?;
+        Url::parse_with_params(known, &[("url", raw), ("format", "json")]).ok()?
+    } else {
+        landed.join(discovered).ok()?
+    };
+    let answer = fetch(&endpoint, JSON, MAX_OEMBED_BYTES).await.ok()?;
+    read_oembed(&String::from_utf8_lossy(&answer.body))
 }
 
 async fn build_reddit(raw: &str, url: &Url) -> Result<Prepared, String> {
     let post = match reddit_post_at(url) {
         Some(post) => post,
         None => {
-            let page = fetch(url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES).await?;
+            let page = fetch(url, WEB_PAGE, MAX_PAGE_BYTES).await?;
             reddit_post_at(&page.url).ok_or_else(|| "only Reddit posts get previews".to_string())?
         }
     };
@@ -130,7 +190,7 @@ async fn build_reddit(raw: &str, url: &Url) -> Result<Prepared, String> {
 }
 
 async fn build_tiktok(raw: &str, url: &Url) -> Result<Prepared, String> {
-    let page = fetch(url, "text/html,application/xhtml+xml", MAX_TIKTOK_PAGE_BYTES).await?;
+    let page = fetch(url, WEB_PAGE, MAX_PAGE_BYTES).await?;
     let card = tiktok_preview(raw, &String::from_utf8_lossy(&page.body)).ok_or_else(|| "TikTok sent nothing to preview".to_string())?;
     let picture = match card.picture.as_deref().map(Url::parse) {
         Some(Ok(cover)) => thumbnail(&cover).await.ok(),
@@ -139,6 +199,62 @@ async fn build_tiktok(raw: &str, url: &Url) -> Result<Prepared, String> {
     let mut preview = card.preview;
     preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
     Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
+}
+
+async fn amazon_product_behind(url: &Url) -> Result<Option<AmazonProduct>, String> {
+    if let Some(product) = amazon_product_at(url) {
+        return Ok(Some(product));
+    }
+    if !url.host_str().is_some_and(is_amazon_short_host) {
+        return Ok(None);
+    }
+    Ok(amazon_product_at(&landing(url).await?))
+}
+
+fn amazon_product_at(url: &Url) -> Option<AmazonProduct> {
+    amazon_product(url.host_str()?, url.path())
+}
+
+async fn build_amazon(raw: &str, product: &AmazonProduct) -> Result<Prepared, String> {
+    let catalog = Url::parse(&product.catalog_picture_link()).map_err(|e| e.to_string())?;
+    let (page, catalog_picture) = tokio::join!(amazon_product_page(product), real_picture(&catalog));
+    let card = amazon_preview(raw, product, page.as_deref()).ok_or_else(|| "Amazon sent nothing to preview".to_string())?;
+    let picture = match catalog_picture {
+        Some(picture) => Some(picture),
+        None => first_real_picture(card.pictures.iter().skip(1)).await,
+    };
+    let mut preview = card.preview;
+    preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
+    Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
+}
+
+async fn amazon_product_page(product: &AmazonProduct) -> Option<String> {
+    let link = Url::parse(&product.page_link()).ok()?;
+    let tries = async {
+        for _ in 0..AMAZON_PAGE_TRIES {
+            let Ok(page) = fetch(&link, WEB_PAGE, MAX_PAGE_BYTES).await else { continue };
+            let html = String::from_utf8_lossy(&page.body).into_owned();
+            if is_product_page(&html) {
+                return Some(html);
+            }
+        }
+        None
+    };
+    tokio::time::timeout(AMAZON_PAGE_BUDGET, tries).await.ok().flatten()
+}
+
+async fn first_real_picture(links: impl Iterator<Item = &String>) -> Option<Thumbnail> {
+    for link in links {
+        let Ok(url) = Url::parse(link) else { continue };
+        if let Some(picture) = real_picture(&url).await {
+            return Some(picture);
+        }
+    }
+    None
+}
+
+async fn real_picture(url: &Url) -> Option<Thumbnail> {
+    thumbnail(url).await.ok().filter(|t| t.width >= MIN_PICTURE_SIDE && t.height >= MIN_PICTURE_SIDE)
 }
 
 fn reddit_post_at(url: &Url) -> Option<RedditPost> {
@@ -162,44 +278,57 @@ struct Fetched {
 }
 
 async fn fetch(start: &Url, accept: &str, max: usize) -> Result<Fetched, String> {
+    let (url, response) = respond(start, accept).await?;
+    if !response.status().is_success() {
+        return Err(format!("the site answered {}", response.status()));
+    }
+    read(url, response, max).await
+}
+
+async fn landing(start: &Url) -> Result<Url, String> {
+    Ok(respond(start, WEB_PAGE).await?.0)
+}
+
+async fn respond(start: &Url, accept: &str) -> Result<(Url, reqwest::Response), String> {
     let mut url = start.clone();
+    let cookies = Arc::new(reqwest::cookie::Jar::default());
     for _ in 0..=MAX_REDIRECTS {
-        let client = client_for(&url).await?;
-        let mut response = client.get(url.clone()).header(ACCEPT, accept).send().await.map_err(|e| e.to_string())?;
-        if response.status().is_redirection() {
-            let location = response
-                .headers()
-                .get(LOCATION)
-                .and_then(|v| v.to_str().ok())
-                .ok_or_else(|| "the site redirected nowhere".to_string())?;
-            url = url.join(location).map_err(|_| "the site redirected to a broken link".to_string())?;
-            continue;
+        let client = client_for(&url, &cookies).await?;
+        let response = client.get(url.clone()).header(ACCEPT, accept).send().await.map_err(|e| e.to_string())?;
+        if !response.status().is_redirection() {
+            return Ok((url, response));
         }
-        if !response.status().is_success() {
-            return Err(format!("the site answered {}", response.status()));
-        }
-        let content_type = response
+        let location = response
             .headers()
-            .get(reqwest::header::CONTENT_TYPE)
+            .get(LOCATION)
             .and_then(|v| v.to_str().ok())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        let mut body = Vec::new();
-        let mut cut_short = false;
-        while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-            let room = max - body.len();
-            body.extend_from_slice(&chunk[..chunk.len().min(room)]);
-            if chunk.len() >= room {
-                cut_short = chunk.len() > room || response.chunk().await.ok().flatten().is_some();
-                break;
-            }
-        }
-        return Ok(Fetched { url, content_type, body, cut_short });
+            .ok_or_else(|| "the site redirected nowhere".to_string())?;
+        url = url.join(location).map_err(|_| "the site redirected to a broken link".to_string())?;
     }
     Err("the site redirected too many times".into())
 }
 
-async fn client_for(url: &Url) -> Result<reqwest::Client, String> {
+async fn read(url: Url, mut response: reqwest::Response, max: usize) -> Result<Fetched, String> {
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let mut body = Vec::new();
+    let mut cut_short = false;
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        let room = max - body.len();
+        body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if chunk.len() >= room {
+            cut_short = chunk.len() > room || response.chunk().await.ok().flatten().is_some();
+            break;
+        }
+    }
+    Ok(Fetched { url, content_type, body, cut_short })
+}
+
+async fn client_for(url: &Url, cookies: &Arc<reqwest::cookie::Jar>) -> Result<reqwest::Client, String> {
     if !matches!(url.scheme(), "https" | "http") {
         return Err("only web links get previews".into());
     }
@@ -213,14 +342,15 @@ async fn client_for(url: &Url) -> Result<reqwest::Client, String> {
     if addresses.is_empty() || !addresses.iter().all(|a| is_public(a.ip())) {
         return Err("that link points inside a private network".into());
     }
-    let mut builder = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(REQUEST_TIMEOUT)
-        .user_agent(USER_AGENT);
+    let mut builder = client_builder().cookie_provider(cookies.clone());
     if let Some(url::Host::Domain(domain)) = url.host() {
         builder = builder.resolve_to_addrs(domain, &addresses);
     }
     builder.build().map_err(|e| e.to_string())
+}
+
+fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(REQUEST_TIMEOUT).user_agent(USER_AGENT)
 }
 
 fn is_public(ip: IpAddr) -> bool {
@@ -333,6 +463,71 @@ mod tests {
         logo.write_to(&mut Cursor::new(&mut source), ImageFormat::Png).unwrap();
         let thumb = shrink(&source).unwrap();
         assert_eq!((thumb.width, thumb.height, thumb.mime), (64, 64, "image/png"));
+    }
+
+    #[tokio::test]
+    async fn pages_sent_compressed_without_being_asked_are_unpacked() {
+        let html = "<html><head><title>Wireless Earbuds</title></head><body></body></html>";
+        let mut packer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut packer, html.as_bytes()).unwrap();
+        let packed = packer.finish().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 4096];
+            let _ = socket.read(&mut request).await;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html;charset=UTF-8\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                packed.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(&packed).await.unwrap();
+        });
+        let url = Url::parse(&format!("http://{address}/dp/B0D1XD1ZV3")).unwrap();
+        let response = client_builder().build().unwrap().get(url.clone()).header(ACCEPT, WEB_PAGE).send().await.unwrap();
+        let page = read(url, response, MAX_PAGE_BYTES).await.unwrap();
+        assert_eq!(read_page_meta(&String::from_utf8_lossy(&page.body)).title, "Wireless Earbuds");
+    }
+
+    const LIVE_LINKS: &[(&str, bool)] = &[
+        ("https://www.amazon.com/dp/B0D1XD1ZV3", true),
+        ("https://www.amazon.co.uk/dp/B0D1XD1ZV3", true),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", true),
+        ("https://youtu.be/dQw4w9WgXcQ", true),
+        ("https://www.reddit.com/r/ultimate/comments/1abc12/what_should_i_wear_for_an_outdoor_tournament_in/", true),
+        ("https://www.tiktok.com/@scout2015/video/6718335390845095173", true),
+        ("https://github.com/rust-lang/rust", true),
+        ("https://en.wikipedia.org/wiki/Rust_(programming_language)", true),
+        ("https://store.steampowered.com/app/730/", true),
+        ("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", true),
+        ("https://www.walmart.com/ip/5113175776", true),
+        ("https://www.aliexpress.us/item/3256805150235683.html", true),
+        ("https://www.ikea.com/us/en/p/billy-bookcase-white-00263850/", true),
+    ];
+
+    #[tokio::test]
+    #[ignore = "reaches real sites; the scheduled Link previews workflow runs it"]
+    async fn popular_links_expand_into_cards() {
+        let mut missing = Vec::new();
+        for (link, needs_picture) in LIVE_LINKS {
+            let mut built = Err(String::new());
+            for _ in 0..2 {
+                built = tokio::time::timeout(PREPARE_TIMEOUT, build(link)).await.unwrap_or_else(|_| Err("timed out".into()));
+                if built.is_ok() {
+                    break;
+                }
+            }
+            match built {
+                Ok(card) if !card.preview.title.is_empty() && (!needs_picture || card.picture.is_some()) => {
+                    println!("{link}: {} | {} | picture {}", card.preview.title, card.preview.site, card.picture.is_some())
+                }
+                Ok(card) => missing.push(format!("{link}: no {}", if card.preview.title.is_empty() { "title" } else { "picture" })),
+                Err(why) => missing.push(format!("{link}: {why}")),
+            }
+        }
+        assert!(missing.is_empty(), "these links no longer expand:\n{}", missing.join("\n"));
     }
 
     #[test]

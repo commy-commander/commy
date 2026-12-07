@@ -1,6 +1,10 @@
 use crate::message::Attachment;
 use serde::{Deserialize, Serialize};
 
+pub mod amazon;
+pub mod fallback;
+pub mod linked_data;
+pub mod oembed;
 pub mod reddit;
 pub mod tiktok;
 
@@ -111,6 +115,7 @@ pub struct PageMeta {
     pub site: String,
     pub image: String,
     pub large_image: bool,
+    pub oembed: String,
 }
 
 pub fn read_page_meta(html: &str) -> PageMeta {
@@ -130,6 +135,8 @@ pub fn read_page_meta(html: &str) -> PageMeta {
         let Some(close) = tag_end(&lower, start) else { break };
         if is_tag(rest, "meta") {
             found.meta(&attributes(&html[start + 5..close]));
+        } else if is_tag(rest, "link") {
+            found.link(&attributes(&html[start + 5..close]));
         } else if is_tag(rest, "title") && found.page_title.is_none() {
             let text_start = close + 1;
             let text_end = lower[text_start..].find("</title").map_or(lower.len(), |end| text_start + end);
@@ -143,7 +150,7 @@ pub fn read_page_meta(html: &str) -> PageMeta {
         }
         at = close + 1;
     }
-    found.into_meta()
+    found.into_meta(linked_data::linked_data(html))
 }
 
 fn is_tag(rest: &str, name: &str) -> bool {
@@ -235,13 +242,22 @@ struct Found {
     site: Option<String>,
     og_image: Option<String>,
     twitter_image: Option<String>,
+    item_name: Option<String>,
+    item_description: Option<String>,
+    item_image: Option<String>,
+    image_src: Option<String>,
+    oembed: Option<String>,
     large_card: bool,
 }
 
 impl Found {
     fn meta(&mut self, attrs: &[(String, String)]) {
         let get = |key: &str| attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
-        let Some(key) = get("property").or_else(|| get("name")).map(str::to_ascii_lowercase) else { return };
+        let key = match (get("property").or_else(|| get("name")), get("itemprop")) {
+            (Some(key), _) => key.to_ascii_lowercase(),
+            (None, Some(item)) => format!("itemprop:{}", item.to_ascii_lowercase()),
+            (None, None) => return,
+        };
         let Some(content) = get("content").map(str::trim).filter(|c| !c.is_empty()) else { return };
         let slot = match key.as_str() {
             "og:title" => &mut self.og_title,
@@ -252,6 +268,9 @@ impl Found {
             "og:site_name" => &mut self.site,
             "og:image" | "og:image:url" | "og:image:secure_url" => &mut self.og_image,
             "twitter:image" | "twitter:image:src" => &mut self.twitter_image,
+            "itemprop:name" => &mut self.item_name,
+            "itemprop:description" => &mut self.item_description,
+            "itemprop:image" | "itemprop:thumbnailurl" => &mut self.item_image,
             "twitter:card" => {
                 self.large_card = content.eq_ignore_ascii_case("summary_large_image");
                 return;
@@ -263,13 +282,33 @@ impl Found {
         }
     }
 
-    fn into_meta(self) -> PageMeta {
+    fn link(&mut self, attrs: &[(String, String)]) {
+        let get = |key: &str| attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.trim());
+        let (Some(rel), Some(href)) = (get("rel"), get("href").filter(|h| !h.is_empty())) else { return };
+        let rel = rel.to_ascii_lowercase();
+        let kind = get("type").unwrap_or_default().to_ascii_lowercase();
+        let slot = match (rel.as_str(), kind.as_str()) {
+            ("alternate", "application/json+oembed") => &mut self.oembed,
+            ("image_src", _) => &mut self.image_src,
+            _ => return,
+        };
+        if slot.is_none() {
+            *slot = Some(href.to_string());
+        }
+    }
+
+    fn into_meta(self, linked: linked_data::LinkedData) -> PageMeta {
         PageMeta {
-            title: self.og_title.or(self.twitter_title).or(self.page_title).unwrap_or_default(),
-            description: self.og_description.or(self.twitter_description).or(self.description).unwrap_or_default(),
+            title: [self.og_title, self.twitter_title, linked.title, self.item_name, self.page_title].into_iter().flatten().next().unwrap_or_default(),
+            description: [self.og_description, self.twitter_description, linked.description, self.item_description, self.description]
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or_default(),
             site: self.site.unwrap_or_default(),
-            image: self.og_image.or(self.twitter_image).unwrap_or_default(),
+            image: [self.og_image, self.twitter_image, linked.image, self.image_src, self.item_image].into_iter().flatten().next().unwrap_or_default(),
             large_image: self.large_card,
+            oembed: self.oembed.unwrap_or_default(),
         }
     }
 }
@@ -365,6 +404,26 @@ mod tests {
         assert_eq!(meta.description, "Hand made");
         assert_eq!(meta.image, "/a.png");
         assert!(!meta.large_image);
+    }
+
+    #[test]
+    fn pages_without_social_tags_use_structured_data_item_tags_and_oembed_links() {
+        let html = r#"<html><head><title>Billy | Shop</title>
+            <link rel="alternate" type="application/json+oembed" href="/oembed?url=billy&amp;format=json">
+            <link rel="image_src" href="/billy-small.jpg">
+            <meta itemprop="description" content="Item description">
+            </head><body>
+            <script type="application/ld+json">{"@type":"Product","name":"Billy bookcase","image":"https://shop.example/billy.jpg"}</script>
+            </body></html>"#;
+        let meta = read_page_meta(html);
+        assert_eq!(meta.title, "Billy bookcase");
+        assert_eq!(meta.description, "Item description");
+        assert_eq!(meta.image, "https://shop.example/billy.jpg");
+        assert_eq!(meta.oembed, "/oembed?url=billy&format=json");
+
+        let html = r#"<head><title>Plain</title><link rel="image_src" href="/billy-small.jpg"><meta itemprop="image" content="/item.jpg"></head>"#;
+        let meta = read_page_meta(html);
+        assert_eq!((meta.title.as_str(), meta.image.as_str()), ("Plain", "/billy-small.jpg"));
     }
 
     #[test]
