@@ -699,7 +699,9 @@ To pause automatic updates, `docker compose stop agent`.
   newest release candidates and the three newest nightlies, every folder that a
   `latest.json` or `release.json` in `stable/`, `rc/` or `nightly/` links to, anything
   uploaded in the last three days, and every folder that is not a release (such as the
-  voice pack), and removes the other release folders. Without `--delete` it only lists
+  voice pack), and removes the other release folders except their
+  `commy-soundboard.streamDeckPlugin` and its `.sig`, which each desktop version fetches
+  from its own folder. Without `--delete` it only lists
   what it would remove; "Run workflow" does that unless "delete" is ticked. Installed
   apps only read the channel files, so pruning never stops an update.
 - **Preview nightlies.** With the repository variable `NIGHTLY_BUILDS` set to `true`,

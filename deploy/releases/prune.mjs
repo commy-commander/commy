@@ -7,6 +7,8 @@ export const KEEP_CANDIDATES = 3;
 export const MIN_AGE_DAYS = 3;
 export const CHANNELS = ["stable", "rc", NIGHTLY];
 export const POINTERS = CHANNELS.flatMap((channel) => [`${channel}/${MANIFEST}`, `${channel}/${INDEX}`]);
+export const STREAM_DECK_PLUGIN = "commy-soundboard.streamDeckPlugin";
+export const KEPT_FILES = [STREAM_DECK_PLUGIN, `${STREAM_DECK_PLUGIN}.sig`];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RELEASE_FOLDER = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -34,11 +36,15 @@ export function folderOf(key) {
   return parts.length > 1 && parts[0] ? parts[0] : null;
 }
 
+export function keptForever(key) {
+  return KEPT_FILES.includes(String(key ?? "").split("/").pop());
+}
+
 export function foldersIn(objects) {
   const folders = new Map();
   for (const object of objects) {
     const name = folderOf(object.key);
-    if (!name) continue;
+    if (!name || keptForever(object.key)) continue;
     const folder = folders.get(name) ?? { name, keys: [], bytes: 0, newest: "" };
     folder.keys.push(object.key);
     folder.bytes += object.size;

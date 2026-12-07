@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { continuationOf, folderOf, newestFirst, objectsIn, pinnedFolders, prunePlan, releaseFolder } from "./prune.mjs";
+import { continuationOf, folderOf, keptForever, newestFirst, objectsIn, pinnedFolders, prunePlan, releaseFolder } from "./prune.mjs";
 
 const now = new Date("2026-12-07T18:00:00Z");
 const old = "2026-11-01T00:00:00Z";
@@ -93,4 +93,26 @@ test("bucket listings are read across pages", () => {
   ]);
   assert.equal(continuationOf(page), "abc+/=");
   assert.equal(continuationOf("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"), null);
+});
+
+test("the Stream Deck plugin and its signature stay in every folder", () => {
+  const plugin = (folder) => [
+    { key: `${folder}/commy-soundboard.streamDeckPlugin`, size: 10, lastModified: old },
+    { key: `${folder}/commy-soundboard.streamDeckPlugin.sig`, size: 1, lastModified: old },
+  ];
+  const objects = [...pointers, ...["v1.0.0", "v1.0.1", "v1.0.2", "v1.2.0"].flatMap((folder) => [...release(folder), ...plugin(folder)])];
+  const [folder] = prunePlan({ objects, pinned: new Set(), now }).remove;
+  assert.equal(folder.name, "v1.0.0");
+  assert.deepEqual(folder.keys, ["v1.0.0/Commy_x64-setup.exe", "v1.0.0/latest.json"]);
+  assert.equal(keptForever("v1.0.0/commy-soundboard.streamDeckPlugin.sig"), true);
+  assert.equal(keptForever("v1.0.0/Commy-Setup.exe"), false);
+});
+
+test("a folder that only holds kept files is not counted as a release", () => {
+  const objects = [
+    ...pointers,
+    { key: "v1.2.6/commy-soundboard.streamDeckPlugin", size: 10, lastModified: old },
+    ...["v1.0.0", "v1.0.1", "v1.0.2", "v1.2.0"].flatMap((folder) => release(folder)),
+  ];
+  assert.deepEqual(removed(prunePlan({ objects, pinned: new Set(), now })), ["v1.0.0"]);
 });
