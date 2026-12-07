@@ -3181,11 +3181,19 @@ function paintInviteKeys() {
   if (!busy && inviteAsksTrust(pendingInvite)) $("pt-invite-join").textContent = t("ui.trust-and-join");
 }
 
+function coverInviteDialog(covered) {
+  const dialog = $("modal-invite-link");
+  dialog.inert = covered;
+  if (covered) dialog.setAttribute("aria-hidden", "true");
+  else dialog.removeAttribute("aria-hidden");
+}
+
 function syncInvite() {
   const open = inviteShown();
   const page = $("pt-invite");
   if (open && !page.classList.contains("on")) fillInvite();
   page.classList.toggle("on", open);
+  coverInviteDialog(open);
   const step = layerStep("ptInvite", open, studioPhone.inviteStep, history.state);
   if (step === "push" && !(typeof phoneDialogHandOver === "function" && phoneDialogHandOver("ptInvite"))) {
     history.pushState({ ...(history.state || { pane: phonePane() }), ptInvite: true }, "");
