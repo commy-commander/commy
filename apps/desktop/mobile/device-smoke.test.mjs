@@ -31,3 +31,14 @@ test("the health check decides which phones are tested", () => {
   assert.deepEqual(healthOf(health, "tablet"), { ok: false, reason: "absent" });
   assert.deepEqual(healthOf({ devices: [] }, "iphone"), { ok: false, reason: "no health check result" });
 });
+
+test("the iPhone is locked with the prebuilt test driver on the runner's own ports", async () => {
+  const { iphoneLockCapabilities } = await import("./devices/device-check.mjs");
+  const caps = iphoneLockCapabilities({ DEVICE_IPHONE_UDID: "phone", WDA_PORT: "8110", MJPEG_PORT: "9110", WDA_DERIVED_DATA: "/wda" });
+  assert.equal(caps["appium:udid"], "phone");
+  assert.equal(caps["appium:wdaLocalPort"], 8110);
+  assert.equal(caps["appium:mjpegServerPort"], 9110);
+  assert.equal(caps["appium:usePrebuiltWDA"], true);
+  assert.equal(caps["appium:derivedDataPath"], "/wda");
+  assert.equal(caps["appium:noReset"], true);
+});

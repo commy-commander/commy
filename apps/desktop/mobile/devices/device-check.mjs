@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile, rename } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const IPHONE_UDID = process.env.DEVICE_IPHONE_UDID || "";
 const TABLET_SERIAL = process.env.DEVICE_TABLET_SERIAL || "";
 const WDA_PORT = process.env.WDA_PORT || "8110";
+const APPIUM_PORT = process.env.APPIUM_PORT || "4727";
 const ADB = process.env.ANDROID_HOME ? join(process.env.ANDROID_HOME, "platform-tools", "adb") : "adb";
 
 const args = process.argv.slice(2);
@@ -47,6 +49,60 @@ async function wda(path, method = "GET") {
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+async function appium(path, method = "GET", body, timeoutMs = 10000) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${APPIUM_PORT}${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return { ok: response.ok, json: await response.json().catch(() => ({})) };
+  } catch {
+    return { ok: false, json: {} };
+  }
+}
+
+async function waitForAppium(server) {
+  for (let tries = 0; tries < 30 && server.exitCode === null; tries++) {
+    if ((await appium("/status")).ok) return true;
+    await sleep(1000);
+  }
+  return false;
+}
+
+export function iphoneLockCapabilities(env = process.env) {
+  return {
+    platformName: "iOS",
+    "appium:automationName": "XCUITest",
+    "appium:udid": env.DEVICE_IPHONE_UDID,
+    "appium:wdaLocalPort": Number(env.WDA_PORT || 8110),
+    "appium:mjpegServerPort": Number(env.MJPEG_PORT || 9110),
+    "appium:usePrebuiltWDA": true,
+    "appium:derivedDataPath": env.WDA_DERIVED_DATA || join(homedir(), "wda-derived"),
+    "appium:updatedWDABundleId": env.WDA_BUNDLE_ID || "chat.commy.devices.WebDriverAgentRunner",
+    "appium:wdaLaunchTimeout": 180000,
+    "appium:noReset": true,
+    "appium:newCommandTimeout": 60,
+  };
+}
+
+async function lockIphoneThroughAppium() {
+  if ((await appium("/status")).ok) return "skipped, another Appium already holds port " + APPIUM_PORT;
+  const server = spawn("appium", ["--port", APPIUM_PORT, "--log-level", "error"], { stdio: "ignore" });
+  try {
+    if (!(await waitForAppium(server))) return "skipped, Appium did not start";
+    const session = await appium("/session", "POST", { capabilities: { alwaysMatch: iphoneLockCapabilities() } }, 240000);
+    const id = session.json.value?.sessionId;
+    if (!id) return "skipped, WebDriverAgent did not start";
+    const locked = await appium(`/session/${id}/execute/sync`, "POST", { script: "mobile: lock", args: [{}] }, 30000);
+    await appium(`/session/${id}`, "DELETE", undefined, 30000);
+    return locked.ok;
+  } finally {
+    server.kill();
   }
 }
 
@@ -91,7 +147,7 @@ async function checkIphone() {
   summary.passcode = lock.json.result?.passcodeRequired;
   summary.wda = await wda("/status");
   if (mode === "wake" && summary.wda) summary.woke = await wda("/wda/unlock", "POST");
-  if (mode === "sleep") summary.locked = summary.wda ? await wda("/wda/lock", "POST") : "skipped, WDA not running";
+  if (mode === "sleep") summary.locked = summary.wda ? await wda("/wda/lock", "POST") : await lockIphoneThroughAppium();
   if (recovery.length) summary.recovery = recovery;
   return { device: "iphone", state: "ok", detail: summary };
 }
@@ -144,7 +200,11 @@ async function writeHealth(results) {
   await rename(`${healthFile}.tmp`, healthFile);
 }
 
-const results = await Promise.all([checkIphone(), checkTablet()]);
-for (const result of results) console.log(JSON.stringify(result));
-await writeHealth(results);
-process.exit(results.every((r) => r.state === "ok") ? 0 : 3);
+async function main() {
+  const results = await Promise.all([checkIphone(), checkTablet()]);
+  for (const result of results) console.log(JSON.stringify(result));
+  await writeHealth(results);
+  process.exit(results.every((r) => r.state === "ok") ? 0 : 3);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
