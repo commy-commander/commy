@@ -23,15 +23,9 @@ echo "Apple TV app: $release_app_name ($release_ios_bundle_id), build $build_num
 cd "$here/app"
 xcodegen generate
 
-api_key_path() {
-  [[ -n "${ASC_KEY_ID:-}" && -n "${ASC_ISSUER_ID:-}" ]] || return 1
-  local path="${APPLE_API_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}"
-  [[ -f "$path" ]] && echo "$path"
-}
-
 auth=()
-if key_path="$(api_key_path)"; then
-  auth=(-authenticationKeyPath "$key_path" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+if [[ -n "${APPLE_API_KEY_PATH:-}" && -n "${ASC_KEY_ID:-}" && -f "$APPLE_API_KEY_PATH" ]]; then
+  auth=(-authenticationKeyPath "$APPLE_API_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
   echo "Signing automatically with the App Store Connect API key"
 else
   echo "Signing with the Apple account added in this Mac's Xcode settings"
