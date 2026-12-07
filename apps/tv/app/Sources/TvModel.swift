@@ -45,6 +45,8 @@ final class TvModel: ObservableObject {
     @Published var pickingMic = false
     @Published var micProblem: String?
     @Published private(set) var hushed = false
+    @Published private(set) var blocked: Set<String> = []
+    @Published private(set) var safety: SafetyStep?
     private var atHome = true
     var pendingChannel: String?
 
@@ -475,13 +477,84 @@ final class TvModel: ObservableObject {
     func refreshDms() async {
         guard stage == .ready else { return }
         let found: [DmThread]? = try? await fetch("list_dm_threads", [:])
-        if let found { dmThreads = found.filter { $0.kind == "inbox" } }
+        if let found { dmThreads = found.filter { $0.kind == "inbox" && $0.blocked != true } }
         await refreshDmMessages()
     }
 
     func message(_ person: MemberInfo) async {
-        guard let thread: DmThread = try? await fetch("open_dm", ["userId": person.id]) else { return }
+        await message(user: person.id)
+    }
+
+    func message(user: String) async {
+        guard let thread: DmThread = try? await fetch("open_dm", ["userId": user]) else { return }
         dmWanted = thread
+    }
+
+    func ask(about target: ReportTarget) {
+        safety = .menu(target)
+    }
+
+    func step(_ next: SafetyStep) {
+        safety = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            safety = next
+        }
+    }
+
+    func dropSafety() {
+        safety = nil
+    }
+
+    func loadSafety() async {
+        guard let view: SafetyView = try? await fetch("get_safety", [:]) else { return }
+        blocked = Set(view.blocked.map(\.id))
+    }
+
+    func setBlocked(_ target: ReportTarget, _ on: Bool) async {
+        do {
+            _ = try await send("set_blocked", ["userId": target.user, "blocked": on])
+            await loadSafety()
+            await refreshDms()
+            if on, openDm?.user == target.user || dmWanted?.user == target.user { dmWanted = nil }
+            step(.done(target, on ? "Blocked \(target.name)" : "Unblocked \(target.name)", offerBlock: false))
+        } catch TvError.Refused(let message) {
+            step(.done(target, message, offerBlock: false))
+        } catch {
+            step(.done(target, on ? "\(target.name) could not be blocked. Try again." : "\(target.name) could not be unblocked. Try again.", offerBlock: false))
+        }
+    }
+
+    private func sharedServer(with user: String) async -> String? {
+        if let server = openServer, server.members.contains(where: { $0.id == user }) { return server.id }
+        for row in servers {
+            guard let info: ServerInfo = try? await fetch("get_server", ["serverId": row.id]) else { continue }
+            if info.members.contains(where: { $0.id == user }) { return row.id }
+        }
+        return nil
+    }
+
+    func report(_ target: ReportTarget, reason: ReportReason) async {
+        var server = target.serverId
+        if server == nil { server = await sharedServer(with: target.user) }
+        guard let server else {
+            step(.done(target, "You can report \(target.name) once you share a server. You can still block them.", offerBlock: true))
+            return
+        }
+        var args: [String: Any] = ["serverId": server, "userId": target.user, "reason": reason.rawValue, "note": ""]
+        if let message = target.messageId, let channel = target.channelId {
+            args["channelId"] = channel
+            args["messageIds"] = [message]
+        }
+        do {
+            let reply = try await send("report_user", args)
+            let sent = try? JSONDecoder().decode(ReportSent.self, from: Data(reply.utf8))
+            step(.done(target, sent?.words ?? "Report sent", offerBlock: true))
+        } catch TvError.Refused(let message) {
+            step(.done(target, message, offerBlock: false))
+        } catch {
+            step(.done(target, "The report was not sent. Try again.", offerBlock: false))
+        }
     }
 
     func open(dm thread: DmThread) async {
@@ -603,6 +676,7 @@ final class TvModel: ObservableObject {
             Task {
                 await refreshServers()
                 await learnMe()
+                await loadSafety()
                 await refreshDms()
             }
         case "asking":
@@ -640,6 +714,8 @@ final class TvModel: ObservableObject {
             if stage == .ready { Task { await refreshServers(); await refreshServer() } }
         case "message-created":
             Task { await refreshMessages() }
+        case "safety-changed":
+            Task { await loadSafety() }
         case "dm-changed", "dm-received", "dm-sending":
             Task { await refreshDms() }
         case "afk-moved":

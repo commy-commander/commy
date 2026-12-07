@@ -26,6 +26,7 @@ struct ServerScreen: View {
             DmScreen(thread: thread)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .safetyFlow(.server)
         .task(id: row.id) {
             await model.arrive(at: row.id)
         }
@@ -214,7 +215,7 @@ struct MembersPane: View {
         let rooms = rooms
         VStack(alignment: .leading, spacing: 20) {
             Label("People", systemImage: "person.2.fill").font(.system(size: 38, weight: .bold)).foregroundStyle(Tone.header)
-            Text("Press someone to message them").font(.system(size: 26)).foregroundStyle(Tone.muted)
+            Text("Press someone to message, report or block them").font(.system(size: 26)).foregroundStyle(Tone.muted)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(parts(rooms)) { part in
@@ -226,7 +227,7 @@ struct MembersPane: View {
                                     PersonRow(id: person.id, name: person.id == model.me ? "\(person.name) (you)" : person.name, detail: words(person, rooms), dim: dim)
                                 } else {
                                     Button {
-                                        Task { await model.message(person) }
+                                        model.ask(about: ReportTarget(user: person.id, name: person.name, serverId: server.id, canMessage: true, place: .server))
                                     } label: {
                                         PersonLabel(id: person.id, name: person.name, detail: words(person, rooms), dim: dim)
                                     }
@@ -246,6 +247,7 @@ struct MembersPane: View {
     }
 
     private func words(_ person: MemberInfo, _ rooms: [String: String]) -> String {
+        if model.blocked.contains(person.id) { return "Blocked" }
         if let room = rooms[person.id] { return "In \(room)" }
         if let status = person.custom_status, !status.isEmpty { return status }
         switch person.presence {
@@ -290,7 +292,7 @@ struct MessagesPane: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(model.messages) { message in
-                            MessageRow(message: message, me: model.me).id(message.id)
+                            MessageRow(message: message, me: model.me, target: target(for: message)).id(message.id)
                         }
                     }
                     .padding(.top, 12)
@@ -324,14 +326,50 @@ struct MessagesPane: View {
         .padding(.vertical, 40)
         .background(Tone.pane, in: RoundedRectangle(cornerRadius: 28))
     }
+
+    private func target(for message: MessageInfo) -> ReportTarget? {
+        guard let server = model.openServer else { return nil }
+        if server.members.first(where: { $0.id == message.author_id })?.bot == true { return nil }
+        return ReportTarget(user: message.author_id, name: message.author_name, serverId: server.id, channelId: channel.id, messageId: message.id, place: .server)
+    }
 }
 
 struct MessageRow: View {
+    @EnvironmentObject var model: TvModel
     let message: MessageInfo
     var me: String?
+    var target: ReportTarget?
     @FocusState private var focused: Bool
 
+    private var hidden: Bool { model.blocked.contains(message.author_id) }
+
     var body: some View {
+        if let target, message.author_id != me {
+            Button { model.ask(about: target) } label: { face }
+                .buttonStyle(MessageStyle())
+                .accessibilityHint("Shows Report and Block")
+        } else {
+            face
+                .background(focused ? Tone.raised : Color.clear, in: RoundedRectangle(cornerRadius: 22))
+                .focusable()
+                .focused($focused)
+        }
+    }
+
+    @ViewBuilder private var face: some View {
+        if hidden {
+            HStack(spacing: 24) {
+                Image(systemName: "hand.raised.fill").font(.system(size: 30)).foregroundStyle(Tone.muted).frame(width: 68)
+                Text("Message from someone you blocked").font(.system(size: 28)).foregroundStyle(Tone.muted)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            full
+        }
+    }
+
+    private var full: some View {
         HStack(alignment: .top, spacing: 24) {
             Face(id: message.author_id, name: message.author_name, size: 68)
             VStack(alignment: .leading, spacing: 6) {
@@ -359,9 +397,21 @@ struct MessageRow: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(focused ? Tone.raised : Color.clear, in: RoundedRectangle(cornerRadius: 22))
-        .focusable()
-        .focused($focused)
+    }
+}
+
+struct MessageStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        MessageFace(label: AnyView(configuration.label))
+    }
+}
+
+private struct MessageFace: View {
+    @Environment(\.isFocused) private var focused
+    let label: AnyView
+
+    var body: some View {
+        label.background(focused ? Tone.raised : Color.clear, in: RoundedRectangle(cornerRadius: 22))
     }
 }
 

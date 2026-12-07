@@ -6,6 +6,7 @@ struct DmThread: Decodable, Identifiable, Hashable {
     let last_message: String
     let last_at: String
     let kind: String
+    var blocked: Bool?
 
     var id: String { user }
 }
@@ -48,17 +49,24 @@ struct DmScreen: View {
     @State private var draft = ""
     @State private var problem: String?
 
+    private var target: ReportTarget { ReportTarget(user: thread.user, name: thread.name, place: .dm) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 22) {
                 Face(id: thread.user, name: thread.name, size: 72)
                 Text(thread.name).font(.system(size: 38, weight: .bold)).foregroundStyle(Tone.header).lineLimit(1)
+                Spacer(minLength: 0)
+                Button { model.ask(about: target) } label: {
+                    Label("Report or block", systemImage: "hand.raised")
+                }
+                .buttonStyle(KeyStyle())
             }
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(model.dmMessages) { message in
-                            MessageRow(message: message, me: model.me).id(message.id)
+                            MessageRow(message: message, me: model.me, target: target).id(message.id)
                         }
                     }
                     .padding(.top, 12)
@@ -93,6 +101,7 @@ struct DmScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(HomeSky().ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .safetyFlow(.dm)
         .task(id: thread.user) { await model.open(dm: thread) }
         .onDisappear { model.closeDm(thread) }
     }
