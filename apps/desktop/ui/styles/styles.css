@@ -6655,6 +6655,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 #invite-password-input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; }
 #invite-password-note.error { color: var(--red); }
 .invite-custom-note.error { color: var(--red); }
+.invite-custom-warning { margin: 0; }
 .invite-bg-preview {
   width: 240px;
   height: 135px;

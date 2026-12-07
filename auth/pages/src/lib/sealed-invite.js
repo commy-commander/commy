@@ -11,6 +11,7 @@ const TYPED_KEY_RE = /^[0-9a-hjkmnp-tv-z]{10}$/;
 const TYPED_LOOK_ALIKES = { i: "1", l: "1", o: "0" };
 const STRETCH = { parallelism: 1, iterations: 3, memorySize: 32 * 1024, hashLength: 32, outputType: "binary" };
 const SALT_DOMAIN = "commy-invite-v2|";
+const NAME_LOCK = "commy-name-lock|";
 const SEAL_DOMAIN = new TextEncoder().encode("commy-invite-v2-seal");
 const PROOF_DOMAIN = new TextEncoder().encode("commy-invite-v2-proof");
 const MAX_BACKGROUND_BYTES = 400 * 1024;
@@ -75,6 +76,10 @@ async function sha256(...parts) {
 
 function hex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function nameLock(password) {
+  return `${NAME_LOCK}${password ?? ""}`;
 }
 
 export async function inviteSecrets(code, typedKey) {

@@ -30176,6 +30176,7 @@ function wireEvents() {
   $("invite-bg-upload").onclick = e => openBannerMenu(e.currentTarget, t("ui.choose-an-invite-background"), saveInviteBackground);
   $("invite-bg-remove").onclick = () => setServerImage("invite", null);
   $("invite-custom-name").addEventListener("input", paintInviteNameCheck);
+  $("invite-custom-password").addEventListener("input", paintInvitePasswordWarning);
   $("invite-custom-name").addEventListener("keydown", e => {
     if (e.key === "Enter") createCustomInvite();
   });
@@ -32220,6 +32221,11 @@ function paintInviteNameCheck() {
   note.classList.toggle("error", Boolean(error));
   note.textContent = error || t("ui.pick-a-name-anyone-who-knows-it-can-join");
   $("invite-custom-create").disabled = !name || Boolean(error);
+  paintInvitePasswordWarning();
+}
+
+function paintInvitePasswordWarning() {
+  $("invite-custom-warning").classList.toggle("hidden", Boolean($("invite-custom-password").value.trim()));
 }
 
 async function createCustomInvite() {
@@ -32327,7 +32333,7 @@ async function shareFullInviteLink(url, serverName, from) {
 async function copyFullInviteLink(url) {
   try {
     await navigator.clipboard.writeText(url);
-    toast(t("ui.invite-link-copied-share-all-of-it"));
+    toast(t(url.includes("#") ? "ui.invite-link-copied-share-all-of-it" : "ui.invite-link-copied"));
   } catch {
     toast(t("ui.copy-this-whole-link", { url }));
   }

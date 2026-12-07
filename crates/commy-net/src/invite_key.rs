@@ -56,6 +56,7 @@ pub fn proof_hash(proof: &str) -> String {
     hex(&sha256(&[proof.as_bytes()]))
 }
 
+#[derive(Clone)]
 pub struct InviteSecrets {
     stretched: [u8; 32],
     pub seal: SealKey,

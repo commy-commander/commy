@@ -46,6 +46,7 @@ test("a name link typed into Join Server works with or without https", () => {
   assert.equal(typedInviteLink(" https://friends.example/i/club "), "https://friends.example/i/club");
   assert.equal(typedInviteLink("commy.chat/i/pixel--pioneers"), null);
   assert.equal(typedInviteLink("pixel-pioneers"), null);
+  assert.equal(typedInviteLink("Staging.commy.chat/i/KQ7M3N4P#k7m2x9q4t8"), "https://staging.commy.chat/i/KQ7M3N4P#k7m2x9q4t8");
 });
 
 test("ordinary links that only look a little like invites are left alone", () => {

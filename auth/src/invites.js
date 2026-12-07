@@ -380,10 +380,11 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
 
     openCommyInvite: createAuthEndpoint(
       "/commy/invites/open",
-      { method: "GET", query: z.object({ code: z.string(), proof: z.string().max(200) }) },
+      { method: "GET", query: z.object({ code: z.string(), proof: z.string().max(200), password: z.string().max(200).optional() }) },
       async (ctx) => {
         const adapter = ctx.context.adapter;
         const row = await unlockedInvite(adapter, ctx.query.code, ctx.query.proof);
+        if (ctx.query.password !== undefined) await checkPassword(adapter, row, ctx.query.password);
         const background = await adapter.findOne({ model: BACKGROUND_MODEL, where: [{ field: "code", value: row.code }] });
         const claims = await adapter.count({ model: CLAIM_MODEL, where: [{ field: "code", value: row.code }] });
         ctx.setHeader("cache-control", "no-store");

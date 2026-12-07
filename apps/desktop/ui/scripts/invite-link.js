@@ -2,7 +2,7 @@ let inviteLinkBusy = false;
 let pendingInvite = null;
 let invitePasswordLink = null;
 const INVITE_NEEDS_PASSWORD = "This invite needs a password";
-const WRONG_INVITE_PASSWORD = /^That password is not right/;
+const WRONG_INVITE_PASSWORD = /^(?:That password is not right|Too many wrong passwords)/;
 
 async function openInviteLink(link, password = null) {
   if (inviteLinkBusy) return;

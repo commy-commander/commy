@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { inviteSecrets, isTypedKey, keyFromHash, openBackground, openInvite } from "../lib/sealed-invite.js";
+import { inviteSecrets, isTypedKey, keyFromHash, nameLock, openBackground, openInvite } from "../lib/sealed-invite.js";
 import { useSite } from "../site.jsx";
 
 export function deepLink(scheme, host, code, key) {
@@ -42,6 +42,7 @@ async function previewKeyedInvite(code, lock) {
   if (!res) return { gone: false, broken: true };
   if (res.status === 404 || res.status === 410) return { gone: true };
   const body = res.ok ? await res.json().catch(() => null) : null;
+  if (body?.usesLeft === 0) return { gone: true };
   const card = typeof body?.card === "string" ? await openInvite(body.card, secrets.seal) : null;
   if (!card?.name) return { broken: true };
   return { card, secrets, hasBackground: Boolean(body.hasBackground), needsPassword: Boolean(body.needsPassword) };
@@ -109,7 +110,7 @@ export default function InviteActions({ host, code, url, sealed, keyed, nameOnly
     if (!sealed && !keyed) return;
     if (nameOnly) {
       if (locked) return setNeedsPassword(true);
-      previewKeyedInvite(code, "").then(showPreview);
+      previewKeyedInvite(code, nameLock("")).then(showPreview);
       return;
     }
     const found = keyFromHash(window.location.hash);

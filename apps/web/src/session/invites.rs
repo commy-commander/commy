@@ -19,7 +19,7 @@ use crate::files;
 const JOIN_WAIT: Duration = Duration::from_secs(20);
 const JOIN_POLL: Duration = Duration::from_millis(250);
 const DEFAULT_ACCOUNT_SERVER: &str = "https://commy.chat";
-const OPEN_A_LINK: &str = "Open an invite link to join a server from the browser";
+const OPEN_A_LINK: &str = "This invite can't bring you in from the browser. Open it in the Commy app, or ask for a newer link.";
 const TURNED_AWAY: &str = "This server did not let you in";
 const ELSEWHERE_WAIT_MS: u32 = 15_000;
 
@@ -73,7 +73,14 @@ impl Session {
                 let community_host = self.join_host(invite.sync_host.as_deref());
                 to_json(&commy_view::listed::InvitePreview { invite, community_host })
             }
-            "join_server" => self.join_invited(args.ticket.as_deref().unwrap_or(""), args.note.as_deref().unwrap_or("")).await,
+            "join_server" => {
+                let given = args.ticket.clone().unwrap_or_default();
+                let ticket = match args.link.as_deref() {
+                    Some(link) if given.trim().is_empty() => self.claim_pending(link).await?,
+                    _ => given,
+                };
+                self.join_invited(&ticket, args.note.as_deref().unwrap_or("")).await
+            }
             "list_invites" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 let me = self.client.borrow().profile().ok_or("Your servers are not unlocked yet")?.id;
@@ -221,21 +228,32 @@ impl Session {
         self.picture(&image.blob, Some(&image.provider), invite::MAX_INVITE_BACKGROUND_BYTES, commy_view::pictures::is_jpeg_or_png).await.ok()
     }
 
-    async fn open_keyed(&self, link: &InviteLink, secrets: InviteSecrets, password: Option<&str>) -> Result<(invite::Opened, Option<String>), String> {
-        let preview: OpenResponse = self.read_reply(link, &link.open_endpoint(&secrets)).await?;
-        invite::open_preview(&secrets, &preview, Utc::now())?;
+    async fn preview_keyed(&self, link: &InviteLink, secrets: InviteSecrets, password: Option<&str>) -> Result<invite::ResolvedInvite, String> {
         let password = invite::password_choice(password)?;
+        let preview: OpenResponse = self.read_reply(link, &link.checked_open_endpoint(&secrets, password.as_deref())).await?;
+        let card = invite::open_preview(&secrets, &preview, Utc::now())?;
         if preview.needs_password && password.is_none() {
             return Err(invite::NEEDS_PASSWORD.into());
         }
-        let claim = self.claim_id_for(link);
-        let claimed: ClaimResponse = self.read_reply(link, &link.claim_endpoint(&secrets, &claim, password.as_deref())).await?;
-        let opened = invite::open_claim(&secrets, &claimed, Utc::now())?;
+        if preview.uses_left == Some(0) {
+            return Err(invite::USED_UP.into());
+        }
         let background = match preview.has_background {
             true => self.keyed_background(link, &secrets).await,
             false => None,
         };
-        Ok((opened, background))
+        let resolved = invite::previewed(link, &card, &preview, &self.origin, background, Utc::now())?;
+        self.invite_pending.borrow_mut().insert(resolved.link.clone(), (link.clone(), secrets, password));
+        Ok(resolved)
+    }
+
+    async fn claim_pending(&self, url: &str) -> Result<String, String> {
+        let (link, secrets, password) = self.invite_pending.borrow().get(url).cloned().ok_or(invite::OPEN_AGAIN)?;
+        let claim = self.claim_id_for(&link);
+        let claimed: ClaimResponse = self.read_reply(&link, &link.claim_endpoint(&secrets, &claim, password.as_deref())).await?;
+        let opened = invite::open_claim(&secrets, &claimed, Utc::now())?;
+        self.invite_pending.borrow_mut().remove(url);
+        Ok(self.finish_resolve(&link, (opened, None))?.ticket)
     }
 
     async fn keyed_background(&self, link: &InviteLink, secrets: &InviteSecrets) -> Option<String> {
@@ -246,27 +264,25 @@ impl Session {
 
     async fn resolve_invite(&self, raw: &str, password: Option<&str>) -> Result<invite::ResolvedInvite, String> {
         let link = invite::parse(raw).ok_or("That is not a Commy invite link")?;
-        let (opened, background) = if let Some(secrets) = link.secrets() {
-            self.open_keyed(&link, secrets, password).await?
-        } else {
-            let body: ResolveResponse = self.read_reply(&link, &link.endpoint_with(invite::RESOLVE_PATH, &[invite::RESOLVE_V2])).await?;
-            if body.name_only && link.key.is_none() {
-                let password = invite::password_choice(password)?;
-                if body.needs_password && password.is_none() {
-                    return Err(invite::NEEDS_PASSWORD.into());
-                }
-                let secrets = link.name_secrets(password.as_deref());
-                return self.finish_resolve(&link, self.open_keyed(&link, secrets, None).await?);
+        if let Some(secrets) = link.secrets() {
+            return self.preview_keyed(&link, secrets, password).await;
+        }
+        let body: ResolveResponse = self.read_reply(&link, &link.endpoint_with(invite::RESOLVE_PATH, &[invite::RESOLVE_V2])).await?;
+        if body.name_only && link.key.is_none() {
+            let password = invite::password_choice(password)?;
+            if body.needs_password && password.is_none() {
+                return Err(invite::NEEDS_PASSWORD.into());
             }
-            if body.keyed {
-                return Err(invite::INCOMPLETE_LINK.into());
-            }
-            let opened = invite::open_reply(&link, &body, Utc::now())?;
-            let background = match (body.has_background, link.key.as_deref()) {
-                (true, Some(key)) => self.invite_background(&link, key).await,
-                _ => None,
-            };
-            (opened, background)
+            let secrets = link.name_secrets(password.as_deref());
+            return self.preview_keyed(&link, secrets, None).await;
+        }
+        if body.keyed {
+            return Err(invite::INCOMPLETE_LINK.into());
+        }
+        let opened = invite::open_reply(&link, &body, Utc::now())?;
+        let background = match (body.has_background, link.key.as_deref()) {
+            (true, Some(key)) => self.invite_background(&link, key).await,
+            _ => None,
         };
         self.finish_resolve(&link, (opened, background))
     }

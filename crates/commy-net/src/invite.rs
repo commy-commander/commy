@@ -28,6 +28,8 @@ pub const OPEN_PATH: &str = "/api/auth/commy/invites/open";
 pub const CLAIM_PATH: &str = "/api/auth/commy/invites/claim";
 pub const USES_CHOICES: [u32; 5] = [1, 5, 10, 25, 100];
 pub const NEEDS_PASSWORD: &str = "This invite needs a password";
+pub const USED_UP: &str = "This invite was already used. Ask for a new link.";
+pub const OPEN_AGAIN: &str = "Open the invite link again to join";
 pub const INCOMPLETE_LINK: &str = "Part of this invite link is missing. Ask whoever sent it to copy the whole link again.";
 pub const OLD_ACCOUNT_SERVER: &str = "Your account server needs an update before it can make invite links";
 
@@ -130,11 +132,18 @@ impl InviteLink {
     }
 
     pub fn name_secrets(&self, password: Option<&str>) -> InviteSecrets {
-        InviteSecrets::derive(&self.code, password.unwrap_or(""))
+        name_lock(&self.code, password)
     }
 
     pub fn open_endpoint(&self, secrets: &InviteSecrets) -> String {
         self.endpoint_with(OPEN_PATH, &[("proof", &secrets.proof)])
+    }
+
+    pub fn checked_open_endpoint(&self, secrets: &InviteSecrets, password: Option<&str>) -> String {
+        match password.map(|p| secrets.password_proof(p)) {
+            Some(proof) => self.endpoint_with(OPEN_PATH, &[("proof", &secrets.proof), ("password", &proof)]),
+            None => self.open_endpoint(secrets),
+        }
     }
 
     pub fn background_endpoint(&self, secrets: &InviteSecrets) -> String {
@@ -313,6 +322,8 @@ pub struct OpenResponse {
     pub has_background: bool,
     #[serde(default)]
     pub needs_password: bool,
+    #[serde(default)]
+    pub uses_left: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -440,12 +451,25 @@ struct SealedCard {
     expires: Option<i64>,
     #[serde(rename = "p", default, skip_serializing_if = "std::ops::Not::not")]
     permanent: bool,
+    #[serde(rename = "i", default, skip_serializing_if = "Option::is_none")]
+    server: Option<String>,
+    #[serde(rename = "h", default, skip_serializing_if = "Option::is_none")]
+    sync_host: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
     pub name: String,
     pub expiry: Option<SealedExpiry>,
+    pub server: Option<commy_core::ServerId>,
+    pub sync_host: Option<String>,
+}
+
+pub struct CardFacts<'a> {
+    pub name: &'a str,
+    pub expiry: SealedExpiry,
+    pub server: Option<commy_core::ServerId>,
+    pub sync_host: Option<&'a str>,
 }
 
 fn expiry_parts(expiry: SealedExpiry) -> (Option<i64>, bool) {
@@ -463,16 +487,27 @@ fn sealed_expiry_of(permanent: bool, expires: Option<i64>) -> Result<Option<Seal
     })
 }
 
-pub fn seal_card(key: &SealKey, name: &str, expiry: SealedExpiry) -> String {
-    let (expires, permanent) = expiry_parts(expiry);
-    let card = SealedCard { name: name.to_string(), expires, permanent };
+pub fn seal_card(key: &SealKey, facts: CardFacts) -> String {
+    let (expires, permanent) = expiry_parts(facts.expiry);
+    let card = SealedCard {
+        name: facts.name.to_string(),
+        expires,
+        permanent,
+        server: facts.server.map(|id| id.to_string()),
+        sync_host: facts.sync_host.map(str::to_string),
+    };
     key.seal(Purpose::Invite, &serde_json::to_vec(&card).expect("card serialization cannot fail"))
 }
 
 pub fn open_card(key: &SealKey, stored: &str) -> Result<Card, String> {
     let bytes = key.open(Purpose::Invite, stored.trim()).map_err(|_| "This invite link is damaged or was changed".to_string())?;
     let card: SealedCard = serde_json::from_slice(&bytes).map_err(|_| "The invite server sent an invalid invite".to_string())?;
-    Ok(Card { name: clip(&card.name, 100), expiry: sealed_expiry_of(card.permanent, card.expires)? })
+    Ok(Card {
+        name: clip(&card.name, 100),
+        expiry: sealed_expiry_of(card.permanent, card.expires)?,
+        server: card.server.and_then(|id| id.parse().ok()),
+        sync_host: card.sync_host.filter(|origin| commy_core::sync_host::is_sync_host(origin)),
+    })
 }
 
 pub fn community_key_in(stored: &str, key: &str) -> Option<(KeyId, ChannelSecret)> {
@@ -611,7 +646,7 @@ pub fn new_invite_code() -> String {
 
 pub fn new_invite(custom: Option<&str>, revoke_key: &str, password: Option<&str>) -> NewInvite {
     match custom {
-        Some(name) => NewInvite { code: name.to_string(), typed_key: None, secrets: InviteSecrets::derive(name, password.unwrap_or("")) },
+        Some(name) => NewInvite { code: name.to_string(), typed_key: None, secrets: name_lock(name, password) },
         None => {
             let code = new_invite_code();
             let typed_key = invite_key::typed_key_for(revoke_key);
@@ -619,6 +654,12 @@ pub fn new_invite(custom: Option<&str>, revoke_key: &str, password: Option<&str>
             NewInvite { code, typed_key: Some(typed_key), secrets }
         }
     }
+}
+
+const NAME_LOCK: &str = "commy-name-lock|";
+
+fn name_lock(name: &str, password: Option<&str>) -> InviteSecrets {
+    InviteSecrets::derive(name, &format!("{NAME_LOCK}{}", password.unwrap_or("")))
 }
 
 pub fn new_claim_id() -> String {
@@ -631,11 +672,14 @@ pub fn create_body(invite: &NewInvite, request: &CreateRequest, now: DateTime<Ut
         None => SealedExpiry::Never,
     };
     let seal = &invite.secrets.seal;
-    let readable_by_server = invite.name_only() && request.password.is_none();
-    let community = request.community.filter(|_| !readable_by_server);
     let mut body = serde_json::json!({
-        "ticket": seal_ticket_with(seal, request.raw_ticket, request.server_name, sealed_expiry, community, request.sync_host),
-        "card": seal_card(seal, request.server_name, sealed_expiry),
+        "ticket": seal_ticket_with(seal, request.raw_ticket, request.server_name, sealed_expiry, request.community, request.sync_host),
+        "card": seal_card(seal, CardFacts {
+            name: request.server_name,
+            expiry: sealed_expiry,
+            server: crate::ServerTicket::decode(request.raw_ticket).ok().map(|t| t.server_id),
+            sync_host: request.sync_host,
+        }),
         "keyHash": invite_key::proof_hash(&invite.secrets.proof),
         "expiresIn": request.expiry.as_str(),
         "revokeHash": revoke_hash(request.revoke_key),
@@ -727,6 +771,22 @@ fn opened_with(key: Option<&SealKey>, stored: &str, server_expiry: Option<&str>,
     let sync_host = sealed.and_then(|s| s.sync_host).filter(|origin| commy_core::sync_host::is_sync_host(origin));
     let expires_at = effective_expiry(server_expiry.and_then(parse_time), sealed_expiry, now)?;
     Ok(Opened { ticket, expires_at, community, sync_host })
+}
+
+pub fn previewed(link: &InviteLink, card: &Card, reply: &OpenResponse, account_origin: &str, background: Option<String>, now: DateTime<Utc>) -> Result<ResolvedInvite, String> {
+    let expires_at = effective_expiry(reply.expires_at.as_deref().and_then(parse_time), card.expiry, now)?;
+    Ok(ResolvedInvite {
+        server_id: card.server.map(|id| id.to_string()).unwrap_or_default(),
+        link: link.url(),
+        host: link.host(),
+        server_name: card.name.clone(),
+        ticket: String::new(),
+        expires_at: expires_at.map(stamp),
+        trusted: link.origin == account_origin,
+        account_server_host: host_of(account_origin),
+        background,
+        sync_host: card.sync_host.clone(),
+    })
 }
 
 pub fn resolved(link: &InviteLink, opened: &Opened, account_origin: &str, background: Option<String>) -> ResolvedInvite {
@@ -845,9 +905,13 @@ mod tests {
         let secrets = link.secrets().expect("a typed key");
         assert_eq!(secrets.proof, invite.secrets.proof);
 
-        let preview = OpenResponse { card: body["card"].as_str().unwrap().into(), expires_at: None, has_background: false, needs_password: false };
+        let preview = OpenResponse { card: body["card"].as_str().unwrap().into(), expires_at: None, has_background: false, needs_password: false, uses_left: None };
         let card = open_preview(&secrets, &preview, now).unwrap();
         assert_eq!(card.name, "Pixel Pioneers");
+        assert_eq!(card.server, Some(server), "the join card can tell a member they are already in");
+        let shown_early = previewed(&link, &card, &preview, "https://commy.chat", None, now).unwrap();
+        assert_eq!(shown_early.server_id, server.to_string());
+        assert!(shown_early.ticket.is_empty(), "a preview holds no ticket, so opening a link spends no use");
         assert!(open_preview(&secrets, &preview, now + chrono::Duration::days(2)).is_err());
 
         let claimed = ClaimResponse { ticket: ticket.into(), expires_at: None };
@@ -890,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn custom_links_are_just_the_name_and_never_carry_the_community_key_unlocked() {
+    fn custom_links_are_just_the_name_and_still_bring_people_in_with_the_community_key() {
         let server = commy_core::ServerId::new();
         let raw = crate::ServerTicket::new(server, "Pixel Pioneers", [3; 32], Vec::new()).encode();
         let (id, secret) = (KeyId::random(), ChannelSecret::random());
@@ -913,7 +977,7 @@ mod tests {
         let claimed = ClaimResponse { ticket: body["ticket"].as_str().unwrap().into(), expires_at: None };
         let opened = open_claim(&secrets, &claimed, now).unwrap();
         assert_eq!(opened.ticket.server_id, server);
-        assert_eq!(opened.community, None, "anyone who knows the name could read it, so members hand the key over instead");
+        assert_eq!(opened.community.map(|(key, _)| key), Some(id));
 
         let tracked = TrackedInvite { origin: "https://commy.chat".into(), code: "pixel-pioneers".into(), creator: UserId::new(), created_at: 1, expires_at: None, revoke_key };
         assert_eq!(name_only_link(&tracked).url(), made.invite.url);

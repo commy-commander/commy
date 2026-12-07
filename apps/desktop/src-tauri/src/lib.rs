@@ -316,6 +316,10 @@ async fn join_server(
     link: Option<String>,
 ) -> CmdResult<knock::Joined> {
     account::require_account(&app)?;
+    let ticket = match link.as_deref() {
+        Some(link) if ticket.trim().is_empty() => invite_link::claim_pending(&app, link).await?,
+        _ => ticket,
+    };
     if let Some(link) = link.as_deref() {
         invite_link::confirm_join_from_link(&app, link, &ticket);
     }

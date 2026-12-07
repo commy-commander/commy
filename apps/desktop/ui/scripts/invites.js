@@ -10,7 +10,7 @@ const INVITE_LINK_RE = new RegExp(
   `|${COMMY_INVITE_PLACE}${INVITE_NAME}(?![#\\w-])\\/?)`,
   "i",
 );
-const NAME_LINK_RE = new RegExp(`^(?:https?:\\/\\/)?[a-z0-9.\\-:[\\]]+\\/i\\/${INVITE_NAME}\\/?$`, "i");
+const TYPED_LINK_RE = new RegExp(`^(?:https?:\\/\\/)?([a-z0-9.\\-:[\\]]+)\\/i\\/(${INVITE_NAME})(#${INVITE_KEY}+)?\\/?$`, "i");
 
 const INVITE_NAME_MIN = 3;
 const INVITE_NAME_MAX = 32;
@@ -25,9 +25,8 @@ function findInviteLink(text) {
 }
 
 function typedInviteLink(text) {
-  const link = String(text || "").trim();
-  if (!NAME_LINK_RE.test(link)) return null;
-  return /^https?:\/\//i.test(link) ? link : `https://${link}`;
+  const m = TYPED_LINK_RE.exec(String(text || "").trim());
+  return m ? `https://${m[1].toLowerCase()}/i/${m[2]}${m[3] || ""}` : null;
 }
 
 function looksLikeInviteLink(text) {

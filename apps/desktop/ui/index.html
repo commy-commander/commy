@@ -905,7 +905,7 @@
       <p data-i18n="ui.create-your-own-server-or-join-a-friend">Create your own server, or join a friend's with an invite.</p>
       <button class="btn-primary" id="create-server-open" data-i18n="ui.create-a-server">Create a Server</button>
       <div class="modal-divider" data-i18n="ui.or">OR</div>
-      <input id="join-ticket-input" type="text" placeholder="Paste an invite link or commy... invite" data-i18n-placeholder="ui.paste-an-invite-link-or-commy-invite" />
+      <input id="join-ticket-input" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste an invite link or commy... invite" data-i18n-placeholder="ui.paste-an-invite-link-or-commy-invite" />
       <button class="btn-secondary" id="join-server-save" data-i18n="ui.join-server">Join Server</button>
     </div>
 
@@ -1106,6 +1106,8 @@
         <div class="segmented" id="invite-expiry" role="radiogroup" aria-labelledby="invite-expiry-label">
           <button data-expires="15m" role="radio"><strong data-i18n="ui.15-min">15 min</strong></button>
           <button data-expires="1h" role="radio"><strong data-i18n="ui.1-hour">1 hour</strong></button>
+          <button data-expires="4h" role="radio"><strong data-i18n="ui.4-hours">4 hours</strong></button>
+          <button data-expires="12h" role="radio"><strong data-i18n="ui.12-hours">12 hours</strong></button>
           <button data-expires="1d" role="radio"><strong data-i18n="ui.1-day">1 day</strong></button>
           <button data-expires="7d" role="radio"><strong data-i18n="ui.7-days">7 days</strong></button>
           <button data-expires="30d" role="radio"><strong data-i18n="ui.30-days">30 days</strong></button>
@@ -3997,7 +3999,8 @@
                 <input id="invite-custom-password" class="invite-custom-password" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Password (optional)" data-i18n-placeholder="ui.password-optional" aria-label="Invite password" data-i18n-aria-label="ui.invite-password" />
                 <button class="btn-primary btn-small" id="invite-custom-create" data-i18n="ui.create-and-copy">Create and Copy</button>
               </div>
-              <div class="setting-sub invite-custom-note" id="invite-custom-note" data-i18n="ui.pick-a-name-anyone-who-knows-it-can-join">Pick a name people can remember. You need to be signed in. Anyone who knows the name can join while a member is online, up to the number of people you pick. Add a password to lock the link, which also keeps it private from your account server.</div>
+              <div class="setting-sub invite-custom-note" id="invite-custom-note" data-i18n="ui.pick-a-name-anyone-who-knows-it-can-join">Pick a name people can remember. You need to be signed in. Anyone who knows the name can join, up to the number of people you pick.</div>
+              <div class="invite-link-warning invite-custom-warning" id="invite-custom-warning" role="note" data-i18n="ui.custom-link-without-a-password-warning">Without a password, anyone who finds out this name can join and read this server's messages, and so could your account server. A link that stays up could let strangers into your server. Add a password, or pick fewer people and a short expiry.</div>
             </div>
             <h2 class="settings-subhead" data-i18n="ui.invite-background">Invite background</h2>
             <div class="settings-card banner-card">

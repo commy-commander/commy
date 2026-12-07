@@ -147,20 +147,55 @@ fn claim_id_for(link: &InviteLink) -> String {
 }
 
 async fn resolve_keyed(app: &App, parsed: InviteLink, secrets: InviteSecrets, password: Option<&str>) -> Result<ResolvedInvite, String> {
-    let preview: OpenResponse = account_call(app.http.get(parsed.open_endpoint(&secrets)), &parsed.origin).await?;
-    commy_net::invite::open_preview(&secrets, &preview, Utc::now())?;
     let password = commy_net::invite::password_choice(password)?;
+    let preview: OpenResponse = account_call(app.http.get(parsed.checked_open_endpoint(&secrets, password.as_deref())), &parsed.origin).await?;
+    let card = commy_net::invite::open_preview(&secrets, &preview, Utc::now())?;
     if preview.needs_password && password.is_none() {
         return Err(commy_net::invite::NEEDS_PASSWORD.into());
     }
-    let claim = claim_id_for(&parsed);
-    let claimed: ClaimResponse = account_call(app.http.get(parsed.claim_endpoint(&secrets, &claim, password.as_deref())), &parsed.origin).await?;
-    let opened = commy_net::invite::open_claim(&secrets, &claimed, Utc::now())?;
+    if preview.uses_left == Some(0) {
+        return Err(commy_net::invite::USED_UP.into());
+    }
     let background = match preview.has_background {
         true => fetch_keyed_background(app, &parsed, &secrets).await,
         false => None,
     };
-    Ok(show_resolved(&parsed, opened, background))
+    let mut resolved = commy_net::invite::previewed(&parsed, &card, &preview, &crate::account::effective_server(), background, Utc::now())?;
+    resolved.trusted |= from_official_server(&parsed.origin);
+    hold_pending(PendingClaim { link: resolved.link.clone(), parsed, secrets, password, at: std::time::Instant::now() });
+    Ok(resolved)
+}
+
+struct PendingClaim {
+    link: String,
+    parsed: InviteLink,
+    secrets: InviteSecrets,
+    password: Option<String>,
+    at: std::time::Instant,
+}
+
+static PENDING_CLAIMS: Mutex<Vec<PendingClaim>> = Mutex::new(Vec::new());
+
+fn hold_pending(entry: PendingClaim) {
+    let mut held = PENDING_CLAIMS.lock_or_recover();
+    held.retain(|p| p.link != entry.link && p.at.elapsed() < RESOLVED_KEPT);
+    held.push(entry);
+    let excess = held.len().saturating_sub(MAX_RESOLVED);
+    held.drain(..excess);
+}
+
+fn pending_for(link: &str) -> Option<(InviteLink, InviteSecrets, Option<String>)> {
+    let held = PENDING_CLAIMS.lock_or_recover();
+    held.iter().find(|p| p.link == link && p.at.elapsed() < RESOLVED_KEPT).map(|p| (p.parsed.clone(), p.secrets.clone(), p.password.clone()))
+}
+
+pub(crate) async fn claim_pending(app: &App, link: &str) -> Result<String, String> {
+    let (parsed, secrets, password) = pending_for(link).ok_or(commy_net::invite::OPEN_AGAIN)?;
+    let claim = claim_id_for(&parsed);
+    let claimed: ClaimResponse = account_call(app.http.get(parsed.claim_endpoint(&secrets, &claim, password.as_deref())), &parsed.origin).await?;
+    let opened = commy_net::invite::open_claim(&secrets, &claimed, Utc::now())?;
+    PENDING_CLAIMS.lock_or_recover().retain(|p| p.link != link);
+    Ok(show_resolved(&parsed, opened, None).ticket)
 }
 
 fn show_resolved(parsed: &InviteLink, opened: commy_net::invite::Opened, background: Option<String>) -> ResolvedInvite {
