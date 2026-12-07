@@ -29,8 +29,9 @@ On a server of its own, `.env` sets `COMPOSE_PROFILES=own-host`, which adds a Ca
 serves git.commy.chat on 80 and 443 (`deploy/host/harden-vps.sh` with `PUBLIC_PORTS=" "`
 keeps 443 to Cloudflare only). `FORGE_CPUS`, `FORGE_MEM_LIMIT` and `FORGE_GOMEMLIMIT` size
 the forge for the machine. The database is SQLite, so the whole forge is the two volumes
-`commy-forge_forge-data` and `commy-forge_forge-config` plus `.env`. `app.ini` in the config
-volume holds the keys that unlock the Actions secrets: it always moves with the data.
+`commy-forge_forge-data` and `commy-forge_forge-config` plus `.env`. `app.ini` lives in the
+data volume at `custom/conf/app.ini` (the config volume stays empty) and holds the keys that
+unlock the Actions secrets, so it always moves with the data.
 
 Registration is closed. The admin is `commy-commander`; its first password is in
 `/srv/commy-forge/admin-password` (owner only). Workflows in
