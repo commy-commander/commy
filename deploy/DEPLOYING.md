@@ -694,12 +694,20 @@ To pause automatic updates, `docker compose stop agent`.
   files, such as the voice pack, under `<folder>/`. It needs `R2_ACCOUNT_ID`,
   `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (an R2 token with Object Read and
   Write on that bucket only) as repository secrets.
+- **Release pruning.** "Prune old releases" runs every Sunday at 11:41 UTC and runs
+  `node deploy/releases/prune.mjs --delete`: it keeps the three newest finals, the three
+  newest release candidates and the three newest nightlies, every folder that a
+  `latest.json` or `release.json` in `stable/`, `rc/` or `nightly/` links to, anything
+  uploaded in the last three days, and every folder that is not a release (such as the
+  voice pack), and removes the other release folders. Without `--delete` it only lists
+  what it would remove; "Run workflow" does that unless "delete" is ticked. Installed
+  apps only read the channel files, so pruning never stops an update.
 - **Preview nightlies.** With the repository variable `NIGHTLY_BUILDS` set to `true`,
   "Desktop release" runs every night at 04:17 UTC from `main` and, when `main` changed
   since the last one, builds a Preview nightly such as `1.0.1-nightly.20261118.42` (the
   version after the newest stable). `publish.mjs --nightly <version> <dist-dir>` puts
   its files under `nightly/<version>/`, moves `nightly/latest.json` last, and keeps the
-  seven newest nightlies. Nightlies use the production servers, skip the forge and
+  three newest nightlies. Nightlies use the production servers, skip the forge and
   GitHub releases and the download page, and reach only desktop apps whose Update
   channel is Preview. "Run workflow" with "nightly" ticked builds one by hand. With the
   variable unset, the nightly schedule only rebuilds on Mondays and Thursdays to keep

@@ -2,7 +2,7 @@ import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 export const NIGHTLY = "nightly";
-export const KEEP_NIGHTLIES = 7;
+export const KEEP_NIGHTLIES = 3;
 export const RELEASES = "https://releases.commy.chat";
 const CACHE_WARMING_DAYS = [1, 4];
 const NIGHTLY_SHAPE = /^(\d+)\.(\d+)\.(\d+)-nightly\.(\d{8})\.(\d+)$/;

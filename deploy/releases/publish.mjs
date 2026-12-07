@@ -184,7 +184,7 @@ export function accountIdProblem(value) {
   return `R2_ACCOUNT_ID should be the 32 lowercase hex characters of the Cloudflare account ID, but it ${shape}`;
 }
 
-function credentialsFrom(env) {
+export function credentialsFrom(env) {
   const missing = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"].filter((name) => !env[name]);
   if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
   const problem = accountIdProblem(env.R2_ACCOUNT_ID);
@@ -197,7 +197,7 @@ function credentialsFrom(env) {
   };
 }
 
-async function sendToR2(credentials, { method, path, query = "", headers = {}, body = "", what }) {
+export async function sendToR2(credentials, { method, path, query = "", headers = {}, body = "", what }) {
   const url = `${credentials.endpoint}/${credentials.bucket}${path}${query}`;
   const signed = signRequest({ method, url, body, headers, accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey });
   const response = await fetch(url, { method, headers: signed, body: method === "PUT" ? body : undefined }).catch((error) => {
