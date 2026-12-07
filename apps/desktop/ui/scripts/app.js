@@ -4730,7 +4730,10 @@ async function serverToLeave(serverId) {
 
 async function openLeaveServer(serverId) {
   const server = state.servers.find(s => s.id === serverId);
-  if (!server) return;
+  if (!server) {
+    if (state.currentServer && state.currentServer.id === serverId) await leaveServerView(serverId);
+    return;
+  }
   if (!server.group) {
     const full = await serverToLeave(serverId);
     if (full && state.user && full.owner === state.user.id && heirsOf(full).length) {
@@ -25274,6 +25277,12 @@ async function refreshServers() {
   followLateLanding();
 }
 
+async function followServerList() {
+  await refreshServers();
+  const open = state.currentServer;
+  if (open && !state.servers.some(s => s.id === open.id)) await leaveServerView(open.id);
+}
+
 async function refreshServersIfChanged() {
   const servers = await invoke("list_servers");
   if (JSON.stringify(servers) !== JSON.stringify(state.servers)) await refreshServers();
@@ -30637,7 +30646,7 @@ function wireEvents() {
 
   if (IS_TAURI) {
     window.__TAURI__.event.listen("server-event", event => onServerEvent(event.payload));
-    window.__TAURI__.event.listen("servers-changed", refreshServers);
+    window.__TAURI__.event.listen("servers-changed", followServerList);
     window.__TAURI__.event.listen("email-confirmed", () => signInOnReturn(true));
     window.__TAURI__.event.listen("screen-share-ended", () => {
       if (state.sharing && state.voiceServer) stopSharing();
