@@ -151,8 +151,12 @@ export function desktopWordsIn(text) {
 }
 
 export function networkWordsIn(text) {
-  const found = String(text).match(/\b(iroh|p2p|peer[- ]to[- ]peer|quic|relays?|ip address|hostname|port \d+)\b|\b\d{1,3}(\.\d{1,3}){3}\b/i);
+  const found = String(text).match(/\b(iroh|p2p|peer[- ]to[- ]peer|quic|relay(?:s|ed)?|ip address|hostname|port \d+)\b|\b\d{1,3}(\.\d{1,3}){3}\b/i);
   return found ? found[0] : null;
+}
+
+export function isRelayWord(word) {
+  return /^relay/i.test(String(word));
 }
 
 export function revealedBy(selector, states) {
@@ -170,4 +174,4 @@ export function revealsSomething(style) {
     || style.pointerEvents === "auto";
 }
 
-export const IN_PAGE_HELPERS = [parseColor, oklabToRgb, over, middleOf, luminance, contrastRatio, hsl, isAmber, coloursIn, minimumContrast, largeText, tightRows, desktopWordsIn, networkWordsIn, revealedBy, revealsSomething];
+export const IN_PAGE_HELPERS = [parseColor, oklabToRgb, over, middleOf, luminance, contrastRatio, hsl, isAmber, coloursIn, minimumContrast, largeText, tightRows, desktopWordsIn, networkWordsIn, isRelayWord, revealedBy, revealsSomething];

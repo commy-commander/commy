@@ -191,16 +191,18 @@ export function inspectScreen(options) {
   if (on("network-words")) {
     const seen = new Set();
     const userText = ".msg-content, .md-para, .markdown, [data-user-text], .member-name, .sub-text, input, textarea";
+    const relayPlaces = (options.limits["network-words"] || {}).relayAllowedIn || [];
+    const allowedHere = (word, node) => isRelayWord(word) && relayPlaces.some(place => node.closest(place));
     for (const { node, text } of textNodesOwners()) {
       const word = networkWordsIn(text);
-      if (word && !node.closest(userText) && !seen.has(text)) {
+      if (word && !node.closest(userText) && !allowedHere(word, node) && !seen.has(text)) {
         seen.add(text);
         add("network-words", node, `says "${word}": "${text.slice(0, 60)}"`);
       }
     }
     for (const node of [...controls(), ...document.querySelectorAll("[title]")].filter(item => shown(item) && !item.closest(userText))) {
       const word = networkWordsIn(`${node.getAttribute("aria-label") || ""} ${node.getAttribute("title") || ""} ${node.getAttribute("placeholder") || ""}`);
-      if (word) add("network-words", node, `label says "${word}"`);
+      if (word && !allowedHere(word, node)) add("network-words", node, `label says "${word}"`);
     }
   }
 

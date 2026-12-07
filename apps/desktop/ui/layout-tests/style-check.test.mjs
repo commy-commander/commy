@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launchBrowser } from "./browser.mjs";
-import { contrastRatio, desktopWordsIn, isAmber, middleOf, minimumContrast, networkWordsIn, parseColor, revealedBy, tightRows } from "./style-check/measure.mjs";
+import { contrastRatio, desktopWordsIn, isAmber, isRelayWord, middleOf, minimumContrast, networkWordsIn, parseColor, revealedBy, tightRows } from "./style-check/measure.mjs";
 import { declarations, hoverMovesLayout, literalColours, missingFlagFace, movingSelectors } from "./style-check/css.mjs";
 import { compareWithKnown, findingKey, grouped, knownFrom } from "./style-check/known.mjs";
 import { inspectSource } from "./style-check/page.mjs";
@@ -15,6 +15,14 @@ test("every rule in the rules file has a section on the rules page", () => {
   for (const rule of rules.rules) assert.ok(page.includes(`\`${rule.id}\``), `docs/ui-rules.md does not name ${rule.id}`);
   assert.equal(new Set(rules.rules.map(rule => rule.id)).size, rules.rules.length);
   for (const rule of rules.rules) assert.ok(rules.layouts[rule.on], `${rule.id} applies to unknown group ${rule.on}`);
+});
+
+test("every rule cites its numbered rule in the guide's list of checked rules", () => {
+  for (const rule of rules.rules) {
+    const number = rule.guide.match(/^16 Rule (\d\d) /);
+    assert.ok(number, `${rule.id} does not cite a guide section 16 rule`);
+    assert.ok(page.split("\n").some(line => line.startsWith(`| ${number[1]} |`) && line.includes(`\`${rule.id}\``)), `docs/ui-rules.md does not list ${rule.id} under rule ${number[1]}`);
+  }
 });
 
 test("colours parse from the forms a browser computes", () => {
@@ -70,6 +78,9 @@ test("network words are found in interface copy", () => {
   assert.equal(networkWordsIn("Reach 10.0.0.4"), "10.0.0.4");
   assert.equal(networkWordsIn("Connecting to your server"), null);
   assert.equal(networkWordsIn("Report a problem"), null);
+  assert.equal(networkWordsIn("Relayed"), "Relayed");
+  assert.ok(isRelayWord("relays"));
+  assert.ok(!isRelayWord("P2P"));
 });
 
 test("a hover selector names what it reveals", () => {
@@ -140,6 +151,7 @@ body { margin: 0; font: 16px "Commy Flags", sans-serif; background: #0b0e24; col
 <p class="amber">Waiting</p>
 <p class="mono">code words</p>
 <p>Connected through a relay</p>
+<div class="conn-test"><p>Relay round trip</p></div>
 <div class="wide"></div>
 </body></html>`;
 
@@ -156,6 +168,8 @@ test("each page check finds its rule broken on a page made to break it", async (
     assert.ok(found.some(f => f.rule === "four-keys" && /6 keys/.test(f.what)));
     assert.ok(found.some(f => f.rule === "tap-target" && /tiny/.test(f.node)));
     assert.ok(!found.some(f => f.rule === "tap-target" && /row/.test(f.node)), "44 px keys are big enough");
+    assert.ok(found.some(f => f.rule === "network-words" && /through a relay/.test(f.what)), "relay outside its two places is found");
+    assert.ok(!found.some(f => f.rule === "network-words" && /round trip/.test(f.what)), "relay in the connection test is allowed");
     await context.close();
   } finally {
     await browser.close();

@@ -1,10 +1,30 @@
 # UI rules
 
-Read this before any change to `apps/desktop/ui`. These rules come from the Commy design guide, version 2.1 Tonal sky. Where this page and the guide disagree, the guide wins and this page gets fixed.
+Read this before any change to `apps/desktop/ui`. These rules come from the Commy design guide 2.2 Touch first, accepted on 6 December 2026. Its section 16, Rules that are checked, is the one numbered list of rules; this page says how each one is checked here. Where this page and the guide disagree, the guide wins and this page gets fixed.
 
 Phones come first. Most UI bugs are a desktop habit carried onto a touch screen: a small key, a control that only shows on hover, a floating menu, copy that says "click". Build the phone version as a touch screen from the start, then check the wider layouts.
 
 The rules in machine-readable form are in `apps/desktop/ui/layout-tests/style-check/rules.json`. The style check reads that file, opens the browser build on all eight layouts in Night and Day, and reports every place a rule is broken.
+
+## The guide's rules and their checks
+
+| No. | Guide rule | Checks |
+|---|---|---|
+| 01 | Touch targets | `tap-target` |
+| 02 | Touch, not hover | `hover-only`, `hover-needs-focus`, `desktop-words` |
+| 03 | Phone patterns | `phone-sheets`, `phone-edges` (by eye) |
+| 04 | Keyboard | `keyboard-cover` |
+| 05 | Fit | `fits-screen` |
+| 06 | Four keys | `four-keys` |
+| 07 | Reach | the feature journeys, not this check |
+| 08 | Gestures | `gesture-button` (by eye) |
+| 09 | Guide values only | `token-colours`, `no-yellow`, `flag-face`, `one-main-key`, `picks-and-icons`, `plain-chat` (the last three by eye) |
+| 10 | Readable | `text-size`, `contrast`, `colour-not-alone` (by eye) |
+| 11 | Steady | `steady-hover`, `less-motion` |
+| 12 | No network words | `network-words` |
+| 13 | No flash | proposed in the guide, not checked yet |
+
+Each rule in `rules.json` names its guide rule in `guide`, as `16 Rule NN`, and a unit test keeps that and this table in step.
 
 ## Run the check
 
@@ -70,7 +90,9 @@ The page never scrolls sideways and no control sits past the screen edge unless 
 
 ### `network-words` No network words in the interface
 
-No text, label or hint names how Commy connects: no iroh, P2P, QUIC, relay, hostname, IP address or port. Say what happens for the person instead ("Connecting", "Can't reach this server"). What people type in messages is exempt.
+No text, label or hint names how Commy connects: no iroh, P2P, QUIC, hostname, IP address or port. Say what happens for the person instead ("Connecting", "Can't reach this server"). What people type in messages is exempt.
+
+The word relay (relays, relayed) is allowed in two places only, because people need a plain word for "not direct": the connection test in Diagnostics (`.conn-test`) and the call status line with the connection details it opens (`.vp-status`, `#conn-pop`). The places are listed in `relayAllowedIn` in `rules.json`. Anywhere else, such as a notice, it is a finding.
 
 ### `text-size` No text under 12 px
 
@@ -114,7 +136,7 @@ One main key per view, in periwinkle. Red is only hang up (solid), stop and dele
 
 ### `phone-edges` Phone controls live where a thumb reaches
 
-On a phone, controls overhang only the bottom edge and the top right corner. Main controls are 48 to 56 px, list rows 56 px. The voice room has four keys: More, Speaker (or Deafen), Mic, Leave.
+On a phone, controls sit where a thumb reaches: along the bottom and in the top right corner. Main controls are 48 to 56 px, list rows 56 px. The voice room has four keys: More, Speaker (or Deafen), Mic, Leave.
 
 ### `plain-chat` Chat stays plain
 
@@ -130,4 +152,4 @@ LIVE has its word, idle is a crescent, offline is hollow, muted is grey with a s
 
 ## Adding a rule
 
-Add it to `rules.json` with an `id`, the group it applies to (`on`), the guide section it comes from, and `check` (`page`, `css` or `review`). Give it a section on this page with the id in backticks: a unit test keeps the two in step. A `page` rule gets its measurement in `style-check/page.mjs` and a case in the synthetic page in `style-check.test.mjs` that proves it fires.
+Add it to the guide's section 16 first. Then add it to `rules.json` with an `id`, the group it applies to (`on`), the guide rule it comes from (`guide`, starting `16 Rule NN`), and `check` (`page`, `css` or `review`). Give it a section on this page with the id in backticks and add it to the table above: unit tests keep the two in step. A `page` rule gets its measurement in `style-check/page.mjs` and a case in the synthetic page in `style-check.test.mjs` that proves it fires.
