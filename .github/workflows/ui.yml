@@ -92,6 +92,31 @@ jobs:
       - name: node --test
         run: node --test
 
+  style:
+    name: Style guide check
+    needs: changes
+    if: needs.changes.outputs.layout == 'true'
+    runs-on: commy-ci
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/desktop/ui/layout-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/node
+      - name: Install Playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Check the UI against docs/ui-rules.md (report only)
+        run: node style-check/run.mjs --out "$RUNNER_TEMP/style-check"
+      - name: Keep the style report
+        if: always()
+        uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: style-check
+          path: ${{ runner.temp }}/style-check
+
   windows:
     name: Windows Edge
     needs: changes

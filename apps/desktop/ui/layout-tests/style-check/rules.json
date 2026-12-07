@@ -1,0 +1,197 @@
+{
+  "guide": "Commy design guide 2.1 Tonal sky (version 62)",
+  "page": "docs/ui-rules.md",
+  "layouts": {
+    "phone": ["iphone", "android"],
+    "touch": ["iphone", "android", "duo", "ipad", "androidTablet"],
+    "desktop": ["desktop", "desktopNarrow", "web"],
+    "all": ["iphone", "android", "duo", "ipad", "androidTablet", "desktop", "desktopNarrow", "web"]
+  },
+  "rules": [
+    {
+      "id": "tap-target",
+      "title": "Touch targets are 44 px or more",
+      "rule": "On a touch layout, the area that answers a finger is at least 44 by 44 px, even when the part looks smaller.",
+      "guide": "12 Sizes and access: The smallest target; Ten rules 9",
+      "on": "touch",
+      "check": "page",
+      "limits": { "min": 44 }
+    },
+    {
+      "id": "hover-only",
+      "title": "Nothing is hidden behind hover on touch",
+      "rule": "On a touch layout every control is visible without hovering. A control that only appears on hover cannot be reached with a finger.",
+      "guide": "09 Gestures: A shortcut, never the only way; 13 Phones checklist",
+      "on": "touch",
+      "check": "page"
+    },
+    {
+      "id": "hover-needs-focus",
+      "title": "Hover reveals also reveal on keyboard focus",
+      "rule": "On desktop, a control that appears on hover also appears when the keyboard reaches it, so every action works with a pointer and with the keyboard.",
+      "guide": "09 Gestures: Never a desktop gesture with no click",
+      "on": "desktop",
+      "check": "page"
+    },
+    {
+      "id": "phone-sheets",
+      "title": "Phone menus and dialogs are sheets",
+      "rule": "On a phone, a menu or dialog is a full-width sheet from the bottom edge or a full screen page, never a small floating box next to the thing tapped.",
+      "guide": "06 Components: Action sheet; 05 Controls sit across the edge (phones: bottom edge and top right only)",
+      "on": "phone",
+      "check": "page",
+      "limits": { "widthShare": 0.9 }
+    },
+    {
+      "id": "desktop-words",
+      "title": "Touch layouts speak touch",
+      "rule": "On a touch layout no visible text, label or hint says click, right-click, hover or mouse, and no keyboard shortcut hint is shown.",
+      "guide": "10 Words: a button says what happens; 13 Phones checklist",
+      "on": "touch",
+      "check": "page"
+    },
+    {
+      "id": "four-keys",
+      "title": "At most four keys in a tight row",
+      "rule": "A tight row of keys holds four at most; the rest go behind a More key. The phone bottom bar holds four or five tabs.",
+      "guide": "2.1 Tonal sky: Four keys; HANDOFF New in 2.0 rule 9",
+      "on": "all",
+      "check": "page",
+      "limits": { "max": 4, "tabBarMax": 5, "tightGap": 24 }
+    },
+    {
+      "id": "keyboard-cover",
+      "title": "The keyboard never covers the field",
+      "rule": "On a touch layout, when the keyboard is up the field being typed in is fully visible above it and nothing sits on top of it.",
+      "guide": "2.1 Tonal sky: Phone with the keyboard up",
+      "on": "touch",
+      "check": "page"
+    },
+    {
+      "id": "fits-screen",
+      "title": "Nothing runs off the screen",
+      "rule": "The page never scrolls sideways and no control sits past the screen edge unless it is inside a list that scrolls to it.",
+      "guide": "12 Sizes and access: nothing may be cut off in a small window",
+      "on": "all",
+      "check": "page"
+    },
+    {
+      "id": "network-words",
+      "title": "No network words in the interface",
+      "rule": "No text, label or hint names how Commy connects: no iroh, P2P, QUIC, relay, hostname, IP address or port. Say what happens for the person instead.",
+      "guide": "10 Words: plain words, the user's side of the screen; design handoff standing rules",
+      "on": "all",
+      "check": "page"
+    },
+    {
+      "id": "text-size",
+      "title": "No text under 12 px",
+      "rule": "Nothing you read is smaller than 12 px. Body text is 15 / 22, 16 / 23 on phones.",
+      "guide": "04 Type: The scale; Ten rules 8",
+      "on": "all",
+      "check": "page",
+      "limits": { "min": 12 }
+    },
+    {
+      "id": "flag-face",
+      "title": "Every font list starts with the flag font",
+      "rule": "Every font-family puts var(--flag-face,) first, so flag emoji draw on devices that lack them.",
+      "guide": "04 Type: Fonts; app rule from tests/flag-font.test.mjs",
+      "on": "all",
+      "check": "page+css"
+    },
+    {
+      "id": "contrast",
+      "title": "Text reaches 4.5 to 1 in both themes",
+      "rule": "Text reaches 4.5 to 1 against what is drawn behind it, 3 to 1 for text 24 px and up or 19 px bold, in Night and Day.",
+      "guide": "12 Sizes and access: Contrast, measured; Ten rules 10",
+      "on": "all",
+      "themes": ["night", "day"],
+      "check": "page",
+      "limits": { "body": 4.5, "large": 3, "largeSize": 24, "largeBoldSize": 18.66 }
+    },
+    {
+      "id": "less-motion",
+      "title": "Less motion stops every loop",
+      "rule": "When the device asks for less motion, nothing loops and every move jumps to its finished state.",
+      "guide": "12 Sizes and access: Less motion; Ten rules 7",
+      "on": "all",
+      "themes": ["day"],
+      "check": "page"
+    },
+    {
+      "id": "steady-hover",
+      "title": "Hover and press never move the layout",
+      "rule": "A hover or press state changes colour, fill or transform only. It never changes size, margin, padding, border width or font, so nothing shoves its neighbours.",
+      "guide": "12 Sizes and access: Hover and press never move the layout; Ten rules 5",
+      "on": "all",
+      "check": "css"
+    },
+    {
+      "id": "no-yellow",
+      "title": "No yellow or amber",
+      "rule": "Yellow and amber are retired. Counts are periwinkle, a mention of you is orchid.",
+      "guide": "2.1 Tonal sky: No yellow; Ten rules 4",
+      "on": "all",
+      "themes": ["night", "day"],
+      "check": "page",
+      "limits": { "hueFrom": 35, "hueTo": 62, "minSaturation": 0.55, "minLightness": 0.3, "maxLightness": 0.8 }
+    },
+    {
+      "id": "token-colours",
+      "title": "Colours come from tokens",
+      "rule": "Component CSS uses the token sheet's variables. A literal colour belongs in a token definition, not in a component rule.",
+      "guide": "13 For builders: One file, three teams",
+      "on": "all",
+      "check": "css"
+    },
+    {
+      "id": "gesture-button",
+      "title": "Every gesture has a button",
+      "rule": "A swipe or hold is a shortcut. The same action has a button you can see. No swipe deletes or leaves without asking in words.",
+      "guide": "09 Gestures",
+      "on": "touch",
+      "check": "review"
+    },
+    {
+      "id": "one-main-key",
+      "title": "One periwinkle main key per view, never red",
+      "rule": "Each view has one main key, in periwinkle. Red is only for hang up, stop and delete.",
+      "guide": "Ten rules 3; 03 Colour: One red, three shapes",
+      "on": "all",
+      "check": "review"
+    },
+    {
+      "id": "phone-edges",
+      "title": "Phone controls live where a thumb reaches",
+      "rule": "On a phone, controls overhang only the bottom edge and the top right corner. Main controls are 48 to 56 px and list rows 56 px.",
+      "guide": "05 Controls sit across the edge; 12 Main controls, Rows on phones",
+      "on": "phone",
+      "check": "review"
+    },
+    {
+      "id": "plain-chat",
+      "title": "Chat stays plain",
+      "rule": "An ordinary message has no card, outline, shadow or tilt. Bold, italic, code and a quote are all it needs.",
+      "guide": "04 Type: Chat text stays plain",
+      "on": "all",
+      "check": "review"
+    },
+    {
+      "id": "picks-and-icons",
+      "title": "Picks are solid, icons are filled on keys",
+      "rule": "The chosen tile, card or row in a set is solid periwinkle with a white check; the current place keeps a soft fill. Icons are Fluent, filled on keys, bars and tabs, regular in lists.",
+      "guide": "2.1 Tonal sky: Picks, Icons",
+      "on": "all",
+      "check": "review"
+    },
+    {
+      "id": "colour-not-alone",
+      "title": "Colour is never the only signal",
+      "rule": "Take the colour away and it still reads: LIVE has its word, muted is grey with a slash, a count is a number.",
+      "guide": "12 Sizes and access: Colour is never the only signal",
+      "on": "all",
+      "check": "review"
+    }
+  ]
+}

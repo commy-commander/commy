@@ -1,0 +1,1589 @@
+{
+  "guide": "Commy design guide 2.1 Tonal sky (version 62)",
+  "findings": [
+    {
+      "key": "contrast|android|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|android|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word"
+    },
+    {
+      "key": "contrast|android|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word|day"
+    },
+    {
+      "key": "contrast|android|div.hzn-tabs > button.tab > span.lb|day",
+      "count": 3
+    },
+    {
+      "key": "contrast|android|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|android|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 4
+    },
+    {
+      "key": "contrast|android|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|android|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|android|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|android|div.picks > button.srow.pick > span.l"
+    },
+    {
+      "key": "contrast|android|div.picks > button.srow.pick > span.l|day"
+    },
+    {
+      "key": "contrast|android|div.seg > button.key.tap > span"
+    },
+    {
+      "key": "contrast|android|div.seg > button.key.tap > span|day"
+    },
+    {
+      "key": "contrast|android|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.has-band > span.pt-count"
+    },
+    {
+      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word"
+    },
+    {
+      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word|day"
+    },
+    {
+      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|android|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|android|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|android|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|android|span#pt-chat-sub.pt-chat-sub|day"
+    },
+    {
+      "key": "contrast|androidTablet|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|androidTablet|button#server-tag-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|androidTablet|button#tip-jar-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|androidTablet|button#vr-activities.vr-tool > span.vr-tool-word"
+    },
+    {
+      "key": "contrast|androidTablet|button#vr-activities.vr-tool > span.vr-tool-word|day"
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 6
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|androidTablet|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|androidTablet|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|androidTablet|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|androidTablet|div#channel-list.channel-scroll > div.stage-group > span.stage-group-count|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|androidTablet|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|androidTablet|div#channel-list.channel-scroll > div.voice-user.audience > span.voice-user-name|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|androidTablet|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|androidTablet|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|androidTablet|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|androidTablet|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|androidTablet|footer.user-panel > div.user-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|androidTablet|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|desktop|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|desktop|button#vr-activities.vr-tool > span.vr-tool-word"
+    },
+    {
+      "key": "contrast|desktop|button#vr-activities.vr-tool > span.vr-tool-word|day"
+    },
+    {
+      "key": "contrast|desktop|div > div.member-name > span.member-name-text",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktop|div > div.member-name > span.member-name-text|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktop|div.msg-body > div.msg-content > div.md-para"
+    },
+    {
+      "key": "contrast|desktop|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktop|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 5
+    },
+    {
+      "key": "contrast|desktop|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|desktop|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|desktop|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|desktop|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|desktop|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|desktop|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|desktop|div#channel-list.channel-scroll > div.stage-group > span.stage-group-count|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktop|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktop|div#channel-list.channel-scroll > div.voice-user.audience > span.voice-user-name|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktop|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|desktop|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|desktop|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|desktop|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|desktop|footer.user-panel > div.user-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|desktop|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|desktopNarrow|button#vr-activities.vr-tool > span.vr-tool-word"
+    },
+    {
+      "key": "contrast|desktopNarrow|button#vr-activities.vr-tool > span.vr-tool-word|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div.msg-body > div.msg-content > div.md-para"
+    },
+    {
+      "key": "contrast|desktopNarrow|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|desktopNarrow|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 3
+    },
+    {
+      "key": "contrast|desktopNarrow|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|desktopNarrow|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#channel-list.channel-scroll > div.stage-group > span.stage-group-count|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|desktopNarrow|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|desktopNarrow|footer.user-panel > div.user-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|desktopNarrow|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|duo|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|duo|button#vr-activities.vr-tool > span.vr-tool-word"
+    },
+    {
+      "key": "contrast|duo|button#vr-activities.vr-tool > span.vr-tool-word|day"
+    },
+    {
+      "key": "contrast|duo|div.msg-body > div.msg-content > div.md-para"
+    },
+    {
+      "key": "contrast|duo|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|duo|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 4
+    },
+    {
+      "key": "contrast|duo|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|duo|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|duo|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|duo|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|duo|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|duo|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|duo|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|duo|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|duo|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|duo|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|duo|footer.user-panel > div.user-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|duo|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|ipad|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|ipad|button#server-tag-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|ipad|button#tip-jar-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|ipad|button#vr-activities.vr-tool > span.vr-tool-word"
+    },
+    {
+      "key": "contrast|ipad|button#vr-activities.vr-tool > span.vr-tool-word|day"
+    },
+    {
+      "key": "contrast|ipad|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|ipad|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 6
+    },
+    {
+      "key": "contrast|ipad|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|ipad|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|ipad|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|ipad|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|ipad|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|ipad|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|ipad|div#channel-list.channel-scroll > div.stage-group > span.stage-group-count|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|ipad|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|ipad|div#channel-list.channel-scroll > div.voice-user.audience > span.voice-user-name|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|ipad|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|ipad|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|ipad|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|ipad|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|ipad|footer.user-panel > div.user-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|ipad|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|iphone|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|iphone|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word"
+    },
+    {
+      "key": "contrast|iphone|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word|day"
+    },
+    {
+      "key": "contrast|iphone|div.hzn-tabs > button.tab > span.lb|day",
+      "count": 3
+    },
+    {
+      "key": "contrast|iphone|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|iphone|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 3
+    },
+    {
+      "key": "contrast|iphone|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|iphone|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|iphone|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|iphone|div.picks > button.srow.pick > span.l"
+    },
+    {
+      "key": "contrast|iphone|div.picks > button.srow.pick > span.l|day"
+    },
+    {
+      "key": "contrast|iphone|div.seg > button.key.tap > span"
+    },
+    {
+      "key": "contrast|iphone|div.seg > button.key.tap > span|day"
+    },
+    {
+      "key": "contrast|iphone|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.has-band > span.pt-count"
+    },
+    {
+      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word"
+    },
+    {
+      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word|day"
+    },
+    {
+      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|iphone|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|iphone|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|iphone|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|iphone|span#pt-chat-sub.pt-chat-sub|day"
+    },
+    {
+      "key": "contrast|web|button#rename-save.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|web|button#vr-activities.vr-tool > span.vr-tool-word"
+    },
+    {
+      "key": "contrast|web|button#vr-activities.vr-tool > span.vr-tool-word|day"
+    },
+    {
+      "key": "contrast|web|div > div.member-name > span.member-name-text",
+      "count": 2
+    },
+    {
+      "key": "contrast|web|div > div.member-name > span.member-name-text|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|web|div.msg-body > div.msg-content > div.md-para"
+    },
+    {
+      "key": "contrast|web|div.msg-body > div.msg-content > div.md-para|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|web|div.msg-body > div.msg-head > span.msg-time|day",
+      "count": 4
+    },
+    {
+      "key": "contrast|web|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "contrast|web|div.msg-content > div.md-para > span.edited|day"
+    },
+    {
+      "key": "contrast|web|div.msg-content > pre.md-code > span.md-code-lang|day"
+    },
+    {
+      "key": "contrast|web|div#banner-preview.banner-preview.empty > span|day"
+    },
+    {
+      "key": "contrast|web|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
+    },
+    {
+      "key": "contrast|web|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
+    },
+    {
+      "key": "contrast|web|div#channel-list.channel-scroll > div.stage-group > span.stage-group-count|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|web|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day",
+      "count": 2
+    },
+    {
+      "key": "contrast|web|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|web|div#mc-actions.mc-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|web|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|web|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "contrast|web|footer.user-panel > div.user-actions > button.key.sm|day"
+    },
+    {
+      "key": "contrast|web|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "desktop-words|android|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "desktop-words|android|div#channel-list.channel-scroll > div.channel.voice-channel",
+      "count": 2
+    },
+    {
+      "key": "desktop-words|android|div#vr-chat-grip.vr-chat-grip"
+    },
+    {
+      "key": "desktop-words|androidTablet|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "desktop-words|androidTablet|div#channel-list.channel-scroll > div.channel.voice-channel",
+      "count": 2
+    },
+    {
+      "key": "desktop-words|androidTablet|div#toast.toast.toast-click > span.toast-text"
+    },
+    {
+      "key": "desktop-words|duo|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "desktop-words|duo|div#channel-list.channel-scroll > div.channel.voice-channel",
+      "count": 2
+    },
+    {
+      "key": "desktop-words|duo|div#toast.toast.toast-click > span.toast-text"
+    },
+    {
+      "key": "desktop-words|duo|div#vr-chat-grip.vr-chat-grip"
+    },
+    {
+      "key": "desktop-words|ipad|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "desktop-words|ipad|div#channel-list.channel-scroll > div.channel.voice-channel",
+      "count": 2
+    },
+    {
+      "key": "desktop-words|ipad|div#toast.toast.toast-click > span.toast-text"
+    },
+    {
+      "key": "desktop-words|iphone|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "desktop-words|iphone|div#channel-list.channel-scroll > div.channel.voice-channel",
+      "count": 2
+    },
+    {
+      "key": "desktop-words|iphone|div#vr-chat-grip.vr-chat-grip"
+    },
+    {
+      "key": "flag-face|android|div.msg-content > pre.md-code > span.md-code-lang"
+    },
+    {
+      "key": "flag-face|iphone|div.msg-content > pre.md-code > span.md-code-lang"
+    },
+    {
+      "key": "hover-needs-focus|desktop|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "hover-needs-focus|desktopNarrow|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "hover-needs-focus|web|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "steady-hover|css|styles/studio.css|html[data-look=\"studio\"]:not([data-fit=\"slim\"]) .section-head:hover .section-caret|left"
+    },
+    {
+      "key": "steady-hover|css|styles/studio.css|html[data-look=\"studio\"]:not([data-fit=\"slim\"]) .section-head:hover .section-caret|top"
+    },
+    {
+      "key": "tap-target|android|button#gif-btn.icon-btn.gif-btn"
+    },
+    {
+      "key": "tap-target|android|button#text-style-btn.icon-btn.text-style-btn"
+    },
+    {
+      "key": "tap-target|android|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|android|div.srow > div.seg > button.key.tap",
+      "count": 2
+    },
+    {
+      "key": "tap-target|android|div#channel-list.channel-scroll > div.sidebar-game-tags > span.game-chip.small",
+      "count": 2
+    },
+    {
+      "key": "tap-target|android|div#game-tag-chips.tag-chips > span.game-chip > button.game-chip-x",
+      "count": 2
+    },
+    {
+      "key": "tap-target|android|section.eb-section > div.eb-cells > button.eb-emoji",
+      "count": 56
+    },
+    {
+      "key": "tap-target|android|span#server-name"
+    },
+    {
+      "key": "tap-target|androidTablet|button#chm-pin"
+    },
+    {
+      "key": "tap-target|androidTablet|button#chm-read"
+    },
+    {
+      "key": "tap-target|androidTablet|button#chm-settings"
+    },
+    {
+      "key": "tap-target|androidTablet|button#deafen-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|androidTablet|button#emoji-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|androidTablet|button#invite-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|androidTablet|button#leave-server-btn.settings-tab.danger"
+    },
+    {
+      "key": "tap-target|androidTablet|button#mc-emoji.icon-btn"
+    },
+    {
+      "key": "tap-target|androidTablet|button#mc-more.key.sq"
+    },
+    {
+      "key": "tap-target|androidTablet|button#mute-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|androidTablet|button#server-settings-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|androidTablet|button#server-tag-remove.btn-link"
+    },
+    {
+      "key": "tap-target|androidTablet|button#server-tag-save.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-events"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-invite"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-landing.ctx-check"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-leave.danger"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-mute.ctx-check.sm-quick-notify"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-notify"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-onboarding"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-pins"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-read"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-roles"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-rules"
+    },
+    {
+      "key": "tap-target|androidTablet|button#sm-settings"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-audit.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-automod.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-bots.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-channels.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-discovery.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-emoji.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-emoticons.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-file-storage.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-game-database.settings-tab.native-only"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-gif-search.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-invites.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-joins.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-members.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-message-privacy.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-onboarding.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-overview.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-removed.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-roles.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-rules.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-soundboard.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-stickers.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tab-sync-host.settings-tab"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tip-jar-remove.btn-link"
+    },
+    {
+      "key": "tap-target|androidTablet|button#tip-jar-save.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|androidTablet|button#vp-more.icon-btn.vp-more"
+    },
+    {
+      "key": "tap-target|androidTablet|button#vr-activities.vr-tool"
+    },
+    {
+      "key": "tap-target|androidTablet|button#vr-chat.vr-tool"
+    },
+    {
+      "key": "tap-target|androidTablet|button#vr-fold.vr-tool.vr-fold"
+    },
+    {
+      "key": "tap-target|androidTablet|button#vr-invite.vr-tool"
+    },
+    {
+      "key": "tap-target|androidTablet|div.eb-head > label.eb-search > input"
+    },
+    {
+      "key": "tap-target|androidTablet|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|androidTablet|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "tap-target|androidTablet|div#channel-list.channel-scroll > div.channel-group.dm-group > button.dm-group-add"
+    },
+    {
+      "key": "tap-target|androidTablet|div#channel-list.channel-scroll > div.sidebar-game-tags > span.game-chip.small",
+      "count": 2
+    },
+    {
+      "key": "tap-target|androidTablet|div#channel-menu.pop-menu.ctx-menu > button.ctx-radio",
+      "count": 8
+    },
+    {
+      "key": "tap-target|androidTablet|div#channel-menu.pop-menu.ctx-menu > button.ctx-radio.checked"
+    },
+    {
+      "key": "tap-target|androidTablet|div#emoji-pop-browser.emoji-browser > div.eb-head > button.eb-tone"
+    },
+    {
+      "key": "tap-target|androidTablet|div#game-tag-chips.tag-chips > span.game-chip > button.game-chip-x",
+      "count": 2
+    },
+    {
+      "key": "tap-target|androidTablet|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "tap-target|androidTablet|div#mc-actions.mc-actions > button.key.sq"
+    },
+    {
+      "key": "tap-target|androidTablet|div#member-menu.pop-menu.ctx-menu > button",
+      "count": 7
+    },
+    {
+      "key": "tap-target|androidTablet|div#member-menu.pop-menu.ctx-menu > button.ctx-check",
+      "count": 3
+    },
+    {
+      "key": "tap-target|androidTablet|div#member-menu.pop-menu.ctx-menu > button.danger",
+      "count": 5
+    },
+    {
+      "key": "tap-target|androidTablet|div#member-menu.pop-menu.ctx-menu > div.ctx-slider > input"
+    },
+    {
+      "key": "tap-target|androidTablet|div#msg-menu.pop-menu.ctx-menu > button",
+      "count": 13
+    },
+    {
+      "key": "tap-target|androidTablet|div#msg-menu.pop-menu.ctx-menu > button.danger"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-menu.pop-menu.ctx-menu > button.ctx-radio.sm-quick-notify",
+      "count": 5
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-blue"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-gray"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-green"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-orange"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-pink"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-purple"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-red"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-teal"
+    },
+    {
+      "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-yellow"
+    },
+    {
+      "key": "tap-target|androidTablet|div#user-settings-nav.settings-nav-inner > button.settings-tab",
+      "count": 12
+    },
+    {
+      "key": "tap-target|androidTablet|div#user-settings-nav.settings-nav-inner > button.settings-tab.native-only"
+    },
+    {
+      "key": "tap-target|androidTablet|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "tap-target|androidTablet|input#settings-search.settings-search"
+    },
+    {
+      "key": "tap-target|androidTablet|select#server-tag-effect.compact-select"
+    },
+    {
+      "key": "tap-target|duo|button#attach-btn.icon-btn.composer-attach"
+    },
+    {
+      "key": "tap-target|duo|button#banner-upload.btn-secondary.btn-small"
+    },
+    {
+      "key": "tap-target|duo|button#chm-pin"
+    },
+    {
+      "key": "tap-target|duo|button#chm-read"
+    },
+    {
+      "key": "tap-target|duo|button#chm-settings"
+    },
+    {
+      "key": "tap-target|duo|button#emoji-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|duo|button#invite-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|duo|button#mc-emoji.icon-btn"
+    },
+    {
+      "key": "tap-target|duo|button#mc-more.key.sq"
+    },
+    {
+      "key": "tap-target|duo|button#send-btn.composer-send"
+    },
+    {
+      "key": "tap-target|duo|button#server-settings-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|duo|button#sm-events"
+    },
+    {
+      "key": "tap-target|duo|button#sm-invite"
+    },
+    {
+      "key": "tap-target|duo|button#sm-landing.ctx-check"
+    },
+    {
+      "key": "tap-target|duo|button#sm-leave.danger"
+    },
+    {
+      "key": "tap-target|duo|button#sm-mute.ctx-check.sm-quick-notify"
+    },
+    {
+      "key": "tap-target|duo|button#sm-notify"
+    },
+    {
+      "key": "tap-target|duo|button#sm-onboarding"
+    },
+    {
+      "key": "tap-target|duo|button#sm-pins"
+    },
+    {
+      "key": "tap-target|duo|button#sm-read"
+    },
+    {
+      "key": "tap-target|duo|button#sm-roles"
+    },
+    {
+      "key": "tap-target|duo|button#sm-rules"
+    },
+    {
+      "key": "tap-target|duo|button#sm-settings"
+    },
+    {
+      "key": "tap-target|duo|button#store-btn.rail-btn.rail-add"
+    },
+    {
+      "key": "tap-target|duo|button#tab-audit.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-automod.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-bots.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-channels.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-discovery.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-emoji.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-emoticons.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-invites.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-joins.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-members.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-message-privacy.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-onboarding.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-overview.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-removed.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-roles.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-rules.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-soundboard.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#tab-stickers.settings-tab"
+    },
+    {
+      "key": "tap-target|duo|button#vr-activities.vr-tool"
+    },
+    {
+      "key": "tap-target|duo|button#vr-chat-x.icon-btn.vr-wing-x"
+    },
+    {
+      "key": "tap-target|duo|button#vr-chat.vr-tool"
+    },
+    {
+      "key": "tap-target|duo|button#vr-fold.vr-tool.vr-fold"
+    },
+    {
+      "key": "tap-target|duo|button#vr-invite.vr-tool"
+    },
+    {
+      "key": "tap-target|duo|div.eb-head > label.eb-search > input"
+    },
+    {
+      "key": "tap-target|duo|div.eb-main > nav.eb-rail > button.eb-rail-btn",
+      "count": 3
+    },
+    {
+      "key": "tap-target|duo|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|duo|div.msg-content > div.md-para > span.spoiler"
+    },
+    {
+      "key": "tap-target|duo|div#channel-list.channel-scroll > div.channel-group.dm-group > button.dm-group-add"
+    },
+    {
+      "key": "tap-target|duo|div#channel-list.channel-scroll > div.sidebar-game-tags > span.game-chip.small",
+      "count": 2
+    },
+    {
+      "key": "tap-target|duo|div#channel-menu.pop-menu.ctx-menu > button.ctx-radio",
+      "count": 8
+    },
+    {
+      "key": "tap-target|duo|div#channel-menu.pop-menu.ctx-menu > button.ctx-radio.checked"
+    },
+    {
+      "key": "tap-target|duo|div#emoji-pop-browser.emoji-browser > div.eb-head > button.eb-tone"
+    },
+    {
+      "key": "tap-target|duo|div#game-tag-chips.tag-chips > span.game-chip > button.game-chip-x",
+      "count": 2
+    },
+    {
+      "key": "tap-target|duo|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "tap-target|duo|div#mc-actions.mc-actions > button.key.sq"
+    },
+    {
+      "key": "tap-target|duo|div#member-menu.pop-menu.ctx-menu > button",
+      "count": 7
+    },
+    {
+      "key": "tap-target|duo|div#member-menu.pop-menu.ctx-menu > button.ctx-check",
+      "count": 3
+    },
+    {
+      "key": "tap-target|duo|div#member-menu.pop-menu.ctx-menu > button.danger",
+      "count": 5
+    },
+    {
+      "key": "tap-target|duo|div#member-menu.pop-menu.ctx-menu > div.ctx-slider > input"
+    },
+    {
+      "key": "tap-target|duo|div#msg-menu.pop-menu.ctx-menu > button",
+      "count": 13
+    },
+    {
+      "key": "tap-target|duo|div#msg-menu.pop-menu.ctx-menu > button.danger"
+    },
+    {
+      "key": "tap-target|duo|div#server-menu.pop-menu.ctx-menu > button.ctx-radio.sm-quick-notify",
+      "count": 5
+    },
+    {
+      "key": "tap-target|duo|div#user-settings-nav.settings-nav-inner > button.settings-tab",
+      "count": 12
+    },
+    {
+      "key": "tap-target|duo|div#user-settings-nav.settings-nav-inner > button.settings-tab.native-only"
+    },
+    {
+      "key": "tap-target|duo|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "tap-target|duo|input#settings-search.settings-search"
+    },
+    {
+      "key": "tap-target|duo|section.eb-section > div.eb-cells > button.eb-emoji",
+      "count": 16
+    },
+    {
+      "key": "tap-target|ipad|button#attach-btn.icon-btn.composer-attach"
+    },
+    {
+      "key": "tap-target|ipad|button#banner-upload.btn-secondary.btn-small"
+    },
+    {
+      "key": "tap-target|ipad|button#chm-pin"
+    },
+    {
+      "key": "tap-target|ipad|button#chm-read"
+    },
+    {
+      "key": "tap-target|ipad|button#chm-settings"
+    },
+    {
+      "key": "tap-target|ipad|button#deafen-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|ipad|button#emoji-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|ipad|button#invite-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|ipad|button#leave-server-btn.settings-tab.danger"
+    },
+    {
+      "key": "tap-target|ipad|button#mc-emoji.icon-btn"
+    },
+    {
+      "key": "tap-target|ipad|button#mc-more.key.sq"
+    },
+    {
+      "key": "tap-target|ipad|button#mute-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|ipad|button#server-settings-btn.icon-btn"
+    },
+    {
+      "key": "tap-target|ipad|button#server-tag-remove.btn-link"
+    },
+    {
+      "key": "tap-target|ipad|button#server-tag-save.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-events"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-invite"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-landing.ctx-check"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-leave.danger"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-mute.ctx-check.sm-quick-notify"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-notify"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-onboarding"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-pins"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-read"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-roles"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-rules"
+    },
+    {
+      "key": "tap-target|ipad|button#sm-settings"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-audit.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-automod.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-bots.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-channels.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-discovery.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-emoji.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-emoticons.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-file-storage.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-game-database.settings-tab.native-only"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-gif-search.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-invites.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-joins.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-members.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-message-privacy.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-onboarding.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-overview.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-removed.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-roles.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-rules.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-soundboard.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-stickers.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#tab-sync-host.settings-tab"
+    },
+    {
+      "key": "tap-target|ipad|button#vp-more.icon-btn.vp-more"
+    },
+    {
+      "key": "tap-target|ipad|button#vr-activities.vr-tool"
+    },
+    {
+      "key": "tap-target|ipad|button#vr-chat.vr-tool"
+    },
+    {
+      "key": "tap-target|ipad|button#vr-fold.vr-tool.vr-fold"
+    },
+    {
+      "key": "tap-target|ipad|button#vr-invite.vr-tool"
+    },
+    {
+      "key": "tap-target|ipad|div.eb-head > label.eb-search > input"
+    },
+    {
+      "key": "tap-target|ipad|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|ipad|div#channel-list.channel-scroll > div.channel-group.dm-group > button.dm-group-add"
+    },
+    {
+      "key": "tap-target|ipad|div#channel-list.channel-scroll > div.sidebar-game-tags > span.game-chip.small",
+      "count": 2
+    },
+    {
+      "key": "tap-target|ipad|div#channel-menu.pop-menu.ctx-menu > button.ctx-radio",
+      "count": 8
+    },
+    {
+      "key": "tap-target|ipad|div#channel-menu.pop-menu.ctx-menu > button.ctx-radio.checked"
+    },
+    {
+      "key": "tap-target|ipad|div#emoji-pop-browser.emoji-browser > div.eb-head > button.eb-tone"
+    },
+    {
+      "key": "tap-target|ipad|div#game-tag-chips.tag-chips > span.game-chip > button.game-chip-x",
+      "count": 2
+    },
+    {
+      "key": "tap-target|ipad|div#mc-actions.mc-actions > button.key.sm"
+    },
+    {
+      "key": "tap-target|ipad|div#mc-actions.mc-actions > button.key.sq"
+    },
+    {
+      "key": "tap-target|ipad|div#member-menu.pop-menu.ctx-menu > button",
+      "count": 7
+    },
+    {
+      "key": "tap-target|ipad|div#member-menu.pop-menu.ctx-menu > button.ctx-check",
+      "count": 3
+    },
+    {
+      "key": "tap-target|ipad|div#member-menu.pop-menu.ctx-menu > button.danger",
+      "count": 5
+    },
+    {
+      "key": "tap-target|ipad|div#member-menu.pop-menu.ctx-menu > div.ctx-slider > input"
+    },
+    {
+      "key": "tap-target|ipad|div#msg-menu.pop-menu.ctx-menu > button",
+      "count": 13
+    },
+    {
+      "key": "tap-target|ipad|div#msg-menu.pop-menu.ctx-menu > button.danger"
+    },
+    {
+      "key": "tap-target|ipad|div#server-menu.pop-menu.ctx-menu > button.ctx-radio.sm-quick-notify",
+      "count": 5
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-blue"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-gray"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-green"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-orange"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-pink"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-purple"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-red"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-teal"
+    },
+    {
+      "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-yellow"
+    },
+    {
+      "key": "tap-target|ipad|div#user-settings-nav.settings-nav-inner > button.settings-tab",
+      "count": 12
+    },
+    {
+      "key": "tap-target|ipad|div#user-settings-nav.settings-nav-inner > button.settings-tab.native-only"
+    },
+    {
+      "key": "tap-target|ipad|footer.user-panel > div.user-actions > button.key.sm"
+    },
+    {
+      "key": "tap-target|ipad|input#settings-search.settings-search"
+    },
+    {
+      "key": "tap-target|iphone|button#gif-btn.icon-btn.gif-btn"
+    },
+    {
+      "key": "tap-target|iphone|button#text-style-btn.icon-btn.text-style-btn"
+    },
+    {
+      "key": "tap-target|iphone|div.msg-content > div.invite-card > button.btn-primary.btn-small"
+    },
+    {
+      "key": "tap-target|iphone|div.srow > div.seg > button.key.tap",
+      "count": 2
+    },
+    {
+      "key": "tap-target|iphone|div#channel-list.channel-scroll > div.sidebar-game-tags > span.game-chip.small",
+      "count": 2
+    },
+    {
+      "key": "tap-target|iphone|div#game-tag-chips.tag-chips > span.game-chip > button.game-chip-x",
+      "count": 2
+    },
+    {
+      "key": "tap-target|iphone|section.eb-section > div.eb-cells > button.eb-emoji",
+      "count": 80
+    },
+    {
+      "key": "tap-target|iphone|span#server-name"
+    },
+    {
+      "key": "text-size|android|div.channel.voice-channel > span.voice-activity-pill > span"
+    },
+    {
+      "key": "text-size|android|div.msg-body > div.msg-head > span.bot-tag"
+    },
+    {
+      "key": "text-size|android|div.msg-body > div.msg-head > span.msg-held"
+    },
+    {
+      "key": "text-size|android|div.msg-body > div.msg-head > span.role-tag.role-ink"
+    },
+    {
+      "key": "text-size|android|div.msg-body > div.msg-head > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|android|div.msg-content > div.md-para > span.edited"
+    },
+    {
+      "key": "text-size|android|div.msg-content > pre.md-code > span.md-code-lang"
+    },
+    {
+      "key": "text-size|android|section.eb-section > div.emoji-section > span.emoji-section-name"
+    },
+    {
+      "key": "text-size|androidTablet|div.channel.voice-channel > span.voice-activity-pill > span"
+    },
+    {
+      "key": "text-size|androidTablet|div.mc-body > div.mc-name-row > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|androidTablet|div#channel-list.channel-scroll > div.voice-status-line"
+    },
+    {
+      "key": "text-size|desktop|div.channel.voice-channel > span.voice-activity-pill > span"
+    },
+    {
+      "key": "text-size|desktop|div.mc-body > div.mc-name-row > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|desktop|div#channel-list.channel-scroll > div.voice-status-line"
+    },
+    {
+      "key": "text-size|desktopNarrow|div.channel.voice-channel > span.voice-activity-pill > span"
+    },
+    {
+      "key": "text-size|desktopNarrow|div.mc-body > div.mc-name-row > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|desktopNarrow|div#channel-list.channel-scroll > div.voice-status-line"
+    },
+    {
+      "key": "text-size|duo|div.mc-body > div.mc-name-row > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|ipad|div.channel.voice-channel > span.voice-activity-pill > span"
+    },
+    {
+      "key": "text-size|ipad|div.mc-body > div.mc-name-row > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|ipad|div#channel-list.channel-scroll > div.voice-status-line"
+    },
+    {
+      "key": "text-size|iphone|div.msg-body > div.msg-head > span.bot-tag"
+    },
+    {
+      "key": "text-size|iphone|div.msg-body > div.msg-head > span.msg-held"
+    },
+    {
+      "key": "text-size|iphone|div.msg-content > div.md-para > span.edited"
+    },
+    {
+      "key": "text-size|iphone|div.msg-content > pre.md-code > span.md-code-lang"
+    },
+    {
+      "key": "text-size|iphone|section.eb-section > div.emoji-section > span.emoji-section-name"
+    },
+    {
+      "key": "text-size|web|div.channel.voice-channel > span.voice-activity-pill > span"
+    },
+    {
+      "key": "text-size|web|div.mc-body > div.mc-name-row > span.server-tag.st-orange"
+    },
+    {
+      "key": "text-size|web|div#channel-list.channel-scroll > div.voice-status-line"
+    },
+    {
+      "key": "token-colours|css|styles/phone-motion.css",
+      "count": 2
+    },
+    {
+      "key": "token-colours|css|styles/phone-settings.css",
+      "count": 4
+    },
+    {
+      "key": "token-colours|css|styles/phone-touch.css",
+      "count": 24
+    },
+    {
+      "key": "token-colours|css|styles/phone-viewer.css",
+      "count": 2
+    },
+    {
+      "key": "token-colours|css|styles/plex-library.css",
+      "count": 30
+    },
+    {
+      "key": "token-colours|css|styles/star.css"
+    },
+    {
+      "key": "token-colours|css|styles/studio-dialogs.css",
+      "count": 6
+    },
+    {
+      "key": "token-colours|css|styles/studio-parts.css",
+      "count": 2
+    },
+    {
+      "key": "token-colours|css|styles/studio-profile-editor.css",
+      "count": 3
+    },
+    {
+      "key": "token-colours|css|styles/studio-profile.css",
+      "count": 8
+    },
+    {
+      "key": "token-colours|css|styles/studio-settings.css",
+      "count": 6
+    },
+    {
+      "key": "token-colours|css|styles/studio-tonal-phone.css",
+      "count": 11
+    },
+    {
+      "key": "token-colours|css|styles/studio-tonal.css",
+      "count": 18
+    },
+    {
+      "key": "token-colours|css|styles/studio-watch.css",
+      "count": 39
+    },
+    {
+      "key": "token-colours|css|styles/studio.css",
+      "count": 12
+    },
+    {
+      "key": "token-colours|css|styles/styles.css",
+      "count": 237
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+export const SCREENS = [
+  {
+    name: "chat",
+    on: "all",
+    open: async () => {
+      const server = Object.values(mock.servers).find(s => s.name === "Rust Hangout");
+      server.needs_rules = false;
+      await selectServer(server.id);
+      await selectChannel(state.currentServer.channels.find(c => c.name === "welcome"));
+    },
+  },
+  {
+    name: "messages tab",
+    on: "phone",
+    open: async () => { await setPhoneTab("messages"); },
+    close: async () => { await setPhoneTab("home"); },
+  },
+  {
+    name: "you tab",
+    on: "phone",
+    open: async () => { await setPhoneTab("you"); },
+    close: async () => { await setPhoneTab("home"); },
+  },
+  {
+    name: "server menu",
+    on: "all",
+    keyboard: false,
+    open: () => openServerMenu(state.currentServer, 80, 80),
+  },
+  {
+    name: "channel menu",
+    on: "all",
+    keyboard: false,
+    open: () => openChannelMenu(state.currentServer.channels.find(c => c.kind === "text"), 80, 80),
+  },
+  {
+    name: "member menu",
+    on: "all",
+    keyboard: false,
+    open: () => openMemberMenu(state.currentServer.members.find(m => m.id === "m2"), 80, 80),
+  },
+  {
+    name: "message menu",
+    on: "all",
+    keyboard: false,
+    open: () => {
+      const msg = [...document.querySelectorAll(".msg")].find(node => node.querySelector(":scope > .msg-actions"));
+      const bar = msg.querySelector(":scope > .msg-actions");
+      openMessageMenu(messageOfActions.get(bar), msg, null, actionsOfBar.get(bar));
+    },
+  },
+  {
+    name: "profile card",
+    on: "all",
+    keyboard: false,
+    open: () => openMemberCard(fullMember(state.currentServer.members.find(member => member.id === "m1")), { getBoundingClientRect: () => ({ left: 200, top: 200, right: 240, bottom: 240, width: 40, height: 40 }) }),
+  },
+  {
+    name: "emoji picker",
+    on: "all",
+    keyboard: false,
+    open: () => openEmojiPop(document.getElementById("channel-list"), () => {}),
+  },
+  {
+    name: "user settings",
+    on: "all",
+    open: () => openUserSettings(),
+  },
+  {
+    name: "server settings",
+    on: "all",
+    open: () => openServerSettings(),
+  },
+  {
+    name: "voice room",
+    on: "all",
+    open: async () => {
+      const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
+      await selectChannel(voice);
+      await toggleVoice(voice);
+      await refreshCurrentServer();
+      await showCallGrid();
+      placeVoiceRoom();
+    },
+    close: async () => {
+      const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
+      if (state.voiceChannelId) await toggleVoice(voice);
+      for (let waited = 0; state.voiceChannelId && waited < 3000; waited += 50) await new Promise(done => setTimeout(done, 50));
+      await refreshCurrentServer();
+      await selectChannel(state.currentServer.channels.find(c => c.name === "welcome"));
+    },
+  },
+];
+
+export function screensFor(layoutName, groups, wanted) {
+  return SCREENS.filter(screen => groups[screen.on].includes(layoutName)).filter(screen => !wanted || wanted.includes(screen.name));
+}

@@ -61,6 +61,7 @@ their own file, referenced here, and loaded only when the task matches:
 
 - Cutting a release → the "Cut release" workflow (`.github/workflows/cut-release.yml`); deploys and promotions → `deploy/DEPLOYING.md`
 - Changing who is in which voice channel (seats, devices, presence expiry) → read `docs/voice-seats.md` first
+- Any change to `apps/desktop/ui` → read `docs/ui-rules.md` first: phones first, touch-friendly by default, and run its style check (`node style-check/run.mjs` in `apps/desktop/ui/layout-tests`) before opening the PR
 
 ## Git
 
