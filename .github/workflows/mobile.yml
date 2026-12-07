@@ -44,9 +44,9 @@ on:
         options: [debug, play, none]
         default: debug
       ios:
-        description: "iOS build: simulator app, signed IPA, signed IPA sent to TestFlight, or none"
+        description: "iOS build: simulator app, signed IPA, signed IPA sent to TestFlight, development IPA for the test iPhone, or none"
         type: choice
-        options: [simulator, signed, testflight, none]
+        options: [simulator, signed, testflight, device, none]
         default: simulator
       tvos:
         description: "Apple TV build: simulator app, signed app sent to TestFlight, or none"
@@ -62,6 +62,11 @@ on:
         type: choice
         options: [internal, closed, open, none]
         default: internal
+      devices:
+        description: "Install the built apps on the test iPhone and tablet at the Mac mini and run the smoke check, or none"
+        type: choice
+        options: [none, smoke]
+        default: none
 
 permissions:
   contents: read
@@ -407,6 +412,9 @@ jobs:
             printf '%s' "$ASC_KEY" > "$key_path"
           fi
           unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+          if [ "$IOS_MODE" = device ]; then
+            unset IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_MOBILE_PROVISION
+          fi
           if [ -n "$IOS_CERTIFICATE" ]; then
             [ -n "$IOS_MOBILE_PROVISION" ] || unset IOS_MOBILE_PROVISION
           else
@@ -416,6 +424,7 @@ jobs:
           [ -n "$ASC_KEY_ID" ] || unset ASC_KEY_ID ASC_ISSUER_ID
           upload=()
           [ "$IOS_MODE" != testflight ] || upload=(--testflight)
+          [ "$IOS_MODE" != device ] || upload=(--device)
           apps/desktop/mobile/ios-build.sh "$APP_VERSION_INPUT" "${upload[@]}"
 
       - name: Collect the apps
@@ -445,6 +454,80 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 3
+
+  devices:
+    name: Phones at the Mac mini
+    needs: [android, ios]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.devices == 'smoke' && (needs.android.result == 'success' || needs.ios.result == 'success')
+    timeout-minutes: 30
+    runs-on: commy-devices
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_VERSION_INPUT: ${{ inputs.version }}
+      IOS_BUILT: ${{ needs.ios.result == 'success' && inputs.ios == 'device' }}
+      ANDROID_BUILT: ${{ needs.android.result == 'success' && inputs.android != 'none' }}
+      ANDROID_ARTIFACT: commy-android-${{ inputs.android == 'play' && 'play' || 'debug' }}
+    steps:
+      - name: Keep the runner's home folder out of the log
+        run: |
+          echo "::add-mask::$HOME"
+          echo "::add-mask::${HOME//\//\\/}"
+          echo "::add-mask::$(basename "$HOME")"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pick the app ids
+        run: |
+          ios_bundle=""
+          android_package=chat.commy.mobile
+          if [ -n "$APP_VERSION_INPUT" ]; then
+            source apps/desktop/mobile/release-env.sh "$APP_VERSION_INPUT" > /dev/null
+            ios_bundle="$COMMY_IOS_BUNDLE_ID"
+            [ "$ANDROID_ARTIFACT" != commy-android-play ] || android_package="$COMMY_ANDROID_APP_ID"
+          fi
+          echo "IOS_BUNDLE=$ios_bundle" >> "$GITHUB_ENV"
+          echo "ANDROID_PACKAGE=$android_package" >> "$GITHUB_ENV"
+
+      - name: Wake the phones and check they can be reached
+        run: |
+          mkdir -p device-results
+          status=0
+          node apps/desktop/mobile/devices/device-check.mjs --wake --health-file device-results/health.json || status=$?
+          [ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
+
+      - uses: https://data.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
+        if: env.IOS_BUILT == 'true'
+        with:
+          name: commy-ios-device
+          path: apps-under-test/ios
+
+      - uses: https://data.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
+        if: env.ANDROID_BUILT == 'true'
+        with:
+          name: ${{ env.ANDROID_ARTIFACT }}
+          path: apps-under-test/android
+
+      - name: Install and open the apps on the phones
+        run: |
+          ipa="$(find apps-under-test/ios -name '*.ipa' 2>/dev/null | head -n 1)"
+          apk="$(find apps-under-test/android -name '*.apk' 2>/dev/null | head -n 1)"
+          node apps/desktop/mobile/devices/smoke.mjs --health device-results/health.json \
+            --ipa "$ipa" --apk "$apk" \
+            --ios-bundle "$IOS_BUNDLE" --android-package "$ANDROID_PACKAGE" --out device-results
+
+      - name: Put the phones to sleep
+        if: always()
+        run: node apps/desktop/mobile/devices/device-check.mjs --sleep || true
+
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: always()
+        with:
+          name: commy-device-results
+          path: device-results/*
+          if-no-files-found: ignore
+          retention-days: 14
 
   tvos:
     name: Apple TV ${{ inputs.tvos }} build

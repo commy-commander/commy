@@ -34,3 +34,22 @@ test("a Play bundle goes to the app its version belongs to: rc builds to Commy B
   assert.match(step, /source apps\/desktop\/mobile\/release-env\.sh "\$PLAY_RELEASE_NAME"/);
   assert.match(step, /export PLAY_PACKAGE="\$COMMY_ANDROID_APP_ID"/);
 });
+
+test("a device build is development signed for the test iPhone and never takes the App Store profile", () => {
+  const step = stepRun("Build the signed app");
+  assert.match(step, /if \[ "\$IOS_MODE" = device \]; then\n\s+unset IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_MOBILE_PROVISION/);
+  assert.match(step, /\[ "\$IOS_MODE" != device \] \|\| upload=\(--device\)/);
+  const build = readFileSync(new URL("./ios-build.sh", import.meta.url), "utf8");
+  assert.match(build, /\[\[ "\$upload" != --device \]\] \|\| export_method=debugging/);
+  assert.match(build, /--export-method "\$export_method"/);
+});
+
+test("the phone smoke check runs only on the device runner, only when asked, and always puts the phones back to sleep", () => {
+  const start = workflow.indexOf("\n  devices:\n");
+  assert.ok(start >= 0, "devices job exists");
+  const job = workflow.slice(start, workflow.indexOf("\n  tvos:\n"));
+  assert.match(job, /runs-on: commy-devices\n/);
+  assert.match(job, /github\.event_name == 'workflow_dispatch' && inputs\.devices == 'smoke'/);
+  assert.match(job, /\[ "\$status" = 0 \] \|\| \[ "\$status" = 3 \] \|\| exit "\$status"/);
+  assert.match(job, /- name: Put the phones to sleep\n\s+if: always\(\)/);
+});
