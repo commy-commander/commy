@@ -21,6 +21,7 @@ on:
       - "!**/*.md"
   schedule:
     - cron: "47 19 * * *"
+    - cron: "23 10 * * *"
   pull_request:
     paths:
       - "apps/desktop/src-tauri/**"
@@ -295,8 +296,8 @@ jobs:
         run: rm -rf "$ANDROID_BUILD_LOCK"
 
   ios:
-    name: iOS ${{ inputs.ios || 'simulator' }} build
-    if: github.event_name == 'workflow_dispatch' && inputs.ios != 'none'
+    name: iOS ${{ github.event.schedule == '23 10 * * *' && 'device' || inputs.ios || 'simulator' }} build
+    if: (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || github.event.schedule == '23 10 * * *'
     timeout-minutes: 90
     continue-on-error: ${{ inputs.ios == 'simulator' }}
     runs-on: commy-mac
@@ -304,7 +305,7 @@ jobs:
       run:
         shell: bash
     env:
-      IOS_MODE: ${{ inputs.ios || 'simulator' }}
+      IOS_MODE: ${{ github.event.schedule == '23 10 * * *' && 'device' || inputs.ios || 'simulator' }}
       APP_VERSION_INPUT: ${{ inputs.version }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log
@@ -461,7 +462,7 @@ jobs:
   devices:
     name: Phones at the Mac mini
     needs: [android, ios]
-    if: always() && github.event_name == 'workflow_dispatch' && inputs.devices == 'smoke' && (needs.android.result == 'success' || needs.ios.result == 'success')
+    if: always() && ((github.event_name == 'workflow_dispatch' && inputs.devices == 'smoke') || github.event.schedule == '23 10 * * *') && (needs.android.result == 'success' || needs.ios.result == 'success')
     timeout-minutes: 30
     runs-on: commy-devices
     defaults:
@@ -469,7 +470,7 @@ jobs:
         shell: bash
     env:
       APP_VERSION_INPUT: ${{ inputs.version }}
-      IOS_BUILT: ${{ needs.ios.result == 'success' && inputs.ios == 'device' }}
+      IOS_BUILT: ${{ needs.ios.result == 'success' && (inputs.ios == 'device' || github.event.schedule == '23 10 * * *') }}
       ANDROID_BUILT: ${{ needs.android.result == 'success' && inputs.android != 'none' }}
       ANDROID_ARTIFACT: commy-android-${{ inputs.android == 'play' && 'play' || 'debug' }}
     steps:

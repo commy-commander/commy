@@ -64,3 +64,12 @@ test("every Mac job hides the personal name on the development signing identity 
     assert.match(body, /echo "::add-mask::\$name"/);
   }
 });
+
+test("every night a development build goes on the test iPhone and tablet", () => {
+  const nightly = "github.event.schedule == '23 10 * * *'";
+  assert.match(workflow, /- cron: "23 10 \* \* \*"/);
+  assert.ok(workflow.includes(`if: (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || ${nightly}`), "the iOS build runs on the nightly");
+  assert.ok(workflow.includes(`IOS_MODE: \${{ ${nightly} && 'device' || inputs.ios || 'simulator' }}`), "the nightly iOS build is the development IPA");
+  assert.ok(workflow.includes(`inputs.devices == 'smoke') || ${nightly})`), "the phones job runs on the nightly");
+  assert.ok(workflow.includes(`(inputs.ios == 'device' || ${nightly})`), "the phones job installs the nightly IPA");
+});
