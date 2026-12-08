@@ -18,6 +18,14 @@ Every PR gets a bench size from the "Bench size" check. The size decides which t
 
 A Feature brings its own journey in `apps/desktop/ui/layout-tests/ux-bench/features.mjs`: it starts from a brand-new server, opens the feature from the real menus and uses it to the end. The "Feature journeys" job runs the journeys a PR adds or changes on all 8 layouts. A feature that cannot be automated gets a `manual` entry that says why, and goes on the hands-on list.
 
+## The design sheet
+
+A Feature that adds a screen also gets a design sheet: the same journeys keep their last screen in Night and in Day, and `ux-bench/sheet.mjs` lays them out by phone, tablet and desktop in `sheet.html` (in the `feature-journeys` artifact). Someone who did not build the screen checks it against design guide 2.2 and `docs/ui-rules.md`. When the review finds nothing, they add this line to the PR body and the job is run again:
+
+```
+Design review: passed
+```
+
 ## Changing the size
 
 Put one line in the PR body to raise or lower it:

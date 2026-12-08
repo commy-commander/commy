@@ -12,7 +12,7 @@ import { runAtOnce, workerCount } from "./at-once.mjs";
 import { mockNames, reachFeature, signInAccount, walk, watchAlerts } from "./reach.mjs";
 
 function options(argv) {
-  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, fresh: false, workers: 1, help: false };
+  const opts = { layout: null, feature: null, out: "ux-bench/reach-out", since: null, url: null, profile: null, friend: null, answer: null, twinProfile: null, friendProfile: null, shared: null, sharedVoice: "General", server: null, fresh: false, workers: 1, day: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") opts.help = true;
@@ -30,10 +30,26 @@ function options(argv) {
     else if (arg === "--shared-voice") opts.sharedVoice = argv[++i];
     else if (arg === "--server") opts.server = argv[++i];
     else if (arg === "--fresh") opts.fresh = true;
+    else if (arg === "--day") opts.day = true;
     else if (arg === "--workers") opts.workers = workerCount(argv[++i]);
     else throw new Error(`unknown option ${arg}`);
   }
   return opts;
+}
+
+async function dayPicture(page) {
+  try {
+    await page.evaluate(() => {
+      const select = document.getElementById("theme-select");
+      select.value = "light";
+      select.dispatchEvent(new Event("change"));
+    });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "light", null, { timeout: 5000 });
+    await settle(page);
+    return await page.screenshot();
+  } catch {
+    return null;
+  }
 }
 
 const MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--auto-select-desktop-capture-source=Entire screen", "--auto-accept-this-tab-capture"];
@@ -124,7 +140,7 @@ ${staging.length ? `<section><h2>Run only against staging with a partner</h2><p>
 async function run() {
   const opts = options(process.argv.slice(2));
   if (opts.help) {
-    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--workers N, browser build only] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL] [--fresh, with BENCH_SIGNIN_EMAIL and BENCH_SIGNIN_PASSWORD for the --profile account]");
+    console.log("node ux-bench/reach-run.mjs [--layout iphone,desktop] [--feature activity-channel] [--since v1.2.0] [--out DIR] [--workers N, browser build only] [--url https://web-client --profile DIR --friend NAME --answer CMD] [--twin-profile DIR] [--friend-profile DIR --shared SERVER --shared-voice CHANNEL] [--fresh, with BENCH_SIGNIN_EMAIL and BENCH_SIGNIN_PASSWORD for the --profile account] [--day, also keep each last screen in Day]");
     return 0;
   }
   const out = resolve(opts.out);
@@ -168,6 +184,13 @@ async function run() {
     const row = { feature: feature.id, prs: feature.prs, about: feature.about, layout: layoutName, ...result, problems: result.problems || [], ...(page && page.uxOpening ? { opening: page.uxOpening } : {}) };
     row.picture = `${layoutName}__${feature.id}.png`;
     writeFileSync(join(out, row.picture), result.shot);
+    if (opts.day && row.ok && page) {
+      const day = await dayPicture(page);
+      if (day) {
+        row.dayPicture = `${layoutName}__${feature.id}__day.png`;
+        writeFileSync(join(out, row.dayPicture), day);
+      }
+    }
     delete row.shot;
     console.log(`${!row.ok ? "FAIL" : row.problems.length ? "BAD " : "ok  "} ${layoutName}/${feature.id}${row.ok ? "" : `: stopped at ${row.step}`}`);
     for (const item of row.problems) console.log(`       ${item.kind}: ${item.what} (at ${item.at})`);

@@ -148,7 +148,12 @@ jobs:
         working-directory: apps/desktop/ui/layout-tests
         env:
           IDS: ${{ steps.touched.outputs.ids }}
-        run: node ux-bench/reach-run.mjs --feature "$IDS" --workers 4 --out "$RUNNER_TEMP/journeys"
+          DAY: ${{ steps.size.outputs.sheet == 'true' && '--day' || '' }}
+        run: node ux-bench/reach-run.mjs --feature "$IDS" --workers 4 $DAY --out "$RUNNER_TEMP/journeys"
+      - name: Design sheet for the new screens, reviewed by someone who did not build them
+        if: always() && steps.touched.outputs.run == 'true' && steps.size.outputs.sheet == 'true'
+        working-directory: apps/desktop/ui/layout-tests
+        run: node ux-bench/sheet.mjs "$RUNNER_TEMP/journeys" --require-review
       - name: Keep the journey report
         if: always() && steps.touched.outputs.run == 'true'
         uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
