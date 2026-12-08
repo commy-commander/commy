@@ -1,0 +1,31 @@
+# What a change is tested with
+
+Every PR gets a bench size from the "Bench size" check. The size decides which test gates the change has to pass, so a wording tweak is not tested like a new feature.
+
+| Size | Example | Gates |
+|---|---|---|
+| Skip | Docs, CI files, tests | None |
+| Tweak | A button's look, wording, spacing, an icon | Style guide check on the screens it touches |
+| Fix | A bug fix | Style guide check if it is on screen, and a test that fails before the fix |
+| Feature | A new feature, menu or screen | Style guide check, a design sheet, the feature used end to end on all 8 layouts, and that night on the test iPhone and tablet |
+| Plumbing | Sync, keys, invites, sign-in, push, wire format | Scripted clients against a fresh local stack |
+
+## How the size is picked
+
+`.github/bench-size/size.mjs` reads the PR title and the files changed. The Conventional Commits type gives the change type (`feat` is a Feature, `fix` and `revert` are a Fix, `docs`, `test`, `ci` and `build` add nothing, anything else is a Tweak). Each file falls in the first area of `.github/bench-size/sizes.json` whose paths match it. The largest size wins and the gates of every area add up, so a feature that also changes sync code gets the plumbing gate too. A file that is in no area counts as Plumbing: add its folder to the map.
+
+## Changing the size
+
+Put one line in the PR body to raise or lower it:
+
+```
+Bench size: Feature
+```
+
+Lower a size only when the files say more than the change does, for example a rename across sync code that changes no behaviour.
+
+Run it locally against your branch:
+
+```sh
+node .github/bench-size/size.mjs --title "feat(store): add-on page" --base origin/main --head HEAD --json
+```

@@ -1,0 +1,40 @@
+name: Bench size
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  size:
+    name: Pick bench size
+    runs-on: commy-any
+    timeout-minutes: 5
+    outputs:
+      size: ${{ steps.pick.outputs.size }}
+      gates: ${{ steps.pick.outputs.gates }}
+      design: ${{ steps.pick.outputs.design }}
+      sheet: ${{ steps.pick.outputs.sheet }}
+      works: ${{ steps.pick.outputs.works }}
+      plumbing: ${{ steps.pick.outputs.plumbing }}
+      devices: ${{ steps.pick.outputs.devices }}
+      devices_nightly: ${{ steps.pick.outputs.devices_nightly }}
+      test_first: ${{ steps.pick.outputs.test_first }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - name: Size picker tests
+        run: node --test .github/bench-size/size.test.mjs
+      - name: Pick the size from the title, body and files
+        id: pick
+        run: node .github/bench-size/size.mjs

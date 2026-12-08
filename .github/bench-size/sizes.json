@@ -1,0 +1,182 @@
+{
+  "sizes": [
+    "Skip",
+    "Tweak",
+    "Fix",
+    "Feature",
+    "Plumbing"
+  ],
+  "unmatched": "plumbing",
+  "areas": [
+    {
+      "name": "docs",
+      "kind": "skip",
+      "paths": [
+        "docs/**",
+        "**/*.md",
+        "LICENSE",
+        "CODE_OF_CONDUCT.md",
+        ".gitignore",
+        "**/.gitignore",
+        ".github/ISSUE_TEMPLATE/**",
+        ".github/FUNDING.yml",
+        ".github/pull_request_template.md",
+        ".github/dependabot.yml"
+      ]
+    },
+    {
+      "name": "tests",
+      "kind": "skip",
+      "paths": [
+        "**/*.test.mjs",
+        "**/*.test.js",
+        "**/*.test.ts",
+        "apps/desktop/ui/layout-tests/**",
+        "apps/desktop/ui/tests/**",
+        "auth/test/**",
+        "crates/*/tests/**",
+        "apps/desktop/mobile/devices/**"
+      ]
+    },
+    {
+      "name": "ci",
+      "kind": "skip",
+      "paths": [
+        ".github/**",
+        ".forgejo/**"
+      ]
+    },
+    {
+      "name": "phone native",
+      "kind": "native",
+      "paths": [
+        "apps/desktop/mobile/**",
+        "apps/desktop/app-lock/**",
+        "apps/desktop/apple-sign-in/**",
+        "apps/desktop/call-pip/**",
+        "apps/desktop/src-tauri/gen/**",
+        "apps/tv/**"
+      ]
+    },
+    {
+      "name": "ops and side services",
+      "kind": "code",
+      "paths": [
+        "deploy/releases/**",
+        "deploy/backup/**",
+        "deploy/forge/**",
+        "deploy/forge-runner/**",
+        "deploy/host/**",
+        "deploy/*.md",
+        "crates/commy-core/src/link_preview.rs",
+        "crates/commy-core/src/link_preview/**"
+      ]
+    },
+    {
+      "name": "sync and servers",
+      "kind": "plumbing",
+      "paths": [
+        "crates/commy-sync/**",
+        "crates/commy-sync-server/**",
+        "crates/commy-net/**",
+        "crates/commy-core/**",
+        "crates/commy-privacy/**",
+        "crates/commy-ios-push/**",
+        "auth/**",
+        "deploy/**",
+        "apps/web/src/session.rs",
+        "apps/web/src/session/**",
+        "apps/web/src/sync_*.rs",
+        "apps/web/src/browser_copy.rs",
+        "apps/web/src/relays.rs",
+        "apps/desktop/src-tauri/src/sync*",
+        "apps/desktop/src-tauri/src/sync/**",
+        "apps/desktop/src-tauri/src/keys*",
+        "apps/desktop/src-tauri/src/invite*",
+        "apps/desktop/src-tauri/src/push*",
+        "apps/desktop/ui/scripts/pref-sync.js",
+        "apps/desktop/ui/scripts/sync-*.js"
+      ]
+    },
+    {
+      "name": "screens",
+      "kind": "screen",
+      "paths": [
+        "apps/desktop/ui/**",
+        "apps/web/ui/**",
+        "apps/web/*.mjs",
+        "apps/installer/**",
+        "apps/streamdeck/**",
+        "apps/desktop/src-tauri/installer/**"
+      ]
+    },
+    {
+      "name": "app code",
+      "kind": "code",
+      "paths": [
+        "apps/desktop/src-tauri/**",
+        "apps/desktop/tools/**",
+        "apps/web/**",
+        "apps/file-store/**",
+        "crates/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "claude.md"
+      ]
+    }
+  ],
+  "gates": {
+    "screen": {
+      "Tweak": [
+        "design"
+      ],
+      "Fix": [
+        "design",
+        "test-first"
+      ],
+      "Feature": [
+        "design",
+        "sheet",
+        "works",
+        "devices-nightly"
+      ]
+    },
+    "native": {
+      "Tweak": [
+        "devices"
+      ],
+      "Fix": [
+        "devices",
+        "test-first"
+      ],
+      "Feature": [
+        "devices",
+        "test-first",
+        "devices-nightly"
+      ]
+    },
+    "plumbing": {
+      "Tweak": [
+        "plumbing"
+      ],
+      "Fix": [
+        "plumbing",
+        "test-first"
+      ],
+      "Feature": [
+        "plumbing",
+        "test-first"
+      ]
+    },
+    "code": {
+      "Tweak": [],
+      "Fix": [
+        "test-first"
+      ],
+      "Feature": [
+        "test-first"
+      ]
+    }
+  }
+}
