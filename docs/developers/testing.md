@@ -41,3 +41,31 @@ Run it locally against your branch:
 ```sh
 node .github/bench-size/size.mjs --title "feat(store): add-on page" --base origin/main --head HEAD --json
 ```
+
+## The plumbing gate
+
+A Plumbing PR runs "Sync promises on a fresh local stack" in `.github/workflows/plumbing.yml`. It builds the sync image from the PR, starts Postgres and sync from `deploy/docker-compose.yml` with `deploy/plumbing/stack.sh`, and runs the scripted clients in `crates/commy-stack-tests/tests/promises.rs` against it. The same job runs on main every 3 hours.
+
+Each test is one promise a person relies on:
+
+- what I send on one device shows on my other device
+- a device that was away gets what it missed, in order
+- someone who joins while the owner is away still gets the server, signed by the owner
+
+Run the promises without Docker, against a sync server started inside the test:
+
+```sh
+cargo test -p commy-stack-tests
+```
+
+Run them against the real stack:
+
+```sh
+docker build -f crates/commy-sync-server/Dockerfile -t commy-sync:plumbing .
+STACK=commy-plumbing bash deploy/plumbing/stack.sh up
+. "${RUNNER_TEMP:-/tmp}/plumbing.env"
+COMMY_STACK_SYNC="$COMMY_STACK_SYNC" cargo test -p commy-stack-tests -- --test-threads 1
+STACK=commy-plumbing bash deploy/plumbing/stack.sh down
+```
+
+A change to how sync behaves for people adds a promise here in the same PR.

@@ -1,0 +1,80 @@
+name: Plumbing
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  size:
+    name: Pick bench size
+    if: github.event_name == 'pull_request'
+    runs-on: commy-any
+    timeout-minutes: 5
+    outputs:
+      plumbing: ${{ steps.pick.outputs.plumbing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - id: pick
+        run: node .github/bench-size/size.mjs
+
+  stack:
+    name: Sync promises on a fresh local stack
+    needs: size
+    if: always() && (github.event_name != 'pull_request' || needs.size.outputs.plumbing == 'true')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      STACK: commy-plumbing-${{ github.run_number }}-${{ github.run_attempt }}
+      SYNC_IMAGE: commy-sync:plumbing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
+
+      - name: Build the sync service image from this change
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: crates/commy-sync-server/Dockerfile
+          load: true
+          tags: ${{ env.SYNC_IMAGE }}
+
+      - name: Start Postgres and the sync service with the deploy settings
+        run: bash deploy/plumbing/stack.sh up
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          key: plumbing-1
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Scripted clients keep each sync promise
+        run: |
+          . "$RUNNER_TEMP/plumbing.env"
+          COMMY_STACK_SYNC="$COMMY_STACK_SYNC" bash .github/actions/rust-check/cargo-retry.sh test -p commy-stack-tests --locked -- --test-threads 1
+
+      - name: Logs on failure
+        if: failure()
+        run: bash deploy/plumbing/stack.sh logs
+
+      - name: Remove the stack
+        if: always()
+        run: bash deploy/plumbing/stack.sh down

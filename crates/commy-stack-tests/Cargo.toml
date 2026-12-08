@@ -1,0 +1,17 @@
+[package]
+name = "commy-stack-tests"
+description = "Scripted clients that check the promises sync makes, against a sync server in the test or a fresh local stack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+commy-core = { workspace = true, features = ["test-support"] }
+commy-net = { workspace = true }
+commy-sync = { workspace = true, features = ["client"] }
+commy-sync-server = { path = "../commy-sync-server" }
+chrono = { workspace = true }
+tokio = { workspace = true }

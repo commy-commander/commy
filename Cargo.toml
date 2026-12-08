@@ -17,6 +17,7 @@ members = [
     "crates/commy-sync-server",
     "crates/commy-ios-push",
     "crates/commy-privacy",
+    "crates/commy-stack-tests",
 ]
 
 [workspace.package]

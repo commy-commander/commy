@@ -1580,6 +1580,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "commy-stack-tests"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "commy-core 0.1.0",
+ "commy-net",
+ "commy-sync",
+ "commy-sync-server",
+ "tokio",
+]
+
+[[package]]
 name = "commy-sync"
 version = "0.1.0"
 dependencies = [
