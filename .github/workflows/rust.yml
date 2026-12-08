@@ -8,13 +8,20 @@ on:
       - "apps/desktop/src-tauri/**"
       - "apps/desktop/apple-sign-in/**"
       - "apps/desktop/app-lock/**"
+      - "apps/desktop/call-pip/**"
       - "apps/installer/**"
+      - "apps/tv/core/**"
       - "apps/web/src/**"
       - "apps/web/Cargo.toml"
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/rust.yml"
       - ".github/actions/rust-check/**"
+      - ".cargo/config.toml"
+      - "docs/developers/**"
+      - "apps/file-store/worker.js"
+      - "apps/desktop/mobile/sounds/**"
+      - "apps/desktop/ui/images/commy-star-512.png"
   pull_request:
     paths: *rust-paths
   schedule:
@@ -74,8 +81,10 @@ jobs:
           fi
           not_compiled='\.md$|^crates/commy-bot/clients/'
           phone_only='^apps/desktop/src-tauri/(gen/|tauri\.(android|ios)\.conf\.json$|Info\.ios\.plist$|package(-lock)?\.json$)|/phone\.rs$'
+          read_by_tests='^docs/developers/|^crates/commy-bot/clients/node/examples/|^apps/file-store/worker\.js$|^apps/desktop/mobile/sounds/|^apps/desktop/ui/images/commy-star-512\.png$'
           compiled="$(printf '%s\n' "$files" | grep -Ev "$not_compiled|$phone_only" || true)"
-          if [ -z "$compiled" ]; then
+          read="$(printf '%s\n' "$files" | grep -E "$read_by_tests" || true)"
+          if [ -z "$compiled$read" ]; then
             pick false false
           else
             pick true false
@@ -92,6 +101,8 @@ jobs:
         run: |
           shellcheck .github/actions/rust-check/cargo-retry.sh .github/actions/rust-check/retry-on-damaged-cache.sh .github/actions/rust-check/cargo-retry.test.sh
           bash .github/actions/rust-check/cargo-retry.test.sh
+      - name: Check which changes start the Rust checks
+        run: node --test .github/actions/rust-check/rust-workflow.test.mjs
       - uses: ./.github/actions/rust-check
 
   camera-fix:
