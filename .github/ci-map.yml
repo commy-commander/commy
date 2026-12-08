@@ -165,6 +165,8 @@ areas:
 
   sync:
     paths:
+      - "crates/commy-core/**"
+      - "crates/commy-privacy/**"
       - "crates/commy-sync/**"
       - "crates/commy-sync-server/**"
       - "Cargo.toml"

@@ -34,10 +34,14 @@ on:
       - "auth/**"
       - "apps/web/**"
       - "deploy/**"
+      - "crates/commy-core/**"
+      - "crates/commy-privacy/**"
       - "crates/commy-sync/**"
       - "crates/commy-sync-server/**"
       - "crates/commy-crew/**"
       - "crates/commy-bot/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - ".dockerignore"
       - ".github/workflows/images.yml"
       - ".github/workflows/web-client.yml"
@@ -95,6 +99,7 @@ jobs:
           files="$(git diff --name-only "origin/$BASE...HEAD")"
           workflow='^\.github/workflows/(images|web-client)\.yml$'
           sync_crates='^crates/commy-sync(-server)?/'
+          crates_sync_is_built_from='^crates/commy-(core|privacy)/'
           databases='^\.github/actions/test-databases/'
           image_inputs="^(auth/|deploy/|\.dockerignore$)|$sync_crates|$workflow"
           not_in_stack='^apps/web/|^auth/test/|^crates/[^/]+/tests/|^deploy/(sync-host|relay|relay-host|relay-tools|releases|host|forge|forge-runner)/|\.md$'
@@ -106,7 +111,7 @@ jobs:
             echo "$1: $2"
           }
           touches "^auth/|$databases|$workflow" && pick auth true || pick auth false
-          touches "$sync_crates|^Cargo\.(toml|lock)$|$databases|$workflow" && pick sync true || pick sync false
+          touches "$sync_crates|$crates_sync_is_built_from|^Cargo\.(toml|lock)$|$databases|$workflow" && pick sync true || pick sync false
           touches "^deploy/(agent/|edge/|setup-vps\.sh$)|$workflow" && pick agent true || pick agent false
           touches_outside "$image_inputs" "$not_in_stack" && pick stack true || pick stack false
           touches_outside "$sync_crates|^deploy/(sync-host|relay)/|^\.dockerignore$|$workflow" "$not_in_sync_host" && pick sync_host true || pick sync_host false

@@ -149,6 +149,17 @@ test("pull requests that change only the UI do not start the server image checks
   assert.ok(!prInputs.some(input => input.startsWith("apps/desktop/")));
 });
 
+test("pull requests that change a crate the sync service is built from, or the lockfile, run the sync tests", () => {
+  const prInputs = triggerPaths(readWorkflow("images.yml"), "pull_request");
+  const crates = workspaceCratesOf("crates/commy-sync-server/Cargo.toml");
+  assert.ok(crates.has("commy-core") && crates.has("commy-privacy") && crates.has("commy-sync"), "the sync service's workspace crates are found");
+  const inputs = [...[...crates].map(crate => `crates/${crate}/**`), "Cargo.toml", "Cargo.lock"];
+  for (const input of inputs) assert.ok(prInputs.includes(input), `${input} starts the server checks on a pull request`);
+  for (const file of [...[...crates].map(crate => `crates/${crate}/src/lib.rs`), "Cargo.toml", "Cargo.lock"]) {
+    assert.equal(pickedServerChecks({ BASE: "main" }, [file]).sync, "true", `${file} runs the sync tests`);
+  }
+});
+
 test("a main merge that only changes what the web client is built from skips the server checks", () => {
   assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["apps/desktop/ui/scripts/app.js"]), everyCheck("false"));
   assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["apps/desktop/ui/index.html", "apps/desktop/src-tauri/voice-pack.json"]), everyCheck("false"));

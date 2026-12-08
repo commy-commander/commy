@@ -131,6 +131,8 @@ test("PR 760, bot store in the UI and the account server: auth tests and the VPS
 
 test("a Cargo.lock change wants the sync service tests", () => {
   assert.ok(planned(["Cargo.lock"]).includes("Server images / Sync service tests"));
+  assert.ok(planned(["crates/commy-core/src/lib.rs"]).includes("Server images / Sync service tests"));
+  assert.ok(planned(["crates/commy-privacy/src/lib.rs"]).includes("Server images / Sync service tests"));
 });
 
 test("a change under .github turns every area on", () => {
