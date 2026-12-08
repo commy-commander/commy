@@ -33310,6 +33310,41 @@ function paintStoreAddonButton() {
   $("store-addon-btn").textContent = choice && choice.on ? t("store.addon-turn-off") : t("store.addon-turn-on");
   $("store-addon-btn").classList.toggle("btn-primary", !(choice && choice.on));
   $("store-addon-btn").classList.toggle("btn-secondary", Boolean(choice && choice.on));
+  const next = botStore.busy ? { label: "", hint: "" } : storeAddonTry(botStore.bot, choice, storeAddonVoiceServer(), Boolean(activityUi.run));
+  $("store-addon-try").textContent = next.label;
+  $("store-addon-try").classList.toggle("hidden", !next.label);
+  $("store-addon-try-hint").textContent = next.hint;
+  $("store-addon-try-hint").classList.toggle("hidden", !next.hint);
+}
+
+function storeAddonVoiceServer() {
+  if (!state.voiceServer || !state.voiceChannelId || inDmCall()) return null;
+  const pinned = voicePinned();
+  return pinned && pinnedPick(pinned) !== "listen" ? null : state.voiceServer.id;
+}
+
+function paintStoreAddonHow(bot) {
+  const steps = storeAddonSteps(bot);
+  $("store-detail-how").replaceChildren(...steps.map(step => el("li", "", step)));
+  const also = steps.length ? storeAddonLine(bot, "also") : "";
+  $("store-detail-how-also").textContent = also;
+  $("store-detail-how-also").classList.toggle("hidden", !also);
+  $("store-detail-how-box").classList.toggle("hidden", !steps.length);
+}
+
+function tryStoreAddon() {
+  const addon = botStore.bot;
+  if (!addon || !addon.addon || addon.slug !== SPOTIFY_ADDON) return;
+  hideModals();
+  openSpotifyListen();
+}
+
+function openSpotifyListen() {
+  openActivityPicker();
+  if ($("modal-activities").classList.contains("hidden")) return;
+  activityUi.pick = "listen";
+  if (spotifyOffered()) setListenSource("spotify");
+  else renderActivityPicker();
 }
 
 function paintStoreAddonServers(addon, keep) {
@@ -33405,6 +33440,7 @@ async function openStoreBot(slug) {
   $("store-detail-needs").textContent = needs;
   $("store-detail-needs-box").classList.toggle("hidden", !needs);
   $("store-detail-needs-label").textContent = bot.addon ? t("store.addon-needs") : t("store.needs");
+  paintStoreAddonHow(bot);
   paintStoreMaker(bot);
   closeStoreReport();
   paintStoreReportResult("");
@@ -33629,6 +33665,7 @@ function wireBotStore() {
   $("store-add-btn").onclick = addFromStore;
   $("store-addon-server").addEventListener("change", () => { paintStoreAddonResult(""); paintStoreAddonButton(); });
   $("store-addon-btn").onclick = toggleStoreAddon;
+  $("store-addon-try").onclick = tryStoreAddon;
   $("store-join-retry").onclick = addFromStore;
   $("store-join-settings").onclick = () => leaveStoreFor(true);
   $("store-join-go").onclick = () => leaveStoreFor(false);

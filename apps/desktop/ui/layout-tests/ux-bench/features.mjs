@@ -75,7 +75,7 @@ const FAST_ASK_ADD = [{ tap: "Hatch" }, { choose: "{server}", from: "Server" }, 
 const KICK_BOT = [{ tap: "Members" }, { tap: `Actions for ${STORE_BOT}` }, { tap: "Kick..." }, { see: `Kick ${STORE_BOT}` }, { tap: "Kick" }, { see: `Kicked ${STORE_BOT}`, within: 20000 }];
 const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type: command }, { press: "Enter" }, { press: "Enter" }, { see: [...replies, `${bot} heard ${command}`], inside: "#messages", within: 60000 }];
 const ALL_BOT_ASKS = STORE_EVERY_BOT.flatMap(([bot, command, replies]) => BOT_ASKS(bot, command, replies));
-const SPOTIFY_ON = [{ tap: "Spotify" }, { see: "Turn it on for a server" }, { choose: "{server}" }, { tap: "Turn on" }, { see: "Spotify is on in {server}.", within: 20000 }, { tap: "Close" }];
+const SPOTIFY_ON = [{ tap: "Spotify" }, { see: "How to use it" }, { see: "Turn it on for a server" }, { choose: "{server}" }, { tap: "Turn on" }, { see: "Spotify is on in {server}.", within: 20000 }, { tap: "Close" }];
 const SPOTIFY_TAB = [{ tap: "Listen together" }, { tap: "Spotify" }, { see: "Spotify link" }, { see: "Your Jam link (optional)" }];
 const ASK_TO_JOIN_ON = [{ tap: "Join Requests" }, { tap: "Ask to join" }, { tap: "Turn On" }, { wait: 1500 }];
 const ASK_BOT = "Telemetry";

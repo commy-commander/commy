@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storeAddonOutcome, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
+  STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storeAddonOutcome, storeAddonLine, storeAddonSteps, storeAddonTry, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
   listedStoreBots, storeMadeBy, storeSupport, storeWebLink,
 } = require("../scripts/bot-store.js");
 const english = require("../scripts/locales/en.js");
@@ -266,6 +266,35 @@ test("Spotify is listed as an add-on under Music with its own picture and texts"
   assert.deepEqual(storeBots(ADDON_FILTER).map(b => b.name), ["Spotify"]);
   assert.match(storeText(spotify, "about"), /not by Spotify/);
   assert.match(storeText(spotify, "needs"), /Premium/);
+});
+
+test("the Spotify add-on says how to use it, step by step", () => {
+  const spotify = storeBot("spotify");
+  const steps = storeAddonSteps(spotify);
+  assert.equal(steps.length, 4);
+  assert.match(steps[0], /voice channel/);
+  assert.match(steps[1], /Activities.*Listen together/);
+  assert.match(steps[2], /Spotify tab/);
+  assert.match(steps[3], /Start listening/);
+  assert.match(storeAddonLine(spotify, "also"), /Listen together key/);
+  assert.deepEqual(storeAddonSteps(storeBot("airlock")), [], "bots have commands, not steps");
+  assert.deepEqual(storeAddonSteps({ slug: "tuner", name: "Tuner", addon: true }), [], "an add-on with no steps shows none");
+  assert.deepEqual(storeAddonSteps(null), []);
+});
+
+test("an add-on that is on offers a way to try it, or says where to go first", () => {
+  const spotify = storeBot("spotify");
+  const on = { id: "s1", name: "Base", can: true, on: true };
+  const off = { id: "s2", name: "Annex", can: true, on: false };
+  assert.deepEqual(storeAddonTry(spotify, on, "s1"), { label: "Open Listen together", hint: "" });
+  assert.deepEqual(storeAddonTry(spotify, on, "s9"), { label: "", hint: "To try it now, join a voice channel in Base." });
+  assert.deepEqual(storeAddonTry(spotify, on, null), { label: "", hint: "To try it now, join a voice channel in Base." });
+  assert.match(storeAddonTry(spotify, on, "s1", true).hint, /already has an activity/);
+  assert.equal(storeAddonTry(spotify, on, "s1", true).label, "");
+  assert.equal(storeAddonTry(spotify, on, "s9", true).hint, "To try it now, join a voice channel in Base.");
+  assert.deepEqual(storeAddonTry(spotify, off, "s2"), { label: "", hint: "" });
+  assert.deepEqual(storeAddonTry(spotify, null, "s1"), { label: "", hint: "" });
+  assert.deepEqual(storeAddonTry({ slug: "tuner", name: "Tuner", addon: true }, on, "s1"), { label: "", hint: "" });
 });
 
 test("adding a bot where people ask to join lets it in, and says who can do that", () => {

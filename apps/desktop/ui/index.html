@@ -1206,6 +1206,11 @@
           <div class="store-label" id="store-detail-needs-label" data-i18n="store.needs">Role it needs</div>
           <div class="setting-sub" id="store-detail-needs"></div>
         </div>
+        <div class="store-section hidden" id="store-detail-how-box">
+          <div class="store-label" id="store-detail-how-label" data-i18n="store.addon-how">How to use it</div>
+          <ol class="store-how" id="store-detail-how" aria-labelledby="store-detail-how-label"></ol>
+          <div class="setting-sub hidden" id="store-detail-how-also"></div>
+        </div>
         <div class="store-section hidden" id="store-maker-box">
           <div class="store-label" data-i18n="store.maker">From its maker</div>
           <div class="store-links" id="store-maker-links"></div>
@@ -1272,7 +1277,9 @@
           <div class="setting-sub hidden" id="store-addon-no-servers" data-i18n="store.addon-no-servers">None of your servers let you change add-ons yet. That needs Add Bots or Manage Server.</div>
           <div class="setting-sub" data-i18n="store.addon-note">Nothing joins your server. Turning it on adds this for everyone here, and you can turn it off again at any time.</div>
           <div class="store-result hidden" id="store-addon-result" role="status" aria-live="polite"></div>
+          <div class="setting-sub hidden" id="store-addon-try-hint"></div>
           <div class="modal-actions">
+            <button class="btn-primary hidden" id="store-addon-try" type="button"></button>
             <button class="btn-primary" id="store-addon-btn" type="button" data-i18n="store.addon-turn-on">Turn on</button>
           </div>
         </div>

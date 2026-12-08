@@ -9902,7 +9902,8 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .store-runs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .store-run { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--radius); background: var(--bg-raised); border: 1px solid transparent; cursor: pointer; }
 .store-run:has(input:checked) { border-color: var(--accent); }
-.store-run.off { opacity: .6; cursor: default; }
+.store-run.off { cursor: default; }
+.store-run.off input, .store-run.off .store-run-title { opacity: .6; }
 .store-run input { margin-top: 3px; accent-color: var(--accent); }
 .store-run-title { display: block; font-weight: 600; color: var(--header-primary); }
 .store-where { display: flex; flex-direction: column; gap: 8px; }
@@ -9929,6 +9930,7 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .store-channel.category { font-weight: 600; color: var(--header-primary); }
 .store-channel input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
 .store-facts { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; color: var(--text-muted); user-select: text; }
+.store-how { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--text-normal); user-select: text; }
 .store-result { font-size: 14px; color: var(--text-normal); padding: 10px 12px; border-radius: var(--radius); background: var(--bg-raised); }
 .store-result.error { color: var(--red, #e5534b); }
 .store-own-actions { display: flex; gap: 8px; flex: none; }

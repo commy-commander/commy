@@ -124,6 +124,24 @@ function storeAddonOutcome(addon, serverName, on) {
   return on ? t("store.addon-now-on", { name: addon.name, server: serverName }) : t("store.addon-now-off", { name: addon.name, server: serverName });
 }
 
+function storeAddonLine(addon, part, vars) {
+  if (!addon || !addon.addon || addon.listed) return "";
+  const key = `store.${addon.slug}.${part}`;
+  const text = t(key, vars);
+  return text === key ? "" : text;
+}
+
+function storeAddonSteps(addon) {
+  return storeAddonLine(addon, "how").split("\n").map(step => step.trim()).filter(Boolean);
+}
+
+function storeAddonTry(addon, choice, voiceServerId, busy = false) {
+  const label = choice && choice.on ? storeAddonLine(addon, "try") : "";
+  if (!label) return { label: "", hint: "" };
+  if (!voiceServerId || voiceServerId !== choice.id) return { label: "", hint: storeAddonLine(addon, "try-hint", { server: choice.name }) };
+  return busy ? { label: "", hint: storeAddonLine(addon, "try-busy") } : { label, hint: "" };
+}
+
 function storeMadeBy(bot) {
   return bot.listed ? t("store.made-by-name", { name: bot.maker || bot.name }) : t("store.made-by");
 }
@@ -330,6 +348,9 @@ if (typeof module !== "undefined" && module.exports) {
     storeAddonChoices,
     storeAddonChoiceLabel,
     storeAddonOutcome,
+    storeAddonLine,
+    storeAddonSteps,
+    storeAddonTry,
     storeChannelChoices,
     storeScopePlan,
     storeVoicePicked,

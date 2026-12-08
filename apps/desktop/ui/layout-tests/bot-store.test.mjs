@@ -128,6 +128,59 @@ test("the bot store fits a phone without sideways scrolling", async () => {
     await ui.close();
   }
 });
+test("the Spotify add-on says how to use it and opens its Listen together tab once it is on", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  try {
+    await page.click("#store-btn");
+    await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
+    await page.locator(".store-card", { hasText: "Spotify" }).click();
+    await page.waitForFunction(() => !document.getElementById("store-addon-server").disabled);
+    assert.equal(await page.locator("#store-detail-how li").count(), 4);
+    assert.equal(await page.isVisible("#store-addon-try"), false);
+    const server = await page.evaluate(() => document.getElementById("store-addon-server").selectedOptions[0].textContent);
+    await page.click("#store-addon-btn");
+    await page.waitForSelector("#store-addon-result:not(.hidden)");
+    assert.equal(await page.textContent("#store-addon-try-hint"), `To try it now, join a voice channel in ${server}.`);
+    assert.equal(await page.isVisible("#store-addon-try"), false);
+    await page.evaluate(async () => {
+      hideModals();
+      const home = Object.values(mock.servers).find(s => s.name === "Rust Hangout");
+      home.needs_rules = false;
+      await selectServer(home.id);
+      await toggleVoice(state.currentServer.channels.find(channel => channel.name === "Lounge"));
+      await refreshCurrentServer();
+    });
+    await page.click("#store-btn");
+    await page.locator(".store-card", { hasText: "Spotify" }).click();
+    await page.waitForFunction(() => !document.getElementById("store-addon-server").disabled);
+    await page.selectOption("#store-addon-server", { label: "Rust Hangout" });
+    await page.click("#store-addon-btn");
+    await page.waitForSelector("#store-addon-try:not(.hidden)");
+    assert.equal(await page.textContent("#store-addon-try"), "Open Listen together");
+    assert.equal(await page.isVisible("#store-addon-try-hint"), false);
+    await page.click("#store-addon-try");
+    await page.waitForSelector("#modal-activities:not(.hidden) #activity-spotify-setup:not(.hidden)");
+    assert.equal(await page.getAttribute("#activity-listen-tab-spotify", "aria-selected"), "true");
+    assert.equal(await page.isVisible("#modal-bot-store"), false);
+    await page.evaluate(async () => {
+      hideModals();
+      botStore.roster = { available: false, bots: [] };
+      await openBotStore();
+      botStore.roster = { available: false, bots: [] };
+      await openStoreBot("airlock");
+    });
+    assert.equal(await page.isDisabled("#store-run-commy"), true);
+    assert.match(await page.textContent("#store-run-commy-sub"), /^Not switched on yet on your account server\./);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("store-run-commy-sub")).opacity), "1");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("store-run-commy-box")).opacity), "1");
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
 
 test("a character's message shows its name and picture and who wrote it, and groups by character", async () => {
   const ui = await serveUi();
