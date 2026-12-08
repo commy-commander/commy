@@ -260,7 +260,7 @@ fn anchors(page: &str) -> Vec<String> {
 fn the_developer_pages_show_the_examples_exactly_as_they_are_built() {
     const MARK: &str = "<!-- example: ";
     let pages = pages();
-    assert_eq!(pages.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), vec!["README.md", "add-ons.md", "first-bot.md", "listing.md", "patterns.md", "plugins.md", "privacy.md", "sync.md"]);
+    assert_eq!(pages.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), vec!["README.md", "add-ons.md", "first-bot.md", "listing.md", "patterns.md", "plugins.md", "privacy.md", "sync.md", "testing.md"]);
     let mut shown = std::collections::BTreeSet::new();
     for (name, page) in &pages {
         let mut rest = page.as_str();
