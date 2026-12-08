@@ -1,0 +1,56 @@
+name: PR gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan checks
+    runs-on: commy-light
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - name: Planner tests
+        run: node --test .github/ci-plan/*.test.mjs
+      - name: Plan the checks for this change
+        run: node .github/ci-plan/plan.mjs --out "$RUNNER_TEMP/ci-plan.json"
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: ci-plan
+          path: ${{ runner.temp }}/ci-plan.json
+          retention-days: 7
+
+  shadow:
+    name: Ready to merge (shadow)
+    needs: plan
+    runs-on: commy-light
+    timeout-minutes: 70
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/node
+      - uses: https://data.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
+        with:
+          name: ci-plan
+          path: ${{ runner.temp }}/plan
+      - name: Compare the plan with the checks the path filters ran
+        env:
+          GATE_TOKEN: ${{ github.token }}
+        run: node .github/ci-plan/shadow.mjs "$RUNNER_TEMP/plan/ci-plan.json" "$RUNNER_TEMP/gate-shadow.jsonl" || echo "shadow compare did not finish"
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: always()
+        with:
+          name: gate-shadow-pr-${{ github.event.pull_request.number }}
+          path: ${{ runner.temp }}/gate-shadow.jsonl
+          if-no-files-found: ignore
+          retention-days: 7

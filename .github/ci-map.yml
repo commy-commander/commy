@@ -1,0 +1,290 @@
+everything:
+  - ".github/**"
+
+always:
+  - "Secret scan / gitleaks"
+
+not_compared:
+  - "* / Pick *"
+  - "PR gate / *"
+  - "Server images / Tag is on main"
+  - "Server images / Web client"
+  - "Web client / Browser bundle"
+  - "Server images / Publish *"
+  - "Server images / * image"
+  - "Mobile builds / Phones at the Mac mini"
+
+bench_gates:
+  plumbing:
+    - "Plumbing / Sync promises on a fresh local stack"
+
+areas:
+  rust:
+    paths:
+      - "crates/**"
+      - "apps/desktop/src-tauri/**"
+      - "apps/desktop/apple-sign-in/**"
+      - "apps/desktop/app-lock/**"
+      - "apps/desktop/call-pip/**"
+      - "apps/installer/**"
+      - "apps/tv/core/**"
+      - "apps/web/src/**"
+      - "apps/web/Cargo.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/config.toml"
+    except:
+      - "**/*.md"
+      - "crates/commy-bot/clients/**"
+      - "apps/desktop/src-tauri/gen/**"
+      - "apps/desktop/src-tauri/tauri.android.conf.json"
+      - "apps/desktop/src-tauri/tauri.ios.conf.json"
+      - "apps/desktop/src-tauri/Info.ios.plist"
+      - "apps/desktop/src-tauri/package.json"
+      - "apps/desktop/src-tauri/package-lock.json"
+      - "**/phone.rs"
+    checks:
+      - "Rust checks / Linux tests"
+
+  rust-test-data:
+    paths:
+      - "docs/developers/**"
+      - "crates/commy-bot/clients/node/examples/**"
+      - "apps/file-store/worker.js"
+      - "apps/desktop/mobile/sounds/**"
+      - "apps/desktop/ui/images/commy-star-512.png"
+    checks:
+      - "Rust checks / Linux tests"
+
+  camera-fix:
+    paths:
+      - "apps/desktop/src-tauri/linux/camera-fix/**"
+    checks:
+      - "Rust checks / Linux camera fix plugin"
+
+  ui:
+    paths:
+      - "apps/desktop/ui/**"
+      - "apps/desktop/src-tauri/src/expressions.rs"
+      - "crates/commy-view/src/safety.rs"
+      - "crates/commy-view/src/roles.rs"
+      - "crates/commy-net/src/invite.rs"
+      - "crates/commy-bot/clients/**"
+      - "apps/file-store/**"
+      - "deploy/releases/**"
+      - "apps/desktop/src-tauri/installer/**"
+      - ".github/actions/release-config/**"
+    checks:
+      - "UI checks / UI tests"
+
+  ui-layout:
+    paths:
+      - "apps/desktop/ui/**"
+    except:
+      - "apps/desktop/ui/tests/**"
+      - "apps/desktop/ui/scripts/*.test.*"
+      - "**/*.md"
+    checks:
+      - "UI checks / Call bar layout"
+      - "UI checks / Style guide check"
+      - "UI checks / Feature journeys"
+      - "UI checks / Windows Edge"
+      - "UI checks / Mac WebKit focus ring"
+
+  installer:
+    paths:
+      - "apps/desktop/src-tauri/installer/**"
+      - ".github/actions/release-config/**"
+    except:
+      - "**/*.md"
+    checks:
+      - "UI checks / Installer data folder page"
+
+  android:
+    paths:
+      - "apps/desktop/src-tauri/**"
+      - "apps/desktop/apple-sign-in/**"
+      - "apps/desktop/app-lock/**"
+      - "apps/desktop/call-pip/**"
+      - "apps/desktop/mobile/**"
+      - "crates/commy-media/**"
+      - "crates/commy-ios-push/**"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/actions/rust-check/retry-on-damaged-cache.sh"
+    except:
+      - "**/tests/**"
+      - "**/*.md"
+    checks:
+      - "Mobile builds / Android *"
+
+  ios:
+    paths:
+      - "apps/desktop/mobile/ios/**"
+      - "apps/desktop/mobile/ios-*"
+      - "apps/desktop/apple-sign-in/ios/**"
+      - "apps/desktop/app-lock/ios/**"
+      - "apps/desktop/call-pip/ios/**"
+      - "apps/desktop/src-tauri/Info.ios.plist"
+      - "apps/desktop/src-tauri/Entitlements.ios.plist"
+      - "apps/desktop/src-tauri/tauri.ios.conf.json"
+      - "**/*.swift"
+      - "apps/desktop/mobile/release-env.sh"
+    except:
+      - "apps/tv/**"
+      - "**/tests/**"
+      - "**/*.md"
+      - "**/*.test.mjs"
+    checks:
+      - "Mobile builds / iOS * build"
+
+  tvos:
+    paths:
+      - "apps/tv/**"
+      - "apps/desktop/mobile/release-env.sh"
+    except:
+      - "**/tests/**"
+      - "**/*.md"
+      - "**/*.test.mjs"
+    checks:
+      - "Mobile builds / Apple TV * build"
+
+  googletv:
+    paths:
+      - "apps/tv/android/**"
+      - "apps/tv/core/**"
+    checks:
+      - "Google TV builds / Google TV *"
+
+  auth:
+    paths:
+      - "auth/**"
+      - ".github/actions/test-databases/**"
+    checks:
+      - "Server images / Auth server tests"
+
+  sync:
+    paths:
+      - "crates/commy-sync/**"
+      - "crates/commy-sync-server/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/actions/test-databases/**"
+    checks:
+      - "Server images / Sync service tests"
+
+  deploy-agent:
+    paths:
+      - "deploy/agent/**"
+      - "deploy/edge/**"
+      - "deploy/setup-vps.sh"
+    checks:
+      - "Server images / Deploy agent tests"
+
+  stack:
+    paths:
+      - "auth/**"
+      - "deploy/**"
+      - ".dockerignore"
+      - "crates/commy-sync/**"
+      - "crates/commy-sync-server/**"
+    except:
+      - "auth/test/**"
+      - "crates/*/tests/**"
+      - "deploy/sync-host/**"
+      - "deploy/relay/**"
+      - "deploy/relay-host/**"
+      - "deploy/relay-tools/**"
+      - "deploy/releases/**"
+      - "deploy/host/**"
+      - "deploy/forge/**"
+      - "deploy/forge-runner/**"
+      - "**/*.md"
+    checks:
+      - "Server images / Browser build"
+      - "Server images / VPS setup end to end"
+
+  sync-host:
+    paths:
+      - "crates/commy-sync/**"
+      - "crates/commy-sync-server/**"
+      - "deploy/sync-host/**"
+      - "deploy/relay/**"
+      - ".dockerignore"
+    except:
+      - "**/test/**"
+      - "**/tests/**"
+      - "**/*.md"
+    checks:
+      - "Server images / Sync host setup end to end"
+
+  web:
+    paths:
+      - "apps/web/**"
+      - "apps/desktop/ui/**"
+      - "crates/commy-core/**"
+      - "crates/commy-net/**"
+      - "crates/commy-privacy/**"
+      - "crates/commy-view/**"
+      - "deploy/relay/**"
+      - "deploy/relay-tools/**"
+      - "deploy/relay-host/**"
+      - "deploy/docker-compose.yml"
+      - "deploy/docker-compose.relay.yml"
+      - "deploy/edge/Caddyfile"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/config.toml"
+      - "auth/Dockerfile"
+    checks:
+      - "Web client / Browser checks"
+      - "Web client / Browser build"
+
+  bot:
+    paths:
+      - "crates/commy-bot/**"
+      - "crates/commy-crew/**"
+    checks:
+      - "Bot builds / commy-bot *"
+
+  streamdeck:
+    paths:
+      - "apps/streamdeck/**"
+      - "apps/desktop/ui/scripts/sound-trim.js"
+    checks:
+      - "Stream Deck plugin / Build and test"
+
+  backup:
+    paths:
+      - "deploy/backup/**"
+    checks:
+      - "Backup script / Backup script"
+
+  host:
+    paths:
+      - "deploy/host/**"
+    checks:
+      - "Host hardening / Firewall"
+
+  link-previews:
+    paths:
+      - "apps/desktop/src-tauri/src/link_preview.rs"
+      - "crates/commy-core/src/link_preview.rs"
+      - "crates/commy-core/src/link_preview/**"
+    checks:
+      - "Link previews / Popular links still expand"
+
+  repo-settings:
+    paths:
+      - ".gitleaksignore"
+      - ".editorconfig"
+    checks: []
+
+  docs:
+    paths:
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
+      - "**/.gitignore"
+      - "**/.gitattributes"
+    checks: []
