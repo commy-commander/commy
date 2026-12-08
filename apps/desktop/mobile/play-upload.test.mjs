@@ -68,6 +68,13 @@ test("a bundle is uploaded into one edit, put on the chosen testing track and co
   ]);
 });
 
+test("the Google TV build goes to the TV form factor's internal track", async () => {
+  const play = fakePlay();
+  const result = await uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from("aab"), versionCode: "9", track: "tv-internal", name: "1.3.0", fetch: play.fetch, log: () => {} });
+  assert.equal(result.track, "tv-internal");
+  assert.ok(play.calls.some(c => c.method === "PUT" && c.url.endsWith("/edits/e1/tracks/tv:internal")));
+});
+
 test("while Play still calls the app a draft, the release is saved as a draft instead of failing", async () => {
   const play = fakePlay({ draftApp: true });
   const result = await uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from("aab"), versionCode: "1", name: "n", fetch: play.fetch, log: () => {} });

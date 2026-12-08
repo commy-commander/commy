@@ -80,7 +80,7 @@ async fn an_unreachable_account_server_is_reported_not_hung() {
     let client = client_with(host.clone());
     let answer = client.invoke("account_status".into(), "{}".into()).await;
     match answer {
-        Err(TvError::Refused { message }) => assert!(message.contains("account server"), "{message}"),
+        Err(TvError::Refused { reason }) => assert!(reason.contains("account server"), "{reason}"),
         other => panic!("expected a refusal, got {other:?}"),
     }
     assert!(host.asked.lock().unwrap().iter().any(|asked| asked.starts_with("GET ")));

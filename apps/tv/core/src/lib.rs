@@ -8,12 +8,12 @@ use tokio::sync::{mpsc, oneshot};
 uniffi::setup_scaffolding!();
 
 const CORE_STACK: usize = 64 * 1024 * 1024;
-const DEVICE_NAME: &str = "Apple TV";
+const APPLE_TV: &str = "Apple TV";
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum TvError {
-    #[error("{message}")]
-    Refused { message: String },
+    #[error("{reason}")]
+    Refused { reason: String },
     #[error("the Commy core stopped")]
     Stopped,
 }
@@ -150,11 +150,16 @@ pub struct TvClient {
 impl TvClient {
     #[uniffi::constructor]
     pub fn new(host: Arc<dyn TvHost>, origin: String, relays: Option<String>) -> Arc<Self> {
+        Self::named(host, origin, relays, APPLE_TV.into())
+    }
+
+    #[uniffi::constructor]
+    pub fn named(host: Arc<dyn TvHost>, origin: String, relays: Option<String>, device: String) -> Arc<Self> {
         let (jobs, inbox) = mpsc::unbounded_channel();
         thread::Builder::new()
             .name("commy-core".into())
             .stack_size(CORE_STACK)
-            .spawn(move || run_core(Bridge(host), origin, relays, inbox))
+            .spawn(move || run_core(Bridge(host), origin, relays, device, inbox))
             .expect("the Commy core thread starts");
         Arc::new(TvClient { jobs })
     }
@@ -162,7 +167,7 @@ impl TvClient {
     pub async fn invoke(&self, cmd: String, args: String) -> Result<String, TvError> {
         let (answer, reply) = oneshot::channel();
         self.jobs.send(Job::Invoke { cmd, args, answer }).map_err(|_| TvError::Stopped)?;
-        reply.await.map_err(|_| TvError::Stopped)?.map_err(|message| TvError::Refused { message })
+        reply.await.map_err(|_| TvError::Stopped)?.map_err(|reason| TvError::Refused { reason })
     }
 
     pub fn voice_frame(&self, pcm: Vec<i16>) {
@@ -170,11 +175,11 @@ impl TvClient {
     }
 }
 
-fn run_core(bridge: Bridge, origin: String, relays: Option<String>, mut inbox: mpsc::UnboundedReceiver<Job>) {
+fn run_core(bridge: Bridge, origin: String, relays: Option<String>, device: String, mut inbox: mpsc::UnboundedReceiver<Job>) {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("the Commy core runtime starts");
     let local = tokio::task::LocalSet::new();
     local.block_on(&runtime, async move {
-        let session = Session::named(Host::new(bridge), origin, relays, DEVICE_NAME);
+        let session = Session::named(Host::new(bridge), origin, relays, &device);
         while let Some(job) = inbox.recv().await {
             match job {
                 Job::Invoke { cmd, args, answer } => {

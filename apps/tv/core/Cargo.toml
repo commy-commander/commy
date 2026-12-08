@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [lib]
-crate-type = ["staticlib", "rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
 name = "uniffi-bindgen"

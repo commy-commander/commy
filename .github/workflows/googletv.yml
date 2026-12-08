@@ -1,0 +1,157 @@
+name: Google TV builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/tv/android/**"
+      - "apps/tv/core/**"
+      - ".github/workflows/googletv.yml"
+  pull_request:
+    paths:
+      - "apps/tv/android/**"
+      - "apps/tv/core/**"
+      - ".github/workflows/googletv.yml"
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Google TV build: debug APK with tests, or a Play bundle signed with the upload key"
+        type: choice
+        options: [debug, play]
+        default: debug
+      version:
+        description: "App version for a Play bundle, e.g. 1.3.0 (prod servers) or 1.3.0-rc.1 (staging servers)"
+        type: string
+        default: ""
+      play_testing:
+        description: "Send a Play bundle to the Android TV internal testing track, or none to only keep the files"
+        type: choice
+        options: [tv-internal, none]
+        default: tv-internal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  googletv:
+    name: Google TV ${{ inputs.build == 'play' && 'Play bundle' || 'debug APK and tests' }}
+    runs-on: ${{ inputs.build == 'play' && 'commy-frigate' || 'commy-any' }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_MODE: ${{ inputs.build || 'debug' }}
+      APP_VERSION_INPUT: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          key: googletv
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.os != 'macOS' }}
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: runner.os != 'macOS'
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-tv-${{ runner.os }}-${{ hashFiles('apps/tv/android/gradle/libs.versions.toml', 'apps/tv/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-tv-${{ runner.os }}-
+
+      - name: Android SDK, NDK and cargo-ndk
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+          command -v cargo-ndk > /dev/null || cargo install cargo-ndk --locked --version 4.1.2
+
+      - name: Build the shared core
+        working-directory: apps/tv/android
+        env:
+          CORE_ABIS: ${{ (inputs.build || 'debug') == 'debug' && github.event_name == 'pull_request' && 'arm64-v8a' || 'arm64-v8a armeabi-v7a x86_64' }}
+        run: bash ../../../.github/actions/rust-check/retry-on-damaged-cache.sh ./build-core.sh
+
+      - name: Unit tests and screen pictures
+        if: env.BUILD_MODE == 'debug'
+        working-directory: apps/tv/android
+        run: ./gradlew --no-daemon testDebugUnitTest recordRoborazziDebug assembleDebug
+
+      - name: Collect the APK and screen pictures
+        if: always() && env.BUILD_MODE == 'debug'
+        run: |
+          mkdir -p dist/screens
+          apk="$(find apps/tv/android/app/build/outputs/apk -name '*.apk' | head -n 1)"
+          [ -z "$apk" ] || cp "$apk" dist/CommyGoogleTV-debug.apk
+          find apps/tv/android/app/build/outputs/roborazzi -name '*.png' -exec cp {} dist/screens/ \; 2>/dev/null || true
+          ls -la dist dist/screens
+
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: always() && env.BUILD_MODE == 'debug'
+        with:
+          name: commy-googletv-debug
+          path: dist
+          retention-days: 7
+
+      - name: Build the Play bundle
+        if: env.BUILD_MODE == 'play'
+        working-directory: apps/tv/android
+        env:
+          ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+        run: |
+          [ -n "$APP_VERSION_INPUT" ] || { echo "::error::A Play bundle needs a version"; exit 1; }
+          [ -n "$ANDROID_UPLOAD_KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "::error::ANDROID_UPLOAD_KEYSTORE and ANDROID_UPLOAD_PASSWORD are needed for a Play bundle"; exit 1; }
+          source ../../desktop/mobile/release-env.sh "$APP_VERSION_INPUT"
+          export ANDROID_UPLOAD_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          printf '%s\n' "$ANDROID_UPLOAD_KEYSTORE" | grep -av -- '-----' | tr -cd 'A-Za-z0-9+/=' | base64 -d > "$ANDROID_UPLOAD_KEYSTORE_FILE"
+          ANDROID_UPLOAD_PASSWORD="${ANDROID_UPLOAD_PASSWORD#$'\xef\xbb\xbf'}"
+          export ANDROID_UPLOAD_PASSWORD="${ANDROID_UPLOAD_PASSWORD%%[$'\r\n']*}"
+          export ANDROID_UPLOAD_ALIAS=commy-upload
+          version_code="$(( ($(date -u +%s) - 1767225600) / 60 ))"
+          ./gradlew --no-daemon bundleRelease \
+            -Pcommy.appId="$COMMY_ANDROID_APP_ID" \
+            -Pcommy.appName="$COMMY_APP_NAME" \
+            -Pcommy.accountServer="${COMMY_DEFAULT_ACCOUNT_SERVER:-https://commy.chat}" \
+            -Pcommy.versionName="${APP_VERSION_INPUT%%-*}" \
+            -Pcommy.versionCode="$version_code"
+          mkdir -p ../../../dist
+          cp app/build/outputs/bundle/release/*.aab "../../../dist/CommyGoogleTV-$APP_VERSION_INPUT-$version_code.aab"
+          echo "PLAY_PACKAGE=$COMMY_ANDROID_APP_ID" >> "$GITHUB_ENV"
+          ls -la ../../../dist
+
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: env.BUILD_MODE == 'play'
+        with:
+          name: commy-googletv-play
+          path: dist/*.aab
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Send the bundle to Google Play TV testing
+        if: env.BUILD_MODE == 'play' && inputs.play_testing != 'none'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_RELEASE_NAME: ${{ inputs.version }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set, so the bundle stays in the run's files for a manual upload"
+            exit 0
+          fi
+          export PLAY_RELEASE_NOTES="Built from ${GITHUB_SHA::7}: $(git log -1 --format=%s)"
+          node apps/desktop/mobile/play-upload.mjs dist/*.aab tv-internal

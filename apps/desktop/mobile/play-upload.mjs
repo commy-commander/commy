@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const PACKAGE = "chat.commy.mobile";
-export const TRACKS = { internal: "internal", closed: "alpha", open: "beta" };
+export const TRACKS = { internal: "internal", closed: "alpha", open: "beta", "tv-internal": "tv:internal" };
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const UPLOAD_API = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications";
@@ -98,7 +98,7 @@ export async function uploadBundle({ account, bundle, versionCode, track: testin
 
 async function main() {
   const [file, track = "internal"] = process.argv.slice(2);
-  if (!file) throw new Error("usage: play-upload.mjs BUNDLE.aab [internal|closed|open]");
+  if (!file) throw new Error("usage: play-upload.mjs BUNDLE.aab [internal|closed|open|tv-internal]");
   const account = readServiceAccount(process.env.PLAY_SERVICE_ACCOUNT_JSON || "");
   const name = process.env.PLAY_RELEASE_NAME || basename(file, ".aab");
   const result = await uploadBundle({
