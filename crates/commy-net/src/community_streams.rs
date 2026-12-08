@@ -611,20 +611,22 @@ mod tests {
         let before = state_writes(&state);
         assert_eq!(before.len(), 1);
         let mut log = CopyLog::default();
-        assert!(log.due(server, &before, now()), "nothing written yet");
-        log.wrote(server, &before, now());
-        assert!(!log.due(server, &before, now() + COPY_EVERY_MS - 1));
-        assert!(log.due(server, &before, now() + COPY_EVERY_MS), "and again every six hours");
+        let first_copy_at = now();
+        assert!(log.due(server, &before, first_copy_at), "nothing written yet");
+        log.wrote(server, &before, first_copy_at);
+        assert!(!log.due(server, &before, first_copy_at + COPY_EVERY_MS - 1));
+        assert!(log.due(server, &before, first_copy_at + COPY_EVERY_MS), "and again every six hours");
 
         state.apply(ServerEvent::JoinApprovalSet { server, on: true, at: now() + 1 }).unwrap();
         settle(&mut state, owner);
         let after = state_writes(&state);
         assert_ne!(after, before, "Ask to join makes a new server key, and the settings move to its stream");
-        assert!(log.due(server, &after, now()), "the new stream has no copy yet");
-        log.wrote(server, &after, now());
-        assert!(!log.due(server, &after, now()));
+        let second_copy_at = now();
+        assert!(log.due(server, &after, second_copy_at), "the new stream has no copy yet");
+        log.wrote(server, &after, second_copy_at);
+        assert!(!log.due(server, &after, second_copy_at));
         log.forget(server);
-        assert!(log.due(server, &after, now()));
+        assert!(log.due(server, &after, second_copy_at));
     }
 
     #[test]
