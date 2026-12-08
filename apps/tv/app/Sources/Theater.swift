@@ -43,8 +43,36 @@ final class Theater: ObservableObject {
     static let syncAsks = 3
     static let cantPlay = "Apple TV can't play this kind of file."
 
+    static func explain(_ url: URL, error: Error?) async -> String {
+        guard let answer = await reply(from: url) else { return words(for: error) }
+        if let words = words(forStatus: answer.statusCode) { return words }
+        if (200..<300).contains(answer.statusCode), answer.mimeType?.lowercased() == "text/html" {
+            return "This link opens a web page, not a video file."
+        }
+        return words(for: error)
+    }
+
+    static func words(forStatus status: Int) -> String? {
+        switch status {
+        case 401, 403: return "The site that hosts this video won't let Apple TV play it. It may need a sign-in, or the link may have run out."
+        case 404, 410: return "There's no video at this link anymore."
+        case 429, 500...599: return "The site that hosts this video isn't answering right now. Try again in a little while."
+        default: return nil
+        }
+    }
+
+    private static func reply(from url: URL) async -> HTTPURLResponse? {
+        var request = URLRequest(url: url, timeoutInterval: 8)
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        guard let (_, response) = try? await URLSession.shared.bytes(for: request) else { return nil }
+        return response as? HTTPURLResponse
+    }
+
     static func words(for error: Error?) -> String {
         guard let error = error as NSError? else { return cantPlay }
+        if error.domain != NSURLErrorDomain, let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError, cause.domain == NSURLErrorDomain {
+            return words(for: cause)
+        }
         if error.domain == NSURLErrorDomain {
             switch error.code {
             case NSURLErrorAppTransportSecurityRequiresSecureConnection, NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted:
@@ -59,7 +87,9 @@ final class Theater: ObservableObject {
     }
 
     @Published var open = false
-    @Published private(set) var room: WatchRoom?
+    @Published private(set) var room: WatchRoom? {
+        didSet { if let queue = room?.queue, queue != oldValue?.queue { VideoNames.shared.learn(queue) } }
+    }
     @Published private(set) var stage: Stage = .idle
     @Published private(set) var time = 0.0
     @Published private(set) var length: Double?
@@ -276,6 +306,7 @@ final class Theater: ObservableObject {
                 return
             }
             stage = .loading
+            link = url
             start(url)
         case .plex(let library, let item, _):
             stage = .loading
@@ -316,6 +347,7 @@ final class Theater: ObservableObject {
     }
 
     private var plexItem: (server: String, item: String)?
+    private var link: URL?
 
     private func retryPlex(server: String, item: String) -> Bool {
         guard plexTries < Theater.plexRetries else { return false }
@@ -343,6 +375,7 @@ final class Theater: ObservableObject {
         loading += 1
         plexTries = 0
         plexItem = nil
+        link = nil
         loaded = nil
         seeking = false
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -376,7 +409,11 @@ final class Theater: ObservableObject {
                 if retryPlex(server: failed.server, item: failed.item) { return }
             }
             log.error("the video failed: \(item.error.map { String(describing: $0) } ?? "no reason", privacy: .public)")
-            stage = .problem(plexItem == nil ? Theater.words(for: item.error) : "Plex couldn't play this title.")
+            if plexItem == nil, let link {
+                explain(link, error: item.error)
+            } else {
+                stage = .problem(plexItem == nil ? Theater.words(for: item.error) : "Plex couldn't play this title.")
+            }
             return
         case .readyToPlay:
             if stage == .loading {
@@ -396,6 +433,18 @@ final class Theater: ObservableObject {
         if room?.playback.playing == true { model?.noteActivity() }
     }
 
+    private func explain(_ link: URL, error: Error?) {
+        player.replaceCurrentItem(with: nil)
+        let turn = loading
+        Task { [weak self] in
+            let words = await Theater.explain(link, error: error)
+            guard let self, turn == self.loading else { return }
+            self.stage = .problem(words)
+        }
+    }
+
+    private var live: Bool { player.currentItem?.duration.isIndefinite ?? false }
+
     private func sync() {
         guard let room, stage == .ready, !seeking else { return }
         let target = room.playback.target(now: nowMs)
@@ -404,7 +453,7 @@ final class Theater: ObservableObject {
             return
         }
         let current = player.currentTime().seconds
-        if current.isFinite, Playback.needsSeek(from: current, to: target) {
+        if !live, current.isFinite, Playback.needsSeek(from: current, to: target) {
             seeking = true
             let near = CMTime(seconds: 0.3, preferredTimescale: 600)
             player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: near, toleranceAfter: near) { [weak self] _ in

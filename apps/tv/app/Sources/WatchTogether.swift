@@ -35,7 +35,7 @@ enum WatchSource: Equatable {
         }
     }
 
-    static let endings = ["mp4", "m4v", "mov", "webm", "ogg", "oga", "mp3", "m4a", "aac", "opus", "flac", "wav"]
+    static let endings = ["mp4", "m4v", "mov", "webm", "ogg", "oga", "mp3", "m4a", "aac", "opus", "flac", "wav", "m3u8"]
 
     static func tidy(_ name: String) -> String {
         let parts = name.split(separator: ".", omittingEmptySubsequences: false)

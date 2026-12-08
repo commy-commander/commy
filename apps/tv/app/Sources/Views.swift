@@ -218,6 +218,7 @@ struct ServersView: View {
 
 struct LiveCard: View {
     let item: LiveItem
+    @ObservedObject private var names = VideoNames.shared
     @ObservedObject var plex: PlexLibrary
     var here = false
 
@@ -263,7 +264,9 @@ struct LiveCard: View {
 
     private var title: String {
         switch item.kind {
-        case .watch(let title, _): return title
+        case .watch(let title, let listen):
+            guard let run = WatchRun(activity: item.channel.activity, media: item.channel.media_watch) else { return title }
+            return names.title(of: run.source, listen: listen)
         case .screen(let name): return "\(name)'s screen"
         case .voice: return item.channel.name
         }

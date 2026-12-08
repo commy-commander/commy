@@ -10,7 +10,7 @@ pub const MAX_WATCH_URL_CHARS: usize = 2048;
 pub const BOARD_CELLS: usize = 9;
 pub const MAX_PLAYERS: usize = 2;
 pub const MAX_PARTICIPANTS: usize = 99;
-pub const VIDEO_LINK_EXTENSIONS: [&str; 3] = ["mp4", "webm", "ogg"];
+pub const VIDEO_LINK_EXTENSIONS: [&str; 4] = ["mp4", "webm", "ogg", "m3u8"];
 pub const AUDIO_LINK_EXTENSIONS: [&str; 8] = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav"];
 pub const MAX_TRIVIA_ROUNDS: u8 = 30;
 pub const MIN_TRIVIA_SECONDS: u8 = 5;
@@ -708,6 +708,7 @@ mod tests {
         assert!(is_video_link("https://example.org/clips/final.mp4"));
         assert!(is_video_link("https://example.org/a/b.WEBM?token=1#t=10"));
         assert!(is_video_link("https://example.org/talk.ogg"));
+        assert!(is_video_link("https://example.org/live/stream.m3u8?token=1"));
         assert!(!is_video_link("http://example.org/final.mp4"), "plain http leaks the viewer");
         assert!(!is_video_link("https://example.org/watch?v=abc"));
         assert!(!is_video_link("https://example.org/final.mkv"));

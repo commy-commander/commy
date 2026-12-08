@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   ACTIVITY_KINDS, PICKER_KINDS, BOARD_CELLS, MARK_X, MARK_O, MARK_NONE, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
-  activityKindKey, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
+  activityKindKey, activityName, activityPillLabel, isVideoLink, isStreamLink, isVideoAttachment, channelVideoAttachments,
   channelSharedVideos, rememberRecentVideo, MAX_RECENT_VIDEOS,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
@@ -57,6 +57,9 @@ test("only direct https video links are accepted", () => {
   assert.ok(isVideoLink("https://example.org/clips/final.mp4"));
   assert.ok(isVideoLink("https://example.org/a/b.WEBM?token=1#t=10"));
   assert.ok(isVideoLink("https://example.org/talk.ogg"));
+  assert.ok(isVideoLink("https://example.org/live/stream.m3u8?token=1"));
+  assert.ok(isStreamLink("https://example.org/live/stream.M3U8"));
+  assert.ok(!isStreamLink("https://example.org/clips/final.mp4"));
   assert.ok(!isVideoLink("http://example.org/final.mp4"));
   assert.ok(!isVideoLink("https://example.org/watch?v=abc"));
   assert.ok(!isVideoLink("https://example.org/final.mkv"));

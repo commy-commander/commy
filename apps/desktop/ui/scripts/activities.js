@@ -35,7 +35,8 @@ const MAX_CHANNEL_VIDEOS = 6;
 const MAX_SHARED_VIDEOS = 24;
 const MAX_RECENT_VIDEOS = 12;
 const SHARED_LINK = /https?:\/\/[^\s<>"']+/gi;
-const VIDEO_LINK_EXTENSIONS = ["mp4", "webm", "ogg"];
+const STREAM_LINK_EXTENSIONS = ["m3u8"];
+const VIDEO_LINK_EXTENSIONS = ["mp4", "webm", "ogg", ...STREAM_LINK_EXTENSIONS];
 const MAX_WATCH_URL_CHARS = 2048;
 const YOUTUBE_ORIGIN = "https://www.youtube-nocookie.com";
 const YOUTUBE_RELAY_PATH = "/embed/youtube.html";
@@ -96,6 +97,10 @@ function activityPillLabel(activity) {
 
 function isVideoLink(url) {
   return isDirectLink(url, VIDEO_LINK_EXTENSIONS);
+}
+
+function isStreamLink(url) {
+  return isDirectLink(url, STREAM_LINK_EXTENSIONS);
 }
 
 function isAudioLink(url) {
@@ -749,7 +754,7 @@ function canEndActivity(run, meId, server) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     ACTIVITY_KINDS, PICKER_KINDS, MEDIA_KINDS, playsMedia, runPlaysMedia, isAudioLink, isListenLink, isAudioAttachment, channelSongAttachments, BOARD_CELLS, MARK_NONE, MARK_X, MARK_O, MARK_GLYPHS, WATCH_SYNC_TOLERANCE_SECS, ACTIVITY_MAX_AVATARS,
-    activityKindKey, activityKindInfo, activityName, activityPillLabel, isVideoLink, isVideoAttachment, channelVideoAttachments,
+    activityKindKey, activityKindInfo, activityName, activityPillLabel, isVideoLink, isStreamLink, isVideoAttachment, channelVideoAttachments,
     channelSharedVideos, rememberRecentVideo, MAX_SHARED_VIDEOS, MAX_RECENT_VIDEOS,
     makeActivity, watchSource, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
     PLEX_PROVIDER, MEDIA_TITLE_MAX_CHARS, watchPlexSource, mediaActivity, watchPlex, mediaWatchOf,

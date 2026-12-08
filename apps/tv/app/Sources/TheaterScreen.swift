@@ -32,6 +32,7 @@ struct TheaterCover: ViewModifier {
 }
 
 struct TheaterScreen: View {
+    @ObservedObject private var names = VideoNames.shared
     enum Key: Hashable {
         case wake
         case play
@@ -125,7 +126,7 @@ struct TheaterScreen: View {
         .panelClicks(more != nil)
         .panelClicks(removing != nil)
         .panelClicks(plex != nil)
-        .confirmationDialog(removing?.label(listen: listening) ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(removing.map { names.label(of: $0, listen: listening) } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             if let item = removing {
                 Button("Remove from Up next", role: .destructive) { theater.remove(item) }
             }
@@ -269,7 +270,7 @@ struct TheaterScreen: View {
             Spacer()
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(theater.room?.run.title ?? "").font(.system(size: 64, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(theater.room.map { names.title(of: $0.run.source, listen: $0.run.listen) } ?? "").font(.system(size: 64, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                     Text(status).font(.system(size: 32)).foregroundStyle(Tone.text)
                 }
                 scrubber
@@ -327,7 +328,7 @@ struct TheaterScreen: View {
         guard let room = theater.room else { return "" }
         if room.playback.held { return "Waiting for someone's picture to catch up" }
         if theater.stage == .ready, !room.playback.playing { return "Paused" }
-        if let first = room.queue.first { return "Next: \(first.label(listen: room.run.listen))" }
+        if let first = room.queue.first { return "Next: \(names.label(of: first, listen: room.run.listen))" }
         return room.run.listen ? "Listen together" : "Watch together"
     }
 
@@ -376,14 +377,14 @@ struct TheaterScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Up next").font(.system(size: 44, weight: .bold)).foregroundStyle(Tone.header).padding(.horizontal, 14).padding(.bottom, 12)
                 if let room = theater.room {
-                    queueRow(title: room.run.title, detail: "Playing now", lit: true, source: room.run.source)
+                    queueRow(title: names.title(of: room.run.source, listen: room.run.listen), detail: "Playing now", lit: true, source: room.run.source)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(room.queue) { item in
                                 Button {
                                     if theater.mayRemove(item) { removing = item }
                                 } label: {
-                                    queueRow(title: item.label(listen: room.run.listen), detail: "Added by \(theater.name(of: item.by))", lit: false, source: item.source)
+                                    queueRow(title: names.label(of: item, listen: room.run.listen), detail: "Added by \(theater.name(of: item.by))", lit: false, source: item.source)
                                 }
                                 .buttonStyle(RowStyle())
                             }

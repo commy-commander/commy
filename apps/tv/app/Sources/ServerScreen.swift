@@ -447,6 +447,7 @@ struct RoomScreen: View {
 
 struct RoomMain: View {
     @EnvironmentObject var model: TvModel
+    @ObservedObject private var names = VideoNames.shared
     let server: ServerInfo
     let channel: ChannelInfo
     let openPlex: () -> Void
@@ -478,7 +479,7 @@ struct RoomMain: View {
                                     model.theater.enter()
                                 }
                             } label: {
-                                RoomCard(title: run.title, hint: run.listen ? "Press to listen together" : "Press to watch together") {
+                                RoomCard(title: names.title(of: run.source, listen: run.listen), hint: run.listen ? "Press to listen together" : "Press to watch together") {
                                     if run.listen {
                                         LinearGradient(colors: [Tone.orchid, Tone.accent, Color(hex: 0x5EC8F2)], startPoint: .topLeading, endPoint: .bottomTrailing)
                                     } else {

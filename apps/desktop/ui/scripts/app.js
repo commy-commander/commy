@@ -22706,8 +22706,9 @@ function renderActivityWatch(run, me) {
   else if (kind === "plex") loadPlexVideo(run, watchPlex(run.activity));
   else {
     const blocked = kind === "link" && inBrowserApp();
-    if (!blocked) loadActivityVideo(run);
-    showActivityScreenNote(blocked ? webDirectNote(run.kind === "listen") : "", false);
+    const unplayable = !blocked && kind === "link" && isStreamLink(watchLinkUrl(run.activity)) && !$("activity-video").canPlayType(HLS_TYPE);
+    if (!blocked && !unplayable) loadActivityVideo(run);
+    showActivityScreenNote(blocked ? webDirectNote(run.kind === "listen") : unplayable ? t("ui.this-device-cant-play-that-stream") : "", false);
   }
   renderActivitySyncLabel(run);
   renderWatchRoom(run, me);
