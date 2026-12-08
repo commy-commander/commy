@@ -43,7 +43,7 @@ env:
 jobs:
   platforms:
     name: Pick platforms
-    runs-on: commy-any
+    runs-on: commy-light
     permissions:
       contents: read
     outputs:

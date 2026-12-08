@@ -86,7 +86,7 @@ env:
 jobs:
   changes:
     name: Pick phone builds
-    runs-on: commy-any
+    runs-on: commy-light
     outputs:
       android: ${{ steps.pick.outputs.android }}
       ios: ${{ steps.pick.outputs.ios }}

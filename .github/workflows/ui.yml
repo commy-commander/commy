@@ -29,7 +29,7 @@ concurrency:
 jobs:
   changes:
     name: Pick UI checks
-    runs-on: commy-any
+    runs-on: commy-light
     outputs:
       layout: ${{ steps.pick.outputs.layout }}
       installer: ${{ steps.pick.outputs.installer }}

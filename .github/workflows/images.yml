@@ -60,7 +60,7 @@ concurrency:
 jobs:
   changes:
     name: Pick server checks
-    runs-on: commy-any
+    runs-on: commy-light
     outputs:
       auth: ${{ steps.pick.outputs.auth }}
       sync: ${{ steps.pick.outputs.sync }}
@@ -689,7 +689,7 @@ jobs:
 
   tagged-from-main:
     name: Tag is on main
-    runs-on: ubuntu-latest
+    runs-on: commy-light
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.ref_type == 'tag'
