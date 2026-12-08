@@ -14970,7 +14970,7 @@ function renderServerExtras(list, server) {
     }
   }
   if (server.tip_jar) {
-    const tip = el("div", "channel sidebar-link");
+    const tip = el("div", "channel sidebar-link sidebar-tip");
     tip.appendChild(el("span", "channel-icon")).appendChild(svgIcon("coffee", 18));
     tip.appendChild(el("span", "channel-label", t("ui.support-this-server")));
     tip.title = t("ui.opens-in-your-browser", { value: tipJarLabel(server.tip_jar) });

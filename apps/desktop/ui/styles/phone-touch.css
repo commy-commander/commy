@@ -439,7 +439,33 @@ html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sideba
   background: var(--pillow-top), var(--bg-raised);
   box-shadow: var(--pillow-sm);
 }
-html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .section-head.pt-community + .channel.sidebar-link { margin-left: 10px; }
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]) .app[data-pane="list"] .channel.sidebar-link {
+  position: relative;
+  overflow: visible;
+  flex-direction: column;
+  justify-content: center;
+  vertical-align: top;
+  width: calc((100% - 40px) / 4);
+  height: 64px;
+  min-height: 64px;
+  margin: 8px 0 0 8px;
+  padding: 0 4px;
+  gap: 6px;
+  border-radius: 20px;
+  font: 600 13px/1 var(--font);
+}
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]) .app[data-pane="list"] .channel.sidebar-link :is(.channel-label, .sidebar-invite-word) { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]) .app[data-pane="list"] .channel.sidebar-link .sidebar-link-badge { position: absolute; top: -5px; right: -3px; margin: 0; }
+html[data-look="studio"][data-fit="slim"]:not([data-stack="on"]) .app[data-pane="list"] .channel.sidebar-link.sidebar-tip {
+  flex-direction: row;
+  width: calc(100% - 16px);
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px 0 13px;
+  gap: 7px;
+  border-radius: 999px;
+  font-size: 14px;
+}
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link .channel-icon { width: 18px; height: 18px; color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link .channel-icon svg { width: 18px !important; height: 18px !important; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .channel.sidebar-link.sidebar-invite {
