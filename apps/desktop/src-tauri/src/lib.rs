@@ -1790,6 +1790,7 @@ async fn set_voice_channel(
             follow_room_relay(&handle);
             dial_voice_members(&app, &handle, sid, channel, &profile);
             set_own_voice_state(&app, &handle, sid, &profile, &voice, Some(channel)).await?;
+            tauri::async_runtime::spawn(say_seat_again(handle.clone(), sid, channel));
             devices::claim_profile_node(&app, sid).await;
             overlay::refresh(&handle);
             Ok(())
@@ -8002,6 +8003,15 @@ async fn set_muted(app: tauri::State<'_, App>, handle: tauri::AppHandle, muted: 
     apply_voice_gates(&app);
     announce_voice_state(&app, &handle).await;
     Ok(snapshot)
+}
+
+async fn say_seat_again(handle: tauri::AppHandle, sid: ServerId, channel: ChannelId) {
+    tokio::time::sleep(std::time::Duration::from_secs(view::activities::SAY_SEAT_AGAIN_SECS)).await;
+    let app = handle.state::<App>();
+    let still_here = app.voice_session.lock_or_recover().as_ref().is_some_and(|s| s.server == sid && s.channel == channel);
+    if still_here {
+        announce_voice_state(&app, &handle).await;
+    }
 }
 
 async fn announce_voice_state(app: &tauri::State<'_, App>, handle: &tauri::AppHandle) {

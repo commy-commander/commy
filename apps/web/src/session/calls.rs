@@ -430,8 +430,16 @@ impl Session {
         self.say_here(server);
         self.emit("server-event", json!(server.to_string()));
         spawn_local(self.clone().keep_voice(channel));
+        spawn_local(self.clone().say_seat_again(server, channel));
         self.follow_room_relay();
         Ok(())
+    }
+
+    async fn say_seat_again(self: Rc<Self>, server: ServerId, channel: ChannelId) {
+        n0_future::time::sleep(Duration::from_secs(commy_view::activities::SAY_SEAT_AGAIN_SECS)).await;
+        if self.voice_here(server).is_some_and(|(here, _)| here == channel) {
+            self.keep_seat();
+        }
     }
 
     pub(super) fn follow_room_relay(self: &Rc<Self>) {

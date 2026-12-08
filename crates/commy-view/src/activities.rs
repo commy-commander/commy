@@ -25,6 +25,8 @@ pub const UNSUPPORTED_SONG: &str = "pick a YouTube link, a direct https link to 
 
 pub const UNSUPPORTED_TRIVIA: &str = "pick a question pack, 1 to 30 questions and 5 to 60 seconds each";
 
+pub const SAY_SEAT_AGAIN_SECS: u64 = 5;
+
 pub const NOT_AN_ACTIVITY_CHANNEL: &str = "auto-play is only in activity channels";
 
 fn not_for_this_channel(state: &ServerState, channel: ChannelId) -> String {
