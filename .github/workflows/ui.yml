@@ -108,8 +108,8 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps --only-shell chromium
-      - name: Check the UI against docs/ui-rules.md (report only)
-        run: node style-check/run.mjs --out "$RUNNER_TEMP/style-check"
+      - name: Check the UI against docs/ui-rules.md
+        run: node style-check/run.mjs --strict --out "$RUNNER_TEMP/style-check"
       - name: Keep the style report
         if: always()
         uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5

@@ -44,7 +44,7 @@ The report is `style-check/out/report.md`, with `findings.json` beside it. In CI
 
 `style-check/known.json` holds what was already broken when the check started. A finding on that list is reported but does not count as new. The list only shrinks: fix something and take its line out (the report lists which ones are now fixed); never add a line to make a new finding go away. Findings are grouped by element and layout, so a list of forty small emoji cells is one line with a count, and the count may only go down.
 
-The check runs in report-only mode for now. Once the list has been worked down, `--strict` turns it into a gate on every UI change.
+CI runs the check with `--strict` on every UI change: a finding that is not on the known list, or a screen the check could not open, fails the PR. Run it locally with `--strict` before pushing a screen change.
 
 ## Layouts
 
