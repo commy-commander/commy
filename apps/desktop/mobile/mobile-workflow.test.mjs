@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 
 const workflow = readFileSync(new URL("../../../.github/workflows/mobile.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -65,10 +68,108 @@ test("every Mac job hides the personal name on the development signing identity 
   }
 });
 
+function job(name) {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  assert.ok(start >= 0, `${name} job exists`);
+  const next = workflow.slice(start + 1).search(/\n  [a-z-]+:\n/);
+  return workflow.slice(start, next < 0 ? undefined : start + 1 + next);
+}
+
+function pickScript() {
+  const changes = job("changes");
+  const runHeader = "run: |\n";
+  const start = changes.indexOf(runHeader, changes.indexOf("- id: pick\n")) + runHeader.length;
+  return changes.slice(start).split("\n").map(line => line.slice(10)).join("\n");
+}
+
+function pickedBuilds(env, changedFiles = []) {
+  const fakeGit = `git() { printf '%s\\n' ${changedFiles.map(file => `'${file}'`).join(" ")}; }\n`;
+  const outputFile = join(mkdtempSync(join(tmpdir(), "phone-builds-")), "output");
+  writeFileSync(outputFile, "");
+  execFileSync("bash", ["-c", fakeGit + pickScript()], {
+    env: { ...process.env, BASE: "", ...env, GITHUB_OUTPUT: outputFile.split(sep).join("/") },
+    stdio: "ignore",
+  });
+  const output = readFileSync(outputFile, "utf8");
+  return Object.fromEntries([...output.matchAll(/^(\w+)=(true|false)$/gm)].map(([, build, value]) => [build, value === "true"]));
+}
+
+const pullRequestTouching = (...files) => pickedBuilds({ BASE: "main" }, files);
+const builds = (android, ios, tvos) => ({ android, ios, tvos });
+
+test("a pull request builds the iPhone app when it touches iOS code, Swift or the iOS build scripts", () => {
+  assert.deepEqual(pullRequestTouching("apps/desktop/call-pip/ios/Sources/PipView.swift"), builds(true, true, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios/notifications/NotificationService.swift"), builds(true, true, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios-build.sh"), builds(true, true, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios-entitlements.sh"), builds(true, true, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/src-tauri/Info.ios.plist"), builds(true, true, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/src-tauri/tauri.ios.conf.json"), builds(true, true, false));
+});
+
+test("a pull request builds the Apple TV app when it touches the TV app or its core", () => {
+  assert.deepEqual(pullRequestTouching("apps/tv/app/Sources/HomeView.swift"), builds(false, false, true));
+  assert.deepEqual(pullRequestTouching("apps/tv/core/src/lib.rs"), builds(false, false, true));
+  assert.deepEqual(pullRequestTouching("apps/tv/build-core.sh"), builds(false, false, true));
+});
+
+test("a pull request that changes the shared release settings or this workflow builds every phone app", () => {
+  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/release-env.sh"), builds(true, true, true));
+  assert.deepEqual(pullRequestTouching(".github/workflows/mobile.yml"), builds(true, true, true));
+});
+
+test("a pull request keeps building Android for the phone code it did before", () => {
+  assert.deepEqual(pullRequestTouching("apps/desktop/src-tauri/src/lib.rs"), builds(true, false, false));
+  assert.deepEqual(pullRequestTouching("crates/commy-media/src/capture.rs"), builds(true, false, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/android-build.sh"), builds(true, false, false));
+});
+
+test("a pull request with no phone code, or only tests and notes, starts no phone build", () => {
+  assert.deepEqual(pullRequestTouching("apps/desktop/ui/scripts/app.js"), builds(false, false, false));
+  assert.deepEqual(pullRequestTouching("apps/tv/core/tests/session.rs", "apps/desktop/mobile/README.md"), builds(false, false, false));
+  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios-project.test.mjs"), builds(true, false, false));
+});
+
+test("pushes, nightly runs and manual runs build what was asked, as before", () => {
+  assert.deepEqual(pickedBuilds({ ANDROID_ASKED: "true", IOS_ASKED: "false", TVOS_ASKED: "false" }), builds(true, false, false));
+  assert.deepEqual(pickedBuilds({ ANDROID_ASKED: "false", IOS_ASKED: "true", TVOS_ASKED: "true" }), builds(false, true, true));
+  const changes = job("changes");
+  assert.match(changes, /ANDROID_ASKED: \$\{\{ inputs\.android != 'none' \}\}/);
+  assert.match(changes, /IOS_ASKED: \$\{\{ \(github\.event_name == 'workflow_dispatch' && inputs\.ios != 'none'\) \|\| github\.event\.schedule == '23 10 \* \* \*' \}\}/);
+  assert.match(changes, /TVOS_ASKED: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.tvos != 'none' && inputs\.tvos != '' \}\}/);
+});
+
+test("the pull request trigger includes the Apple code the picker builds", () => {
+  const trigger = workflow.slice(workflow.indexOf("\n  pull_request:\n"), workflow.indexOf("\n  workflow_dispatch:\n"));
+  for (const path of ["apps/tv/**", "**/*.swift", "apps/desktop/mobile/**", ".github/workflows/mobile.yml"]) {
+    assert.ok(trigger.includes(`- "${path}"\n`), `${path} starts the workflow on a pull request`);
+  }
+});
+
+test("every build waits for the picker and runs only when it picked that build", () => {
+  for (const name of ["android", "ios", "tvos"]) {
+    assert.match(job(name), new RegExp(`\\n    needs: changes\\n    if: needs\\.changes\\.outputs\\.${name} == 'true'\\n`));
+  }
+});
+
+test("pull request Apple builds are unsigned simulator builds on the CI Mac, with no secrets and no upload", () => {
+  for (const [name, mode] of [["ios", "IOS_MODE"], ["tvos", "TVOS_MODE"]]) {
+    const body = job(name);
+    assert.match(body, /runs-on: \$\{\{ github\.event_name == 'pull_request' && 'commy-mac-ci' \|\| 'commy-mac' \}\}\n/);
+    assert.match(body, new RegExp(`${mode}: \\$\\{\\{ (github\\.event\\.schedule == '23 10 \\* \\* \\*' && 'device' \\|\\| )?inputs\\.${name} \\|\\| 'simulator' \\}\\}`));
+    const secretSteps = body.split("\n      - ").filter(step => step.includes("secrets."));
+    assert.ok(secretSteps.length > 0);
+    for (const step of secretSteps) {
+      assert.match(step, new RegExp(`if: env\\.${mode} (!= 'simulator'|== 'testflight')`), "secrets are only read for signed builds");
+    }
+    const upload = body.slice(body.indexOf("forgejo/upload-artifact"));
+    assert.match(upload, /^[^\n]*\n\s+if: github\.event_name != 'pull_request'\n/);
+  }
+});
+
 test("every night a development build goes on the test iPhone and tablet", () => {
   const nightly = "github.event.schedule == '23 10 * * *'";
   assert.match(workflow, /- cron: "23 10 \* \* \*"/);
-  assert.ok(workflow.includes(`if: (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || ${nightly}`), "the iOS build runs on the nightly");
+  assert.ok(job("changes").includes(`IOS_ASKED: \${{ (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || ${nightly} }}`), "the iOS build runs on the nightly");
   assert.ok(workflow.includes(`IOS_MODE: \${{ ${nightly} && 'device' || inputs.ios || 'simulator' }}`), "the nightly iOS build is the development IPA");
   assert.ok(workflow.includes(`inputs.devices == 'smoke') || ${nightly})`), "the phones job runs on the nightly");
   assert.ok(workflow.includes(`(inputs.ios == 'device' || ${nightly})`), "the phones job installs the nightly IPA");

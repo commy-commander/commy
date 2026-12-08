@@ -4,7 +4,33 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: &image-paths
+    paths:
+      - "auth/**"
+      - "apps/web/**"
+      - "apps/desktop/ui/**"
+      - "apps/desktop/src-tauri/voice-pack.json"
+      - "deploy/**"
+      - "crates/commy-core/**"
+      - "crates/commy-net/**"
+      - "crates/commy-privacy/**"
+      - "crates/commy-view/**"
+      - "crates/commy-audio/**"
+      - "crates/commy-plex/**"
+      - "crates/commy-sync/**"
+      - "crates/commy-sync-server/**"
+      - "crates/commy-crew/**"
+      - "crates/commy-bot/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/config.toml"
+      - ".dockerignore"
+      - ".github/workflows/images.yml"
+      - ".github/workflows/web-client.yml"
+      - ".github/actions/test-databases/**"
+      - "!deploy/*.md"
+      - "!apps/desktop/ui/tests/**"
+  pull_request:
+    paths:
       - "auth/**"
       - "apps/web/**"
       - "deploy/**"
@@ -17,8 +43,6 @@ on:
       - ".github/workflows/web-client.yml"
       - ".github/actions/test-databases/**"
       - "!deploy/*.md"
-  pull_request:
-    paths: *image-paths
   workflow_dispatch:
 
 permissions:
@@ -45,16 +69,27 @@ jobs:
       sync_host: ${{ steps.pick.outputs.sync_host }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           fetch-depth: 0
       - id: pick
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
+          BEFORE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before || '' }}
         run: |
           checks="auth sync agent stack sync_host"
+          web_client_files='^apps/desktop/(ui/|src-tauri/voice-pack\.json$)'
+          only_web_client_changed_since() {
+            git cat-file -e "$1^{commit}" 2>/dev/null || return 1
+            ! git diff --name-only "$1" HEAD | grep -Ev "$web_client_files" | grep -q .
+          }
           if [ -z "$BASE" ]; then
-            for check in $checks; do echo "$check=true" >> "$GITHUB_OUTPUT"; done
+            outcome=true
+            if [ -n "$BEFORE" ] && only_web_client_changed_since "$BEFORE"; then
+              echo "Only files the web client is built from changed since $BEFORE, so the server checks are skipped"
+              outcome=false
+            fi
+            for check in $checks; do echo "$check=$outcome" >> "$GITHUB_OUTPUT"; done
             exit 0
           fi
           files="$(git diff --name-only "origin/$BASE...HEAD")"
@@ -670,7 +705,7 @@ jobs:
   publish:
     name: Publish ${{ matrix.service }}
     needs: [changes, tagged-from-main, auth-tests, sync-tests, agent-tests, stack-e2e, sync-host-e2e, image, sync-image, relay-image, crew-image]
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !cancelled() && !failure()
     runs-on: ubuntu-latest
     concurrency:
       group: publish-${{ matrix.service }}-${{ github.ref }}

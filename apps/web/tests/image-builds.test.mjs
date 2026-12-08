@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 import { asStepOutputs, webImageSettings } from "../image-settings.mjs";
 
 const REPO = new URL("../../../", import.meta.url);
@@ -77,4 +80,92 @@ test("both account server image builds use the one prebuilt web client", () => {
   assert.equal(workflow.match(/name: web-client-bundle\n\s+path: \$\{\{ runner\.temp \}\}\/web-client/g)?.length, 2);
   assert.match(workflow, /stack-e2e:\n\s+name: .*\n\s+needs: \[changes, web-client\]/);
   assert.match(workflow, /image:\n\s+name: .*\n\s+needs: web-client/);
+});
+
+function triggerPaths(workflow, event) {
+  const header = "\n    paths:\n";
+  const start = workflow.indexOf(header, workflow.indexOf(`\n  ${event}:\n`)) + header.length;
+  const paths = [];
+  for (const line of workflow.slice(start).split("\n")) {
+    const entry = line.match(/^ {6}- "(.*)"$/);
+    if (!entry) break;
+    paths.push(entry[1]);
+  }
+  return paths;
+}
+
+function workspaceCratesOf(manifest, found = new Set()) {
+  for (const [, name] of readImage(manifest).matchAll(/^(commy-[a-z-]+) = \{ workspace = true/gm)) {
+    if (found.has(name)) continue;
+    found.add(name);
+    workspaceCratesOf(`crates/${name}/Cargo.toml`, found);
+  }
+  return found;
+}
+
+function stepScript(workflow, job, id) {
+  const jobStart = workflow.indexOf(`\n  ${job}:\n`);
+  const runHeader = "run: |\n";
+  const start = workflow.indexOf(runHeader, workflow.indexOf(`- id: ${id}\n`, jobStart)) + runHeader.length;
+  const body = [];
+  for (const line of workflow.slice(start).split("\n")) {
+    if (line.trim() && !line.startsWith(" ".repeat(10))) break;
+    body.push(line.slice(10));
+  }
+  return body.join("\n");
+}
+
+function pickedServerChecks(env, changedFiles) {
+  const fakeGit = `git() { case "$1" in cat-file) return 0 ;; diff) printf '%s\\n' ${changedFiles.map(file => `'${file}'`).join(" ")} ;; esac; }\n`;
+  const outputFile = join(mkdtempSync(join(tmpdir(), "server-checks-")), "output");
+  writeFileSync(outputFile, "");
+  execFileSync("bash", ["-c", fakeGit + stepScript(readWorkflow("images.yml"), "changes", "pick")], {
+    env: { ...process.env, BASE: "", BEFORE: "", ...env, GITHUB_OUTPUT: outputFile.split(sep).join("/") },
+    stdio: "ignore",
+  });
+  const output = readFileSync(outputFile, "utf8");
+  return Object.fromEntries([...output.matchAll(/^(\w+)=(true|false)$/gm)].map(([, check, value]) => [check, value]));
+}
+
+const SERVER_CHECKS = ["auth", "sync", "agent", "stack", "sync_host"];
+const everyCheck = value => Object.fromEntries(SERVER_CHECKS.map(check => [check, value]));
+
+test("a main merge republishes the account server image when anything its web client is built from changes", () => {
+  const build = readImage("apps/web/build.mjs");
+  assert.match(build, /join\(repo, "apps", "desktop", "ui"\)/);
+  assert.match(build, /join\(repo, "apps", "desktop", "src-tauri", "voice-pack\.json"\)/);
+  const mainInputs = triggerPaths(readWorkflow("images.yml"), "push");
+  const webClientInputs = ["apps/web/**", "apps/desktop/ui/**", "apps/desktop/src-tauri/voice-pack.json", "Cargo.toml", "Cargo.lock", ".cargo/config.toml"];
+  for (const input of webClientInputs) assert.ok(mainInputs.includes(input), `${input} republishes :dev`);
+  const crates = workspaceCratesOf("apps/web/Cargo.toml");
+  assert.ok(crates.has("commy-core") && crates.has("commy-sync"), "the web client's workspace crates are found");
+  for (const crate of crates) assert.ok(mainInputs.includes(`crates/${crate}/**`), `${crate} republishes :dev`);
+  assert.ok(mainInputs.includes("!apps/desktop/ui/tests/**"), "UI tests are not part of the bundle");
+});
+
+test("pull requests that change only the UI do not start the server image checks", () => {
+  const prInputs = triggerPaths(readWorkflow("images.yml"), "pull_request");
+  assert.ok(prInputs.includes("auth/**"));
+  assert.ok(!prInputs.some(input => input.startsWith("apps/desktop/")));
+});
+
+test("a main merge that only changes what the web client is built from skips the server checks", () => {
+  assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["apps/desktop/ui/scripts/app.js"]), everyCheck("false"));
+  assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["apps/desktop/ui/index.html", "apps/desktop/src-tauri/voice-pack.json"]), everyCheck("false"));
+});
+
+test("a main merge that touches anything beyond the web client runs every server check", () => {
+  assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["apps/desktop/ui/scripts/app.js", "crates/commy-core/src/lib.rs"]), everyCheck("true"));
+  assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["auth/src/index.ts"]), everyCheck("true"));
+  assert.deepEqual(pickedServerChecks({ BEFORE: "a1" }, ["apps/desktop/ui-kit/a.js"]), everyCheck("true"));
+});
+
+test("tags and manual runs always run every server check", () => {
+  assert.deepEqual(pickedServerChecks({}, ["apps/desktop/ui/scripts/app.js"]), everyCheck("true"));
+});
+
+test("the images are still published when the server checks were skipped, and never after one failed", () => {
+  const workflow = readWorkflow("images.yml");
+  assert.match(workflow, /\n  publish:\n\s+name: .*\n\s+needs: \[changes, tagged-from-main, auth-tests, sync-tests, agent-tests, stack-e2e, sync-host-e2e, image, sync-image, relay-image, crew-image\]\n\s+if: github\.event_name != 'pull_request' && !cancelled\(\) && !failure\(\)\n/);
+  assert.match(workflow, /BEFORE: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && github\.event\.before \|\| '' \}\}/);
 });

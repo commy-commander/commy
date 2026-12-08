@@ -31,6 +31,8 @@ on:
       - "apps/desktop/mobile/**"
       - "crates/commy-media/**"
       - "crates/commy-ios-push/**"
+      - "apps/tv/**"
+      - "**/*.swift"
       - "**/Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/mobile.yml"
@@ -82,9 +84,53 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  changes:
+    name: Pick phone builds
+    runs-on: commy-any
+    outputs:
+      android: ${{ steps.pick.outputs.android }}
+      ios: ${{ steps.pick.outputs.ios }}
+      tvos: ${{ steps.pick.outputs.tvos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          ANDROID_ASKED: ${{ inputs.android != 'none' }}
+          IOS_ASKED: ${{ (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || github.event.schedule == '23 10 * * *' }}
+          TVOS_ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.tvos != 'none' && inputs.tvos != '' }}
+        run: |
+          pick() {
+            echo "$1=$2" >> "$GITHUB_OUTPUT"
+            echo "$1: $2"
+          }
+          if [ -z "$BASE" ]; then
+            pick android "$ANDROID_ASKED"
+            pick ios "$IOS_ASKED"
+            pick tvos "$TVOS_ASKED"
+            exit 0
+          fi
+          files="$(git diff --name-only "origin/$BASE...HEAD")"
+          workflow='^\.github/workflows/mobile\.yml$'
+          android_inputs="^apps/desktop/(src-tauri|apple-sign-in|app-lock|call-pip|mobile)/|^crates/commy-(media|ios-push)/|(^|/)Cargo\.toml$|^Cargo\.lock$|^\.github/actions/rust-check/retry-on-damaged-cache\.sh$|$workflow"
+          android_unbuilt='(^|/)tests/|\.md$'
+          apple_scripts='^apps/desktop/mobile/release-env\.sh$'
+          ios_inputs="^apps/desktop/mobile/(ios/|ios-[^/]+$)|^apps/desktop/(apple-sign-in|app-lock|call-pip)/ios/|^apps/desktop/src-tauri/((Info|Entitlements)\.ios\.plist|tauri\.ios\.conf\.json)$|\.swift$|$apple_scripts|$workflow"
+          ios_elsewhere='^apps/tv/'
+          tvos_inputs="^apps/tv/|$apple_scripts|$workflow"
+          apple_unbuilt='(^|/)tests/|\.md$|\.test\.mjs$'
+          touches_outside() { [ -n "$(printf '%s\n' "$files" | grep -E "$1" | grep -Ev "$2")" ]; }
+          touches_outside "$android_inputs" "$android_unbuilt" && pick android true || pick android false
+          touches_outside "$ios_inputs" "$ios_elsewhere|$apple_unbuilt" && pick ios true || pick ios false
+          touches_outside "$tvos_inputs" "$apple_unbuilt" && pick tvos true || pick tvos false
+
   android:
     name: Android ${{ inputs.android == 'play' && 'Play bundle' || 'debug APK' }}
-    if: inputs.android != 'none'
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ${{ inputs.android == 'play' && 'commy-frigate' || 'commy-any' }}
     defaults:
       run:
@@ -297,10 +343,11 @@ jobs:
 
   ios:
     name: iOS ${{ github.event.schedule == '23 10 * * *' && 'device' || inputs.ios || 'simulator' }} build
-    if: (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || github.event.schedule == '23 10 * * *'
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     timeout-minutes: 90
     continue-on-error: ${{ inputs.ios == 'simulator' }}
-    runs-on: commy-mac
+    runs-on: ${{ github.event_name == 'pull_request' && 'commy-mac-ci' || 'commy-mac' }}
     defaults:
       run:
         shell: bash
@@ -453,6 +500,7 @@ jobs:
           ls -la dist
 
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: github.event_name != 'pull_request'
         with:
           name: commy-ios-${{ env.IOS_MODE }}
           path: dist/*
@@ -537,15 +585,16 @@ jobs:
           retention-days: 14
 
   tvos:
-    name: Apple TV ${{ inputs.tvos }} build
-    if: github.event_name == 'workflow_dispatch' && inputs.tvos != 'none' && inputs.tvos != ''
+    name: Apple TV ${{ inputs.tvos || 'simulator' }} build
+    needs: changes
+    if: needs.changes.outputs.tvos == 'true'
     timeout-minutes: 90
-    runs-on: commy-mac
+    runs-on: ${{ github.event_name == 'pull_request' && 'commy-mac-ci' || 'commy-mac' }}
     defaults:
       run:
         shell: bash
     env:
-      TVOS_MODE: ${{ inputs.tvos }}
+      TVOS_MODE: ${{ inputs.tvos || 'simulator' }}
       APP_VERSION_INPUT: ${{ inputs.version }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log
@@ -634,6 +683,7 @@ jobs:
           cp apps/tv/app/build/CommyTV-*.ipa dist/
 
       - uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        if: github.event_name != 'pull_request'
         with:
           name: commy-tvos-${{ env.TVOS_MODE }}
           path: dist/*
