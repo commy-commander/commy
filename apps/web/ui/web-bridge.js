@@ -436,6 +436,14 @@
   }
 
   let movedShownFor = null;
+  let movedCovered = null;
+
+  function openModalId() {
+    const backdrop = document.getElementById("modal-backdrop");
+    if (!backdrop || backdrop.classList.contains("hidden")) return null;
+    const open = [...document.querySelectorAll(".modal")].find(m => !m.classList.contains("hidden") && m.id !== "modal-web-moved");
+    return open ? open.id : null;
+  }
 
   function movedModal() {
     let modal = document.getElementById("modal-web-moved");
@@ -454,7 +462,10 @@
       <div class="signin-error hidden" id="web-moved-error"></div>`;
     document.getElementById("modal-signin").after(modal);
     modal.querySelector("#web-moved-later").onclick = () => {
-      if (typeof hideModals === "function") hideModals();
+      const covered = movedCovered;
+      movedCovered = null;
+      if (covered && document.getElementById(covered) && typeof showModal === "function") showModal(covered);
+      else if (typeof hideModals === "function") hideModals();
     };
     return modal;
   }
@@ -480,6 +491,7 @@
     modal.querySelector("#web-moved-lead").textContent = `Your account now lives on ${home.name}. Sign in there to keep your identity, profile and servers.`;
     modal.querySelector("#web-moved-go").onclick = () => followMove(home);
     (unlocked || Promise.resolve()).then(() => setTimeout(() => {
+      movedCovered = openModalId();
       if (typeof showModal === "function") showModal("modal-web-moved");
     }, 0));
   }

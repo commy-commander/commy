@@ -631,6 +631,12 @@ test("a moved account sends the browser only to the new home's own web app", () 
   assert.match(read("apps", "web", "src", "session", "moved.rs"), /"web-account-moved"/);
 });
 
+test("Not now on the moved box goes back to the card it covered instead of closing everything", () => {
+  const bridge = read("apps", "web", "ui", "web-bridge.js");
+  assert.match(bridge, /movedCovered = openModalId\(\);\s*if \(typeof showModal === "function"\) showModal\("modal-web-moved"\)/);
+  assert.match(bridge, /if \(covered && document\.getElementById\(covered\) && typeof showModal === "function"\) showModal\(covered\);\s*else if \(typeof hideModals === "function"\) hideModals\(\);/);
+});
+
 test("code the browser runs never reads the clock through std::time, which panics in wasm", () => {
   const { readdirSync, statSync } = require("node:fs");
   const files = dir => readdirSync(dir).flatMap(name => {
