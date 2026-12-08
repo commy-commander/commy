@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
 import { CLICKS_OPUS_TEXT, CLICK_SECS } from "../tests/watch-sound-clips.mjs";
 
-const CLIP_SECS = 4;
+const CLIP_SECS = 8;
 const PIECE = 960;
 const LEAD_MS = 80;
 const STREAM_LEAD_MS = 160;
@@ -54,6 +54,19 @@ async function openWatchWithSound(browser, url, silent = false) {
   return page;
 }
 
+function playOnTheSoundClock(page) {
+  return page.evaluate(() => {
+    const video = document.getElementById("activity-video");
+    const soundClock = activityUi.sound.context;
+    const startedAt = soundClock.currentTime;
+    const place = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+    Object.defineProperty(video, "currentTime", { configurable: true, get: () => soundClock.currentTime - startedAt, set: to => place.set.call(video, to) });
+    window.watchCatchUp = () => "none";
+    toggleWatchPlay();
+    return -startedAt;
+  });
+}
+
 test("each piece of a Plex video's sound is copied with its place on the sound clock and how far ahead of the speaker it is", async () => {
   await withBrowser(async (browser, url) => {
     const page = await openWatchWithSound(browser, url);
@@ -88,15 +101,7 @@ test("when the player hands over silence, the copy is made from the stream's own
       watchStreamAppend(copy, "audio", Uint8Array.from(atob(text), letter => letter.charCodeAt(0)), 0);
       activityUi.plex.soundCopy = copy;
     }, CLICKS_OPUS_TEXT);
-    const offset = await page.evaluate(() => {
-      const video = document.getElementById("activity-video");
-      const soundClock = activityUi.sound.context;
-      const startedAt = soundClock.currentTime;
-      const place = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
-      Object.defineProperty(video, "currentTime", { configurable: true, get: () => soundClock.currentTime - startedAt, set: to => place.set.call(video, to) });
-      toggleWatchPlay();
-      return -startedAt;
-    });
+    const offset = await playOnTheSoundClock(page);
     await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 2.6, null, { timeout: 15000 });
     const copies = await page.evaluate(() => mock.soundCopies.slice());
     assert.ok(copies.every(copy => copy["x-commy-lead"] === String(STREAM_LEAD_MS)), "pieces from the stream say their own lead");
@@ -124,15 +129,7 @@ test("in the Android app the copy comes from the stream even while the player ha
       watchStreamAppend(copy, "audio", Uint8Array.from(atob(text), letter => letter.charCodeAt(0)), 0);
       activityUi.plex.soundCopy = copy;
     }, CLICKS_OPUS_TEXT);
-    const offset = await page.evaluate(() => {
-      const video = document.getElementById("activity-video");
-      const soundClock = activityUi.sound.context;
-      const startedAt = soundClock.currentTime;
-      const place = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
-      Object.defineProperty(video, "currentTime", { configurable: true, get: () => soundClock.currentTime - startedAt, set: to => place.set.call(video, to) });
-      toggleWatchPlay();
-      return -startedAt;
-    });
+    const offset = await playOnTheSoundClock(page);
     await page.waitForFunction(() => document.getElementById("activity-video").currentTime > 2.6, null, { timeout: 15000 });
     const copies = await page.evaluate(() => mock.soundCopies.slice());
     const fromPlayer = copies.filter(copy => copy["x-commy-lead"] === String(LEAD_MS));
