@@ -157,12 +157,22 @@ pub fn voice_seen(state: &ServerState, user: UserId) -> VoiceSeen {
     VoiceSeen { channel: state.voice_states.get(&user).copied(), flags: state.voice_flags(user) }
 }
 
+pub fn voice_subject(event: &ServerEvent) -> Option<UserId> {
+    match event {
+        ServerEvent::VoiceState { user, .. } | ServerEvent::DeviceAnnounce { user, .. } | ServerEvent::VoiceMove { user, .. } => Some(*user),
+        _ => None,
+    }
+}
+
 pub fn runs_for_newcomer(state: &ServerState, me: UserId, before: VoiceSeen, heard: &ServerEvent) -> Vec<ServerEvent> {
-    let ServerEvent::VoiceState { user, channel: Some(channel), muted, deafened, .. } = heard else { return Vec::new() };
-    let toggled = before.channel == Some(*channel) && before.flags != (*muted, *deafened);
-    if *user == me || toggled || !present(state, me, *channel) || !present(state, *user, *channel) {
+    let Some(user) = voice_subject(heard) else { return Vec::new() };
+    let Some(room) = state.voice_states.get(&user).copied() else { return Vec::new() };
+    let moved_in = before.channel != Some(room);
+    let said_again = matches!(heard, ServerEvent::VoiceState { channel: Some(c), muted, deafened, .. } if *c == room && before.flags == (*muted, *deafened));
+    if user == me || !(moved_in || said_again) || !present(state, me, room) {
         return Vec::new();
     }
+    let channel = &room;
     let server = state.server.id;
     let activity = state.activities.get(channel).filter(|a| a.starter == me).map(|a| ServerEvent::ActivitySet {
         server,
@@ -332,6 +342,26 @@ mod tests {
         let elsewhere = state.server.channels.iter().find(|c| c.id != voice).map(|c| c.id).unwrap();
         let (before, away) = walk_in(&mut state, member, Some(elsewhere), false);
         assert!(runs_for_newcomer(&state, owner, before, &away).is_empty());
+    }
+
+    #[test]
+    fn a_device_that_takes_its_seat_before_saying_so_still_gets_the_watch() {
+        let (mut state, voice, owner, _) = room();
+        let late = UserId::new();
+        let now = Utc::now();
+        state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
+        state.server.members.push(Member { user: late, nickname: None, roles: vec![], joined_at: Utc::now(), timeout: None });
+        let before = voice_seen(&state, late);
+        let device = ServerEvent::DeviceAnnounce { server: state.server.id, user: late, node: "ab".repeat(32), voice: Some(voice), since: None, screen: None };
+        state.apply(device.clone()).unwrap();
+        assert_eq!(state.voice_states.get(&late), Some(&voice), "the device announcement seats them");
+        assert!(matches!(runs_for_newcomer(&state, owner, before, &device).as_slice(), [ServerEvent::ActivitySet { activity: Some(_), .. }]));
+        let before = voice_seen(&state, late);
+        let unseated = ServerEvent::DeviceAnnounce { server: state.server.id, user: late, node: "ab".repeat(32), voice: Some(voice), since: None, screen: None };
+        state.apply(unseated.clone()).unwrap();
+        assert!(runs_for_newcomer(&state, owner, before, &unseated).is_empty(), "a repeat device announcement sends nothing");
+        let (before, said) = walk_in(&mut state, late, Some(voice), false);
+        assert_eq!(runs_for_newcomer(&state, owner, before, &said).len(), 1, "their own voice news still does");
     }
 
     #[test]

@@ -1522,9 +1522,7 @@ impl Session {
         let timeout = self.my_timeout(&event);
         let heard_voice = self.voice_before(server, &event);
         let applied = self.client.borrow().apply_live(server, event, action);
-        if applied == Applied::Changed {
-            self.hand_over_runs(server, heard_voice);
-        }
+        self.hand_over_runs(server, heard_voice);
         self.after_apply(server, applied, rings, shown, timeout)
     }
 

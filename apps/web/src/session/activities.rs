@@ -82,8 +82,8 @@ impl Session {
     }
 
     pub(super) fn voice_before(&self, server: ServerId, event: &ServerEvent) -> Option<(VoiceSeen, ServerEvent)> {
-        let ServerEvent::VoiceState { user, .. } = event else { return None };
-        let before = self.read_state(server, |state, _| Ok(activities::voice_seen(state, *user))).ok()?;
+        let user = activities::voice_subject(event)?;
+        let before = self.read_state(server, |state, _| Ok(activities::voice_seen(state, user))).ok()?;
         Some((before, event.clone()))
     }
 
