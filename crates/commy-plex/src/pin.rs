@@ -28,6 +28,10 @@ pub fn create_pin(device: &Device) -> Request {
     device.post(format!("{PINS}?strong=true"))
 }
 
+pub fn create_short_pin(device: &Device) -> Request {
+    device.post(PINS.to_string())
+}
+
 pub fn check_pin(device: &Device, id: u64) -> Request {
     device.get(format!("{PINS}/{id}"), None)
 }
@@ -56,6 +60,13 @@ mod tests {
         assert_eq!(request.method, Method::Post);
         assert_eq!(request.url, "https://plex.tv/api/v2/pins?strong=true");
         assert_eq!(check_pin(&sample(), 99).url, "https://plex.tv/api/v2/pins/99");
+    }
+
+    #[test]
+    fn a_short_pin_fits_the_plex_link_page() {
+        let request = create_short_pin(&sample());
+        assert_eq!(request.method, Method::Post);
+        assert_eq!(request.url, "https://plex.tv/api/v2/pins");
     }
 
     #[test]

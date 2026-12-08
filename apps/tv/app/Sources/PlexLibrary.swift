@@ -191,6 +191,12 @@ final class PlexLibrary: ObservableObject {
     struct Code: Decodable, Equatable {
         let pin: UInt64
         let url: String
+        let code: String?
+        let expires_in: UInt64?
+
+        var life: Double {
+            expires_in.map { max(PlexLibrary.shortestLife, Double($0) - PlexLibrary.lifeMargin) } ?? PlexLibrary.fallbackLife
+        }
     }
 
     struct Row: Identifiable, Equatable {
@@ -261,10 +267,15 @@ final class PlexLibrary: ObservableObject {
     }
 
     static let chosenServerKey = "plex.server"
-    static let codeChecks = 400
+    static let checkEvery = 2.0
+    nonisolated static let shortestLife = 60.0
+    nonisolated static let lifeMargin = 30.0
+    nonisolated static let fallbackLife = 840.0
+    static let renewals = 4
 
     @Published private(set) var link: Link = .checking
     @Published private(set) var code: Code?
+    @Published private(set) var shortCode: Code?
     @Published private(set) var codeProblem: String?
     @Published private(set) var servers: [PlexServer] = []
     @Published private(set) var server: PlexServer?
@@ -329,6 +340,7 @@ final class PlexLibrary: ObservableObject {
         turn += 1
         link = .checking
         code = nil
+        shortCode = nil
         codeProblem = nil
         servers = []
         server = nil
@@ -359,6 +371,7 @@ final class PlexLibrary: ObservableObject {
         waiting?.cancel()
         waiting = nil
         code = nil
+        shortCode = nil
         codeProblem = nil
         link = .linked
         model?.theater.plexLinked()
@@ -371,20 +384,22 @@ final class PlexLibrary: ObservableObject {
         codeProblem = nil
         waiting = Task {
             do {
-                let fresh: Code = try await model.fetch("plex_sign_in", [:])
-                guard !Task.isCancelled else { return }
-                code = fresh
-                for _ in 0..<PlexLibrary.codeChecks {
-                    try await Task.sleep(for: .seconds(2))
-                    let claimed = (try? await model.send("plex_sign_in_check", ["pin": fresh.pin])) == "true"
-                    if claimed {
+                for _ in 0...PlexLibrary.renewals {
+                    let fresh: Code = try await model.fetch("plex_sign_in", [:])
+                    let short: Code? = try? await model.fetch("plex_link_code", [:])
+                    guard !Task.isCancelled else { return }
+                    code = fresh
+                    shortCode = short
+                    if try await claimed(of: [fresh, short].compactMap { $0 }, model: model) {
                         log.info("the code was used")
                         await becomeLinked()
                         return
                     }
+                    log.info("the codes ran out, asking for new ones")
                 }
                 code = nil
-                codeProblem = "That code ran out."
+                shortCode = nil
+                codeProblem = "Those codes ran out."
             } catch is CancellationError {
                 return
             } catch {
@@ -392,6 +407,17 @@ final class PlexLibrary: ObservableObject {
                 if !Task.isCancelled { codeProblem = "Plex could not be reached. Check that this Apple TV is online." }
             }
         }
+    }
+
+    private func claimed(of codes: [Code], model: TvModel) async throws -> Bool {
+        let until = Date().addingTimeInterval(codes.map(\.life).min() ?? PlexLibrary.fallbackLife)
+        while Date() < until {
+            try await Task.sleep(for: .seconds(PlexLibrary.checkEvery))
+            for code in codes {
+                if (try? await model.send("plex_sign_in_check", ["pin": code.pin])) == "true" { return true }
+            }
+        }
+        return false
     }
 
     func newCode() {

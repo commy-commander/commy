@@ -538,27 +538,35 @@ struct PlexConnect: View {
             }
             .frame(width: 420, height: 420)
             VStack(alignment: .leading, spacing: 22) {
-                Text("Connect Plex").font(.system(size: 60, weight: .bold)).foregroundStyle(Tone.header)
+                Text("Connect Plex").font(PlexLook.display(60)).foregroundStyle(Tone.header)
                 Text("If Plex is already connected in Commy on your phone or computer, it shows up here by itself in a moment.")
-                    .font(.system(size: 30)).foregroundStyle(Tone.text)
+                    .font(PlexLook.body(30)).foregroundStyle(Tone.text)
                 Text("Otherwise scan the code with your phone's camera and sign in to Plex there. This screen moves on when you're done.")
-                    .font(.system(size: 30)).foregroundStyle(Tone.text)
+                    .font(PlexLook.body(30)).foregroundStyle(Tone.text)
+                if library.codeProblem == nil, let short = library.shortCode?.code {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No camera? Go to plex.tv/link on any phone or computer and enter")
+                            .font(PlexLook.body(28)).foregroundStyle(Tone.text)
+                        Text(short).font(PlexLook.display(72)).kerning(14).foregroundStyle(Tone.header)
+                    }
+                    .padding(.top, 6)
+                }
                 if let problem = library.codeProblem {
-                    Text(problem).font(.system(size: 28)).foregroundStyle(Tone.muted)
+                    Text(problem).font(PlexLook.body(28)).foregroundStyle(Tone.muted)
                     Button {
                         library.newCode()
                     } label: {
-                        Label("Get a new code", systemImage: "arrow.clockwise")
+                        Label("Get new codes", systemImage: "arrow.clockwise").padding(.horizontal, 34)
                     }
-                    .buttonStyle(KeyStyle())
+                    .buttonStyle(PlexKeyStyle(primary: true))
                 } else if library.code != nil {
                     HStack(spacing: 16) {
                         ProgressView()
-                        Text("Waiting for your phone").font(.system(size: 28)).foregroundStyle(Tone.muted)
+                        Text("Waiting for you to sign in").font(PlexLook.body(28)).foregroundStyle(Tone.muted)
                     }
                     .padding(.top, 8)
                 }
-                Text("Works with Plex").font(.system(size: 24)).foregroundStyle(Tone.muted).padding(.top, 12)
+                Text("Works with Plex").font(PlexLook.body(24)).foregroundStyle(Tone.muted).padding(.top, 12)
             }
             .frame(maxWidth: 900, alignment: .leading)
         }

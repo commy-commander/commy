@@ -42,6 +42,7 @@ impl Session {
         match cmd {
             "plex_status" => Ok(Value::Bool(self.plex_token().is_some())),
             "plex_sign_in" => to_json(&self.plex_sign_in().await?),
+            "plex_link_code" => to_json(&self.plex_link_code().await?),
             "plex_sign_in_check" => Ok(Value::Bool(self.plex_sign_in_check(args.pin.ok_or("missing sign-in code")?).await?)),
             "plex_sign_out" => {
                 self.plex.borrow_mut().reached.clear();
@@ -142,7 +143,14 @@ impl Session {
         let device = self.plex_device();
         let body = self.plex_send(plex::create_pin(&device), REQUEST_WAIT_MS).await?;
         let pin = plex::parse_pin(&body).map_err(|e| e.to_string())?;
-        Ok(SignInStart { pin: pin.id, url: plex::auth_url(&device, &pin.code) })
+        Ok(SignInStart { pin: pin.id, url: plex::auth_url(&device, &pin.code), code: None, expires_in: pin.expires_in })
+    }
+
+    async fn plex_link_code(&self) -> Result<SignInStart, String> {
+        let device = self.plex_device();
+        let body = self.plex_send(plex::create_short_pin(&device), REQUEST_WAIT_MS).await?;
+        let pin = plex::parse_pin(&body).map_err(|e| e.to_string())?;
+        Ok(SignInStart { pin: pin.id, url: plex::short_code_url(&pin.code), code: Some(pin.code), expires_in: pin.expires_in })
     }
 
     async fn plex_sign_in_check(&self, pin: u64) -> Result<bool, String> {

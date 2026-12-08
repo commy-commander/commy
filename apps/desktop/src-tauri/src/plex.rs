@@ -432,7 +432,7 @@ pub async fn plex_sign_in(app: tauri::State<'_, App>, handle: tauri::AppHandle) 
     let pin = plex::parse_pin(&body).map_err(|e| e.to_string())?;
     let url = plex::auth_url(&device, &pin.code);
     crate::browser::open(&handle, &url)?;
-    Ok(SignInStart { pin: pin.id, url })
+    Ok(SignInStart { pin: pin.id, url, code: None, expires_in: pin.expires_in })
 }
 
 #[tauri::command]

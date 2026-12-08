@@ -47,6 +47,10 @@ pub fn failure(status: u16) -> String {
 pub struct SignInStart {
     pub pin: u64,
     pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_in: Option<u64>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
