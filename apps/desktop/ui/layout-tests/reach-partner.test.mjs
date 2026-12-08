@@ -51,11 +51,15 @@ test("a step on another device runs there, and stops with a reason when there is
 test("a step can wait for something that arrives later, and for something to go away", async () => {
   const page = await openOn(browser, ui.url, LAYOUTS.desktop);
   const names = await mockNames(page, "Reach Test");
-  await page.evaluate(() => setTimeout(() => toast("Arrived from the other device"), 3000));
+  await page.evaluate(() => setTimeout(() => {
+    toast("Arrived from the other device");
+    clearTimeout(document.getElementById("toast")._timer);
+  }, 3000));
   const quick = await walk(page, LAYOUTS.desktop, [{ see: "Arrived from the other device" }], names);
   assert.equal(quick.ok, false);
   const waited = await walk(page, LAYOUTS.desktop, [{ see: "Arrived from the other device", within: 8000 }], names);
   assert.equal(waited.ok, true);
+  await page.evaluate(() => setTimeout(() => document.getElementById("toast").classList.add("hidden"), 3000));
   const gone = await walk(page, LAYOUTS.desktop, [{ gone: "Arrived from the other device", within: 15000 }], names);
   assert.equal(gone.ok, true);
   const stays = await walk(page, LAYOUTS.desktop, [{ gone: "Direct Messages" }], names);

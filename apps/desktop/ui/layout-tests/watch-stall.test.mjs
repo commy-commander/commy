@@ -158,6 +158,15 @@ const roomNote = page => page.evaluate(() => {
   };
 });
 
+async function untilRoomNote(page, ready, timeout = 5000) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    const note = await roomNote(page);
+    if (ready(note) || Date.now() > until) return note;
+    await settle(page, 50);
+  }
+}
+
 const covers = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 test("the video names who paused, and who the room is waiting for with the seconds left", async () => {
@@ -169,8 +178,7 @@ test("the video names who paused, and who the room is waiting for with the secon
     assert.equal((await roomNote(page)).shown, false, "nothing to say while it plays");
 
     await fromFerris(page, { playing: false, position: 0.5, at: Date.now() });
-    await settle(page, 400);
-    const paused = await roomNote(page);
+    const paused = await untilRoomNote(page, note => note.shown && note.label === "Paused by ferris" && note.playKey === "visible");
     assert.equal(paused.shown, true);
     assert.equal(paused.waiting, false);
     assert.equal(paused.words, "Paused by ferris");
@@ -182,12 +190,11 @@ test("the video names who paused, and who the room is waiting for with the secon
     for (const key of paused.keys) assert.equal(covers(paused.pill, key), false, `the note leaves ${key.id} uncovered`);
 
     await fromFerris(page, { playing: true, position: 0.5, at: Date.now() });
-    await settle(page, 400);
-    assert.equal((await roomNote(page)).shown, false);
+    assert.equal((await untilRoomNote(page, note => !note.shown)).shown, false);
 
-    await fromFerris(page, { playing: false, position: 1, at: -Date.now() });
-    await settle(page, 700);
-    const waiting = await roomNote(page);
+    const holdStarted = Date.now();
+    await fromFerris(page, { playing: false, position: 1, at: -holdStarted });
+    const waiting = await untilRoomNote(page, note => note.waiting && note.label === "Waiting for ferris to catch up" && note.playKey === "hidden");
     assert.equal(waiting.shown, true);
     assert.equal(waiting.waiting, true);
     assert.equal(waiting.words, "Waiting for ferris to catch up");
@@ -195,12 +202,12 @@ test("the video names who paused, and who the room is waiting for with the secon
     assert.equal(waiting.label, "Waiting for ferris to catch up");
     assert.equal(waiting.playKey, "hidden", "the wait takes the middle of the video");
     for (const key of waiting.keys.filter(key => key.id !== "watch-play")) assert.equal(covers(waiting.pill, key), false, `the note leaves ${key.id} uncovered`);
-    await settle(page, 2100);
-    assert.match((await roomNote(page)).sub, /^Carries on by itself in [87] seconds$/, "the seconds count down");
+    const counted = await untilRoomNote(page, note => /in [87] seconds$/.test(note.sub), 6000);
+    assert.match(counted.sub, /^Carries on by itself in [87] seconds$/, "the seconds count down");
+    assert.ok(Date.now() - holdStarted >= 2000, "each second on the note is a second on the clock");
 
     await fromFerris(page, { playing: true, position: 1, at: Date.now() });
-    await settle(page, 400);
-    const after = await roomNote(page);
+    const after = await untilRoomNote(page, note => !note.shown && note.playKey === "visible");
     assert.equal(after.shown, false);
     assert.equal(after.playKey, "visible");
     assert.deepEqual(page.uiErrors, []);
