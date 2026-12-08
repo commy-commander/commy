@@ -85,6 +85,7 @@ struct ServersView: View {
     @EnvironmentObject var model: TvModel
     @State private var path: [ServerRow] = []
     @State private var account = false
+    @State private var clicks = Clicks.on
     @State private var dm: DmThread?
 
     var body: some View {
@@ -169,7 +170,12 @@ struct ServersView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .task { await model.refreshLive() }
+            .panelClicks(account)
             .confirmationDialog("Signed in as \(model.myName ?? "you")", isPresented: $account, titleVisibility: .visible) {
+                Button(clicks ? "Turn off click sounds" : "Turn on click sounds") {
+                    clicks.toggle()
+                    Clicks.on = clicks
+                }
                 Button("Sign out", role: .destructive) { Task { await model.signOut() } }
                 Button("Cancel", role: .cancel) {}
             }

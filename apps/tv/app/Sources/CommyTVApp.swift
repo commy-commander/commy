@@ -10,7 +10,10 @@ struct CommyTVApp: App {
                 .environmentObject(model)
                 .environmentObject(model.expressions)
                 .task {
-                    Presses.watch { model.noteActivity() }
+                    Presses.watch { press in
+                        model.noteActivity()
+                        if press == .select { Clicks.play(.select) }
+                    }
                     await model.start()
                 }
         }

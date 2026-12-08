@@ -93,6 +93,11 @@ final class Theater: ObservableObject {
     static let qualityKey = "watch.quality"
     static let qualities: [(name: String, kbps: UInt32?, height: UInt32?)] = [("Original", nil, nil), ("1080p", 20_000, 1080), ("720p", 4_000, 720), ("480p", 1_500, 480)]
     @Published private(set) var quality = UserDefaults.standard.string(forKey: Theater.qualityKey) ?? "Original"
+    var showsVideo: Bool {
+        guard open, let room, !room.run.listen, stage == .ready else { return false }
+        return player.timeControlStatus != .paused
+    }
+
     var playsPlex: Bool {
         if case .plex = room?.run.source { return true }
         return false

@@ -47,6 +47,7 @@ struct PlexPageView: View {
         .background(PlexLook.ground.ignoresSafeArea())
         .scrollClipDisabled()
         .ignoresSafeArea()
+        .panelClicks(more)
         .confirmationDialog(item.name, isPresented: $more, titleVisibility: .visible) {
             if !item.isGroup {
                 Button(seen ? "Mark unwatched" : "Mark watched") { mark(!seen) }

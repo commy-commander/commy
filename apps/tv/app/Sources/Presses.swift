@@ -2,15 +2,15 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 final class PressWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
-    var seen: (@MainActor () -> Void)?
+    var seen: (@MainActor (UIPress.PressType?) -> Void)?
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
-        seen?()
+        seen?(presses.first?.type)
         state = .failed
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        seen?()
+        seen?(nil)
         state = .failed
     }
 
@@ -23,7 +23,7 @@ final class PressWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
 enum Presses {
     private static var watcher: PressWatcher?
 
-    static func watch(_ seen: @escaping @MainActor () -> Void) {
+    static func watch(_ seen: @escaping @MainActor (UIPress.PressType?) -> Void) {
         guard watcher == nil else { return }
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return }

@@ -15,6 +15,7 @@ targets:
       - Sources
       - Assets.xcassets
       - Fonts
+      - Sounds
       - Core/commy_tv.swift
     dependencies:
       - framework: Core/CommyCore.xcframework

@@ -73,9 +73,12 @@ final class TvModel: ObservableObject {
         startCore()
         theater.model = self
         plex.model = self
+        Clicks.videoOnScreen = { [weak self] in self?.videoOnScreen ?? false }
         Faces.shared.model = self
         expressions.model = self
     }
+
+    var videoOnScreen: Bool { watching != nil || theater.showsVideo }
 
     var listeningNow: ChannelInfo? {
         guard let listening else { return nil }

@@ -121,6 +121,10 @@ struct TheaterScreen: View {
         .onChange(of: more) { _, now in
             focus = now == nil ? .more : .panel
         }
+        .panelClicks(upNext)
+        .panelClicks(more != nil)
+        .panelClicks(removing != nil)
+        .panelClicks(plex != nil)
         .confirmationDialog(removing?.label(listen: listening) ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             if let item = removing {
                 Button("Remove from Up next", role: .destructive) { theater.remove(item) }

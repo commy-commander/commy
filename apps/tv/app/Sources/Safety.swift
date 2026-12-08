@@ -100,6 +100,7 @@ struct SafetyFlow: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .panelClicks(model.safety?.target.place == place)
             .confirmationDialog(target?.name ?? "", isPresented: showing { if case .menu = $0 { return true } else { return false } }, titleVisibility: .visible) {
                 if let target {
                     let blocked = model.blocked.contains(target.user)

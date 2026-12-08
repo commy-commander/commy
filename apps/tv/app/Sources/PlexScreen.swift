@@ -57,6 +57,12 @@ struct PlexScreen: View {
         }
         .task { await library.open() }
         .onDisappear { library.close() }
+        .panelClicks(picked != nil)
+        .panelClicks(filtering != nil)
+        .panelClicks(choosingGenre != nil)
+        .panelClicks(choosingSort)
+        .panelClicks(choosingServer)
+        .panelClicks(problem != nil)
         .confirmationDialog(picked?.title ?? "", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }), titleVisibility: .visible) {
             if let picked { keys(for: picked) }
         }
