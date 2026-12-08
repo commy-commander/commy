@@ -1431,6 +1431,7 @@ impl Session {
             let opened = self.client.borrow().install_mirror(copy.server, &copy.snapshot).unwrap_or(false);
             if opened {
                 self.touch_copy(copy.server);
+                self.release_parked(copy.server);
             }
             installed |= opened;
         }
@@ -1490,6 +1491,7 @@ impl Session {
                 NetEvent::SyncReceived { server, payload } => {
                     let installed = self.client.borrow().install_owner_snapshot(server, payload).unwrap_or(false);
                     if installed {
+                        self.release_parked(server);
                         self.emit("servers-changed", Value::Null);
                         self.announce_if_loaded();
                         self.refresh_sync();
