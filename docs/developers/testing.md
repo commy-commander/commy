@@ -14,6 +14,10 @@ Every PR gets a bench size from the "Bench size" check. The size decides which t
 
 `.github/bench-size/size.mjs` reads the PR title and the files changed. The Conventional Commits type gives the change type (`feat` is a Feature, `fix` and `revert` are a Fix, `docs`, `test`, `ci` and `build` add nothing, anything else is a Tweak). Each file falls in the first area of `.github/bench-size/sizes.json` whose paths match it. The largest size wins and the gates of every area add up, so a feature that also changes sync code gets the plumbing gate too. A file that is in no area counts as Plumbing: add its folder to the map.
 
+## The works gate
+
+A Feature brings its own journey in `apps/desktop/ui/layout-tests/ux-bench/features.mjs`: it starts from a brand-new server, opens the feature from the real menus and uses it to the end. The "Feature journeys" job runs the journeys a PR adds or changes on all 8 layouts. A feature that cannot be automated gets a `manual` entry that says why, and goes on the hands-on list.
+
 ## Changing the size
 
 Put one line in the PR body to raise or lower it:

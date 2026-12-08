@@ -117,6 +117,45 @@ jobs:
           name: style-check
           path: ${{ runner.temp }}/style-check
 
+  journeys:
+    name: Feature journeys
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.layout == 'true'
+    runs-on: commy-ci
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - name: Pick the bench size
+        id: size
+        run: node .github/bench-size/size.mjs
+      - name: Pick the journeys this change adds or changes
+        id: touched
+        env:
+          WORKS: ${{ steps.size.outputs.works }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node apps/desktop/ui/layout-tests/ux-bench/touched.mjs "$BASE_SHA" HEAD
+      - name: Install Playwright
+        if: steps.touched.outputs.run == 'true'
+        working-directory: apps/desktop/ui/layout-tests
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Use each journey to the end on all 8 layouts
+        if: steps.touched.outputs.run == 'true'
+        working-directory: apps/desktop/ui/layout-tests
+        env:
+          IDS: ${{ steps.touched.outputs.ids }}
+        run: node ux-bench/reach-run.mjs --feature "$IDS" --workers 4 --out "$RUNNER_TEMP/journeys"
+      - name: Keep the journey report
+        if: always() && steps.touched.outputs.run == 'true'
+        uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: feature-journeys
+          path: ${{ runner.temp }}/journeys
+
   windows:
     name: Windows Edge
     needs: changes
