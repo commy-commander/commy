@@ -51,6 +51,8 @@ services:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       ACCESS_CODE: ${ACCESS_CODE:-}
       COMMY_RELAY_URLS: ${COMMY_RELAY_URLS:-}
+      POSTMARK_SERVER_TOKEN: ${POSTMARK_SERVER_TOKEN:-}
+      CONTACT_FROM: ${CONTACT_FROM:-${EMAIL_FROM:-}}
     depends_on:
       auth:
         condition: service_healthy
