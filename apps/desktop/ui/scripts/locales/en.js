@@ -469,6 +469,7 @@ const LOCALE_EN = {
   "ui.a-bot-commy-runs-reads-on-our-computers": "that a bot Commy runs reads its channels on our computers, and that a server's owner can run it on a computer of their own instead",
   "ui.we-also-explain-what-our-bots-keep": "We also explain what our bots keep, and when it is deleted after a bot is removed.",
   "ui.nothing-changes-until-a-bot-is-added": "Nothing changes for a server until someone adds a bot to it.",
+  "ui.we-also-explain-the-contact-form": "We also explain what happens to a message you send with the contact form on our website.",
   "ui.read-the-privacy-policy": "Read the Privacy Policy",
   "ui.allow-stream-deck": "Allow Stream Deck?",
   "ui.don-t-allow": "Don't allow",
