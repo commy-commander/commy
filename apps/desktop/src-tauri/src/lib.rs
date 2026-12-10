@@ -2854,6 +2854,18 @@ fn share_audio_supported() -> bool {
     commy_media::system_audio_supported()
 }
 
+static VIDEO_ENCODER_READY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+#[tauri::command]
+async fn video_encoder_ready() -> bool {
+    if let Some(ready) = VIDEO_ENCODER_READY.get() {
+        return *ready;
+    }
+    let probe = commy_media::video_encode::EncoderSettings::for_size(1280, 720, 60);
+    let ready = tokio::task::spawn_blocking(move || commy_media::video_encode::open_h264(probe).is_ok()).await.unwrap_or(false);
+    *VIDEO_ENCODER_READY.get_or_init(|| ready)
+}
+
 #[tauri::command]
 fn set_stream_volume(app: tauri::State<App>, volume: f32) -> VoiceSettings {
     let snapshot = app.update_voice(|voice| voice.stream_volume = volume.clamp(0.0, 2.0));
@@ -9855,6 +9867,7 @@ pub fn run() {
             clear_stream_ink,
             block_stream_ink,
             share_audio_supported,
+            video_encoder_ready,
             set_stream_volume,
             watch_screen,
             stop_watching,

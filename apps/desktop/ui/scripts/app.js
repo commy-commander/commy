@@ -2419,6 +2419,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     case "send_stream_ink": return null;
     case "share_audio_supported": return true;
+    case "video_encoder_ready": return new URLSearchParams(location.search).has("encoder");
     case "set_stream_volume": mock.voice.stream_volume = args.volume; return mock.voice;
     case "stop_screen_share": mock.share = null; return null;
     case "own_share_frame":
@@ -28059,9 +28060,10 @@ const SHARE_QUALITY_HINTS = {
   get smooth() { return t("ui.best-for-games-and-video-lower"); },
   get balanced() { return t("ui.a-good-default-for-most-screens"); },
   get sharp() { return t("ui.best-for-code-and-documents-crisp-text"); },
+  get "4k60"() { return t("ui.your-graphics-card-compresses-the-stream"); },
 };
 
-const sharePicker = { sources: [], kind: "monitor", picked: null, thumbs: new Map(), token: 0, audioSupported: null };
+const sharePicker = { sources: [], kind: "monitor", picked: null, thumbs: new Map(), token: 0, audioSupported: null, encoderReady: null };
 
 function shareAudioWanted(supported = true) {
   let saved = null;
@@ -28085,9 +28087,22 @@ function renderShareInkRow() {
 function shareQuality() {
   try {
     const saved = localStorage.getItem(SHARE_QUALITY_KEY);
-    if (saved in SHARE_QUALITY_HINTS) return saved;
+    if (shareQualityOffered(saved)) return saved;
   } catch {}
   return "balanced";
+}
+
+function shareQualityOffered(quality) {
+  if (quality === "4k60") return sharePicker.encoderReady === true;
+  return quality in SHARE_QUALITY_HINTS;
+}
+
+async function renderShareUltra() {
+  if (sharePicker.encoderReady === null) {
+    try { sharePicker.encoderReady = Boolean(await invoke("video_encoder_ready")); } catch { sharePicker.encoderReady = false; }
+  }
+  $("share-quality-ultra").classList.toggle("hidden", !sharePicker.encoderReady);
+  $("share-quality").classList.toggle("with-ultra", sharePicker.encoderReady);
 }
 
 function setShareQuality(quality) {
@@ -28105,6 +28120,8 @@ async function openSharePicker() {
   sharePicker.picked = null;
   sharePicker.thumbs.clear();
   sharePicker.kind = "monitor";
+  await renderShareUltra();
+  if (token !== sharePicker.token) return;
   setShareQuality(shareQuality());
   renderShareAudioRow();
   renderShareInkRow();

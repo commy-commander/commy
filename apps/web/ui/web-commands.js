@@ -25,6 +25,7 @@ const WEB_DEFAULTS = {
   get_custom_icon: null,
   take_notification_target: null,
   share_audio_supported: false,
+  video_encoder_ready: false,
   list_share_sources: [],
   account_cancel_sign_in: null,
 };
