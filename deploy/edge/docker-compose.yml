@@ -21,7 +21,6 @@ services:
       DOCS_DOMAIN: ${DOCS_DOMAIN:-docs.${PROD_DOMAIN}}
       RELAY_DOMAIN: ${RELAY_DOMAIN:-relay.${PROD_DOMAIN}}
       STAGING_RELAY_DOMAIN: ${STAGING_RELAY_DOMAIN:-relay-staging.${PROD_DOMAIN}}
-      FORGE_DOMAIN: ${FORGE_DOMAIN:-git.${PROD_DOMAIN}}
       RELAY_HOST_IPS: ${RELAY_HOST_IPS:-127.0.0.1/32}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -30,7 +29,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       - /var/log/commy-caddy:/var/log/caddy
-    networks: [prod, staging, dev, relay, forge]
+    networks: [prod, staging, dev, relay]
     logging:
       driver: json-file
       options:
@@ -50,9 +49,6 @@ networks:
   relay:
     external: true
     name: commy-relay
-  forge:
-    external: true
-    name: commy-forge
 
 volumes:
   caddy_data:

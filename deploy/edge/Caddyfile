@@ -114,30 +114,6 @@
 	redir https://{$PROD_DOMAIN}/docs{uri} permanent
 }
 
-{$FORGE_DOMAIN:git.commy.chat} {
-	log {
-		output file /var/log/caddy/forge-access.log {
-			roll_size 50MiB
-			roll_keep 5
-		}
-		format json
-	}
-
-	encode zstd gzip
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
-		-Server
-	}
-	request_body {
-		max_size 1GB
-	}
-	reverse_proxy commy-forge:3000 {
-		header_up X-Forwarded-For {client_ip}
-	}
-}
-
 (relay) {
 	@upgrade_without_connection_header header Upgrade *
 	request_header @upgrade_without_connection_header Connection Upgrade
