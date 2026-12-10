@@ -4,6 +4,7 @@ members = [
     "crates/commy-core",
     "crates/commy-net",
     "crates/commy-audio",
+    "crates/commy-dfn3",
     "crates/commy-media",
     "crates/commy-bot",
     "crates/commy-crew",
@@ -65,6 +66,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.commy-audio]
+opt-level = 3
+
+[profile.dev.package.commy-dfn3]
 opt-level = 3
 
 [patch.crates-io]

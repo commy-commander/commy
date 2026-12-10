@@ -1,0 +1,13 @@
+[package]
+name = "commy-dfn3"
+description = "DeepFilterNet3 speech enhancement for Commy calls, adapted from dfn3_rs 0.1.2"
+version = "0.1.2"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[features]
+default = ["embedded-model"]
+embedded-model = []
+
+[dependencies]
+realfft = "3.5"

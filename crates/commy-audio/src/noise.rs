@@ -201,11 +201,11 @@ mod neural {
     const SKIP_SPECTRAL_GAINS_ABOVE_SNR_DB: f32 = 35.0;
     const SKIP_DEEP_FILTER_ABOVE_SNR_DB: f32 = 35.0;
 
-    pub struct Model(Box<dfn3_rs::Denoiser>);
+    pub struct Model(Box<commy_dfn3::Denoiser>);
 
     impl Model {
         pub fn new() -> Option<Self> {
-            let mut denoiser = Box::new(dfn3_rs::Denoiser::new());
+            let mut denoiser = Box::new(commy_dfn3::Denoiser::new());
             denoiser.set_attenuation_limit(NO_ATTENUATION_LIMIT_DB);
             denoiser.set_thresholds(SKIP_BELOW_SNR_DB, SKIP_SPECTRAL_GAINS_ABOVE_SNR_DB, SKIP_DEEP_FILTER_ABOVE_SNR_DB);
             Some(Self(denoiser))

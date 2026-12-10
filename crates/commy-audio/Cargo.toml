@@ -12,7 +12,7 @@ realfft = "3.5"
 rusty-opus = "1"
 thiserror = { workspace = true }
 web-time = "1.1"
-dfn3_rs = { version = "0.1.2", optional = true }
+commy-dfn3 = { path = "../commy-dfn3", optional = true }
 
 [features]
-neural-noise = ["dep:dfn3_rs"]
+neural-noise = ["dep:commy-dfn3"]

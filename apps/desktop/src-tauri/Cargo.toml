@@ -29,7 +29,7 @@ commy-core = { workspace = true }
 commy-net = { workspace = true }
 commy-privacy = { workspace = true }
 commy-view = { workspace = true }
-commy-audio = { workspace = true }
+commy-audio = { workspace = true, features = ["neural-noise"] }
 commy-media = { workspace = true }
 commy-sync = { workspace = true, features = ["client"] }
 commy-plex = { workspace = true }
@@ -44,7 +44,6 @@ semver = "1"
 rand = "0.8"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-commy-audio = { workspace = true, features = ["neural-noise"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
