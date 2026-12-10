@@ -153,10 +153,20 @@ pub fn heard_input(state: &ServerState, my_channel: ChannelId, event: &ServerEve
 pub struct VoiceSeen {
     channel: Option<ChannelId>,
     flags: (bool, bool),
+    screen: Option<ChannelId>,
 }
 
 pub fn voice_seen(state: &ServerState, user: UserId) -> VoiceSeen {
-    VoiceSeen { channel: state.voice_states.get(&user).copied(), flags: state.voice_flags(user) }
+    VoiceSeen { channel: state.voice_states.get(&user).copied(), flags: state.voice_flags(user), screen: screen_shown(state, user) }
+}
+
+fn screen_shown(state: &ServerState, user: UserId) -> Option<ChannelId> {
+    state.devices_of(user).iter().find_map(|device| device.screen)
+}
+
+fn screen_arrived(state: &ServerState, user: UserId, room: ChannelId, before: VoiceSeen, heard: &ServerEvent) -> bool {
+    let asks = matches!(heard, ServerEvent::DeviceAnnounce { voice: None, screen: Some(at), .. } if *at == room);
+    asks && before.screen != Some(room) && screen_shown(state, user) == Some(room)
 }
 
 pub fn voice_subject(event: &ServerEvent) -> Option<UserId> {
@@ -171,7 +181,8 @@ pub fn runs_for_newcomer(state: &ServerState, me: UserId, before: VoiceSeen, hea
     let Some(room) = state.voice_states.get(&user).copied() else { return Vec::new() };
     let moved_in = before.channel != Some(room);
     let said_again = matches!(heard, ServerEvent::VoiceState { channel: Some(c), muted, deafened, .. } if *c == room && before.flags == (*muted, *deafened));
-    if user == me || !(moved_in || said_again) || !present(state, me, room) {
+    let new_screen = screen_arrived(state, user, room, before, heard);
+    if (user == me && !new_screen) || !(moved_in || said_again || new_screen) || !present(state, me, room) {
         return Vec::new();
     }
     let channel = &room;
@@ -364,6 +375,27 @@ mod tests {
         assert!(runs_for_newcomer(&state, owner, before, &unseated).is_empty(), "a repeat device announcement sends nothing");
         let (before, said) = walk_in(&mut state, late, Some(voice), false);
         assert_eq!(runs_for_newcomer(&state, owner, before, &said).len(), 1, "their own voice news still does");
+    }
+
+    fn show_screen(state: &mut ServerState, user: UserId, room: ChannelId) -> (VoiceSeen, ServerEvent) {
+        let before = voice_seen(state, user);
+        let screen = ServerEvent::DeviceAnnounce { server: state.server.id, user, node: "cd".repeat(32), voice: None, since: None, screen: Some(room) };
+        state.apply(screen.clone()).unwrap();
+        (before, screen)
+    }
+
+    #[test]
+    fn a_tv_that_becomes_the_screen_later_gets_the_running_watch() {
+        let (mut state, voice, owner, member) = room();
+        let now = Utc::now();
+        state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
+        let (before, theirs) = show_screen(&mut state, member, voice);
+        assert!(matches!(runs_for_newcomer(&state, owner, before, &theirs).as_slice(), [ServerEvent::ActivitySet { activity: Some(_), .. }]));
+        assert!(runs_for_newcomer(&state, member, before, &theirs).is_empty(), "only the starter can send it");
+        let (before, again) = show_screen(&mut state, member, voice);
+        assert!(runs_for_newcomer(&state, owner, before, &again).is_empty(), "a screen saying it is still here sends nothing");
+        let (before, own) = show_screen(&mut state, owner, voice);
+        assert_eq!(runs_for_newcomer(&state, owner, before, &own).len(), 1, "the starter's own TV gets it too");
     }
 
     #[test]
