@@ -19,6 +19,12 @@ jobs:
     name: Tag v${{ inputs.version }}
     runs-on: ubuntu-latest
     steps:
+      - name: Refuse re-runs
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          [ "$RUN_ATTEMPT" = 1 ] || { echo "This is attempt $RUN_ATTEMPT: re-runs are refused; start a new run"; exit 1; }
+
       - name: Check who is cutting, from which branch
         env:
           ACTOR: ${{ github.actor }}
