@@ -1,16 +1,16 @@
-use nnnoiseless::DenoiseState;
 use thiserror::Error;
 
-pub const FRAME_SIZE: usize = DenoiseState::FRAME_SIZE;
-pub const SAMPLE_RATE: u32 = 48_000;
+pub use noise::NoiseEngine;
 
-const RNNOISE_I16_FULL_SCALE: f32 = 32767.0;
+pub const FRAME_SIZE: usize = nnnoiseless::DenoiseState::FRAME_SIZE;
+pub const SAMPLE_RATE: u32 = 48_000;
 
 pub mod codec;
 pub mod echo;
 mod room_delay;
 pub mod filters;
 pub mod level;
+pub mod noise;
 pub mod ogg;
 pub mod speaking;
 
@@ -44,7 +44,7 @@ pub enum Sensitivity {
 }
 
 pub struct VoiceProcessor {
-    denoiser: Box<DenoiseState<'static>>,
+    denoiser: noise::NoiseSuppressor,
     noise_cancellation: bool,
     echo: Option<echo::EchoCanceller>,
     far_end: echo::FarEndInbox,
@@ -80,7 +80,7 @@ impl Default for VoiceProcessor {
 impl VoiceProcessor {
     pub fn new() -> Self {
         Self {
-            denoiser: DenoiseState::new(),
+            denoiser: noise::NoiseSuppressor::new(),
             noise_cancellation: true,
             echo: Some(echo::EchoCanceller::new()),
             far_end: echo::FarEndInbox::new(),
@@ -99,7 +99,7 @@ impl VoiceProcessor {
 
     pub fn set_noise_cancellation(&mut self, enabled: bool) {
         if enabled && !self.noise_cancellation {
-            self.denoiser = DenoiseState::new();
+            self.denoiser.start_fresh();
             self.gate = VoiceGate::default();
         }
         self.noise_cancellation = enabled;
@@ -107,6 +107,14 @@ impl VoiceProcessor {
 
     pub fn noise_cancellation(&self) -> bool {
         self.noise_cancellation
+    }
+
+    pub fn noise_engine(&self) -> NoiseEngine {
+        self.denoiser.engine()
+    }
+
+    pub fn noise_engine_fell_back(&self) -> bool {
+        self.denoiser.gave_up_on_neural()
     }
 
     pub fn set_echo_cancellation(&mut self, enabled: bool) {
@@ -137,7 +145,7 @@ impl VoiceProcessor {
         if self.level.is_some() {
             self.level = Some(level::LevelControl::new());
         }
-        self.denoiser = DenoiseState::new();
+        self.denoiser.start_fresh();
         self.gate = VoiceGate::default();
         self.changer.clear();
     }
@@ -233,10 +241,6 @@ impl VoiceProcessor {
             *raw = if src.is_finite() { (src * self.input_gain).clamp(-1.0, 1.0) } else { 0.0 };
         }
         self.cancel_echo(&mut gained);
-        let mut scaled = [0.0f32; FRAME_SIZE];
-        for (dst, raw) in scaled.iter_mut().zip(&gained) {
-            *dst = raw * RNNOISE_I16_FULL_SCALE;
-        }
         let input_level_db = level_db(&gained);
         self.last_level_db = input_level_db;
 
@@ -255,18 +259,8 @@ impl VoiceProcessor {
         }
 
         let (mut samples, vad) = if self.noise_cancellation {
-            let mut denoised = [0.0f32; FRAME_SIZE];
-            let mut vad = self.denoiser.process_frame(&mut denoised, &scaled);
-            if !vad.is_finite() || denoised.iter().any(|s| !s.is_finite()) {
-                self.denoiser = DenoiseState::new();
-                denoised = [0.0; FRAME_SIZE];
-                vad = 0.0;
-            }
-            let samples = denoised
-                .iter()
-                .map(|s| (s / RNNOISE_I16_FULL_SCALE).clamp(-1.0, 1.0))
-                .collect();
-            (samples, Some(vad))
+            let clean = self.denoiser.process(&gained);
+            (clean.samples, Some(clean.voice_probability))
         } else {
             (gained.to_vec(), None)
         };

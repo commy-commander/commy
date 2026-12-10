@@ -1266,11 +1266,13 @@ dependencies = [
 name = "commy-audio"
 version = "0.1.0"
 dependencies = [
+ "dfn3_rs",
  "nnnoiseless",
  "realfft",
  "rusty-opus",
  "sonora",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -2305,6 +2307,15 @@ dependencies = [
  "rustc_version",
  "syn 2.0.119",
  "unicode-xid",
+]
+
+[[package]]
+name = "dfn3_rs"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ccc5b8ba365194ed3cc4d74bc13946fb964f930808fccd692df99e48c4b1172"
+dependencies = [
+ "realfft",
 ]
 
 [[package]]

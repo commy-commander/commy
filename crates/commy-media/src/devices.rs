@@ -488,9 +488,15 @@ pub fn start_microphone(
             .default_input_config()
             .context("no default input config")?;
         let mut assembler = FrameAssembler::for_microphone(config.sample_rate().0, config.channels());
-        processor.lock().unwrap().start_fresh();
+        let engine = {
+            let mut processor = processor.lock().unwrap();
+            processor.start_fresh();
+            processor.noise_engine()
+        };
+        tracing::info!("microphone noise engine {}", engine.label());
 
         let alive = fault.clone();
+        let mut engine_now = engine;
         let data_cb = move |data: &[f32]| {
             alive.heard();
             assembler.push(data);
@@ -502,6 +508,10 @@ pub fn start_microphone(
                         let _ = tx.send(pcm16(&processed.samples));
                     }
                 }
+            }
+            if processor.noise_engine() != engine_now {
+                engine_now = processor.noise_engine();
+                tracing::warn!("microphone noise engine fell back to {} because this device could not keep up", engine_now.label());
             }
         };
         let err_cb = move |e| {
