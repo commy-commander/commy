@@ -296,6 +296,7 @@ async fn create_server(
     let (state, _, signing) =
         own_server_state_from(&app, server_id, hosting, |owner| template.build(&name, owner)).await?;
     let view = ServerView::for_viewer(&state, Some(state.server.owner), &channel_lock::holder_of(&app));
+    let founding = commy_core::template::ServerTemplate::founding_events(&state.server);
     app.servers.lock_or_recover().insert(server_id, state);
     drop(signing);
     app.persist_server(server_id);
@@ -303,6 +304,9 @@ async fn create_server(
     entry_list::record_join(&app, server_id);
     entry_list::schedule(&handle);
     community_sync::refresh_soon(&handle);
+    for event in founding {
+        apply_and_broadcast(&app, &handle, server_id, event).await?;
+    }
     let _ = handle.emit("servers-changed", ());
     Ok(view)
 }

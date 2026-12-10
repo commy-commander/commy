@@ -1,3 +1,4 @@
+use crate::event::ServerEvent;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::server::{
@@ -404,6 +405,15 @@ impl ServerTemplate {
         server
     }
 
+    pub fn founding_events(server: &Server) -> Vec<ServerEvent> {
+        server
+            .rules
+            .clone()
+            .map(|rules| ServerEvent::RulesSet { server: server.id, rules: Some(rules) })
+            .into_iter()
+            .collect()
+    }
+
     pub fn encode(&self) -> String {
         let json = serde_json::to_vec(self).expect("templates serialize");
         format!("{TEMPLATE_CODE_PREFIX}{}", URL_SAFE_NO_PAD.encode(json))
@@ -634,6 +644,30 @@ impl ServerTemplate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn template_rules_are_announced_because_snapshots_leave_rules_out() {
+        let owner = UserId::new();
+        let mut template = ServerTemplate::builtin(BuiltinTemplate::Community);
+        template.rules = Some("Be kind.".into());
+        let server = template.build("Game Night", owner);
+        let events = ServerTemplate::founding_events(&server);
+        assert_eq!(events, vec![ServerEvent::RulesSet { server: server.id, rules: Some("Be kind.".into()) }]);
+
+        let mut joiner_copy = server.clone();
+        joiner_copy.rules = None;
+        let mut state = crate::store::ServerState::new(joiner_copy);
+        for event in events {
+            state.apply(event).unwrap();
+        }
+        assert_eq!(state.server.rules.as_deref(), Some("Be kind."));
+    }
+
+    #[test]
+    fn a_template_without_rules_announces_nothing() {
+        let server = ServerTemplate::builtin(BuiltinTemplate::Fresh).build("Quiet", UserId::new());
+        assert!(ServerTemplate::founding_events(&server).is_empty());
+    }
 
     #[test]
     fn imported_self_pick_roles_never_carry_moderation_or_admin_powers() {

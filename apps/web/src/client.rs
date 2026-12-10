@@ -1165,6 +1165,27 @@ mod tests {
     }
 
     #[test]
+    fn a_template_servers_rules_go_out_as_a_signed_event_for_joiners() {
+        let mine = Identity::generate();
+        let mut me = UserProfile::new("me");
+        me.identity = Some(mine.public());
+        let creator = Client::default();
+        *creator.me.lock().unwrap() = Some((me, mine));
+        let server = ServerId::new();
+        let template = commy_view::templates::resolve(Some("community")).unwrap();
+        creator.start(server, |owner| template.build("Town Square", owner)).unwrap();
+        let founding = {
+            let servers = creator.servers.lock().unwrap();
+            commy_core::template::ServerTemplate::founding_events(&servers[&server].server)
+        };
+        assert_eq!(founding.len(), 1);
+        for event in founding {
+            let payload = creator.act(server, |_, _, _, _| Ok(event)).unwrap();
+            assert!(matches!(payload, WirePayload::Signed(ref s) if matches!(s.event, ServerEvent::RulesSet { rules: Some(_), .. })));
+        }
+    }
+
+    #[test]
     fn a_server_made_in_the_browser_follows_its_template_and_its_owner_can_rearrange_it() {
         let mine = Identity::generate();
         let mut me = UserProfile::new("me");
