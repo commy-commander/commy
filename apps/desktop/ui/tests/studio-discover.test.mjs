@@ -81,3 +81,8 @@ test("empty states show the quiet well or the quiet star, errors in red words", 
   assert.match(rule(`${R} .discover-empty[data-tone="error"] p`), /color: var\(--danger-text\);/);
   assert.match(rule(`${SLIM} .discover-star`), /display: none;/);
 });
+
+test("official servers lead with the Official seal and come first in the preview list", () => {
+  assert.ok(app.includes('  if (entry.official) {\n    card.classList.add("official");\n    meta.append(officialServerMark(), el("span", "discover-dot"));\n  }'));
+  assert.ok(app.includes("Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.members - a.members"));
+});

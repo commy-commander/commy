@@ -282,6 +282,7 @@ export function loadConfig(env = process.env) {
     termsVersion: (env.TERMS_VERSION ?? "").trim() || null,
     invitesRequireAccount: env.INVITES_REQUIRE_ACCOUNT === "true",
     invitesMaxPermanent: Number(env.INVITES_MAX_PERMANENT) > 0 ? Math.floor(Number(env.INVITES_MAX_PERMANENT)) : undefined,
+    directoryOfficialAccounts: list(env.DIRECTORY_OFFICIAL_ACCOUNTS),
     doorbell: env.DOORBELL !== "false",
     syncUrl,
     crewUrl,

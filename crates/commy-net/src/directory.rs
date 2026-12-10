@@ -31,6 +31,7 @@ pub struct DirectoryEntry {
     pub category: String,
     pub members: u32,
     pub link: String,
+    pub official: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,6 +58,8 @@ pub struct ListedRow {
     pub description: String,
     pub category: String,
     pub members: u32,
+    #[serde(default)]
+    pub official: bool,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +138,7 @@ pub fn entries_from(origin: &str, rows: Vec<ListedRow>) -> Vec<DirectoryEntry> {
             description: row.description.chars().take(DESCRIPTION_MAX).collect(),
             category: if CATEGORIES.contains(&row.category.as_str()) { row.category } else { "other".into() },
             members: member_bucket(row.members as usize),
+            official: row.official,
         })
         .collect()
 }
@@ -238,16 +242,24 @@ mod tests {
     }
 
     #[test]
+    fn listed_rows_from_older_account_servers_are_not_official() {
+        let row: ListedRow = serde_json::from_str(r#"{"code":"KQ7M3N4P","key":"k","name":"Rust","category":"tech","members":25}"#).unwrap();
+        assert!(!row.official);
+    }
+
+    #[test]
     fn directory_rows_become_joinable_links() {
         let key = "k".repeat(43);
         let rows = vec![
-            ListedRow { code: "KQ7M3N4P".into(), key: key.clone(), name: "Rust Hangout".into(), description: "Crabs".into(), category: "tech".into(), members: 25 },
-            ListedRow { code: "pixel-club".into(), key: "Zx9-_Zx9-_Zx9-_Zx9-_aA".into(), name: "Pixel Club".into(), description: String::new(), category: "weird".into(), members: 37 },
-            ListedRow { code: "../bad".into(), key: key.clone(), name: "Bad".into(), description: String::new(), category: "art".into(), members: 10 },
+            ListedRow { code: "KQ7M3N4P".into(), key: key.clone(), name: "Rust Hangout".into(), description: "Crabs".into(), category: "tech".into(), members: 25, official: true },
+            ListedRow { code: "pixel-club".into(), key: "Zx9-_Zx9-_Zx9-_Zx9-_aA".into(), name: "Pixel Club".into(), description: String::new(), category: "weird".into(), members: 37, official: false },
+            ListedRow { code: "../bad".into(), key: key.clone(), name: "Bad".into(), description: String::new(), category: "art".into(), members: 10, official: false },
         ];
         let entries = entries_from("https://commy.chat", rows);
         assert_eq!(entries.len(), 2, "rows that do not form a valid invite link are dropped");
         assert_eq!(entries[0].link, format!("https://commy.chat/i/KQ7M3N4P#{key}"));
+        assert!(entries[0].official);
+        assert!(!entries[1].official);
         assert_eq!(entries[1].category, "other");
         assert_eq!(entries[1].members, 25);
         assert_eq!(entries[1].link, "https://commy.chat/i/pixel-club#Zx9-_Zx9-_Zx9-_Zx9-_aA");

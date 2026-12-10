@@ -665,6 +665,7 @@ export const FEATURES = [
   { id: "linux-camera", prs: [629], about: "Camera preview in an unpacked Linux package", manual: "each release checks that the app run from the unpacked .deb loads the camera fix (check-deb-camera-fix.sh); a real camera picture still needs a person" },
   { id: "focus-ring", prs: [581], about: "Focus ring on a dialog opened from the keyboard", manual: "checked in Chromium and WebKit by focus-ring.test.mjs and the Mac WebKit focus ring job; the Mac app itself still needs a person" },
   { id: "stream-deck-titles", prs: [569], about: "Stream Deck keys with one short title line", manual: "the Stream Deck plugin workflow keeps a sheet of every key and its title (npm run key-sheet); a real Stream Deck still needs a person" },
+  { id: "official-discover", prs: [883], about: "Commy's own servers lead Discover with the Official seal", manual: "shows only where DIRECTORY_OFFICIAL_ACCOUNTS names the Commy account on the auth server; checked by studio-discover.test.mjs on every UI change, and by hand on staging once set: open Discover and see the Commy servers first with the Official seal" },
   { id: "web-icon", prs: [568], about: "Browser tab and Home Screen icons in the new look load and draw", only: ["web"], wide: [{ icons: true }] },
 ];
 

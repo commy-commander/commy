@@ -16,6 +16,7 @@ import {
   cleanName,
   matchesWords,
   parseCursor,
+  officialAccountSet,
   publicListing,
   searchWords,
   sortListings,
@@ -29,12 +30,15 @@ const TICKET = "sealed1." + "AbCd-_0123456789".repeat(5);
 const KEY = "k".repeat(43);
 const ENV = { BETTER_AUTH_SECRET: "test-secret-".repeat(4), DATABASE_URL: "postgres://unused", BETTER_AUTH_URL: ORIGIN };
 
-function makeAuth(extraEnv = {}) {
-  const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
-  const db = {
+function emptyDb() {
+  return {
     user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [],
     invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], directoryListing: [],
   };
+}
+
+function makeAuth(extraEnv = {}, db = emptyDb()) {
+  const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   const auth = betterAuth(options);
@@ -119,7 +123,20 @@ test("cursors are offsets and sorting puts bigger, fresher servers first", () =>
   ]);
   assert.deepEqual(sorted.map((r) => r.code), ["C", "A", "D", "B"]);
   assert.deepEqual(Object.keys(publicListing({ ...listing("X"), id: "1", createdBy: "u", createdAt: old, updatedAt: old })).sort(),
-    ["category", "code", "description", "key", "members", "name"]);
+    ["category", "code", "description", "key", "members", "name", "official"]);
+});
+
+test("official accounts' listings come first and say so", () => {
+  const official = officialAccountSet([" commy ", ""]);
+  assert.deepEqual([...official], ["commy"]);
+  const sorted = sortListings([
+    { code: "BIG", members: 1000, updatedAt: new Date(), createdBy: "u" },
+    { code: "OFFICIAL", members: 10, updatedAt: new Date(), createdBy: "commy" },
+  ], official);
+  assert.deepEqual(sorted.map((r) => r.code), ["OFFICIAL", "BIG"]);
+  assert.equal(publicListing(sorted[0], official).official, true);
+  assert.equal(publicListing(sorted[1], official).official, false);
+  assert.equal(publicListing(sorted[0]).official, false, "no official accounts by default");
 });
 
 test("discovery advertises the directory endpoints", () => {
@@ -147,7 +164,7 @@ test("only the signed in owner of a permanent invite can list it, and the row ho
 
   const created = await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code.toLowerCase()) });
   assert.equal(created.status, 200, JSON.stringify(created.json));
-  assert.deepEqual(created.json, { code, key: KEY, name: "Rust Hangout", description: "Borrow checker support group", category: "tech", members: 25 });
+  assert.deepEqual(created.json, { code, key: KEY, name: "Rust Hangout", description: "Borrow checker support group", category: "tech", members: 25, official: false });
   assert.deepEqual(Object.keys(db.directoryListing[0]).sort(),
     ["category", "code", "createdAt", "createdBy", "description", "id", "key", "members", "name", "updatedAt"]);
   assert.equal(db.directoryListing[0].createdBy, alice.id);
@@ -191,6 +208,26 @@ test("each account lists at most a few servers", async () => {
   assert.match(over.json.message, /Unlist one first/);
 });
 
+test("an official account lists past the cap and its servers lead the directory", async () => {
+  const first = makeAuth();
+  const commy = await first.signUp("official@example.test");
+  const bob = await first.signUp("bob@example.test");
+  const { call, permanentInvite } = makeAuth({ DIRECTORY_OFFICIAL_ACCOUNTS: commy.id }, first.db);
+  const bobCode = await permanentInvite(bob.cookie, "bob");
+  await call("POST", "/commy/directory/publish", { cookie: bob.cookie, body: listing(bobCode, { name: "Raid Night", members: 1000 }) });
+  for (let i = 0; i <= MAX_PER_ACCOUNT; i++) {
+    const code = await permanentInvite(commy.cookie, String(i));
+    const r = await call("POST", "/commy/directory/publish", { cookie: commy.cookie, body: listing(code, { name: `Official ${i}`, members: 10 }) });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.official, true);
+  }
+  const page = await call("GET", "/commy/directory/list");
+  assert.equal(page.json.listings.length, MAX_PER_ACCOUNT + 2);
+  assert.deepEqual(page.json.listings.slice(0, MAX_PER_ACCOUNT + 1).map((l) => l.official), Array(MAX_PER_ACCOUNT + 1).fill(true));
+  assert.equal(page.json.listings.at(-1).name, "Raid Night");
+  assert.equal(page.json.listings.at(-1).official, false);
+});
+
 test("anyone can browse, results hide the creator, and only the owner can unlist", async () => {
   const { db, call, signUp, permanentInvite } = makeAuth();
   const alice = await signUp("alice@example.test");
@@ -207,7 +244,7 @@ test("anyone can browse, results hide the creator, and only the owner can unlist
   assert.deepEqual(all.json.listings.map((l) => l.name), ["Synth Lounge", "Rust Hangout"], "bigger servers come first");
   assert.equal(all.json.nextCursor, null);
   for (const row of all.json.listings) {
-    assert.deepEqual(Object.keys(row).sort(), ["category", "code", "description", "key", "members", "name"]);
+    assert.deepEqual(Object.keys(row).sort(), ["category", "code", "description", "key", "members", "name", "official"]);
   }
 
   const music = await call("GET", "/commy/directory/list", { query: { category: "music" } });

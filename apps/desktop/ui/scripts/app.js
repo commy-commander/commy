@@ -536,6 +536,7 @@ function mockSeed() {
     { code: "SUNDAYRUN", key: "n".repeat(43), name: "Sunday Runners", category: "sports", members: 25, description: "Long runs, race day plans and far too many photos of shoes." },
     { code: "COZYCRN3R", key: "c".repeat(43), name: "Cozy Corner", category: "friends", members: 10, description: "" },
     { code: "BOARDGAM3", key: "b".repeat(43), name: "Board Game Night", category: "gaming", members: 50, description: "Tabletop over video, from quick card games to six-hour campaigns. New players always get a seat." },
+    { code: "C00PN1GHT", key: "g".repeat(43), name: "Co-op Game Night", category: "gaming", members: 25, official: true, description: "Weekly game nights, trivia, and a board to find a group for any co-op game." },
     { code: "FILMCLUB2", key: "f".repeat(43), name: "Midnight Film Club", category: "other", members: 25, description: "One film a week, watched together with the soundtrack on voice, then argued about for days." },
     { code: "MAKERSPCE", key: "m".repeat(43), name: "Makerspace", category: "tech", members: 10, description: "3D printing, soldering irons and home automation that mostly works." },
   ];
@@ -1112,11 +1113,11 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const rows = (mock.directory || [])
         .filter(l => !args.category || l.category === args.category)
         .filter(l => words.every(w => `${l.name} ${l.description}`.toLowerCase().includes(w)))
-        .sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
+        .sort((a, b) => Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.members - a.members || a.name.localeCompare(b.name));
       const start = Number(args.cursor) || 0;
       const page = rows.slice(start, start + 24);
       return { host: "commy.chat", available: true, next_cursor: start + 24 < rows.length ? String(start + 24) : null,
-        entries: page.map(l => ({ code: l.code, name: l.name, description: l.description, category: l.category, members: l.members, link: `https://commy.chat/i/${l.code}#${l.key}` })) };
+        entries: page.map(l => ({ code: l.code, name: l.name, description: l.description, category: l.category, members: l.members, official: Boolean(l.official), link: `https://commy.chat/i/${l.code}#${l.key}` })) };
     }
     case "publish_listing": {
       const s = mock.servers[args.serverId];
@@ -35080,6 +35081,10 @@ function discoverCard(entry) {
   const card = el("div", "discover-card");
   card.appendChild(el("div", "discover-card-name", entry.name));
   const meta = el("div", "discover-card-meta");
+  if (entry.official) {
+    card.classList.add("official");
+    meta.append(officialServerMark(), el("span", "discover-dot"));
+  }
   meta.appendChild(el("span", null, directoryCategoryLabel(entry.category)));
   meta.appendChild(el("span", "discover-dot"));
   meta.appendChild(el("span", null, memberBucketLabel(entry.members)));
