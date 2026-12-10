@@ -45,7 +45,7 @@ async function fixOldColumns(old) {
 }
 
 async function fixOldColumnsBeforeBetterAuthStarts(attempts = 30) {
-  const old = new pg.Pool({ connectionString: config.databaseUrl, max: 1 });
+  const old = new pg.Pool({ connectionString: config.schemaDatabaseUrl, max: 1 });
   try {
     await retryUntilDatabaseReady(() => fixOldColumns(old), attempts);
   } finally {
@@ -77,13 +77,18 @@ function sealRowsFromOlderServers() {
 }
 
 async function migrate(attempts = 30) {
-  await retryUntilDatabaseReady(async () => {
-    const { toBeCreated, toBeAdded, runMigrations } = await getMigrations({ ...options, database: pool });
-    if (toBeCreated.length || toBeAdded.length) {
-      console.log(`[auth] applying schema: ${toBeCreated.length} new tables, ${toBeAdded.length} altered`);
-      await runMigrations();
-    }
-  }, attempts);
+  const owner = new pg.Pool({ connectionString: config.schemaDatabaseUrl, max: 2 });
+  try {
+    await retryUntilDatabaseReady(async () => {
+      const { toBeCreated, toBeAdded, runMigrations } = await getMigrations({ ...options, database: owner });
+      if (toBeCreated.length || toBeAdded.length) {
+        console.log(`[auth] applying schema: ${toBeCreated.length} new tables, ${toBeAdded.length} altered`);
+        await runMigrations();
+      }
+    }, attempts);
+  } finally {
+    await owner.end();
+  }
 }
 
 const linkBlocklist = createLinkBlocklist({ sources: config.linkBlocklistSources });

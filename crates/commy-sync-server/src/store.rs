@@ -98,7 +98,11 @@ impl Store {
     }
 
     pub async fn postgres_pooled(url: &str, pool_size: u32) -> Result<Self, StoreError> {
-        Ok(Store::Postgres(PgStore::connect(url, pool_size).await?))
+        Self::postgres_with_owner(url, None, pool_size).await
+    }
+
+    pub async fn postgres_with_owner(url: &str, owner_url: Option<&str>, pool_size: u32) -> Result<Self, StoreError> {
+        Ok(Store::Postgres(PgStore::connect(url, owner_url, pool_size).await?))
     }
 
     pub async fn append(&self, stream: &StreamId, nonce: &[u8; APPEND_NONCE_BYTES], body: &[u8], at: i64) -> Result<Appended, StoreError> {
@@ -489,24 +493,36 @@ pub(crate) fn code_of(e: &sqlx::Error) -> Option<String> {
 }
 
 impl PgStore {
-    pub async fn connect(url: &str, pool_size: u32) -> Result<Self, StoreError> {
+    pub async fn connect(url: &str, owner_url: Option<&str>, pool_size: u32) -> Result<Self, StoreError> {
+        let owner = Self::open(owner_url.unwrap_or(url), 1).await?;
+        let applied = Self::apply_schema(&owner).await;
+        owner.close().await;
+        applied?;
+        let pool = Self::open(url, pool_size).await?;
+        let writers = Writers::spawn(pool.clone());
+        Ok(Self { pool, writers })
+    }
+
+    async fn open(url: &str, pool_size: u32) -> Result<PgPool, StoreError> {
         let options: PgConnectOptions = url.parse()?;
         let options = options.disable_statement_logging();
         let pool_size = pool_size.clamp(1, MAX_POOL_SIZE);
         let sized = || PgPoolOptions::new().max_connections(pool_size).min_connections(POOL_KEPT_WARM.min(pool_size));
-        let pool = match sized().connect_with(options.clone()).await {
-            Ok(pool) => pool,
+        match sized().connect_with(options.clone()).await {
+            Ok(pool) => Ok(pool),
             Err(e) if code_of(&e).as_deref() == Some(INVALID_CATALOG_NAME) => {
                 Self::create_database(&options).await?;
-                sized().connect_with(options).await?
+                Ok(sized().connect_with(options).await?)
             }
-            Err(e) => return Err(e.into()),
-        };
-        for statement in SCHEMA.iter().chain(crate::gateway_store::GATEWAY_SCHEMA).chain(crate::passes::PASS_SCHEMA).chain(crate::key_directory::KEY_SCHEMA) {
-            sqlx::query(statement).execute(&pool).await?;
+            Err(e) => Err(e.into()),
         }
-        let writers = Writers::spawn(pool.clone());
-        Ok(Self { pool, writers })
+    }
+
+    async fn apply_schema(pool: &PgPool) -> Result<(), StoreError> {
+        for statement in SCHEMA.iter().chain(crate::gateway_store::GATEWAY_SCHEMA).chain(crate::passes::PASS_SCHEMA).chain(crate::key_directory::KEY_SCHEMA) {
+            sqlx::query(statement).execute(pool).await?;
+        }
+        Ok(())
     }
 
     async fn create_database(options: &PgConnectOptions) -> Result<(), StoreError> {
@@ -888,6 +904,48 @@ mod tests {
         let store = Store::postgres(&url).await.expect("the store creates its own database");
         exercise(&store).await;
         let again = Store::postgres(&url).await.expect("the schema applies twice");
+        assert!(again.ping().await);
+    }
+
+    async fn split_logins(admin_url: &str) -> (String, String) {
+        let tag = rand::random::<u32>();
+        let (database, owner, app) = (format!("commy_sync_split_{tag}"), format!("commy_sync_owner_{tag}"), format!("commy_sync_app_{tag}"));
+        let admin: PgConnectOptions = admin_url.parse().unwrap();
+        let mut server = admin.clone().database("postgres").connect().await.unwrap();
+        for statement in [
+            format!("CREATE ROLE {owner} LOGIN PASSWORD 'owner-secret'"),
+            format!("CREATE ROLE {app} LOGIN PASSWORD 'app-secret'"),
+            format!("CREATE DATABASE {database} OWNER {owner}"),
+            format!("REVOKE ALL ON DATABASE {database} FROM PUBLIC"),
+            format!("GRANT CONNECT ON DATABASE {database} TO {app}"),
+        ] {
+            sqlx::query(&statement).execute(&mut server).await.unwrap();
+        }
+        let mut inside = admin.clone().database(&database).connect().await.unwrap();
+        for statement in [
+            "REVOKE ALL ON SCHEMA public FROM PUBLIC".to_string(),
+            format!("GRANT USAGE ON SCHEMA public TO {app}"),
+            format!("ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {app}"),
+        ] {
+            sqlx::query(&statement).execute(&mut inside).await.unwrap();
+        }
+        let login = |role: &str, password: &str| {
+            format!("postgres://{role}:{password}@{}:{}/{database}", admin.get_host(), admin.get_port())
+        };
+        (login(&app, "app-secret"), login(&owner, "owner-secret"))
+    }
+
+    #[tokio::test]
+    async fn postgres_app_login_runs_on_a_schema_its_owner_login_made() {
+        let Ok(url) = std::env::var("SYNC_POSTGRES_TEST_URL") else { return };
+        let (app, owner) = split_logins(&url).await;
+        assert!(Store::postgres(&app).await.is_err(), "the app login cannot make tables");
+        let store = Store::postgres_with_owner(&app, Some(&owner), 4).await.expect("the owner login makes the schema");
+        exercise(&store).await;
+        let Store::Postgres(pg) = &store else { unreachable!() };
+        let made = sqlx::query("CREATE TABLE sync_extra (id INT)").execute(&pg.pool).await;
+        assert!(made.is_err(), "the running store cannot change the schema");
+        let again = Store::postgres_with_owner(&app, Some(&owner), 4).await.expect("the schema applies twice");
         assert!(again.ping().await);
     }
 

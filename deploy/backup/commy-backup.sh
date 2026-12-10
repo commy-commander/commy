@@ -106,7 +106,7 @@ restore_test() {
 	for dump in $dumps; do
 		db="$(basename "$dump" .dump)"
 		docker exec "$name" createdb -U commy "$db"
-		docker exec -i "$name" pg_restore -U commy --no-owner -d "$db" <"$dump"
+		docker exec -i "$name" pg_restore -U commy --no-owner --no-privileges -d "$db" <"$dump"
 		docker exec "$name" psql -U commy -d "$db" -qc 'ANALYZE' >/dev/null
 		tables="$(docker exec "$name" psql -U commy -d "$db" -tAc "select count(*) from pg_stat_user_tables")"
 		rows="$(docker exec "$name" psql -U commy -d "$db" -tAc "select coalesce(sum(n_live_tup), 0) from pg_stat_user_tables")"

@@ -177,8 +177,9 @@ again:
 | `SMTP_*`, `EMAIL_FROM` | unset                | Email reports to your abuse contact               |
 | `SYNC_LOG`             | `info`               | Log detail for the sync service                   |
 
-`POSTGRES_PASSWORD`, `COMMY_VERSION`, `SYNC_IMAGE` and `RELAY_IMAGE` are
-managed by the setup script; leave them as they are.
+`POSTGRES_PASSWORD`, `SYNC_DB_PASSWORD`, `SYNC_DB_OWNER_PASSWORD`,
+`COMMY_VERSION`, `SYNC_IMAGE` and `RELAY_IMAGE` are managed by the setup
+script; leave them as they are.
 
 ### Back up and restore
 
@@ -197,6 +198,7 @@ docker compose stop sync
 docker compose exec -T postgres dropdb -U commy commy_sync
 docker compose exec -T postgres createdb -U commy commy_sync
 docker compose exec -T postgres psql -q -U commy commy_sync < sync-backup.sql
+docker compose run --rm db-roles
 docker compose start sync
 ```
 
@@ -269,12 +271,20 @@ cd commy/deploy
 cp .env.example .env
 ```
 
-Edit `.env`: set `DOMAIN`, `ACME_EMAIL`, and generate the two secrets:
+Edit `.env`: set `DOMAIN`, `ACME_EMAIL`, and generate the secrets:
 
 ```bash
-openssl rand -hex 24      # POSTGRES_PASSWORD
+openssl rand -hex 24      # POSTGRES_PASSWORD, and again for each of
+                          # AUTH_DB_PASSWORD, AUTH_DB_OWNER_PASSWORD,
+                          # SYNC_DB_PASSWORD and SYNC_DB_OWNER_PASSWORD
 openssl rand -base64 32   # BETTER_AUTH_SECRET
 ```
+
+`POSTGRES_PASSWORD` belongs to the database administrator, which only the
+`db-roles` step uses. That step runs before the account and sync servers
+start: it gives each of them its own database and two logins, an owner that
+updates the tables at startup and a service login that can only read and write
+rows in that one database.
 
 Then start everything:
 

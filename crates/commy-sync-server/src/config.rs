@@ -11,6 +11,7 @@ pub const DEFAULT_RETENTION_DAYS: u32 = 90;
 pub struct Config {
     pub listen: SocketAddr,
     pub database_url: Option<String>,
+    pub database_owner_url: Option<String>,
     pub db_pool: u32,
     pub retention_days: u32,
     pub trust_proxy: bool,
@@ -309,6 +310,15 @@ impl Config {
                 return Err("DATABASE_URL must be a postgres:// connection string".into());
             }
         }
+        let database_owner_url = env("DATABASE_OWNER_URL").map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+        if let Some(url) = &database_owner_url {
+            if !url.starts_with("postgres") {
+                return Err("DATABASE_OWNER_URL must be a postgres:// connection string".into());
+            }
+            if database_url.is_none() {
+                return Err("DATABASE_OWNER_URL needs DATABASE_URL for the service's own login".into());
+            }
+        }
         let retention_days = match env("SYNC_RETENTION_DAYS") {
             Some(text) => text.trim().parse::<u32>().map_err(|_| "SYNC_RETENTION_DAYS must be a whole number of days, 0 keeps everything".to_string())?,
             None => DEFAULT_RETENTION_DAYS,
@@ -340,6 +350,7 @@ impl Config {
         Ok(Config {
             listen: SocketAddr::from(([0, 0, 0, 0], port)),
             database_url,
+            database_owner_url,
             db_pool,
             retention_days,
             trust_proxy: env("SYNC_TRUST_PROXY").is_none_or(|v| v.trim() != "false"),
@@ -482,6 +493,19 @@ mod tests {
         assert!(config(&[("DATABASE_URL", "mysql://x")]).is_err());
         assert!(config(&[("SYNC_RETENTION_DAYS", "-1")]).is_err());
         assert_eq!(config(&[("DATABASE_URL", " ")]).unwrap().database_url, None);
+    }
+
+    #[test]
+    fn schema_changes_can_use_a_separate_owner_login() {
+        let app = ("DATABASE_URL", "postgres://app:p@db/commy_sync");
+        let owner = ("DATABASE_OWNER_URL", "postgres://owner:q@db/commy_sync");
+        let c = config(&[app, owner]).unwrap();
+        assert_eq!(c.database_owner_url.as_deref(), Some("postgres://owner:q@db/commy_sync"));
+        assert!(!c.summary().contains("owner:q"));
+        assert_eq!(config(&[app]).unwrap().database_owner_url, None);
+        assert_eq!(config(&[app, ("DATABASE_OWNER_URL", " ")]).unwrap().database_owner_url, None);
+        assert!(config(&[app, ("DATABASE_OWNER_URL", "mysql://x")]).is_err());
+        assert!(config(&[owner]).err().unwrap().contains("DATABASE_URL"));
     }
 
     #[test]

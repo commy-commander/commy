@@ -198,6 +198,10 @@ export function loadConfig(env = process.env) {
   if (!databaseUrl.startsWith("postgres")) {
     errors.push("DATABASE_URL must be a postgres:// connection string");
   }
+  const schemaDatabaseUrl = (env.DATABASE_OWNER_URL ?? "").trim() || databaseUrl;
+  if (!schemaDatabaseUrl.startsWith("postgres")) {
+    errors.push("DATABASE_OWNER_URL must be a postgres:// connection string");
+  }
 
   let baseURL = env.BETTER_AUTH_URL ?? "";
   try {
@@ -267,6 +271,7 @@ export function loadConfig(env = process.env) {
     listing,
     botListing: { enabled: env.BOT_LISTING === "on" },
     databaseUrl,
+    schemaDatabaseUrl,
     baseURL,
     basePath: "/api/auth",
     trustedOrigins: [...new Set([baseURL, ...(apple?.web ? [APPLE_ORIGIN] : []), ...list(env.TRUSTED_ORIGINS)])],

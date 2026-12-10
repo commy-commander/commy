@@ -114,7 +114,7 @@ jobs:
           touches "$sync_crates|$crates_sync_is_built_from|^Cargo\.(toml|lock)$|$databases|$workflow" && pick sync true || pick sync false
           touches "^deploy/(agent/|edge/|setup-vps\.sh$)|$workflow" && pick agent true || pick agent false
           touches_outside "$image_inputs" "$not_in_stack" && pick stack true || pick stack false
-          touches_outside "$sync_crates|^deploy/(sync-host|relay)/|^\.dockerignore$|$workflow" "$not_in_sync_host" && pick sync_host true || pick sync_host false
+          touches_outside "$sync_crates|^deploy/(sync-host|relay|postgres)/|^\.dockerignore$|$workflow" "$not_in_sync_host" && pick sync_host true || pick sync_host false
 
   auth-tests:
     name: Auth server tests
@@ -299,6 +299,22 @@ jobs:
           [ -n "$robots" ] && echo "ok   - staging is noindex" || { echo "FAIL - staging is missing X-Robots-Tag"; exit 1; }
           EOF
 
+      - name: Each service signs in to Postgres with its own limited login
+        run: |
+          docker exec -i "$STACK" sh -e <<'EOF'
+          cd /srv/commy-staging/deploy
+          sql() { docker compose exec -T postgres psql -U commy -d "$1" -tAc "$2"; }
+          for service in auth sync; do
+            db="commy_$service"
+            owners="$(sql "$db" "select string_agg(distinct pg_get_userbyid(c.relowner), ',') from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'")"
+            [ "$owners" = "${db}_owner" ] && echo "ok   - $db tables belong to ${db}_owner" || { echo "FAIL - $db tables belong to $owners"; exit 1; }
+            login="$(docker compose exec -T "$service" printenv DATABASE_URL | sed 's|^postgres://\([^:]*\):.*|\1|')"
+            [ "$login" = "${db}_app" ] && echo "ok   - $service runs as ${db}_app" || { echo "FAIL - $service runs as $login"; exit 1; }
+            powers="$(sql "$db" "select rolsuper or rolcreatedb or rolcreaterole from pg_roles where rolname in ('${db}_app', '${db}_owner')" | sort -u)"
+            [ "$powers" = f ] && echo "ok   - ${db} logins are not superusers" || { echo "FAIL - ${db} logins have extra powers"; exit 1; }
+          done
+          EOF
+
       - name: Environments cannot reach each other
         run: |
           docker exec -i "$STACK" sh <<'EOF'
@@ -378,7 +394,7 @@ jobs:
 
       - name: Start a blank Docker host with only the image in a local registry
         run: |
-          shellcheck -s sh deploy/sync-host/setup.sh
+          shellcheck -s sh deploy/sync-host/setup.sh deploy/postgres/db-roles.sh
           stale="$(docker ps -aq --filter label=commy-sync-host-e2e)"
           [ -z "$stale" ] || echo "$stale" | xargs docker rm -fv >/dev/null
           docker run -d --privileged --label commy-sync-host-e2e --name "$HOST" docker:29-dind >/dev/null
@@ -412,6 +428,9 @@ jobs:
           COMMY_BUNDLE=/srv/checkout/deploy COMMY_IMAGES=localhost:5000 COMMY_VERIFY=off COMMY_VERSION=0.0.0-ci sh /srv/commy-sync/setup.sh --yes
           after="$(grep '^POSTGRES_PASSWORD=' /srv/commy-sync/.env)"
           [ "$before" = "$after" ] && echo "ok   - the database password survived the update" || { echo "FAIL - the database password changed"; exit 1; }
+          owners="$(cd /srv/commy-sync && docker compose exec -T postgres psql -U commy -d commy_sync -tAc "select string_agg(distinct pg_get_userbyid(c.relowner), ',') from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'")"
+          [ "$owners" = commy_sync_owner ] && echo "ok   - the sync tables belong to commy_sync_owner" || { echo "FAIL - the sync tables belong to $owners"; exit 1; }
+          grep -q '^SYNC_DB_PASSWORD=.' /srv/commy-sync/.env && echo "ok   - the sync service has its own database login" || { echo "FAIL - no SYNC_DB_PASSWORD"; exit 1; }
           [ "$(stat -c %a /srv/commy-sync/.env)" = 600 ] && echo "ok   - .env is private" || { echo "FAIL - .env is not 0600"; exit 1; }
           grep -qx 'SYNC_ABUSE_CONTACT=abuse@example.org' /srv/commy-sync/.env && echo "ok   - the abuse contact was kept" || { echo "FAIL - the abuse contact was lost"; exit 1; }
           grep -q '^SYNC_IMAGE=localhost:5000/commy-sync@sha256:' /srv/commy-sync/.env && echo "ok   - the image is pinned by digest" || { echo "FAIL - the image is not pinned"; exit 1; }

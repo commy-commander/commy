@@ -2,3 +2,10 @@ services:
   sync:
     ports: !override
       - "127.0.0.1::3002"
+
+  db-roles:
+    volumes: !override
+      - db_roles_script:/db-roles:ro
+
+volumes:
+  db_roles_script:

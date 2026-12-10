@@ -21,6 +21,10 @@ DOMAIN=plumbing.localhost
 ACME_EMAIL=ci@example.org
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
+AUTH_DB_PASSWORD=$(openssl rand -hex 16)
+AUTH_DB_OWNER_PASSWORD=$(openssl rand -hex 16)
+SYNC_DB_PASSWORD=$(openssl rand -hex 16)
+SYNC_DB_OWNER_PASSWORD=$(openssl rand -hex 16)
 SYNC_IMAGE=$SYNC_IMAGE
 SYNC_PASSES_REQUIRED=false
 SYNC_RELAY_FALLBACK=pause
@@ -39,8 +43,17 @@ wait_healthy() {
   echo "ok   - $url answers"
 }
 
+load_db_roles_script() {
+  local holder volume="${STACK}_db_roles_script"
+  docker volume create "$volume" >/dev/null
+  holder="$(docker create -v "$volume:/db-roles" postgres:16-alpine true)"
+  docker cp "$DEPLOY/postgres/." "$holder:/db-roles/"
+  docker rm "$holder" >/dev/null
+}
+
 up() {
   write_env
+  load_db_roles_script
   compose --env-file "$HERE/.env" up -d --no-build postgres sync
   local container sync_host port
   container="$(own_container || true)"
@@ -68,6 +81,7 @@ down() {
   [ -z "$container" ] || docker network disconnect "${STACK}_edge" "$container" >/dev/null 2>&1 || true
   [ -f "$HERE/.env" ] || write_env
   compose --env-file "$HERE/.env" down -v --remove-orphans >/dev/null 2>&1 || true
+  docker volume rm "${STACK}_db_roles_script" >/dev/null 2>&1 || true
   rm -f "$HERE/.env"
 }
 

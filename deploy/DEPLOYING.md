@@ -207,8 +207,9 @@ moves the same way with its own names, ports and subnet.
    network and the `commy-edge_caddy_data` volume that
    `docker-compose.relay.yml` expects, so the relay commands work unchanged.
 4. Give `deploy/.env` placeholder values for `DOMAIN`, `ACME_EMAIL`,
-   `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET`: compose requires them, but the
-   relay services never read them. Then start the relay without its access
+   `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `AUTH_DB_PASSWORD`,
+   `AUTH_DB_OWNER_PASSWORD`, `SYNC_DB_PASSWORD` and `SYNC_DB_OWNER_PASSWORD`:
+   compose requires them, but the relay services never read them. Then start the relay without its access
    checker, which stays on the main server:
 
    ```bash
@@ -587,6 +588,46 @@ and run `sudo commy-firewall apply`. The rule applies to the interface of the
 default route; set `COMMY_FW_IFACE` in the same file if the public interface is
 a different one. `sudo commy-firewall remove` undoes the Cloudflare-only rule.
 
+## Database logins
+
+The account and sync servers each sign in to Postgres with their own login,
+and each login reaches only its own database:
+
+| Login               | Used for                                  |
+| ------------------- | ----------------------------------------- |
+| `commy_auth_owner`  | the account server's table updates at start |
+| `commy_auth_app`    | everything else the account server does   |
+| `commy_sync_owner`  | the sync service's table updates at start |
+| `commy_sync_app`    | everything else the sync service does     |
+
+The `db-roles` step in compose (`postgres/db-roles.sh`) creates these logins
+and databases, hands the existing tables to the owner logins and grants the
+service logins row access. It runs as the `commy` administrator before `auth`
+and `sync` start, on every `docker compose up`, and changes nothing when all is
+already in place. Their passwords are `AUTH_DB_PASSWORD`,
+`AUTH_DB_OWNER_PASSWORD`, `SYNC_DB_PASSWORD` and `SYNC_DB_OWNER_PASSWORD` in
+`.env`; `setup-vps.sh` adds any that are missing.
+
+To move an existing environment onto these logins, its `auth` and `sync`
+images must already be a release that reads `DATABASE_OWNER_URL`; older images
+cannot update their tables as the limited login. Then:
+
+```bash
+cd /srv/commy-<env>/deploy
+cp .env .env.bak-$(date +%F)
+for login in AUTH_DB_PASSWORD AUTH_DB_OWNER_PASSWORD SYNC_DB_PASSWORD SYNC_DB_OWNER_PASSWORD; do
+  grep -q "^$login=" .env || echo "$login=$(openssl rand -hex 24)" >> .env
+done
+git pull
+docker compose run --rm db-roles
+docker compose up -d --no-deps auth sync
+```
+
+Add the passwords before pulling: the deploy agent reads this checkout, and
+compose refuses to run while one is missing. To go back, restore the `.env`
+backup and the previous checkout and recreate `auth` and `sync`; the
+`commy` administrator can still open every table.
+
 ## Backing up
 
 `deploy/backup/commy-backup.sh` takes a nightly encrypted backup with
@@ -619,7 +660,8 @@ sudo systemctl start commy-backup.service
 sudo commy-backup restore-test
 ```
 
-`install` adds restic, copies the script to `/usr/local/sbin/commy-backup` and
+`install` adds restic, copies the script to `/usr/local/sbin/commy-backup` (run
+it again after the script changes) and
 starts `commy-backup.timer` (11:00 UTC; `BACKUP_TIME` changes it).
 `restore-test` restores the newest snapshot to a temporary folder, loads each
 dump into a throwaway Postgres container with no network, and prints the tables

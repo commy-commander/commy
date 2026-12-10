@@ -59,6 +59,9 @@ EOF
 		chmod 600 "$envfile"
 		echo "commy-$env: wrote $envfile (add Google, Twitch and SMTP settings there later)"
 	fi
+	for login in AUTH_DB_PASSWORD AUTH_DB_OWNER_PASSWORD SYNC_DB_PASSWORD SYNC_DB_OWNER_PASSWORD; do
+		grep -q "^$login=" "$envfile" || echo "$login=$(openssl rand -hex 24)" >>"$envfile"
+	done
 done
 
 first="$(echo "$ENVS" | cut -d' ' -f1)"
@@ -74,7 +77,9 @@ echo "edge: Caddy is serving $DOMAIN, staging.$DOMAIN and dev.$DOMAIN"
 
 for env in $ENVS; do
 	cd "$ROOT/commy-$env/deploy"
-	docker compose up -d postgres redis agent
+	docker compose up -d --wait postgres redis
+	docker compose run --rm -T db-roles
+	docker compose up -d agent
 	echo "commy-$env: database, redis and deploy agent running"
 done
 

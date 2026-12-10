@@ -66,7 +66,8 @@ services:
     image: ${AUTH_IMAGE:-commy-auth:local}
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://commy:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/commy_auth
+      DATABASE_URL: postgres://commy_auth_app:${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}@postgres:5432/commy_auth
+      DATABASE_OWNER_URL: postgres://commy_auth_owner:${AUTH_DB_OWNER_PASSWORD:?set AUTH_DB_OWNER_PASSWORD in .env}@postgres:5432/commy_auth
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
       BETTER_AUTH_URL: ${PUBLIC_URL:-https://${DOMAIN}}
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
@@ -132,8 +133,8 @@ services:
     volumes:
       - ${SERVER_BLOCKLIST_DIR:-./server-blocklist}:/srv/server-blocklist:ro
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-roles:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     networks: [edge, db, cache]
@@ -148,7 +149,8 @@ services:
     image: ${SYNC_IMAGE:-commy-sync:local}
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://commy:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/commy_sync
+      DATABASE_URL: postgres://commy_sync_app:${SYNC_DB_PASSWORD:?set SYNC_DB_PASSWORD in .env}@postgres:5432/commy_sync
+      DATABASE_OWNER_URL: postgres://commy_sync_owner:${SYNC_DB_OWNER_PASSWORD:?set SYNC_DB_OWNER_PASSWORD in .env}@postgres:5432/commy_sync
       SYNC_RETENTION_DAYS: ${SYNC_RETENTION_DAYS:-90}
       SYNC_DB_POOL: ${SYNC_DB_POOL:-}
       SYNC_PASS_ISSUER: ${SYNC_PASS_ISSUER:-${PUBLIC_URL:-https://${DOMAIN}}}
@@ -182,8 +184,8 @@ services:
     ports:
       - "127.0.0.1:${SYNC_ADMIN_HOST_PORT:-8790}:3003"
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-roles:
+        condition: service_completed_successfully
     networks: [edge, db]
     logging: *logging
 
@@ -297,6 +299,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks: [db]
+    logging: *logging
+
+  db-roles:
+    <<: *hardened
+    image: postgres:16-alpine
+    user: postgres
+    restart: "no"
+    entrypoint: ["sh", "/db-roles/db-roles.sh"]
+    command: ["commy_auth", "commy_sync"]
+    environment:
+      PGHOST: postgres
+      PGUSER: commy
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      COMMY_AUTH_OWNER_PASSWORD: ${AUTH_DB_OWNER_PASSWORD:?set AUTH_DB_OWNER_PASSWORD in .env}
+      COMMY_AUTH_APP_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
+      COMMY_SYNC_OWNER_PASSWORD: ${SYNC_DB_OWNER_PASSWORD:?set SYNC_DB_OWNER_PASSWORD in .env}
+      COMMY_SYNC_APP_PASSWORD: ${SYNC_DB_PASSWORD:?set SYNC_DB_PASSWORD in .env}
+    volumes:
+      - ./postgres:/db-roles:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: [db]
     logging: *logging
 
