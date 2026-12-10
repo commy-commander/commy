@@ -69,3 +69,14 @@ STACK=commy-plumbing bash deploy/plumbing/stack.sh down
 ```
 
 A change to how sync behaves for people adds a promise here in the same PR.
+
+## The test iPhone and tablet
+
+The Mac mini has a real iPhone and an Android tablet on its cable, reached by the `commy-devices` runner. "Phones at the Mac mini" in `.github/workflows/mobile.yml` installs a build on both, opens it and checks it is still running 20 seconds later. A phone that cannot be reached is reported as unreachable, not as a failure.
+
+It runs on its own for:
+
+- every rc tag (`v*-rc.*`): the rc's own Commy Beta build, pointed at staging, as a development build for the iPhone and the Play-signed APK for the tablet. Nothing is sent to TestFlight or Play by this run.
+- every morning at 10:23 UTC: a nightly build from main, named after the last release.
+
+`apps/desktop/mobile/phone-builds.mjs` decides what each run builds. A manual "Mobile builds" run with `devices: smoke` does the same for any version.

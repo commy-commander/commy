@@ -52,7 +52,7 @@ test("the phone smoke check runs only on the device runner, only when asked, and
   assert.ok(start >= 0, "devices job exists");
   const job = workflow.slice(start, workflow.indexOf("\n  tvos:\n"));
   assert.match(job, /runs-on: commy-devices\n/);
-  assert.match(job, /github\.event_name == 'workflow_dispatch' && inputs\.devices == 'smoke'/);
+  assert.match(job, /if: always\(\) && needs\.changes\.outputs\.devices == 'smoke' && /);
   assert.match(job, /\[ "\$status" = 0 \] \|\| \[ "\$status" = 3 \] \|\| exit "\$status"/);
   assert.match(job, /- name: Put the phones to sleep\n\s+if: always\(\)/);
 });
@@ -133,8 +133,9 @@ test("pushes, nightly runs and manual runs build what was asked, as before", () 
   assert.deepEqual(pickedBuilds({ ANDROID_ASKED: "true", IOS_ASKED: "false", TVOS_ASKED: "false" }), builds(true, false, false));
   assert.deepEqual(pickedBuilds({ ANDROID_ASKED: "false", IOS_ASKED: "true", TVOS_ASKED: "true" }), builds(false, true, true));
   const changes = job("changes");
-  assert.match(changes, /ANDROID_ASKED: \$\{\{ inputs\.android != 'none' \}\}/);
-  assert.match(changes, /IOS_ASKED: \$\{\{ \(github\.event_name == 'workflow_dispatch' && inputs\.ios != 'none'\) \|\| github\.event\.schedule == '23 10 \* \* \*' \}\}/);
+  assert.match(changes, /ANDROID_ASKED: \$\{\{ steps\.phones\.outputs\.android_mode != 'none' \}\}/);
+  assert.match(changes, /IOS_ASKED: \$\{\{ steps\.phones\.outputs\.ios_mode != 'none' \}\}/);
+  assert.match(changes, /run: node apps\/desktop\/mobile\/phone-builds\.mjs >> "\$GITHUB_OUTPUT"/);
   assert.match(changes, /TVOS_ASKED: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.tvos != 'none' && inputs\.tvos != '' \}\}/);
 });
 
@@ -155,7 +156,7 @@ test("pull request Apple builds are unsigned simulator builds on the CI Mac, wit
   for (const [name, mode] of [["ios", "IOS_MODE"], ["tvos", "TVOS_MODE"]]) {
     const body = job(name);
     assert.match(body, /runs-on: \$\{\{ github\.event_name == 'pull_request' && 'commy-mac-ci' \|\| 'commy-mac' \}\}\n/);
-    assert.match(body, new RegExp(`${mode}: \\$\\{\\{ (github\\.event\\.schedule == '23 10 \\* \\* \\*' && 'device' \\|\\| )?inputs\\.${name} \\|\\| 'simulator' \\}\\}`));
+    assert.match(body, new RegExp(`${mode}: \\$\\{\\{ (needs\\.changes\\.outputs\\.${name}_mode|inputs\\.${name} \\|\\| 'simulator') \\}\\}`));
     const secretSteps = body.split("\n      - ").filter(step => step.includes("secrets."));
     assert.ok(secretSteps.length > 0);
     for (const step of secretSteps) {
@@ -166,11 +167,11 @@ test("pull request Apple builds are unsigned simulator builds on the CI Mac, wit
   }
 });
 
-test("every night a development build goes on the test iPhone and tablet", () => {
-  const nightly = "github.event.schedule == '23 10 * * *'";
+test("every night and every rc tag puts a development build on the test iPhone and tablet", () => {
   assert.match(workflow, /- cron: "23 10 \* \* \*"/);
-  assert.ok(job("changes").includes(`IOS_ASKED: \${{ (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || ${nightly} }}`), "the iOS build runs on the nightly");
-  assert.ok(workflow.includes(`IOS_MODE: \${{ ${nightly} && 'device' || inputs.ios || 'simulator' }}`), "the nightly iOS build is the development IPA");
-  assert.ok(workflow.includes(`inputs.devices == 'smoke') || ${nightly})`), "the phones job runs on the nightly");
-  assert.ok(workflow.includes(`(inputs.ios == 'device' || ${nightly})`), "the phones job installs the nightly IPA");
+  assert.match(workflow, /\n    tags: \["v\*-rc\.\*"\]\n/);
+  assert.ok(workflow.includes("IOS_MODE: ${{ needs.changes.outputs.ios_mode }}"), "the iOS build takes the picked mode");
+  assert.ok(workflow.includes("ANDROID_MODE: ${{ needs.changes.outputs.android_mode }}"), "the Android build takes the picked mode");
+  assert.ok(workflow.includes("IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}"), "the phones job installs the development IPA");
+  assert.ok(workflow.includes("if: env.ANDROID_MODE == 'play' && needs.changes.outputs.play_testing != 'none'"), "a tag or nightly build never goes to Play");
 });

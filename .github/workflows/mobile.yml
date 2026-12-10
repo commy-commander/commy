@@ -19,6 +19,7 @@ on:
       - "!crates/commy-bot/**"
       - "!crates/*/tests/**"
       - "!**/*.md"
+    tags: ["v*-rc.*"]
   schedule:
     - cron: "47 19 * * *"
     - cron: "23 10 * * *"
@@ -91,16 +92,32 @@ jobs:
       android: ${{ steps.pick.outputs.android }}
       ios: ${{ steps.pick.outputs.ios }}
       tvos: ${{ steps.pick.outputs.tvos }}
+      android_mode: ${{ steps.phones.outputs.android_mode }}
+      ios_mode: ${{ steps.phones.outputs.ios_mode }}
+      version: ${{ steps.phones.outputs.version }}
+      play_testing: ${{ steps.phones.outputs.play_testing }}
+      devices: ${{ steps.phones.outputs.devices }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule') && '0' || '1' }}
+      - name: Pick what goes on the test phones
+        id: phones
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          ANDROID_INPUT: ${{ inputs.android }}
+          IOS_INPUT: ${{ inputs.ios }}
+          VERSION_INPUT: ${{ inputs.version }}
+          PLAY_TESTING_INPUT: ${{ inputs.play_testing }}
+          DEVICES_INPUT: ${{ inputs.devices }}
+        run: node apps/desktop/mobile/phone-builds.mjs >> "$GITHUB_OUTPUT"
       - id: pick
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
-          ANDROID_ASKED: ${{ inputs.android != 'none' }}
-          IOS_ASKED: ${{ (github.event_name == 'workflow_dispatch' && inputs.ios != 'none') || github.event.schedule == '23 10 * * *' }}
+          ANDROID_ASKED: ${{ steps.phones.outputs.android_mode != 'none' }}
+          IOS_ASKED: ${{ steps.phones.outputs.ios_mode != 'none' }}
           TVOS_ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.tvos != 'none' && inputs.tvos != '' }}
         run: |
           pick() {
@@ -128,16 +145,16 @@ jobs:
           touches_outside "$tvos_inputs" "$apple_unbuilt" && pick tvos true || pick tvos false
 
   android:
-    name: Android ${{ inputs.android == 'play' && 'Play bundle' || 'debug APK' }}
+    name: Android ${{ (inputs.android == 'play' || github.ref_type == 'tag') && 'Play bundle' || 'debug APK' }}
     needs: changes
     if: needs.changes.outputs.android == 'true'
-    runs-on: ${{ inputs.android == 'play' && 'commy-frigate' || 'commy-any' }}
+    runs-on: ${{ (inputs.android == 'play' || github.ref_type == 'tag' || github.event_name == 'schedule') && 'commy-frigate' || 'commy-any' }}
     defaults:
       run:
         shell: bash
     env:
-      ANDROID_MODE: ${{ inputs.android || 'debug' }}
-      APP_VERSION_INPUT: ${{ inputs.version }}
+      ANDROID_MODE: ${{ needs.changes.outputs.android_mode }}
+      APP_VERSION_INPUT: ${{ needs.changes.outputs.version }}
     steps:
       - name: Clear other containers off the runner
         if: runner.os == 'Linux'
@@ -316,12 +333,12 @@ jobs:
           retention-days: 3
 
       - name: Send the bundle to Google Play testing
-        if: env.ANDROID_MODE == 'play' && inputs.play_testing != 'none'
+        if: env.ANDROID_MODE == 'play' && needs.changes.outputs.play_testing != 'none'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
-          PLAY_TESTING: ${{ inputs.play_testing }}
-          PLAY_RELEASE_NAME: ${{ inputs.version }}
+          PLAY_TESTING: ${{ needs.changes.outputs.play_testing }}
+          PLAY_RELEASE_NAME: ${{ needs.changes.outputs.version }}
         run: |
           if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
             echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set, so the bundle stays in the run's files for a manual upload"
@@ -342,7 +359,7 @@ jobs:
         run: rm -rf "$ANDROID_BUILD_LOCK"
 
   ios:
-    name: iOS ${{ github.event.schedule == '23 10 * * *' && 'device' || inputs.ios || 'simulator' }} build
+    name: iOS ${{ (github.ref_type == 'tag' || github.event_name == 'schedule') && 'device' || inputs.ios || 'simulator' }} build
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     timeout-minutes: 90
@@ -352,8 +369,8 @@ jobs:
       run:
         shell: bash
     env:
-      IOS_MODE: ${{ github.event.schedule == '23 10 * * *' && 'device' || inputs.ios || 'simulator' }}
-      APP_VERSION_INPUT: ${{ inputs.version }}
+      IOS_MODE: ${{ needs.changes.outputs.ios_mode }}
+      APP_VERSION_INPUT: ${{ needs.changes.outputs.version }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log
         run: |
@@ -509,18 +526,18 @@ jobs:
 
   devices:
     name: Phones at the Mac mini
-    needs: [android, ios]
-    if: always() && ((github.event_name == 'workflow_dispatch' && inputs.devices == 'smoke') || github.event.schedule == '23 10 * * *') && (needs.android.result == 'success' || needs.ios.result == 'success')
+    needs: [changes, android, ios]
+    if: always() && needs.changes.outputs.devices == 'smoke' && (needs.android.result == 'success' || needs.ios.result == 'success')
     timeout-minutes: 30
     runs-on: commy-devices
     defaults:
       run:
         shell: bash
     env:
-      APP_VERSION_INPUT: ${{ inputs.version }}
-      IOS_BUILT: ${{ needs.ios.result == 'success' && (inputs.ios == 'device' || github.event.schedule == '23 10 * * *') }}
-      ANDROID_BUILT: ${{ needs.android.result == 'success' && inputs.android != 'none' }}
-      ANDROID_ARTIFACT: commy-android-${{ inputs.android == 'play' && 'play' || 'debug' }}
+      APP_VERSION_INPUT: ${{ needs.changes.outputs.version }}
+      IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}
+      ANDROID_BUILT: ${{ needs.android.result == 'success' && needs.changes.outputs.android_mode != 'none' }}
+      ANDROID_ARTIFACT: commy-android-${{ needs.changes.outputs.android_mode == 'play' && 'play' || 'debug' }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log
         run: |
