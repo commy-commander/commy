@@ -48,9 +48,33 @@ function createLatestOnly(run) {
   };
 }
 
-function createFramePainter(canvas, { decode = bytes => createImageBitmap(new Blob([bytes], { type: "image/jpeg" })), onPaint = () => {} } = {}) {
+function defaultVideoPainter(canvas, onPaint) {
+  const make = typeof createVideoDecodePainter === "function" ? createVideoDecodePainter : require("./video-decode.js").createVideoDecodePainter;
+  return make(canvas, { onPaint });
+}
+
+function chunksIn(bytes) {
+  return (typeof readChunks === "function" ? readChunks : require("./video-decode.js").readChunks)(bytes);
+}
+
+function createFramePainter(
+  canvas,
+  {
+    decode = bytes => createImageBitmap(new Blob([bytes], { type: "image/jpeg" })),
+    onPaint = () => {},
+    videoPainter = () => defaultVideoPainter(canvas, onPaint),
+  } = {},
+) {
   let generation = 0;
+  let video = null;
   const queue = createLatestOnly(async ({ source, at }) => {
+    if (source && source.encoded) {
+      const bytes = await frameBytes(source.take);
+      if (at !== generation || !bytes.length) return;
+      video = video || videoPainter();
+      video.paint(chunksIn(bytes), source.askKeyframe);
+      return;
+    }
     const bytes = await frameBytes(source);
     if (at !== generation || !bytes.length) return;
     const bitmap = await decode(bytes);
@@ -74,6 +98,7 @@ function createFramePainter(canvas, { decode = bytes => createImageBitmap(new Bl
     clear() {
       generation++;
       queue.clear();
+      if (video) video.reset();
       canvas.width = 0;
       canvas.height = 0;
       canvas.classList.add("blank");

@@ -1,7 +1,7 @@
 use crate::lock_or_recover::LockOrRecover;
 use commy_core::{ChannelId, ServerId, UserId};
 use commy_media::{InputHandle, Mixer, OutputHandle, StreamGuards};
-use commy_net::media::{InkMark, MediaPacket};
+use commy_net::media::{EncodedFrame, InkMark, MediaPacket};
 use commy_net::node::MediaChannel;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -825,6 +825,8 @@ pub fn newest_video_with_all_audio(batch: Vec<MediaPacket>) -> Vec<MediaPacket> 
         .collect()
 }
 
+pub type EncodedSink = Box<dyn Fn(UserId, EncodedFrame) + Send + Sync>;
+
 pub struct ScreenWatch {
     pub task: JoinHandle<()>,
     audio: Option<Arc<StreamAudioSink>>,
@@ -839,6 +841,7 @@ impl ScreenWatch {
         audio: Option<StreamAudioSink>,
         emit: impl Fn(UserId, u64, u32, u32, Vec<u8>) + Send + 'static,
         ink: Option<InkSink>,
+        encoded: Option<EncodedSink>,
     ) -> Self {
         let MediaChannel { incoming, outgoing, .. } = media;
         if audio.is_some() {
@@ -847,7 +850,7 @@ impl ScreenWatch {
         if ink.is_some() {
             let _ = outgoing.send(MediaPacket::InkReady);
         }
-        Self::from_frames(user, incoming, Some(outgoing), audio, emit, ink)
+        Self::from_frames(user, incoming, Some(outgoing), audio, emit, ink, encoded)
     }
 
     pub fn from_frames(
@@ -857,6 +860,7 @@ impl ScreenWatch {
         audio: Option<StreamAudioSink>,
         emit: impl Fn(UserId, u64, u32, u32, Vec<u8>) + Send + 'static,
         ink: Option<InkSink>,
+        encoded: Option<EncodedSink>,
     ) -> Self {
         let audio = audio.map(Arc::new);
         let sink = audio.clone();
@@ -878,6 +882,11 @@ impl ScreenWatch {
                             }
                             last_seq = Some(seq);
                             emit(user, seq, width, height, jpeg);
+                        }
+                        MediaPacket::EncodedVideo(frame) => {
+                            if let Some(encoded) = &encoded {
+                                encoded(user, frame);
+                            }
                         }
                         MediaPacket::StreamAudio { seq, data } => {
                             if let Some(sink) = &sink {
@@ -901,6 +910,11 @@ impl ScreenWatch {
             }
         });
         Self { task, audio, channel, ink_allowed }
+    }
+
+    pub fn ask_keyframe(&self) -> Result<(), &'static str> {
+        let channel = self.channel.as_ref().ok_or("not watching")?;
+        channel.send(MediaPacket::KeyframeWanted).map_err(|_| "the stream ended")
     }
 
     pub fn send_ink(&self, mark: InkMark) -> Result<(), &'static str> {
@@ -1353,7 +1367,7 @@ mod share_tests {
             assert_eq!((w, h), (64, 48));
             assert_eq!(&jpeg[..2], &[0xff, 0xd8]);
             counter.fetch_add(1, Ordering::Relaxed);
-        }, None);
+        }, None, None);
         let mut viewer_frames = 0u64;
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
         while let Ok(Some(packet)) = tokio::time::timeout_at(deadline, viewer_rx.recv()).await {
@@ -1409,7 +1423,7 @@ mod share_tests {
         let mixer = Arc::new(Mutex::new(Mixer::new()));
         let sharer = UserId::new();
         let sink = StreamAudioSink::in_call(mixer.clone(), sharer, 1.0);
-        let _watch = ScreenWatch::from_frames(sharer, new_rx, Some(new_req_tx.clone()), Some(sink), |_, _, _, _, _| {}, None);
+        let _watch = ScreenWatch::from_frames(sharer, new_rx, Some(new_req_tx.clone()), Some(sink), |_, _, _, _, _| {}, None, None);
         new_req_tx.send(MediaPacket::StreamAudioWanted).unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         for frame in 0..20usize {
@@ -1434,6 +1448,31 @@ mod share_tests {
         drop(session);
     }
 
+    #[tokio::test]
+    async fn a_watch_hands_every_compressed_frame_on_in_order_and_asks_for_keyframes() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (req_tx, mut req_rx) = mpsc::unbounded_channel();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let got = seen.clone();
+        let encoded: EncodedSink = Box::new(move |_, frame: EncodedFrame| got.lock().unwrap().push(frame.seq));
+        let watch = ScreenWatch::from_frames(UserId::new(), rx, Some(req_tx), None, |_, _, _, _, _| panic!("no JPEG sent"), None, Some(encoded));
+        for seq in 1..=5u64 {
+            tx.send(MediaPacket::EncodedVideo(EncodedFrame {
+                seq,
+                codec: commy_net::VideoCodec::H264,
+                keyframe: seq == 1,
+                width: 1920,
+                height: 1080,
+                data: vec![0, 0, 0, 1],
+            }))
+            .unwrap();
+        }
+        until(|| seen.lock().unwrap().len() == 5).await;
+        assert_eq!(*seen.lock().unwrap(), vec![1, 2, 3, 4, 5]);
+        watch.ask_keyframe().unwrap();
+        assert_eq!(req_rx.recv().await, Some(MediaPacket::KeyframeWanted));
+    }
+
     fn ink_watch(
         sharer: UserId,
         session: &ScreenShareSession,
@@ -1446,7 +1485,7 @@ mod share_tests {
         let seen = news.clone();
         let sink: InkSink = Arc::new(move |item| seen.lock().unwrap().push(item));
         req_tx.send(MediaPacket::InkReady).unwrap();
-        (ScreenWatch::from_frames(sharer, rx, Some(req_tx), None, |_, _, _, _, _| {}, Some(sink)), news)
+        (ScreenWatch::from_frames(sharer, rx, Some(req_tx), None, |_, _, _, _, _| {}, Some(sink), None), news)
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

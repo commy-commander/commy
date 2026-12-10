@@ -135,7 +135,7 @@ use commy_core::{
 use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_media::screen::{SourceKind, StreamQuality};
 use commy_media::StreamGuards;
-use commy_net::media::MediaHello;
+use commy_net::media::{MediaHello, MediaPacket};
 use commy_net::node::blob_sources;
 use commy_net::{CommyNode, DmEnvelope, MediaChannel, NetEvent, ServerTicket, WirePayload};
 
@@ -2685,7 +2685,7 @@ async fn start_screen_share(
         let key = frames::screen_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("video-frame", frames::ready_payload(user, &key, Some(seq), width, height));
-    }, None);
+    }, None, None);
     *app.own_preview.lock_or_recover() = Some(preview);
     *app.screen_share.lock_or_recover() = Some(session);
     *app.share_source.lock_or_recover() = source;
@@ -2762,23 +2762,62 @@ async fn watch_screen(
         (hex, channel)
     };
 
-    let media = dial_media(
-        &app,
-        &their_hex,
-        MediaHello::screen(profile.id, channel, Vec::new()),
-    )
-    .await?;
+    let decoders = app.video_decoders.lock_or_recover().clone();
+    let media = dial_media(&app, &their_hex, MediaHello::screen(profile.id, channel, decoders)).await?;
 
     let emitter = handle.clone();
     let frames = app.frames.clone();
     let audio = stream_audio_sink(&app, user);
+    let encoded = encoded_frame_sink(&handle, app.frames.clone(), media.outgoing.clone());
     let watch = ScreenWatch::start(user, media, audio, move |user, seq, width, height, jpeg| {
         let key = frames::screen_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("video-frame", frames::ready_payload(user, &key, Some(seq), width, height));
-    }, Some(ink_sink(&handle, user, false)));
+    }, Some(ink_sink(&handle, user, false)), Some(encoded));
     app.watches.lock_or_recover().insert(user, watch);
     Ok(())
+}
+
+fn encoded_frame_sink(
+    handle: &tauri::AppHandle,
+    frames: std::sync::Arc<frames::FrameStore>,
+    asks: tokio::sync::mpsc::UnboundedSender<MediaPacket>,
+) -> media_engine::EncodedSink {
+    let emitter = handle.clone();
+    Box::new(move |user, frame| {
+        let key = frames::screen_key(user);
+        let ready = frames::encoded_ready_payload(user, &key, &frame);
+        match frames.push_chunk(key, frame) {
+            frames::ChunkPush::Queued => {
+                let _ = emitter.emit("video-frame", ready);
+            }
+            frames::ChunkPush::Overflowed => {
+                let _ = asks.send(MediaPacket::KeyframeWanted);
+            }
+            frames::ChunkPush::WaitingForKeyframe => {}
+        }
+    })
+}
+
+#[tauri::command]
+fn take_video_chunks(app: tauri::State<App>, key: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(app.frames.take_chunks(&key))
+}
+
+#[tauri::command]
+fn ask_keyframe(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
+    let user: UserId = user_id.parse().map_err(err_to_string)?;
+    let watches = app.watches.lock_or_recover();
+    watches.get(&user).ok_or("not watching")?.ask_keyframe().map_err(str::to_string)
+}
+
+#[tauri::command]
+fn set_video_decoders(app: tauri::State<App>, codecs: Vec<String>) -> Vec<String> {
+    let mut known: Vec<commy_net::VideoCodec> = codecs.iter().filter_map(|name| frames::codec_named(name)).collect();
+    known.dedup();
+    let names = known.iter().map(|codec| frames::codec_name(*codec).to_string()).collect();
+    *app.video_decoders.lock_or_recover() = known;
+    names
 }
 
 fn stream_audio_sink(app: &App, sharer: UserId) -> Option<StreamAudioSink> {
@@ -2915,7 +2954,7 @@ async fn watch_camera(
         let key = frames::camera_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("camera-frame", frames::ready_payload(user, &key, None, width, height));
-    }, None);
+    }, None, None);
     app.camera_watches.lock_or_recover().insert(user, watch);
     Ok(())
 }
@@ -2924,7 +2963,7 @@ async fn watch_camera(
 fn stop_watching_camera(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
     let user: UserId = user_id.parse().map_err(err_to_string)?;
     app.camera_watches.lock_or_recover().remove(&user);
-    app.frames.take(&frames::camera_key(user));
+    app.frames.forget(&frames::camera_key(user));
     Ok(())
 }
 
@@ -3007,7 +3046,7 @@ fn block_stream_ink(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
 fn stop_watching(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
     let user: UserId = user_id.parse().map_err(err_to_string)?;
     app.watches.lock_or_recover().remove(&user);
-    app.frames.take(&frames::screen_key(user));
+    app.frames.forget(&frames::screen_key(user));
     Ok(())
 }
 
@@ -9407,6 +9446,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             take_video_frame,
+            take_video_chunks,
+            ask_keyframe,
+            set_video_decoders,
             doorbell::get_awaited,
             notify_anyway::notify_anyway,
             link_preview::prepare_link_preview,

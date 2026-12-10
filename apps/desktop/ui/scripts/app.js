@@ -7463,6 +7463,12 @@ function paintCallTile(tile, callTile, focused) {
 }
 
 function frameData(frame) {
+  if (frame.codec) {
+    return encodedFrameSource(
+      () => invoke("take_video_chunks", { key: frame.key }),
+      () => invoke("ask_keyframe", { userId: frame.user }).catch(() => {}),
+    );
+  }
   return frame.jpeg || (() => invoke("take_video_frame", { key: frame.key }));
 }
 
@@ -30946,7 +30952,13 @@ function wireEvents() {
     window.__TAURI__.event.listen("stream-ink", event => onStreamInk(event.payload));
     window.__TAURI__.event.listen("stream-ink-allowed", event => onStreamInkAllowed(event.payload));
     window.__TAURI__.event.listen("video-frame", event => onVideoFrame(event.payload));
+    offerVideoDecoders();
   }
+}
+
+async function offerVideoDecoders() {
+  const codecs = await supportedVideoDecoders();
+  invoke("set_video_decoders", { codecs }).catch(() => {});
 }
 
 async function stopMicTest() {
