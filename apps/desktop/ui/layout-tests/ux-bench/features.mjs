@@ -626,7 +626,7 @@ export const FEATURES = [
   { id: "phone-gif-key", prs: [782], about: "The composer GIF key keeps its icon after a light or dark switch", manual: "checked by phone-gif-key.test.mjs on every UI change; on a device, switch Day and Night in Appearance and look at the GIF key" },
   { id: "carplay-sound", prs: [781], about: "Watch and Listen together sound plays through the car on CarPlay", manual: "needs a car or the CarPlay simulator with a real iPhone; only she can check it" },
   { id: "watch-echo-fixes", prs: [738, 740, 750, 759], about: "Video sound copy for echo removal on phones, Plex AAC sound, and Android pictures and read-aloud as bytes", manual: "echo removal needs a phone on speaker in a real room (her check); Android pictures are covered by the picture journeys on the Bench Tab" },
-  { id: "compressed-screen-share", prs: [889], about: "Screen shares arrive as compressed H.264 video where the viewer can decode it", manual: "no sharer sends compressed video until the Windows encoder is wired into screen shares (board #63 step 3b); that change turns this into a journey" },
+  { id: "compressed-screen-share", prs: [889, 894], about: "Screen shares arrive as compressed H.264 video where the viewer can decode it", manual: "needs a Windows sharer with a hardware H.264 encoder and a second desktop watching over a direct link; the bench has no Windows device, so the Windows bench pass (board #63 step 5) covers it" },
   { id: "ios-call-pip", prs: [606], about: "A video call keeps playing in a floating window after leaving the app", manual: "iOS only, needs the real app: start a video call on the iOS sim and swipe home" },
   {
     id: "plex-play",

@@ -4,6 +4,7 @@ mod account_log;
 mod account_move;
 mod account_session;
 mod bot_store;
+mod compressed_lane;
 mod away_homes;
 #[cfg(desktop)]
 mod beta_handover;
@@ -2667,7 +2668,7 @@ async fn start_screen_share(
         let fps = quality.fps().min(screen_service::MAX_FPS);
         let width = quality.max_width().min(screen_service::MAX_WIDTH);
         tokio::task::spawn_blocking(move || screen_service::ask(width, fps)).await.map_err(err_to_string)??;
-        ScreenShareSession::start_with(sid, channel, fps, width, screen_service::opener(), None)
+        ScreenShareSession::start_with(sid, channel, fps, width, screen_service::opener(), None, None)
     };
     #[cfg(not(target_os = "android"))]
     let session = ScreenShareSession::start(sid, channel, quality.fps(), quality.max_width(), source, share_audio);
@@ -8972,8 +8973,10 @@ async fn run_media_loop(
                 let share = app.screen_share.lock_or_recover();
                 match share.as_ref() {
                     Some(s) if s.channel == channel => {
-                        let MediaChannel { incoming, outgoing, .. } = media;
-                        s.add_viewer(user, outgoing, incoming);
+                        let codecs = media.hello.video_codecs().to_vec();
+                        let MediaChannel { incoming, outgoing, connection, .. } = media;
+                        let relayed: compressed_lane::RelayProbe = std::sync::Arc::new(move || commy_net::link_path(&connection).kind == "relay");
+                        s.add_viewer(user, outgoing, incoming, codecs, relayed);
                         tracing::info!("viewer {} subscribed to our screen", user);
                     }
                     _ => tracing::debug!("screen subscribe while not sharing"),
