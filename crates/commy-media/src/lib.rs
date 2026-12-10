@@ -14,6 +14,7 @@ mod loopback;
 pub mod mixer;
 pub mod screen;
 pub mod sound_route;
+pub mod video_encode;
 #[cfg(windows)]
 pub mod wgc;
 
