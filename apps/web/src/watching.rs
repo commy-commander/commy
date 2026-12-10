@@ -17,7 +17,7 @@ pub enum Feed {
 impl Feed {
     pub fn hello(self, me: UserId, channel: ChannelId) -> MediaHello {
         match self {
-            Feed::Screen => MediaHello::ScreenSubscribe { user: me, channel },
+            Feed::Screen => MediaHello::screen(me, channel, Vec::new()),
             Feed::Camera => MediaHello::CameraSubscribe { user: me, channel },
         }
     }

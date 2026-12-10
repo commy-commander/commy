@@ -2519,7 +2519,7 @@ fn media_gate(handle: &tauri::AppHandle) -> commy_net::node::MediaGate {
                 let session = app.voice_session.lock_or_recover();
                 (user, channel, true, session.as_ref().filter(|s| s.channel == channel).map(|s| s.server))
             }
-            MediaHello::ScreenSubscribe { user, channel } => {
+            MediaHello::ScreenSubscribe { user, channel, .. } => {
                 let share = app.screen_share.lock_or_recover();
                 (user, channel, false, share.as_ref().filter(|s| s.channel == channel).map(|s| s.server))
             }
@@ -2765,10 +2765,7 @@ async fn watch_screen(
     let media = dial_media(
         &app,
         &their_hex,
-        MediaHello::ScreenSubscribe {
-            user: profile.id,
-            channel,
-        },
+        MediaHello::screen(profile.id, channel, Vec::new()),
     )
     .await?;
 
@@ -8932,7 +8929,7 @@ async fn run_media_loop(
                     _ => tracing::debug!("camera subscribe while camera is off"),
                 }
             }
-            MediaHello::ScreenSubscribe { user, channel } => {
+            MediaHello::ScreenSubscribe { user, channel, .. } => {
                 let share = app.screen_share.lock_or_recover();
                 match share.as_ref() {
                     Some(s) if s.channel == channel => {

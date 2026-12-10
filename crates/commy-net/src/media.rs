@@ -25,7 +25,12 @@ pub enum MediaError {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum MediaHello {
     Voice { user: UserId, channel: ChannelId },
-    ScreenSubscribe { user: UserId, channel: ChannelId },
+    ScreenSubscribe {
+        user: UserId,
+        channel: ChannelId,
+        #[serde(default, with = "commy_core::wire_layout::later::screen_video_codecs")]
+        video_codecs: Vec<VideoCodec>,
+    },
     CameraSubscribe { user: UserId, channel: ChannelId },
 }
 
@@ -45,6 +50,39 @@ pub enum MediaPacket {
     InkAllowed { on: bool },
     Ink { mark: InkMark },
     InkFrom { user: UserId, mark: InkMark },
+    EncodedVideo(EncodedFrame),
+    KeyframeWanted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VideoCodec {
+    H264,
+    #[serde(other)]
+    NotKnownHere,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EncodedFrame {
+    pub seq: u64,
+    pub codec: VideoCodec,
+    pub keyframe: bool,
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+impl MediaHello {
+    pub fn screen(user: UserId, channel: ChannelId, video_codecs: Vec<VideoCodec>) -> Self {
+        let video_codecs = video_codecs.into_iter().filter(|codec| *codec != VideoCodec::NotKnownHere).collect();
+        MediaHello::ScreenSubscribe { user, channel, video_codecs }
+    }
+
+    pub fn video_codecs(&self) -> &[VideoCodec] {
+        match self {
+            MediaHello::ScreenSubscribe { video_codecs, .. } => video_codecs,
+            _ => &[],
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +120,14 @@ impl InkMark {
 impl MediaPacket {
     pub fn is_video(&self) -> bool {
         matches!(self, MediaPacket::Video { .. })
+    }
+
+    pub fn is_encoded_video(&self) -> bool {
+        matches!(self, MediaPacket::EncodedVideo(_))
+    }
+
+    pub fn is_keyframe(&self) -> bool {
+        matches!(self, MediaPacket::EncodedVideo(frame) if frame.keyframe)
     }
 }
 
@@ -236,6 +282,77 @@ mod tests {
         assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::InkAllowed { on: true }).unwrap()), 6);
         assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::Ink { mark: InkMark::Clear }).unwrap()), 7);
         assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::InkFrom { user, mark: InkMark::Clear }).unwrap()), 8);
+        assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::EncodedVideo(h264_frame(0, true))).unwrap()), 9);
+        assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::KeyframeWanted).unwrap()), 10);
+    }
+
+    fn h264_frame(seq: u64, keyframe: bool) -> EncodedFrame {
+        EncodedFrame { seq, codec: VideoCodec::H264, keyframe, width: 3840, height: 2160, data: vec![0, 0, 0, 1, 0x65, 7] }
+    }
+
+    #[derive(Debug, PartialEq, Deserialize)]
+    enum HelloBeforeCodecs {
+        Voice { user: UserId, channel: ChannelId },
+        ScreenSubscribe { user: UserId, channel: ChannelId },
+        CameraSubscribe { user: UserId, channel: ChannelId },
+    }
+
+    #[tokio::test]
+    async fn a_codec_offer_reaches_new_sharers_and_older_sharers_still_read_the_hello() {
+        let (user, channel) = (UserId::new(), ChannelId::new());
+        let offer = MediaHello::screen(user, channel, vec![VideoCodec::H264]);
+        let (mut a, mut b) = tokio::io::duplex(4096);
+        write_frame(&mut a, &offer).await.unwrap();
+        write_frame(&mut a, &offer).await.unwrap();
+        let new: MediaHello = read_frame(&mut b).await.unwrap().unwrap();
+        assert_eq!(new.video_codecs(), &[VideoCodec::H264]);
+        let old: HelloBeforeCodecs = read_frame(&mut b).await.unwrap().unwrap();
+        assert_eq!(old, HelloBeforeCodecs::ScreenSubscribe { user, channel });
+    }
+
+    #[tokio::test]
+    async fn a_hello_from_an_older_viewer_offers_no_codecs() {
+        let (user, channel) = (UserId::new(), ChannelId::new());
+        let (mut a, mut b) = tokio::io::duplex(4096);
+        let old_bytes = postcard::to_stdvec(&(1u8, user, channel)).unwrap();
+        a.write_all(&(old_bytes.len() as u32).to_le_bytes()).await.unwrap();
+        a.write_all(&old_bytes).await.unwrap();
+        let got: MediaHello = read_frame(&mut b).await.unwrap().unwrap();
+        assert_eq!(got, MediaHello::screen(user, channel, Vec::new()));
+        assert!(got.video_codecs().is_empty());
+    }
+
+    #[test]
+    fn codecs_this_build_does_not_know_are_skipped_without_losing_the_rest() {
+        let later_codec = postcard::to_stdvec(&vec![7u8, 0]).unwrap();
+        let codecs: Vec<VideoCodec> = postcard::from_bytes(&later_codec).unwrap();
+        assert_eq!(codecs, vec![VideoCodec::NotKnownHere, VideoCodec::H264]);
+        let hello = MediaHello::screen(UserId::new(), ChannelId::new(), codecs);
+        assert_eq!(hello.video_codecs(), &[VideoCodec::H264]);
+    }
+
+    #[tokio::test]
+    async fn compressed_frames_and_keyframe_asks_roundtrip() {
+        let (mut a, mut b) = tokio::io::duplex(64 * 1024);
+        let sent = [MediaPacket::EncodedVideo(h264_frame(1, true)), MediaPacket::EncodedVideo(h264_frame(2, false)), MediaPacket::KeyframeWanted];
+        for packet in &sent {
+            write_frame(&mut a, packet).await.unwrap();
+        }
+        for packet in sent {
+            let got: MediaPacket = read_frame(&mut b).await.unwrap().unwrap();
+            assert!(!got.is_video(), "compressed frames are never thinned like JPEG frames");
+            assert_eq!(got, packet);
+        }
+        assert!(MediaPacket::EncodedVideo(h264_frame(3, true)).is_keyframe());
+        assert!(!MediaPacket::EncodedVideo(h264_frame(4, false)).is_keyframe());
+    }
+
+    #[tokio::test]
+    async fn an_older_viewer_rejects_compressed_frames_so_sharers_send_them_only_on_offer() {
+        let (mut a, mut b) = tokio::io::duplex(4096);
+        write_frame(&mut a, &MediaPacket::EncodedVideo(h264_frame(1, true))).await.unwrap();
+        let old: Result<Option<PacketBeforeStreamAudio>, _> = read_frame(&mut b).await;
+        assert!(matches!(old, Err(MediaError::Malformed)));
     }
 
     #[test]
