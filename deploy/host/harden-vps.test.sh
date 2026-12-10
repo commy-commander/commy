@@ -68,7 +68,7 @@ SUDO_USER=alice
 echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxQ alice@laptop" >"$FAKE/home/alice/.ssh/authorized_keys"
 harden_ssh >/dev/null
 check "sudo user with key: succeeds" "$?" "0"
-check "sudo user with key: drop-in" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin no"
+check "sudo user with key: drop-in" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin no MaxAuthTries 3 X11Forwarding no"
 check "sudo user with key: config tested" "$(count 'sshd -t')" "1"
 check "sudo user with key: reloaded once" "$(count 'systemctl reload ssh')" "1"
 check "sudo user with key: drop-in is world readable" "$(stat -c %a "$SSHD_DROPIN")" "644"
@@ -86,13 +86,13 @@ reset
 echo "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ== root@box" >"$FAKE/home/root/.ssh/authorized_keys"
 harden_ssh >/dev/null
 check "root key: succeeds" "$?" "0"
-check "root key: root stays key-only" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin prohibit-password"
+check "root key: root stays key-only" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin prohibit-password MaxAuthTries 3 X11Forwarding no"
 
 reset
 SUDO_USER=alice
 echo "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ== root@box" >"$FAKE/home/root/.ssh/authorized_keys"
 harden_ssh >/dev/null
-check "sudo user without key, root with key: root stays key-only" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin prohibit-password"
+check "sudo user without key, root with key: root stays key-only" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin prohibit-password MaxAuthTries 3 X11Forwarding no"
 
 reset
 SUDO_USER=alice
@@ -121,7 +121,7 @@ harden_ssh >/dev/null
 harden_ssh >/dev/null
 check "re-run: succeeds" "$?" "0"
 check "re-run: not reloaded again" "$(count 'systemctl')" "0"
-check "re-run: drop-in kept" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin no"
+check "re-run: drop-in kept" "$(dropin)" "PasswordAuthentication no KbdInteractiveAuthentication no PermitRootLogin no MaxAuthTries 3 X11Forwarding no"
 check "re-run: console block added once" "$(grep -c '^Match Address' "$SSHD_CONFIG")" "1"
 
 reset
