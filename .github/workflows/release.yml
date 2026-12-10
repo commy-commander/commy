@@ -800,8 +800,8 @@ jobs:
           cat > notes.md <<EOF
           ## Downloads
 
-          Every file is at https://releases.commy.chat/$TAG/ and the newest version is always on
-          https://commy.chat/download.
+          Every file of this version, with its checksum, is listed on https://commy.chat/download/$TAG
+          and the newest version is always on https://commy.chat/download.
 
           EOF
           cat >> notes.md <<'EOF'
