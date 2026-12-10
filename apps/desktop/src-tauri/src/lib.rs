@@ -2668,10 +2668,10 @@ async fn start_screen_share(
         let fps = quality.fps().min(screen_service::MAX_FPS);
         let width = quality.max_width().min(screen_service::MAX_WIDTH);
         tokio::task::spawn_blocking(move || screen_service::ask(width, fps)).await.map_err(err_to_string)??;
-        ScreenShareSession::start_with(sid, channel, fps, width, screen_service::opener(), None, None)
+        ScreenShareSession::start_with(sid, channel, media_engine::ShareShape::jpeg_only(fps, width), screen_service::opener(), None, None)
     };
     #[cfg(not(target_os = "android"))]
-    let session = ScreenShareSession::start(sid, channel, quality.fps(), quality.max_width(), source, share_audio);
+    let session = ScreenShareSession::start(sid, channel, media_engine::ShareShape::of(quality), source, share_audio);
     let session = session.with_ink(profile.id, ink);
     session.ink.set_local(ink_sink(&handle, profile.id, true));
     let blocked: Vec<UserId> = app.safety.lock_or_recover().blocked.iter().copied().collect();

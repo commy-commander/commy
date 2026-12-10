@@ -543,6 +543,50 @@ const ENCODERS: usize = 2;
 const JPEG_QUALITY: u8 = 60;
 const VIEWER_PLACEMENT_CHECK: std::time::Duration = std::time::Duration::from_secs(2);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareShape {
+    pub fps: u32,
+    pub max_width: u32,
+    pub jpeg_fps: u32,
+    pub jpeg_width: u32,
+}
+
+impl ShareShape {
+    pub fn of(quality: commy_media::screen::StreamQuality) -> Self {
+        Self { fps: quality.fps(), max_width: quality.max_width(), jpeg_fps: quality.jpeg_fps(), jpeg_width: quality.jpeg_width() }
+    }
+
+    #[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
+    pub fn jpeg_only(fps: u32, max_width: u32) -> Self {
+        Self { fps, max_width, jpeg_fps: fps, jpeg_width: max_width }
+    }
+
+    fn capture_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_micros(1_000_000 / self.fps.max(1) as u64)
+    }
+}
+
+struct JpegGate {
+    every: std::time::Duration,
+    slack: std::time::Duration,
+    last: Option<std::time::Instant>,
+}
+
+impl JpegGate {
+    fn new(shape: &ShareShape) -> Self {
+        let every = std::time::Duration::from_micros(1_000_000 / shape.jpeg_fps.max(1) as u64);
+        Self { every, slack: shape.capture_interval() / 2, last: None }
+    }
+
+    fn due(&mut self, now: std::time::Instant) -> bool {
+        let due = self.last.is_none_or(|last| now.duration_since(last) + self.slack >= self.every);
+        if due {
+            self.last = Some(now);
+        }
+        due
+    }
+}
+
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub enum Captured {
     Raw(image::RgbaImage),
@@ -575,8 +619,7 @@ impl ScreenShareSession {
     pub fn start(
         server: ServerId,
         channel: ChannelId,
-        fps: u32,
-        max_width: u32,
+        shape: ShareShape,
         source: Option<(commy_media::screen::SourceKind, u32)>,
         share_audio: bool,
     ) -> Self {
@@ -586,19 +629,18 @@ impl ScreenShareSession {
         });
         let audio = share_audio.then(SystemAudio::open).flatten();
         let encoder: EncoderOpener = Box::new(commy_media::video_encode::open_h264);
-        Self::start_with(server, channel, fps, max_width, opener, audio, Some(encoder))
+        Self::start_with(server, channel, shape, opener, audio, Some(encoder))
     }
 
     pub fn start_with(
         server: ServerId,
         channel: ChannelId,
-        fps: u32,
-        max_width: u32,
+        shape: ShareShape,
         mut open: FrameOpener,
         audio: Option<SystemAudio>,
         encoder: Option<EncoderOpener>,
     ) -> Self {
-        let compressed = encoder.map(|encoder| CompressedLane::start(fps, max_width, encoder));
+        let compressed = encoder.map(|encoder| CompressedLane::start(shape.fps, shape.max_width, encoder));
         let subscribers: Arc<Mutex<Vec<mpsc::UnboundedSender<MediaPacket>>>> =
             Arc::new(Mutex::new(Vec::new()));
         let latest = Arc::new(Mutex::new(None));
@@ -610,7 +652,8 @@ impl ScreenShareSession {
             let stop = stop.clone();
             let compressed = compressed.clone();
             std::thread::spawn(move || {
-                let interval = std::time::Duration::from_micros(1_000_000 / fps.max(1) as u64);
+                let interval = shape.capture_interval();
+                let mut jpeg_gate = JpegGate::new(&shape);
                 let mut capturer: Option<FrameSource> = None;
                 let mut seq: u64 = 0;
                 while !stop.load(Ordering::Relaxed) {
@@ -631,11 +674,13 @@ impl ScreenShareSession {
                             if let (Captured::Raw(image), Some(lane)) = (&captured, &compressed) {
                                 lane.offer(image);
                             }
-                            match raw_tx.try_send((seq, captured)) {
-                                Ok(()) | Err(std::sync::mpsc::TrySendError::Full(_)) => {}
-                                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => break,
+                            if jpeg_gate.due(started) {
+                                match raw_tx.try_send((seq, captured)) {
+                                    Ok(()) | Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+                                    Err(std::sync::mpsc::TrySendError::Disconnected(_)) => break,
+                                }
+                                seq += 1;
                             }
-                            seq += 1;
                         }
                         Some(Err(e)) => {
                             tracing::warn!("screen capture failed: {e}");
@@ -658,7 +703,7 @@ impl ScreenShareSession {
                 let next = raw_rx.lock_or_recover().recv();
                 let Ok((seq, captured)) = next else { break };
                 let encoding = match captured {
-                    Captured::Raw(image) => commy_media::screen::encode_frame(image, max_width, JPEG_QUALITY),
+                    Captured::Raw(image) => commy_media::screen::encode_frame(image, shape.jpeg_width, JPEG_QUALITY),
                     Captured::Encoded(frame) => Ok(frame),
                     Captured::Unchanged => continue,
                 };
@@ -1484,7 +1529,7 @@ mod share_tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn direct_viewers_that_decode_h264_get_compressed_video_and_the_rest_keep_jpeg() {
-        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), 30, 64, synthetic(), None, Some(keyframe_on_ask()));
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, Some(keyframe_on_ask()));
         until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
         let relayed = Arc::new(AtomicBool::new(false));
         let probe: RelayProbe = {
@@ -1524,9 +1569,40 @@ mod share_tests {
         drop(session);
     }
 
+    #[test]
+    fn the_jpeg_fallback_takes_every_other_frame_of_a_60_fps_share_capped_at_30() {
+        let shape = ShareShape::of(commy_media::screen::StreamQuality::Uhd60);
+        assert_eq!(shape, ShareShape { fps: 60, max_width: 3840, jpeg_fps: 30, jpeg_width: 1600 });
+        let mut gate = JpegGate::new(&shape);
+        let start = std::time::Instant::now();
+        let taken = (0..60u64).filter(|n| gate.due(start + shape.capture_interval() * *n as u32)).count();
+        assert_eq!(taken, 30);
+        let mut every = JpegGate::new(&ShareShape::jpeg_only(30, 1600));
+        let interval = ShareShape::jpeg_only(30, 1600).capture_interval();
+        assert!((0..30u32).all(|n| every.due(start + interval * n)), "JPEG-only shares keep every frame");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_compressed_preset_sends_full_rate_video_while_jpeg_viewers_get_half() {
+        let shape = ShareShape { fps: 60, max_width: 64, jpeg_fps: 30, jpeg_width: 32 };
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), shape, synthetic(), None, Some(keyframe_on_ask()));
+        until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
+        let (new_tx, mut new_rx) = mpsc::unbounded_channel();
+        let (_new_req_tx, new_req_rx) = mpsc::unbounded_channel();
+        session.add_viewer(UserId::new(), new_tx, new_req_rx, vec![VideoCodec::H264], never_relayed());
+        let (old_tx, mut old_rx) = mpsc::unbounded_channel();
+        let (_old_req_tx, old_req_rx) = mpsc::unbounded_channel();
+        session.add_viewer(UserId::new(), old_tx, old_req_rx, Vec::new(), never_relayed());
+        let (modern, old) = tokio::join!(receive_for(&mut new_rx, 1000), receive_for(&mut old_rx, 1000));
+        assert!(modern.keyframes.len() >= 40, "{} compressed frames in a second", modern.keyframes.len());
+        assert!((15..=33).contains(&old.jpeg), "{} JPEG frames in a second", old.jpeg);
+        assert_eq!(session.latest_frame().map(|frame| frame.width), Some(32), "JPEG uses the fallback width");
+        drop(session);
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn own_preview_and_viewers_see_frames_at_stream_rate() {
-        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), 30, 64, synthetic(), None, None);
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, None);
         let (preview_tx, preview_rx) = mpsc::unbounded_channel();
         let (viewer_tx, mut viewer_rx) = mpsc::unbounded_channel();
         session.add_subscriber(preview_tx);
@@ -1582,7 +1658,7 @@ mod share_tests {
     async fn stream_audio_reaches_only_viewers_who_asked_for_it() {
         let (pcm_tx, frames) = mpsc::unbounded_channel();
         let audio = SystemAudio { frames, capture: None };
-        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), 30, 64, synthetic(), Some(audio), None);
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), Some(audio), None);
         assert!(session.shares_audio());
         let (old_tx, mut old_rx) = mpsc::unbounded_channel();
         let (old_req_tx, old_req_rx) = mpsc::unbounded_channel();
@@ -1661,7 +1737,7 @@ mod share_tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn viewers_draw_once_the_streamer_allows_it_and_everyone_else_sees_it() {
         let sharer = UserId::new();
-        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), 30, 64, synthetic(), None, None)
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, None)
             .with_ink(sharer, false);
         let local = Arc::new(Mutex::new(Vec::new()));
         let streamer_saw = local.clone();
