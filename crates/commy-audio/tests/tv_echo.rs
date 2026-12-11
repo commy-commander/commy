@@ -1,0 +1,253 @@
+use commy_audio::codec::{VoiceDecoder, VoiceEncoder};
+use commy_audio::echo::{FarEndSink, ProgramFeed};
+use commy_audio::{NoiseEngine, VoiceProcessor, FRAME_SIZE, SAMPLE_RATE};
+use realfft::RealFftPlanner;
+
+const MOVIE: &[u8] = include_bytes!("../testdata/movie-48k-mono.opus");
+
+const MS: i64 = SAMPLE_RATE as i64 / 1000;
+const SECOND: usize = SAMPLE_RATE as usize;
+const PIECE: usize = 960;
+const STREAM_LEAD: i64 = 160 * MS;
+const STREAM_EARLY: i64 = 80 * MS;
+const COPY_AHEAD: i64 = 1000 * MS;
+const TV_CLOCK_DRIFT: f64 = 40e-6;
+const ROOM_TAIL_SECONDS: f64 = 0.45;
+const ROOM_LENGTH: usize = SECOND / 2;
+const MIC_FLOOR: f32 = 3e-4;
+const RUN_SECONDS: usize = 30;
+const FOUND_BY_SECONDS: usize = 12;
+
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> f32 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as f32 / (1u64 << 31) as f32) * 2.0 - 1.0
+    }
+}
+
+fn ogg_packets(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let mut packets = Vec::new();
+    let mut packet = Vec::new();
+    let mut at = 0;
+    while at + 27 <= bytes.len() {
+        assert_eq!(&bytes[at..at + 4], b"OggS", "an Ogg page starts at byte {at}");
+        let segments = usize::from(bytes[at + 26]);
+        let mut body = at + 27 + segments;
+        for &length in &bytes[at + 27..at + 27 + segments] {
+            let length = usize::from(length);
+            packet.extend_from_slice(&bytes[body..body + length]);
+            body += length;
+            if length < 255 {
+                packets.push(std::mem::take(&mut packet));
+            }
+        }
+        at = body;
+    }
+    packets
+}
+
+fn movie() -> Vec<f32> {
+    let packets = ogg_packets(MOVIE);
+    let head = &packets[0];
+    assert_eq!(&head[..8], b"OpusHead");
+    let pre_skip = usize::from(u16::from_le_bytes([head[10], head[11]]));
+    let mut decoder = VoiceDecoder::new();
+    let samples: Vec<f32> = packets[2..]
+        .iter()
+        .flat_map(|packet| decoder.decode(packet))
+        .map(|s| f32::from(s) / 32768.0)
+        .collect();
+    samples[pre_skip..].to_vec()
+}
+
+fn looped(clip: &[f32], length: usize) -> Vec<f32> {
+    clip.iter().copied().cycle().take(length).collect()
+}
+
+fn copy_on_the_phone(movie: &[f32]) -> Vec<f32> {
+    let mut encoder = VoiceEncoder::for_stream_audio();
+    let mut decoder = VoiceDecoder::new();
+    movie
+        .chunks(FRAME_SIZE)
+        .flat_map(|frame| {
+            let mut pcm: Vec<i16> = frame.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+            pcm.resize(FRAME_SIZE, 0);
+            match encoder.encode(&pcm) {
+                Some(packet) => decoder.decode(&packet),
+                None => decoder.conceal(),
+            }
+        })
+        .map(|s| f32::from(s) / 32768.0)
+        .collect()
+}
+
+fn living_room() -> Vec<f32> {
+    let mut room = vec![0.0f32; ROOM_LENGTH];
+    let at = |ms: f64| (ms * SAMPLE_RATE as f64 / 1000.0) as usize;
+    room[at(9.0)] = 1.0;
+    for (ms, gain) in [(12.5, 0.55), (16.0, -0.4), (21.0, 0.35), (27.5, -0.3), (34.0, 0.25)] {
+        room[at(ms)] += gain;
+    }
+    let mut noise = Lcg(7);
+    let decay = 6.9 / (ROOM_TAIL_SECONDS * SAMPLE_RATE as f64);
+    for (n, tap) in room.iter_mut().enumerate().skip(at(20.0)) {
+        *tap += 0.12 * noise.next() * (-decay * n as f64).exp() as f32;
+    }
+    room
+}
+
+fn small_tv_speaker(movie: &[f32]) -> Vec<f32> {
+    let pole = (-2.0 * std::f32::consts::PI * 150.0 / SAMPLE_RATE as f32).exp();
+    let mut last_in = 0.0;
+    let mut last_out = 0.0;
+    movie
+        .iter()
+        .map(|&x| {
+            let y = pole * (last_out + x - last_in);
+            last_in = x;
+            last_out = y;
+            y
+        })
+        .collect()
+}
+
+fn convolve(signal: &[f32], response: &[f32]) -> Vec<f32> {
+    let size = (signal.len() + response.len()).next_power_of_two();
+    let mut planner = RealFftPlanner::<f32>::new();
+    let forward = planner.plan_fft_forward(size);
+    let inverse = planner.plan_fft_inverse(size);
+    let spectrum = |samples: &[f32]| {
+        let mut padded = samples.to_vec();
+        padded.resize(size, 0.0);
+        let mut out = forward.make_output_vec();
+        forward.process(&mut padded, &mut out).expect("the buffers fit the plan");
+        out
+    };
+    let a = spectrum(signal);
+    let b = spectrum(response);
+    let mut product: Vec<_> = a.iter().zip(&b).map(|(x, y)| x * y).collect();
+    let mut out = inverse.make_output_vec();
+    inverse.process(&mut product, &mut out).expect("the buffers fit the plan");
+    out.truncate(signal.len());
+    out.iter().map(|s| s / size as f32).collect()
+}
+
+fn rms_db(samples: &[f32]) -> f32 {
+    let power = samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32;
+    10.0 * power.max(1e-12).log10()
+}
+
+struct TvRoom {
+    heard: Vec<f32>,
+    copy: Vec<f32>,
+    offset: i64,
+    gain: f32,
+}
+
+impl TvRoom {
+    fn new(movie: &[f32], tv_ms: i64, tv_db: f32) -> Self {
+        let length = (RUN_SECONDS + 4) * SECOND;
+        let played = looped(movie, length);
+        let heard = convolve(&small_tv_speaker(&played), &living_room());
+        let gain = 10f32.powf((tv_db - rms_db(&heard)) / 20.0);
+        Self { heard, copy: copy_on_the_phone(&played), offset: STREAM_LEAD + STREAM_EARLY + COPY_AHEAD + tv_ms * MS, gain }
+    }
+
+    fn at_the_mic(&self, n: usize) -> f32 {
+        let place = (n as f64 - self.offset as f64) * (1.0 + TV_CLOCK_DRIFT);
+        if place < 0.0 {
+            return 0.0;
+        }
+        let k = place as usize;
+        let frac = (place - k as f64) as f32;
+        let at = |i: usize| self.heard.get(i).copied().unwrap_or(0.0);
+        self.gain * (at(k) + (at(k + 1) - at(k)) * frac)
+    }
+}
+
+struct PhoneCopy<'a> {
+    feed: ProgramFeed,
+    copy: &'a [f32],
+    sent: i64,
+}
+
+impl PhoneCopy<'_> {
+    fn travel(piece: i64) -> i64 {
+        (5 + (piece * 37) % 110) * MS
+    }
+
+    fn deliver(&mut self, now: i64) {
+        while (self.sent + 1) * PIECE as i64 + Self::travel(self.sent) <= now {
+            let at = self.sent * PIECE as i64;
+            let start = at as usize;
+            let piece: Vec<f32> = (start..start + PIECE).map(|i| self.copy.get(i).copied().unwrap_or(0.0)).collect();
+            self.feed.push(at, STREAM_LEAD, &piece);
+            self.sent += 1;
+        }
+    }
+}
+
+struct Heard {
+    mic_movie: Vec<f32>,
+    far_end: Vec<f32>,
+}
+
+fn sit_by_the_tv(tv: &TvRoom, echo_cancel: bool) -> Heard {
+    let mut phone = VoiceProcessor::new();
+    phone.set_echo_cancellation(echo_cancel);
+    let sink: FarEndSink = phone.far_end_sink();
+    let feed = phone.program_feed();
+    feed.set_room(true);
+    feed.guess_room(COPY_AHEAD);
+    let mut copy = PhoneCopy { feed, copy: &tv.copy, sent: 0 };
+    let mut floor = Lcg(99);
+    let silence = vec![0i16; FRAME_SIZE];
+    let mut heard = Heard { mic_movie: Vec::new(), far_end: Vec::new() };
+    for frame in 0..RUN_SECONDS * SECOND / FRAME_SIZE {
+        let start = frame * FRAME_SIZE;
+        copy.deliver(start as i64);
+        sink.push(&silence);
+        let movie: Vec<f32> = (start..start + FRAME_SIZE).map(|n| tv.at_the_mic(n)).collect();
+        let mic: Vec<f32> = movie.iter().map(|m| m + MIC_FLOOR * floor.next()).collect();
+        let sent = phone.process(&mic).expect("a frame is FRAME_SIZE samples");
+        heard.mic_movie.extend(movie);
+        heard.far_end.extend(if sent.should_transmit { sent.samples } else { vec![0.0; FRAME_SIZE] });
+    }
+    heard
+}
+
+fn after_the_tv_is_found(samples: &[f32]) -> &[f32] {
+    &samples[FOUND_BY_SECONDS * SECOND..]
+}
+
+fn movie_removed_db(heard: &Heard) -> f32 {
+    rms_db(after_the_tv_is_found(&heard.mic_movie)) - rms_db(after_the_tv_is_found(&heard.far_end))
+}
+
+fn engine_under_test() -> NoiseEngine {
+    if cfg!(feature = "neural-noise") {
+        NoiseEngine::Neural
+    } else {
+        NoiseEngine::Classic
+    }
+}
+
+#[test]
+fn the_phone_takes_the_movie_from_a_tv_across_the_room_out_of_its_mic() {
+    let movie = movie();
+    assert_eq!(VoiceProcessor::new().noise_engine(), engine_under_test());
+    for tv_ms in [120, 500, 1300] {
+        let tv = TvRoom::new(&movie, tv_ms, -30.0);
+        let removed = movie_removed_db(&sit_by_the_tv(&tv, true));
+        assert!(removed > 25.0, "only {removed:.1} dB of the movie left the mic with the TV {tv_ms} ms late");
+    }
+}
+
+#[test]
+fn without_echo_cancel_the_far_end_hears_the_movie_from_the_tv() {
+    let tv = TvRoom::new(&movie(), 500, -30.0);
+    let removed = movie_removed_db(&sit_by_the_tv(&tv, false));
+    assert!(removed < 15.0, "the noise filter alone removed {removed:.1} dB, so this room would not test the echo canceller");
+}

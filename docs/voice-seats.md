@@ -242,13 +242,24 @@ voice. The desktop and phone apps take that sound out of the mic:
   about a second ahead of the room (`watch-echo.js`). Its sound goes to the
   echo remover with `x-commy-room: 1`, never to the speakers, and the copy
   never sends a Watch together input.
-- The TV's own delay (its sound, the room and the gap between two players)
-  is not known, so the echo remover finds it: `room_delay::DelayFinder`
-  compares how the movie's loudness changes with how the mic's loudness
-  changes, over the last six seconds, for delays from half a second early to
-  three seconds late. Once the same delay is found twice in a row, the copy
-  is held back so it reaches the echo remover 40 ms before the TV's sound
-  reaches the mic.
+- The page says how far ahead its copy runs (`x-commy-room` carries the
+  milliseconds, today 1000), and the echo remover holds the copy back by that
+  much at once, so a TV with little delay of its own is already close.
+- The rest of the TV's delay (its sound, the room and the gap between two
+  players) is not known, so the echo remover finds it:
+  `room_delay::DelayFinder` compares how the movie's loudness changes with how
+  the mic's loudness changes, over the last six seconds, for delays from half
+  a second early to three seconds late. It looks at changes from one 10 ms
+  frame to the next and, when those don't stand out, at changes over 100 ms of
+  50 ms averages, which survive a room's echo and a small TV speaker. Once the
+  same delay is found twice in a row, the copy is held back so it reaches the
+  echo remover 40 ms before the TV's sound reaches the mic. A later finding
+  within 80 ms of the current place leaves the copy where it is, because every
+  move makes the echo remover learn the room again.
+- `crates/commy-audio/tests/tv_echo.rs` plays a real movie clip through a
+  small TV speaker, a living room and a TV 120 ms to 1.3 s late into the
+  phone's whole voice chain, and needs more than 25 dB of the movie gone from
+  12 seconds in.
 - Only Plex gets a copy. YouTube and shared files keep playing on the device
   in voice, and link videos often refuse to share their sound. The browser
   app has no echo remover of its own, so it gets no copy.

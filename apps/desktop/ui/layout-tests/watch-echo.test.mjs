@@ -106,7 +106,7 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     const leads = await sampleLeads(page);
     assert.ok(Math.abs(median(leads) - AHEAD_SECS) < AHEAD_TOLERANCE_SECS, `the copy stays about a second ahead: ${leads.map(lead => lead.toFixed(2)).join(", ")} s`);
     assert.deepEqual(now.inputs, ["playback"], "only the press of Play went to everyone; the copy sends nothing");
-    assert.deepEqual(now.rooms, ["1"], "every piece says the speaker is in the room, not on this device");
+    assert.deepEqual(now.rooms, ["1000"], "every piece says the speaker is in the room, a second behind this copy");
     assert.match(now.report, /^tv echo tries \d+ sent \d+ with sound \d+ from player/m);
 
     await page.locator("#watch-away-here").click();

@@ -199,7 +199,7 @@ function sendWatchEcho({ at, samples: tapped }, rate) {
   watchEcho.sent += 1;
   if (watchSoundIsLoud(samples)) watchEcho.loud += 1;
   invokeWithBytes("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
-    headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(piece.leadMs), "x-commy-room": "1" },
+    headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(piece.leadMs), "x-commy-room": String(WATCH_ECHO_AHEAD_SECS * 1000) },
   }).then(arrived => {
     watchEcho.arrived = arrived;
   }).catch(() => {});
