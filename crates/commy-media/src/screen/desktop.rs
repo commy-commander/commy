@@ -18,6 +18,8 @@ enum Source {
     Window(xcap::Window),
     #[cfg(windows)]
     Graphics(crate::wgc::Capture),
+    #[cfg(target_os = "macos")]
+    Kit(crate::sck::Capture),
 }
 
 impl Capturer {
@@ -76,6 +78,25 @@ fn graphics_target(source: Option<(SourceKind, u32)>) -> Result<crate::wgc::Targ
     }
 }
 
+#[cfg(target_os = "macos")]
+fn kit_target(source: Option<(SourceKind, u32)>) -> Result<crate::sck::Target> {
+    use crate::sck::Target;
+    match source {
+        Some((SourceKind::Window, id)) => Ok(Target::Window(id)),
+        Some((SourceKind::Monitor, id)) => Ok(Target::Display(id)),
+        None => {
+            let monitors = xcap::Monitor::all().context("cannot enumerate monitors")?;
+            monitors
+                .iter()
+                .find(|m| m.is_primary().unwrap_or(false))
+                .or_else(|| monitors.first())
+                .and_then(|m| m.id().ok())
+                .map(Target::Display)
+                .context("no monitor found")
+        }
+    }
+}
+
 fn find_window(id: u32) -> Result<xcap::Window> {
     xcap::Window::all()
         .context("cannot enumerate windows")?
@@ -90,6 +111,11 @@ impl Source {
         match graphics_target(source).and_then(crate::wgc::Capture::start) {
             Ok(capture) => return Ok(Self::Graphics(capture)),
             Err(e) => tracing::warn!("graphics capture unavailable, using GDI: {e:#}"),
+        }
+        #[cfg(target_os = "macos")]
+        match kit_target(source).and_then(crate::sck::Capture::start) {
+            Ok(capture) => return Ok(Self::Kit(capture)),
+            Err(e) => tracing::warn!("ScreenCaptureKit unavailable, using window snapshots: {e:#}"),
         }
         Self::open_xcap(source)
     }
@@ -120,6 +146,8 @@ impl Source {
             Self::Window(w) => w.capture_image().context("window capture failed"),
             #[cfg(windows)]
             Self::Graphics(c) => c.grab(),
+            #[cfg(target_os = "macos")]
+            Self::Kit(c) => c.grab(),
         }
     }
 }
