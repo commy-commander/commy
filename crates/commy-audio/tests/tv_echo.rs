@@ -4,6 +4,7 @@ use commy_audio::{NoiseEngine, VoiceProcessor, FRAME_SIZE, SAMPLE_RATE};
 use realfft::RealFftPlanner;
 
 const MOVIE: &[u8] = include_bytes!("../testdata/movie-48k-mono.opus");
+const SPEECH: &[u8] = include_bytes!("../../commy-dfn3/testdata/noisy-speech-48k-s16le.pcm");
 
 const MS: i64 = SAMPLE_RATE as i64 / 1000;
 const SECOND: usize = SAMPLE_RATE as usize;
@@ -17,6 +18,8 @@ const ROOM_LENGTH: usize = SECOND / 2;
 const MIC_FLOOR: f32 = 3e-4;
 const RUN_SECONDS: usize = 30;
 const FOUND_BY_SECONDS: usize = 12;
+const SPOKEN_AT: [usize; 3] = [14, 20, 25];
+const TV_UNDER_THE_VOICE_DB: f32 = 10.0;
 
 struct Lcg(u64);
 
@@ -194,28 +197,61 @@ struct Heard {
     far_end: Vec<f32>,
 }
 
-fn sit_by_the_tv(tv: &TvRoom, echo_cancel: bool) -> Heard {
+fn sit_by_the_tv(tv: Option<&TvRoom>, voice: &[f32], echo_cancel: bool) -> Heard {
     let mut phone = VoiceProcessor::new();
     phone.set_echo_cancellation(echo_cancel);
     let sink: FarEndSink = phone.far_end_sink();
     let feed = phone.program_feed();
     feed.set_room(true);
     feed.guess_room(COPY_AHEAD);
-    let mut copy = PhoneCopy { feed, copy: &tv.copy, sent: 0 };
+    let mut copy = tv.map(|tv| PhoneCopy { feed, copy: &tv.copy, sent: 0 });
     let mut floor = Lcg(99);
     let silence = vec![0i16; FRAME_SIZE];
     let mut heard = Heard { mic_movie: Vec::new(), far_end: Vec::new() };
     for frame in 0..RUN_SECONDS * SECOND / FRAME_SIZE {
         let start = frame * FRAME_SIZE;
-        copy.deliver(start as i64);
+        if let Some(copy) = copy.as_mut() {
+            copy.deliver(start as i64);
+        }
         sink.push(&silence);
-        let movie: Vec<f32> = (start..start + FRAME_SIZE).map(|n| tv.at_the_mic(n)).collect();
-        let mic: Vec<f32> = movie.iter().map(|m| m + MIC_FLOOR * floor.next()).collect();
+        let movie: Vec<f32> = (start..start + FRAME_SIZE).map(|n| tv.map_or(0.0, |tv| tv.at_the_mic(n))).collect();
+        let mic: Vec<f32> = movie
+            .iter()
+            .enumerate()
+            .map(|(i, m)| m + voice.get(start + i).copied().unwrap_or(0.0) + MIC_FLOOR * floor.next())
+            .collect();
         let sent = phone.process(&mic).expect("a frame is FRAME_SIZE samples");
         heard.mic_movie.extend(movie);
         heard.far_end.extend(if sent.should_transmit { sent.samples } else { vec![0.0; FRAME_SIZE] });
     }
     heard
+}
+
+fn speech() -> Vec<f32> {
+    SPEECH.chunks_exact(2).map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0).collect()
+}
+
+fn spoken_db(speech: &[f32]) -> f32 {
+    let whole = rms_db(speech);
+    let spoken: Vec<f32> = speech.chunks(FRAME_SIZE).filter(|frame| rms_db(frame) > whole - 10.0).flatten().copied().collect();
+    rms_db(&spoken)
+}
+
+fn voice_at(level_db: f32) -> Vec<f32> {
+    let speech = speech();
+    let gain = 10f32.powf((level_db - spoken_db(&speech)) / 20.0);
+    let mut voice = vec![0.0f32; RUN_SECONDS * SECOND];
+    for second in SPOKEN_AT {
+        for (i, s) in speech.iter().enumerate() {
+            voice[second * SECOND + i] = gain * s;
+        }
+    }
+    voice
+}
+
+fn while_speaking(samples: &[f32]) -> Vec<f32> {
+    let spoken = SPEECH.len() / 2;
+    SPOKEN_AT.iter().flat_map(|&second| samples[second * SECOND..second * SECOND + spoken].iter().copied()).collect()
 }
 
 fn after_the_tv_is_found(samples: &[f32]) -> &[f32] {
@@ -240,7 +276,7 @@ fn the_phone_takes_the_movie_from_a_tv_across_the_room_out_of_its_mic() {
     assert_eq!(VoiceProcessor::new().noise_engine(), engine_under_test());
     for tv_ms in [120, 500, 1300] {
         let tv = TvRoom::new(&movie, tv_ms, -30.0);
-        let removed = movie_removed_db(&sit_by_the_tv(&tv, true));
+        let removed = movie_removed_db(&sit_by_the_tv(Some(&tv), &[], true));
         assert!(removed > 25.0, "only {removed:.1} dB of the movie left the mic with the TV {tv_ms} ms late");
     }
 }
@@ -248,6 +284,24 @@ fn the_phone_takes_the_movie_from_a_tv_across_the_room_out_of_its_mic() {
 #[test]
 fn without_echo_cancel_the_far_end_hears_the_movie_from_the_tv() {
     let tv = TvRoom::new(&movie(), 500, -30.0);
-    let removed = movie_removed_db(&sit_by_the_tv(&tv, false));
+    let removed = movie_removed_db(&sit_by_the_tv(Some(&tv), &[], false));
     assert!(removed < 15.0, "the noise filter alone removed {removed:.1} dB, so this room would not test the echo canceller");
+}
+
+const QUIETEST_VOICE_ALLOWED_DB: f32 = if cfg!(feature = "neural-noise") { 10.0 } else { 8.0 };
+
+#[test]
+fn a_voice_keeps_its_level_at_the_far_end_while_the_tv_plays() {
+    let movie = movie();
+    for (level_db, allowed_db) in [(-12.0, 4.0), (-40.0, 2.0), (-60.0, QUIETEST_VOICE_ALLOWED_DB)] {
+        let voice = voice_at(level_db);
+        let alone = rms_db(&while_speaking(&sit_by_the_tv(None, &voice, true).far_end));
+        let tv = TvRoom::new(&movie, 500, level_db - TV_UNDER_THE_VOICE_DB);
+        let with_tv = rms_db(&while_speaking(&sit_by_the_tv(Some(&tv), &voice, true).far_end));
+        assert!(alone > -60.0, "a {level_db} dBFS voice reached the far end at only {alone:.1} dB");
+        assert!(
+            (with_tv - alone).abs() <= allowed_db,
+            "a {level_db} dBFS voice reached the far end at {with_tv:.1} dB with the TV and {alone:.1} dB without it"
+        );
+    }
 }
