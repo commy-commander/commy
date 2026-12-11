@@ -1147,9 +1147,11 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const background = Object.values(mock.servers).map(s => s.invite_background).find(Boolean);
       const listed = (mock.directory || []).find(l => args.link.includes(`/i/${l.code}#`));
       const home = listed && Object.values(mock.servers).find(s => s.name === listed.name);
+      const face = home || Object.values(mock.servers).find(s => s.icon);
       return { server_id: home?.id || "", server_name: "Pixel Pioneers", host, trusted: host === "commy.chat", account_server_host: "commy.chat",
         expires_at: new Date(Date.now() + 6 * 86400e3).toISOString(), ticket: "mock",
         background: background ? mock.serverImages?.[background] || null : null,
+        picture: face?.icon ? mock.serverImages?.[face.icon] || null : null,
         community_host: /[?&]roomshost\b/.test(location.search) ? { origin: "https://rooms.example.org", host: "rooms.example.org", listed: null, ask: true } : null };
     }
     case "trust_sync_host": return null;
@@ -5513,19 +5515,28 @@ function loadServerImage(ref) {
   return cachedLoad(serverImages, ref, () => invoke("fetch_server_image", { image: ref }));
 }
 
-function paintServerIcon(node, server) {
-  node.replaceChildren(document.createTextNode(initials(shownServerName(server))));
+function showServerPicture(node, url) {
+  const img = el("img");
+  img.src = url;
+  img.alt = "";
+  img.draggable = false;
+  node.replaceChildren(img);
+  node.classList.add("has-image");
+}
+
+function showServerInitials(node, name) {
+  node.replaceChildren(document.createTextNode(initials(name)));
   node.classList.remove("has-image");
+}
+
+function paintServerIcon(node, server) {
+  const fromInvite = server.icon ? invitePictures.get(server.id) : null;
+  if (fromInvite) showServerPicture(node, fromInvite);
+  else showServerInitials(node, shownServerName(server));
   if (!server.icon) return;
   const ref = server.icon;
   loadServerImage(ref).then(url => {
-    if (!url || server.icon !== ref) return;
-    const img = el("img");
-    img.src = url;
-    img.alt = "";
-    img.draggable = false;
-    node.replaceChildren(img);
-    node.classList.add("has-image");
+    if (url && server.icon === ref) showServerPicture(node, url);
   });
 }
 

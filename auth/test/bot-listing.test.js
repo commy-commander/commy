@@ -61,7 +61,7 @@ async function botServer(probes = botProbes()) {
   const sent = [];
   const send = async (mail) => sent.push(mail);
   const options = buildAuthOptions(config, { pool: null, send, botProbes: probes });
-  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], listedBot: [] };
+  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [], doorbellRing: [], listedBot: [] };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   const auth = betterAuth(options);

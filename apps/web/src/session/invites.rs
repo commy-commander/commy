@@ -145,6 +145,7 @@ impl Session {
         let asks_to_join = self.client.borrow().servers.lock().unwrap().get(&server).is_some_and(|state| state.server.join_approval);
         let community = community.filter(|_| !asks_to_join);
         let background = self.invite_background_bytes(server).await;
+        let picture = self.invite_picture_bytes(server).await;
         let chosen = self.client.borrow().servers.lock().unwrap().get(&server).and_then(|state| state.server.sync_host.clone());
         let sync_host = commy_view::away::invite_host(chosen.as_deref(), self.place_of(server).as_deref());
         let raw = self.reachable(ticket.clone()).await.encode();
@@ -158,6 +159,7 @@ impl Session {
             community: community.as_ref().map(|(id, secret)| (*id, secret)),
             sync_host: sync_host.as_deref(),
             background: background.as_deref(),
+            picture: picture.as_deref(),
             revoke_key: &revoke_key,
             max_uses: limits.max_uses,
             password: limits.password.as_deref(),
@@ -228,6 +230,12 @@ impl Session {
         self.picture(&image.blob, Some(&image.provider), invite::MAX_INVITE_BACKGROUND_BYTES, commy_view::pictures::is_jpeg_or_png).await.ok()
     }
 
+    async fn invite_picture_bytes(&self, server: ServerId) -> Option<Vec<u8>> {
+        let icon = self.client.borrow().servers.lock().unwrap().get(&server)?.server.icon.clone()?;
+        let icon = ImageRef::parse(&icon)?;
+        self.picture(&icon.blob, Some(&icon.provider), invite::MAX_INVITE_PICTURE_BYTES, commy_view::pictures::is_server_picture).await.ok()
+    }
+
     async fn preview_keyed(&self, link: &InviteLink, secrets: InviteSecrets, password: Option<&str>) -> Result<invite::ResolvedInvite, String> {
         let password = invite::password_choice(password)?;
         let preview: OpenResponse = self.read_reply(link, &link.checked_open_endpoint(&secrets, password.as_deref())).await?;
@@ -242,7 +250,10 @@ impl Session {
             true => self.keyed_background(link, &secrets).await,
             false => None,
         };
-        let resolved = invite::previewed(link, &card, &preview, &self.origin, background, Utc::now())?;
+        let mut resolved = invite::previewed(link, &card, &preview, &self.origin, background, Utc::now())?;
+        resolved.picture = invite::open_picture(&secrets, &preview)
+            .filter(|bytes| commy_view::pictures::is_server_picture(bytes))
+            .map(|bytes| files::data_url(commy_view::pictures::picture_mime(&bytes), &bytes));
         self.invite_pending.borrow_mut().insert(resolved.link.clone(), (link.clone(), secrets, password));
         Ok(resolved)
     }

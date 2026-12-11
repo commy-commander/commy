@@ -29,7 +29,7 @@ function start(env) {
     linkedDevice: [],
     deviceRequest: [],
     invite: [],
-    inviteBackground: [], inviteClaim: [],
+    inviteBackground: [], invitePicture: [], inviteClaim: [],
     directoryListing: [],
     vaultItem: [], vaultEarlier: [],
     doorbellRing: [],

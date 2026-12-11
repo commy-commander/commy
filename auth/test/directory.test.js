@@ -33,7 +33,7 @@ const ENV = { BETTER_AUTH_SECRET: "test-secret-".repeat(4), DATABASE_URL: "postg
 function emptyDb() {
   return {
     user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [],
-    invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], directoryListing: [],
+    invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [], doorbellRing: [], directoryListing: [],
   };
 }
 

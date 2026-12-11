@@ -30,7 +30,7 @@ beforeEach(() => {
     deviceCode: [],
     linkedDevice: [],
     deviceRequest: [],
-    invite: [], inviteBackground: [], inviteClaim: [],
+    invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [],
     doorbellRing: [],
   }), options.secret);
   options.rateLimit = { enabled: false };

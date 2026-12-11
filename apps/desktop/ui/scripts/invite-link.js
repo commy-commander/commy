@@ -1,6 +1,7 @@
 let inviteLinkBusy = false;
 let pendingInvite = null;
 let invitePasswordLink = null;
+const invitePictures = new Map();
 const INVITE_NEEDS_PASSWORD = "This invite needs a password";
 const WRONG_INVITE_PASSWORD = /^(?:That password is not right|Too many wrong passwords)/;
 
@@ -12,7 +13,7 @@ async function openInviteLink(link, password = null, fail = toast) {
     if (await openJoinedInvite(invite)) return;
     pendingInvite = invite;
     $("invite-link-name").textContent = serverShownName(invite.server_name);
-    $("invite-link-icon").textContent = initials(serverShownName(invite.server_name));
+    paintInvitePicture($("invite-link-icon"), invite);
     const hero = $("invite-link-hero");
     hero.style.backgroundImage = invite.background ? `url("${invite.background}")` : "";
     $("modal-invite-link").classList.toggle("has-hero", Boolean(invite.background));
@@ -38,6 +39,15 @@ async function openInviteLink(link, password = null, fail = toast) {
   } finally {
     inviteLinkBusy = false;
   }
+}
+
+function paintInvitePicture(node, invite) {
+  if (invite.picture) showServerPicture(node, invite.picture);
+  else showServerInitials(node, serverShownName(invite.server_name));
+}
+
+function rememberInvitePicture(invite, summary) {
+  if (invite.picture && summary && summary.id) invitePictures.set(summary.id, invite.picture);
 }
 
 function askInvitePassword(link, problem) {
@@ -88,6 +98,7 @@ async function joinPendingInvite(again) {
   try {
     await trustInviteHost(invite);
     const summary = await invoke("join_server", { ticket: invite.ticket, link: invite.link });
+    rememberInvitePicture(invite, summary);
     pendingInvite = null;
     hideModals();
     await enterJoinedServer(summary);

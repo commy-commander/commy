@@ -19,7 +19,7 @@ use crate::state::App;
 
 pub use commy_net::invite::{
     looks_like_link, normalize_origin, parse, CreatedInvite, Expiry, InviteLink, InviteView, ResolvedInvite,
-    MAX_INVITE_BACKGROUND_BYTES, MAX_LINK_LEN,
+    MAX_INVITE_BACKGROUND_BYTES, MAX_INVITE_PICTURE_BYTES, MAX_LINK_LEN,
 };
 
 pub const DEFAULT_ACCOUNT_SERVER: &str = match option_env!("COMMY_DEFAULT_ACCOUNT_SERVER") {
@@ -162,6 +162,7 @@ async fn resolve_keyed(app: &App, parsed: InviteLink, secrets: InviteSecrets, pa
     };
     let mut resolved = commy_net::invite::previewed(&parsed, &card, &preview, &crate::account::effective_server(), background, Utc::now())?;
     resolved.trusted |= from_official_server(&parsed.origin);
+    resolved.picture = shown_picture(&secrets, &preview);
     hold_pending(PendingClaim { link: resolved.link.clone(), parsed, secrets, password, at: std::time::Instant::now() });
     Ok(resolved)
 }
@@ -268,6 +269,11 @@ async fn fetch_keyed_background(app: &App, link: &InviteLink, secrets: &InviteSe
     Some(crate::picture_data_url(&bytes))
 }
 
+fn shown_picture(secrets: &InviteSecrets, reply: &OpenResponse) -> Option<String> {
+    let bytes = commy_net::invite::open_picture(secrets, reply).filter(|b| commy_view::pictures::is_server_picture(b))?;
+    Some(crate::picture_data_url(&bytes))
+}
+
 #[tauri::command]
 pub async fn create_invite_link(
     app: tauri::State<'_, App>,
@@ -313,6 +319,18 @@ async fn background_bytes(app: &App, server: commy_core::ServerId) -> Option<Vec
     }
 }
 
+async fn picture_bytes(app: &App, server: commy_core::ServerId) -> Option<Vec<u8>> {
+    let icon = app.servers.lock_or_recover().get(&server)?.server.icon.clone()?;
+    match crate::server_image_bytes(app, &icon).await {
+        Ok(bytes) if bytes.len() <= MAX_INVITE_PICTURE_BYTES => Some(bytes),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::debug!("invite made without the server picture: {e}");
+            None
+        }
+    }
+}
+
 pub(crate) async fn create(
     app: &App,
     handle: &AppHandle,
@@ -333,8 +351,15 @@ pub(crate) async fn create(
     let origin = crate::account::effective_server();
     let chosen = app.servers.lock_or_recover().get(&id).and_then(|s| s.server.sync_host.clone());
     let sync_host = commy_view::away::invite_host(chosen.as_deref(), crate::community_sync::place_of(id).as_deref());
-    let background_ref = app.servers.lock_or_recover().get(&id).and_then(|s| s.invite_background().map(str::to_string));
-    let cache_key = format!("{origin} {} {} {} {}", expiry.as_str(), sync_host.as_deref().unwrap_or_default(), background_ref.unwrap_or_default(), ticket.encode());
+    let (background_ref, icon_ref) = app.servers.lock_or_recover().get(&id).map(|s| (s.invite_background().map(str::to_string), s.server.icon.clone())).unwrap_or_default();
+    let cache_key = format!(
+        "{origin} {} {} {} {} {}",
+        expiry.as_str(),
+        sync_host.as_deref().unwrap_or_default(),
+        background_ref.unwrap_or_default(),
+        icon_ref.unwrap_or_default(),
+        ticket.encode()
+    );
     let reusable = name.is_none() && limits.none();
     let cached = if reusable { CREATED.lock_or_recover().get(&cache_key).cloned() } else { None };
     let cached = cached.filter(|(created, _)| {
@@ -360,6 +385,7 @@ pub(crate) async fn create(
             .map_err(|_| "Could not make an invite link. Try again.".to_string())?
     };
     let background = background_bytes(app, id).await;
+    let picture = picture_bytes(app, id).await;
     if crate::community_sync::invite_key(app, id).is_none() {
         crate::channel_lock::tend_scope(app, handle, id, commy_core::channel_key::KeyScope::Community).await;
     }
@@ -379,6 +405,7 @@ pub(crate) async fn create(
         community: community.as_ref().map(|(id, secret)| (*id, secret)),
         sync_host: sync_host.as_deref(),
         background: background.as_deref(),
+        picture: picture.as_deref(),
         revoke_key: &revoke_key,
         max_uses: limits.max_uses,
         password: limits.password.as_deref(),

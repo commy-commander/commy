@@ -19,6 +19,7 @@ const RESERVED_NAMES: &[&str] = &[
     "account", "download", "docs", "privacy", "invite", "invites",
 ];
 pub const MAX_INVITE_BACKGROUND_BYTES: usize = 400 * 1024;
+pub const MAX_INVITE_PICTURE_BYTES: usize = 256 * 1024;
 pub const MAX_LINK_LEN: usize = 2048;
 pub const CREATE_PATH: &str = "/api/auth/commy/invites/create";
 pub const RESOLVE_PATH: &str = "/api/auth/commy/invites/resolve";
@@ -286,6 +287,7 @@ pub struct ResolvedInvite {
     pub trusted: bool,
     pub account_server_host: String,
     pub background: Option<String>,
+    pub picture: Option<String>,
     #[serde(skip)]
     pub sync_host: Option<String>,
 }
@@ -324,6 +326,8 @@ pub struct OpenResponse {
     pub needs_password: bool,
     #[serde(default)]
     pub uses_left: Option<u32>,
+    #[serde(default)]
+    pub picture: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -620,6 +624,7 @@ pub struct CreateRequest<'a> {
     pub community: Option<(KeyId, &'a ChannelSecret)>,
     pub sync_host: Option<&'a str>,
     pub background: Option<&'a [u8]>,
+    pub picture: Option<&'a [u8]>,
     pub revoke_key: &'a str,
     pub max_uses: Option<u32>,
     pub password: Option<&'a str>,
@@ -704,6 +709,9 @@ pub fn create_body(invite: &NewInvite, request: &CreateRequest, now: DateTime<Ut
     if let Some(background) = request.background {
         body["background"] = serde_json::json!(seal.seal(Purpose::InviteBackground, background));
     }
+    if let Some(picture) = request.picture.filter(|p| p.len() <= MAX_INVITE_PICTURE_BYTES) {
+        body["picture"] = serde_json::json!(seal.seal(Purpose::InvitePicture, picture));
+    }
     let sealed_at = match sealed_expiry {
         SealedExpiry::At(t) => Some(t),
         SealedExpiry::Never => None,
@@ -785,6 +793,7 @@ pub fn previewed(link: &InviteLink, card: &Card, reply: &OpenResponse, account_o
         trusted: link.origin == account_origin,
         account_server_host: host_of(account_origin),
         background,
+        picture: None,
         sync_host: card.sync_host.clone(),
     })
 }
@@ -800,6 +809,7 @@ pub fn resolved(link: &InviteLink, opened: &Opened, account_origin: &str, backgr
         trusted: link.origin == account_origin,
         account_server_host: host_of(account_origin),
         background,
+        picture: None,
         sync_host: opened.sync_host.clone(),
     }
 }
@@ -811,6 +821,11 @@ pub fn open_background(sealed: &str, key: &str) -> Option<Vec<u8>> {
 pub fn open_background_with(sealed: &str, key: &SealKey) -> Option<Vec<u8>> {
     let bytes = key.open(Purpose::InviteBackground, sealed).ok()?;
     (bytes.len() <= MAX_INVITE_BACKGROUND_BYTES).then_some(bytes)
+}
+
+pub fn open_picture(secrets: &InviteSecrets, reply: &OpenResponse) -> Option<Vec<u8>> {
+    let bytes = secrets.seal.open(Purpose::InvitePicture, reply.picture.as_deref()?.trim()).ok()?;
+    (bytes.len() <= MAX_INVITE_PICTURE_BYTES).then_some(bytes)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -872,7 +887,7 @@ mod tests {
     use super::*;
 
     fn request<'a>(raw: &'a str, revoke_key: &'a str, custom: Option<&'a str>) -> CreateRequest<'a> {
-        CreateRequest { raw_ticket: raw, server_name: "Pixel Pioneers", expiry: Expiry::Day, custom, community: None, sync_host: None, background: None, revoke_key, max_uses: None, password: None }
+        CreateRequest { raw_ticket: raw, server_name: "Pixel Pioneers", expiry: Expiry::Day, custom, community: None, sync_host: None, background: None, picture: None, revoke_key, max_uses: None, password: None }
     }
 
     fn reply_for(invite: &NewInvite) -> CreateResponse {
@@ -905,7 +920,7 @@ mod tests {
         let secrets = link.secrets().expect("a typed key");
         assert_eq!(secrets.proof, invite.secrets.proof);
 
-        let preview = OpenResponse { card: body["card"].as_str().unwrap().into(), expires_at: None, has_background: false, needs_password: false, uses_left: None };
+        let preview = OpenResponse { card: body["card"].as_str().unwrap().into(), expires_at: None, has_background: false, needs_password: false, uses_left: None, picture: None };
         let card = open_preview(&secrets, &preview, now).unwrap();
         assert_eq!(card.name, "Pixel Pioneers");
         assert_eq!(card.server, Some(server), "the join card can tell a member they are already in");
@@ -981,6 +996,36 @@ mod tests {
 
         let tracked = TrackedInvite { origin: "https://commy.chat".into(), code: "pixel-pioneers".into(), creator: UserId::new(), created_at: 1, expires_at: None, revoke_key };
         assert_eq!(name_only_link(&tracked).url(), made.invite.url);
+    }
+
+    #[test]
+    fn the_server_picture_rides_sealed_so_the_join_card_can_show_it() {
+        let raw = crate::ServerTicket::new(commy_core::ServerId::new(), "Pixel Pioneers", [3; 32], Vec::new()).encode();
+        let revoke_key = new_revoke_key();
+        let invite = new_invite(None, &revoke_key, None);
+        let picture = [0x89u8, b'P', b'N', b'G', 1, 2, 3];
+        let with_picture = CreateRequest { picture: Some(&picture), ..request(&raw, &revoke_key, None) };
+        let (body, _) = create_body(&invite, &with_picture, Utc::now());
+        let sealed = body["picture"].as_str().unwrap();
+        assert!(sealed.starts_with("sealed1."));
+        assert!(open_background_with(sealed, &invite.secrets.seal).is_none(), "a picture cannot stand in for a background");
+
+        let reply = |picture: Option<&str>| OpenResponse {
+            card: body["card"].as_str().unwrap().into(),
+            expires_at: None,
+            has_background: false,
+            needs_password: false,
+            uses_left: None,
+            picture: picture.map(str::to_string),
+        };
+        assert_eq!(open_picture(&invite.secrets, &reply(Some(sealed))).as_deref(), Some(&picture[..]));
+        assert_eq!(open_picture(&invite.secrets, &reply(None)), None, "older account servers send no picture");
+        let stranger = new_invite(None, &new_revoke_key(), None);
+        assert_eq!(open_picture(&stranger.secrets, &reply(Some(sealed))), None);
+
+        let huge = vec![0u8; MAX_INVITE_PICTURE_BYTES + 1];
+        let (body, _) = create_body(&invite, &CreateRequest { picture: Some(&huge), ..request(&raw, &revoke_key, None) }, Utc::now());
+        assert!(body.get("picture").is_none(), "an oversized picture is left out and the card shows initials");
     }
 
     #[test]

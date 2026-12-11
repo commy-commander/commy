@@ -24,7 +24,7 @@ before(() => {
     BETTER_AUTH_URL: ORIGIN,
   });
   const options = buildAuthOptions(config, { pool: null, send: async () => {} });
-  db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], twoFactor: [], passkey: [] };
+  db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [], doorbellRing: [], twoFactor: [], passkey: [] };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   auth = betterAuth(options);
