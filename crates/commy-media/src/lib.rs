@@ -12,6 +12,9 @@ pub mod jitter;
 #[cfg(windows)]
 mod loopback;
 pub mod mixer;
+#[cfg(any(windows, test))]
+mod newest;
+mod resample;
 pub mod screen;
 pub mod sound_route;
 pub mod video_encode;

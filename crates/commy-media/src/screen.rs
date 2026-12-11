@@ -31,7 +31,7 @@ pub fn downscale(mut image: RgbaImage, max_width: u32) -> RgbaImage {
     }
     if image.width() > max_width {
         let height = ((image.height() as u64 * max_width as u64) / image.width() as u64).max(1) as u32;
-        image = image::imageops::resize(&image, max_width, height, image::imageops::FilterType::Triangle);
+        image = crate::resample::area_resize(&image, max_width, height);
     }
     image
 }
