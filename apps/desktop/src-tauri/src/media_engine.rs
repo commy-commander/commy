@@ -566,6 +566,27 @@ impl ShareShape {
     }
 }
 
+struct CapturePace {
+    interval: std::time::Duration,
+    next: std::time::Instant,
+}
+
+impl CapturePace {
+    fn new(interval: std::time::Duration, now: std::time::Instant) -> Self {
+        Self { interval, next: now + interval }
+    }
+
+    fn wait_after(&mut self, now: std::time::Instant) -> Option<std::time::Duration> {
+        if now > self.next + self.interval {
+            self.next = now + self.interval;
+            return None;
+        }
+        let wait = self.next.checked_duration_since(now);
+        self.next += self.interval;
+        wait
+    }
+}
+
 struct JpegGate {
     every: std::time::Duration,
     slack: std::time::Duration,
@@ -652,7 +673,7 @@ impl ScreenShareSession {
             let stop = stop.clone();
             let compressed = compressed.clone();
             std::thread::spawn(move || {
-                let interval = shape.capture_interval();
+                let mut pace = CapturePace::new(shape.capture_interval(), std::time::Instant::now());
                 let mut jpeg_gate = JpegGate::new(&shape);
                 let mut capturer: Option<FrameSource> = None;
                 let mut seq: u64 = 0;
@@ -688,7 +709,7 @@ impl ScreenShareSession {
                             std::thread::sleep(std::time::Duration::from_millis(500));
                         }
                     }
-                    if let Some(rest) = interval.checked_sub(started.elapsed()) {
+                    if let Some(rest) = pace.wait_after(std::time::Instant::now()) {
                         std::thread::sleep(rest);
                     }
                 }
@@ -1567,6 +1588,33 @@ mod share_tests {
         assert!(after.keyframes.is_empty() && after.jpeg > 0, "{after:?}");
         assert_eq!(session.viewer_count(), 2);
         drop(session);
+    }
+
+    #[test]
+    fn capture_keeps_its_rate_when_each_sleep_runs_long() {
+        let interval = std::time::Duration::from_micros(16_667);
+        let start = std::time::Instant::now();
+        let mut pace = CapturePace::new(interval, start);
+        let mut now = start;
+        let oversleep = std::time::Duration::from_micros(1_200);
+        let mut frames = 0u32;
+        while now < start + std::time::Duration::from_secs(10) {
+            now += std::time::Duration::from_millis(4);
+            if let Some(wait) = pace.wait_after(now) {
+                now += wait + oversleep;
+            }
+            frames += 1;
+        }
+        assert!((598..=602).contains(&frames), "{frames} frames in 10 s at 60 fps");
+    }
+
+    #[test]
+    fn capture_that_falls_far_behind_starts_a_fresh_schedule_instead_of_bursting() {
+        let interval = std::time::Duration::from_millis(10);
+        let start = std::time::Instant::now();
+        let mut pace = CapturePace::new(interval, start);
+        assert_eq!(pace.wait_after(start + std::time::Duration::from_millis(500)), None);
+        assert_eq!(pace.wait_after(start + std::time::Duration::from_millis(501)), Some(std::time::Duration::from_millis(9)));
     }
 
     #[test]
