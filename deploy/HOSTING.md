@@ -198,7 +198,7 @@ docker compose stop sync
 docker compose exec -T postgres dropdb -U commy commy_sync
 docker compose exec -T postgres createdb -U commy commy_sync
 docker compose exec -T postgres psql -q -U commy commy_sync < sync-backup.sql
-docker compose run --rm db-roles
+docker compose run --rm --no-deps db-roles
 docker compose start sync
 ```
 

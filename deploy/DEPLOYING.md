@@ -619,9 +619,15 @@ for login in AUTH_DB_PASSWORD AUTH_DB_OWNER_PASSWORD SYNC_DB_PASSWORD SYNC_DB_OW
   grep -q "^$login=" .env || echo "$login=$(openssl rand -hex 24)" >> .env
 done
 git pull
-docker compose run --rm db-roles
+docker compose run --rm --no-deps db-roles
 docker compose up -d --no-deps auth sync
 ```
+
+`--no-deps` keeps the running Postgres as it is; without it compose may
+recreate Postgres for a few seconds when the pull changed its settings. Check
+afterwards that both services sign in with their new logins, for example
+`docker compose exec -T sync printenv DATABASE_URL | cut -d: -f2`, which should
+show `//commy_sync_app`.
 
 Add the passwords before pulling: the deploy agent reads this checkout, and
 compose refuses to run while one is missing. To go back, restore the `.env`
