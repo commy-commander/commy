@@ -175,3 +175,7 @@ test("every night and every rc tag puts a development build on the test iPhone a
   assert.ok(workflow.includes("IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}"), "the phones job installs the development IPA");
   assert.ok(workflow.includes("if: env.ANDROID_MODE == 'play' && needs.changes.outputs.play_testing != 'none'"), "a tag or nightly build never goes to Play");
 });
+
+test("a newer push to main replaces the phone builds of an older one still in the queue", () => {
+  assert.match(workflow, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\) \}\}\n/);
+});
