@@ -4,6 +4,8 @@ use rayon::prelude::*;
 
 #[cfg(windows)]
 mod media_foundation;
+#[cfg(target_os = "macos")]
+mod video_toolbox;
 
 const H264_IDR: u8 = 5;
 const H264_SPS: u8 = 7;
@@ -52,7 +54,11 @@ pub fn open_h264(settings: EncoderSettings) -> Result<Box<dyn VideoEncoder>> {
     {
         media_foundation::open(settings)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        video_toolbox::open(settings)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = settings;
         anyhow::bail!("no hardware H.264 encoder on this platform yet")
@@ -144,6 +150,20 @@ pub fn h264_units(data: &[u8]) -> Vec<&[u8]> {
 
 fn unit_type(unit: &[u8]) -> Option<u8> {
     unit.first().map(|header| header & 0x1f)
+}
+
+pub fn annex_b_from_length_prefixed(data: &[u8], length_size: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + 16);
+    let mut at = 0;
+    while at + length_size <= data.len() {
+        let length = data[at..at + length_size].iter().fold(0usize, |len, byte| (len << 8) | *byte as usize);
+        at += length_size;
+        let Some(unit) = data.get(at..at + length) else { break };
+        out.extend_from_slice(&START_CODE);
+        out.extend_from_slice(unit);
+        at += length;
+    }
+    out
 }
 
 pub fn is_h264_keyframe(data: &[u8]) -> bool {
@@ -268,7 +288,7 @@ mod tests {
         println!("4K RGBA to NV12: {:?} per frame", started.elapsed() / 20);
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     #[ignore]
     fn hardware_h264_keeps_up_with_4k_at_60_fps() {
@@ -294,6 +314,19 @@ mod tests {
         assert!(first.keyframe, "the stream starts on a keyframe");
         assert!(h264_units(&first.data).iter().any(|unit| unit_type(unit) == Some(H264_SPS)), "the first keyframe carries its SPS");
         assert!(pictures.iter().skip(1).any(|p| p.keyframe), "asking for a keyframe gets one");
+    }
+
+    #[test]
+    fn length_prefixed_units_become_start_code_units() {
+        let data = [0, 0, 0, 2, 0x65, 0x88, 0, 0, 0, 1, 0x41];
+        assert_eq!(annex_b_from_length_prefixed(&data, 4), [0, 0, 0, 1, 0x65, 0x88, 0, 0, 0, 1, 0x41]);
+        assert!(is_h264_keyframe(&annex_b_from_length_prefixed(&data, 4)));
+    }
+
+    #[test]
+    fn a_truncated_unit_is_dropped() {
+        let data = [0, 0, 0, 1, 0x41, 0, 0, 0, 9, 0x65];
+        assert_eq!(annex_b_from_length_prefixed(&data, 4), [0, 0, 0, 1, 0x41]);
     }
 
     #[test]
