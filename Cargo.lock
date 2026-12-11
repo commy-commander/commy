@@ -5404,7 +5404,7 @@ dependencies = [
 [[package]]
 name = "netwatch"
 version = "0.20.2"
-source = "git+https://git.commy.chat/commy/netwatch.git?rev=2fcb2c7b2684dbb93626b65b4ec2954f90276a84#2fcb2c7b2684dbb93626b65b4ec2954f90276a84"
+source = "git+https://git.commy.chat/commy/netwatch.git?rev=530d8abcf60301d3664f896077efd5c8d49975d8#530d8abcf60301d3664f896077efd5c8d49975d8"
 dependencies = [
  "atomic-waker",
  "bytes",
