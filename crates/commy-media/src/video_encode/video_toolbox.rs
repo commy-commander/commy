@@ -17,22 +17,24 @@ use objc2_video_toolbox::{
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
     kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction,
     kVTCompressionPropertyKey_YCbCrMatrix, kVTEncodeFrameOptionKey_ForceKeyFrame, kVTProfileLevel_H264_High_AutoLevel,
-    kVTVideoEncoderSpecification_EnableLowLatencyRateControl,
     kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder, VTCompressionSession, VTEncodeInfoFlags,
     VTSessionSetProperty,
 };
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use super::{annex_b_from_length_prefixed, EncodedPicture, EncoderSettings, Nv12, VideoEncoder};
 
 const NAL_LENGTH_SIZE: usize = 4;
+const MAX_IN_FLIGHT: i64 = 2;
 
 #[derive(Default)]
 struct Output {
     pictures: Mutex<Vec<EncodedPicture>>,
     failure: Mutex<Option<i32>>,
+    finished: AtomicI64,
 }
 
 impl Output {
@@ -57,23 +59,32 @@ pub struct VideoToolboxEncoder {
 unsafe impl Send for VideoToolboxEncoder {}
 
 pub fn open(settings: EncoderSettings) -> Result<Box<dyn VideoEncoder>> {
-    let encoder = VideoToolboxEncoder::open(settings, true)
-        .or_else(|low_latency_error| {
-            tracing::info!("low-latency VideoToolbox encoder unavailable: {low_latency_error:#}");
-            VideoToolboxEncoder::open(settings, false)
-        })?;
-    Ok(Box::new(encoder))
+    Ok(Box::new(VideoToolboxEncoder::open(settings)?))
 }
 
 impl VideoToolboxEncoder {
-    fn open(settings: EncoderSettings, low_latency: bool) -> Result<Self> {
+    fn open(settings: EncoderSettings) -> Result<Self> {
         let output = Box::<Output>::default();
-        let session = create_session(settings, low_latency, &output)?;
+        let session = create_session(settings, &output)?;
         configure(&session, settings)?;
         // SAFETY: the session is valid and fully configured.
         unsafe { session.prepare_to_encode_frames() };
-        let name = if low_latency { "VideoToolbox H.264 (low latency)" } else { "VideoToolbox H.264" };
-        Ok(Self { session, output, settings, frames: 0, name: name.into() })
+        Ok(Self { session, output, settings, frames: 0, name: "VideoToolbox H.264".into() })
+    }
+
+    fn limit_frames_in_flight(&self) -> Result<()> {
+        let in_flight = self.frames - self.output.finished.load(Ordering::Acquire);
+        if in_flight <= MAX_IN_FLIGHT {
+            return Ok(());
+        }
+        // SAFETY: CMTime::new only builds a value.
+        let oldest_allowed = unsafe { CMTime::new(self.frames - 1 - MAX_IN_FLIGHT, self.settings.fps.max(1) as i32) };
+        // SAFETY: the session is valid; this waits for frames up to that timestamp.
+        let status = unsafe { self.session.complete_frames(oldest_allowed) };
+        if status != 0 {
+            bail!("VideoToolbox could not finish a frame ({status})");
+        }
+        Ok(())
     }
 
     fn pool(&self) -> Result<CFRetained<CVPixelBufferPool>> {
@@ -108,11 +119,7 @@ impl VideoEncoder for VideoToolboxEncoder {
         if status != 0 {
             bail!("VideoToolbox rejected the frame ({status})");
         }
-        // SAFETY: the session is valid; kCMTimeInvalid flushes every pending frame.
-        let status = unsafe { self.session.complete_frames(kCMTimeInvalid) };
-        if status != 0 {
-            bail!("VideoToolbox could not finish the frame ({status})");
-        }
+        self.limit_frames_in_flight()?;
         self.output.take()
     }
 
@@ -132,17 +139,10 @@ fn number(value: i32) -> CFRetained<CFNumber> {
     CFNumber::new_i32(value)
 }
 
-fn encoder_specification(low_latency: bool) -> CFRetained<CFDictionary<CFString, CFType>> {
-    // SAFETY: the keys are framework constants.
-    let (hardware, latency) = unsafe {
-        (kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder, kVTVideoEncoderSpecification_EnableLowLatencyRateControl)
-    };
-    let yes: &CFType = CFBoolean::new(true);
-    if low_latency {
-        CFDictionary::from_slices(&[hardware, latency], &[yes, yes])
-    } else {
-        CFDictionary::from_slices(&[hardware], &[yes])
-    }
+fn encoder_specification() -> CFRetained<CFDictionary<CFString, CFType>> {
+    // SAFETY: the key is a framework constant.
+    let hardware = unsafe { kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder };
+    CFDictionary::from_slices(&[hardware], &[CFBoolean::new(true) as &CFType])
 }
 
 fn source_attributes(settings: EncoderSettings) -> CFRetained<CFDictionary<CFString, CFType>> {
@@ -164,8 +164,8 @@ fn keyframe_options() -> CFRetained<CFDictionary<CFString, CFType>> {
     CFDictionary::from_slices(&[key], &[CFBoolean::new(true) as &CFType])
 }
 
-fn create_session(settings: EncoderSettings, low_latency: bool, output: &Output) -> Result<CFRetained<VTCompressionSession>> {
-    let specification = encoder_specification(low_latency);
+fn create_session(settings: EncoderSettings, output: &Output) -> Result<CFRetained<VTCompressionSession>> {
+    let specification = encoder_specification();
     let attributes = source_attributes(settings);
     let mut session: *mut VTCompressionSession = ptr::null_mut();
     // SAFETY: every pointer is valid for the call, and the refcon points at the boxed output,
@@ -200,11 +200,10 @@ fn set(session: &VTCompressionSession, key: &CFString, value: &CFType) -> Result
 }
 
 fn configure(session: &VTCompressionSession, settings: EncoderSettings) -> Result<()> {
-    let yes: &CFType = CFBoolean::new(true);
     let no: &CFType = CFBoolean::new(false);
     // SAFETY: the keys and values are framework constants.
     unsafe {
-        set(session, kVTCompressionPropertyKey_RealTime, yes)?;
+        set(session, kVTCompressionPropertyKey_RealTime, no)?;
         set(session, kVTCompressionPropertyKey_AllowFrameReordering, no)?;
         let _ = set(session, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
         set(session, kVTCompressionPropertyKey_AverageBitRate, &number(settings.bits_per_second as i32))?;
@@ -260,6 +259,7 @@ unsafe extern "C-unwind" fn on_encoded(
 ) {
     // SAFETY: refcon is the boxed Output that outlives the session.
     let output = unsafe { &*(refcon as *const Output) };
+    output.finished.fetch_add(1, Ordering::AcqRel);
     if status != 0 {
         *output.failure.lock().unwrap_or_else(PoisonError::into_inner) = Some(status);
         return;
