@@ -3745,7 +3745,7 @@ const LOCALE_ES = {
   "ui.watch.chat": "Chat",
   "ui.watch.n-new": "{count} nuevos",
   "ui.watch.no-messages-yet": "Aún no hay mensajes",
-  "ui.watch.playing-on-your-apple-tv": "Reproduciendo en tu Apple TV",
+  "ui.watch.playing-on-your-tv": "Reproduciendo en tu TV",
   "ui.watch.tap-to-hush-the-tv": "Toca para que el sonido de la TV no entre en tu micrófono",
   "ui.watch.hush-the-tv": "Silenciar la TV",
   "ui.watch.watch-here": "Ver aquí",
