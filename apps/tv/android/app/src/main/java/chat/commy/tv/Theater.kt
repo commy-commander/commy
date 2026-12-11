@@ -708,12 +708,16 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         room = copy
         Log.i(LOG, "heard ${input.kind} from ${nameOf(by)}: $result, playing ${copy.playback.playing} at ${copy.playback.position}")
         when (result) {
-            WatchRoom.Heard.PlaybackChanged -> {
+            WatchRoom.Heard.PlaybackChanged, WatchRoom.Heard.LateJoiner -> {
                 if (!synced) {
                     syncWait?.cancel()
                     synced = true
                 }
                 sync()
+                if (result == WatchRoom.Heard.LateJoiner && keeps) {
+                    sendInput(copy.syncWire(nowMs))
+                    if (copy.queue.isNotEmpty()) sendLineup()
+                }
             }
             WatchRoom.Heard.People, WatchRoom.Heard.Rejoined -> {
                 if (keeps && input.text == "join") {

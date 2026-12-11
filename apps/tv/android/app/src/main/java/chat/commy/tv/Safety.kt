@@ -25,7 +25,13 @@ sealed class SafetyStep {
 
     data class Menu(override val target: ReportTarget) : SafetyStep()
     data class Reasons(override val target: ReportTarget) : SafetyStep()
+    data class ConfirmBlock(override val target: ReportTarget) : SafetyStep()
     data class Done(override val target: ReportTarget, val words: String, val offerBlock: Boolean) : SafetyStep()
+}
+
+object BlockWords {
+    fun title(name: String): String = "Block $name?"
+    const val BODY = "They will not be able to send you direct messages, and their messages in servers will be collapsed for you. They will not be told."
 }
 
 object ReportSent {
