@@ -44,6 +44,16 @@ export function trackRelease({ track, name, versionCode, status, notes }) {
   return { track, releases: [release] };
 }
 
+export function pickTrack(listed, testing) {
+  const wanted = TRACKS[testing];
+  const names = (listed || []).map(entry => entry.track);
+  if (!wanted.includes(":") || names.includes(wanted)) return wanted;
+  const [formFactor] = wanted.split(":");
+  const match = names.find(name => name.startsWith(`${formFactor}:`) && /internal/i.test(name));
+  if (match) return match;
+  throw new Error(`Play has no ${testing} track for this app yet. Tracks Play lists: ${names.join(", ") || "none"}`);
+}
+
 async function call(fetchImpl, url, init, what) {
   const response = await fetchImpl(url, init);
   const text = await response.text();
@@ -61,8 +71,7 @@ async function call(fetchImpl, url, init, what) {
 }
 
 export async function uploadBundle({ account, bundle, versionCode, track: testing = "internal", name, notes, packageName = PACKAGE, fetch: fetchImpl = fetch, log = console.log }) {
-  const track = Object.hasOwn(TRACKS, testing) ? TRACKS[testing] : null;
-  if (!track) throw new Error(`the testing track must be one of ${Object.keys(TRACKS).join(", ")}`);
+  if (!Object.hasOwn(TRACKS, testing)) throw new Error(`the testing track must be one of ${Object.keys(TRACKS).join(", ")}`);
   const token = await call(fetchImpl, account.tokenUri, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -71,6 +80,12 @@ export async function uploadBundle({ account, bundle, versionCode, track: testin
   const auth = { authorization: `Bearer ${token.access_token}` };
   const app = `${API}/${packageName}`;
   const edit = await call(fetchImpl, `${app}/edits`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: "{}" }, "Opening a Play edit");
+  let track = TRACKS[testing];
+  if (track.includes(":")) {
+    const listed = await call(fetchImpl, `${app}/edits/${edit.id}/tracks`, { method: "GET", headers: auth }, "Listing the Play tracks");
+    track = pickTrack(listed.tracks, testing);
+    log(`Using the ${track} track`);
+  }
   const uploaded = await call(fetchImpl, `${UPLOAD_API}/${packageName}/edits/${edit.id}/bundles?uploadType=media`, {
     method: "POST",
     headers: { ...auth, "content-type": "application/octet-stream" },
