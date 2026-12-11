@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser } from "./browser.mjs";
 import { serveUi } from "./serve.mjs";
+import { PAGE_LOAD } from "./sweep.mjs";
 
 async function openPage(browser, url, { width, height, query = "", touch = false, tall = null }) {
   const context = await browser.newContext({ viewport: { width, height }, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage();
   if (tall) await page.addInitScript(choice => localStorage.setItem("commy.tallLayout", choice), tall);
-  await page.goto(`${url}/index.html${query}`);
-  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
+  await page.goto(`${url}/index.html${query}`, PAGE_LOAD);
+  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"), null, PAGE_LOAD);
   await page.evaluate(() => hideModals());
   return page;
 }

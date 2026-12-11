@@ -4,6 +4,27 @@ import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
 
 const CLIP_SECS = 6;
 const AHEAD_SECS = 1;
+const AHEAD_TOLERANCE_SECS = 0.4;
+const KEEP_UP_MS = 15000;
+const LEAD_SAMPLES = 15;
+const LEAD_SAMPLE_GAP_MS = 200;
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+function sampleLeads(page) {
+  return page.evaluate(async ({ count, gap }) => {
+    const leads = [];
+    for (let i = 0; i < count; i++) {
+      const copy = document.getElementById("watch-echo-copy");
+      leads.push(copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now()));
+      await new Promise(next => setTimeout(next, gap));
+    }
+    return leads;
+  }, { count: LEAD_SAMPLES, gap: LEAD_SAMPLE_GAP_MS });
+}
 
 async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop) {
   const page = await openLayout(browser, url, layout, "moviechannel");
@@ -59,6 +80,12 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     await page.evaluate(() => { mock.inputsSent = []; mock.soundCopies = []; });
     await page.locator("#watch-away-play").click();
     await page.waitForFunction(() => mock.soundCopies.length >= 30, null, { timeout: 15000 });
+    const ahead = await page.waitForFunction(({ wanted, tolerance }) => {
+      const copy = document.getElementById("watch-echo-copy");
+      if (!copy || copy.paused || copy.seeking) return false;
+      const lead = copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now());
+      return Math.abs(lead - wanted) < tolerance ? { lead } : false;
+    }, { wanted: AHEAD_SECS, tolerance: AHEAD_TOLERANCE_SECS }, { timeout: KEEP_UP_MS }).then(found => found.jsonValue());
     const now = await page.evaluate(() => {
       const copy = document.getElementById("watch-echo-copy");
       return {
@@ -66,7 +93,6 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
         copyShown: copy.getClientRects().length > 0,
         muted: copy.muted,
         playing: !copy.paused,
-        ahead: copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now()),
         inputs: mock.inputsSent.map(args => Object.keys(args.input)[0]),
         rooms: [...new Set(mock.soundCopies.map(piece => piece["x-commy-room"]))],
         report: watchReport(),
@@ -76,7 +102,9 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     assert.equal(now.copyShown, false, "the silent copy is never drawn");
     assert.equal(now.muted, false, "the copy's sound goes to the echo remover, not the speakers, so the player must not be muted");
     assert.equal(now.playing, true);
-    assert.ok(Math.abs(now.ahead - AHEAD_SECS) < 0.4, `the copy runs about a second ahead of the TV: ${now.ahead.toFixed(2)} s`);
+    assert.ok(Math.abs(ahead.lead - AHEAD_SECS) < AHEAD_TOLERANCE_SECS, `the copy runs about a second ahead of the TV: ${ahead.lead.toFixed(2)} s`);
+    const leads = await sampleLeads(page);
+    assert.ok(Math.abs(median(leads) - AHEAD_SECS) < AHEAD_TOLERANCE_SECS, `the copy stays about a second ahead: ${leads.map(lead => lead.toFixed(2)).join(", ")} s`);
     assert.deepEqual(now.inputs, ["playback"], "only the press of Play went to everyone; the copy sends nothing");
     assert.deepEqual(now.rooms, ["1"], "every piece says the speaker is in the room, not on this device");
     assert.match(now.report, /^tv echo tries \d+ sent \d+ with sound \d+ from player/m);

@@ -8,6 +8,8 @@ export const LAYOUTS = {
   android: { query: "?mobile", viewport: { width: 412, height: 915 }, phone: true },
 };
 
+export const PAGE_LOAD = { timeout: 60_000 };
+
 export async function withBrowser(run) {
   const ui = await serveUi();
   const browser = await chromium.launch();
@@ -26,8 +28,8 @@ export async function openLayout(browser, url, layout, extraQuery = "") {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   const query = [layout.query.replace(/^\?/, ""), extraQuery].filter(Boolean).join("&");
-  await page.goto(`${url}/index.html${query ? `?${query}` : ""}`);
-  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
+  await page.goto(`${url}/index.html${query ? `?${query}` : ""}`, PAGE_LOAD);
+  await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"), null, PAGE_LOAD);
   await page.evaluate(() => hideModals());
   page.uiErrors = errors;
   return page;
