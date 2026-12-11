@@ -7,9 +7,11 @@ const MODEL = "directoryListing";
 const INVITE_MODEL = "invite";
 export const CATEGORIES = ["gaming", "music", "art", "tech", "science", "education", "friends", "languages", "sports", "other"];
 export const MEMBER_BUCKETS = [10, 25, 50, 100, 250, 500, 1000];
+export const MEMBER_COUNT_MAX = 1_000_000;
 export const NAME_MAX = 48;
 export const DESCRIPTION_MAX = 300;
 export const MAX_PER_ACCOUNT = 5;
+export const PICTURE_MAX = 24 * 1024;
 export const PAGE_SIZE = 24;
 export const QUERY_MAX = 80;
 export const MAX_WORDS = 6;
@@ -40,6 +42,21 @@ export function validBucket(value) {
   return MEMBER_BUCKETS.includes(value) ? value : null;
 }
 
+export function validMemberCount(value) {
+  return Number.isInteger(value) && value >= 0 && value <= MEMBER_COUNT_MAX ? value : null;
+}
+
+function listedSize(row) {
+  return row.memberCount ?? row.members;
+}
+
+export function validPicture(value) {
+  const picture = String(value ?? "");
+  if (!picture || picture.length > PICTURE_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(picture)) return null;
+  const head = Buffer.from(picture.slice(0, 8), "base64");
+  return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff ? picture : null;
+}
+
 export function validKey(value) {
   const key = String(value ?? "").trim();
   return KEY.test(key) ? key : null;
@@ -68,7 +85,7 @@ export function sortListings(rows, official = new Set()) {
   return [...rows].sort(
     (a, b) =>
       rank(a) - rank(b) ||
-      b.members - a.members ||
+      listedSize(b) - listedSize(a) ||
       new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime() ||
       (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
   );
@@ -82,7 +99,9 @@ export function publicListing(row, official = new Set()) {
     description: row.description,
     category: row.category,
     members: row.members,
+    memberCount: row.memberCount ?? null,
     official: official.has(row.createdBy),
+    picture: row.picture ?? null,
   };
 }
 
@@ -110,6 +129,8 @@ export const commyDirectory = ({ officialAccounts = [] } = {}) => {
           description: { type: "string", required: true },
           category: { type: "string", required: true, index: true },
           members: { type: "number", required: true, index: true },
+          memberCount: { type: "number", required: false },
+          picture: { type: "string", required: false },
           createdBy: { type: "string", required: true, index: true },
           createdAt: { type: "date", required: true },
           updatedAt: { type: "date", required: true, index: true },
@@ -128,6 +149,8 @@ export const commyDirectory = ({ officialAccounts = [] } = {}) => {
             description: z.string().optional(),
             category: z.string(),
             members: z.number(),
+            memberCount: z.number().nullable().optional(),
+            picture: z.string().max(PICTURE_MAX).nullable().optional(),
           }),
         },
         async (ctx) => {
@@ -146,6 +169,14 @@ export const commyDirectory = ({ officialAccounts = [] } = {}) => {
           if (!category) throw new APIError("BAD_REQUEST", { message: "Pick a category from the list" });
           const members = validBucket(ctx.body.members);
           if (members === null) throw new APIError("BAD_REQUEST", { message: "That member count is not a known size" });
+          const memberCount = ctx.body.memberCount == null ? null : validMemberCount(ctx.body.memberCount);
+          if (ctx.body.memberCount != null && memberCount === null) {
+            throw new APIError("BAD_REQUEST", { message: "That member count is not a whole number of people" });
+          }
+          const picture = ctx.body.picture == null ? null : validPicture(ctx.body.picture);
+          if (ctx.body.picture != null && picture === null) {
+            throw new APIError("BAD_REQUEST", { message: "The listing picture must be a small JPEG" });
+          }
 
           const adapter = ctx.context.adapter;
           const invite = await findInvite(adapter, ctx.body.code);
@@ -158,7 +189,8 @@ export const commyDirectory = ({ officialAccounts = [] } = {}) => {
 
           const code = invite.code;
           const now = new Date();
-          const fields = { key, name, description, category, members, updatedAt: now };
+          const fields = { key, name, description, category, members, memberCount, updatedAt: now };
+          if (ctx.body.picture !== undefined) fields.picture = picture;
           const existing = await adapter.findOne({ model: MODEL, where: [{ field: "code", value: code }] });
           if (existing && existing.createdBy !== session.user.id) {
             throw new APIError("FORBIDDEN", { message: "Someone else listed this invite" });

@@ -7504,7 +7504,7 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
   gap: 12px;
 }
 .discover-card {
-  height: 188px;
+  min-height: 188px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -7515,6 +7515,14 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
   transition: border-color var(--t-hover) ease;
 }
 .discover-card:hover { border-color: var(--bg-active); }
+.discover-card-picture {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  object-fit: cover;
+}
 .discover-card-name {
   font-family: var(--font-display);
   font-weight: 600;

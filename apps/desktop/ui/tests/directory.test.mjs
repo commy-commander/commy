@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const {
-  DIRECTORY_CATEGORIES, DIRECTORY_BUCKETS, DIRECTORY_DESCRIPTION_MAX, directoryCategoryLabel, memberBucket, memberBucketLabel,
+  DIRECTORY_CATEGORIES, DIRECTORY_BUCKETS, DIRECTORY_DESCRIPTION_MAX, directoryCategoryLabel, memberBucket, memberBucketLabel, listingMembersLabel,
   normalizeDirectorySearch, directoryExcerpt, directoryDescriptionCounter, discoverySettingsState, discoverEmptyView,
 } = require("../scripts/directory.js");
 
@@ -39,6 +39,15 @@ test("member buckets round down to the account server's fixed sizes", () => {
   assert.equal(memberBucket("abc"), 10);
   assert.equal(memberBucketLabel(25), "25+ members");
   assert.equal(memberBucketLabel(1000), "1,000+ members");
+  assert.equal(memberBucketLabel(10), "Under 25 members", "the smallest size never claims ten or more");
+});
+
+test("listings show the real member count when the account server sends it", () => {
+  assert.equal(listingMembersLabel({ members: 10, member_count: 1 }), "1 member");
+  assert.equal(listingMembersLabel({ members: 10, member_count: 3 }), "3 members");
+  assert.equal(listingMembersLabel({ members: 1000, member_count: 1240 }), "1,240 members");
+  assert.equal(listingMembersLabel({ members: 25, member_count: null }), "25+ members");
+  assert.equal(listingMembersLabel({ members: 10 }), "Under 25 members");
 });
 
 test("search text is flattened, lowercased and bounded", () => {

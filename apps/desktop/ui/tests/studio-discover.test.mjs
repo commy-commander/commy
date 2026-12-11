@@ -92,3 +92,10 @@ test("a server the viewer is already in says Open, checked against the invite's 
   assert.ok(app.includes("  if (!joinedServerNamed(entry.name)) return;\n  const joined = joinedServerWithId(await discoverServerId(entry));\n  if (!joined || !button.isConnected) return;\n  button.textContent = t(\"ui.open-3\");"));
   assert.ok(app.includes('invoke("resolve_invite_link", { link: entry.link, password: null }).then(invite => invite.server_id || null, () => null)'));
 });
+
+test("a listed server's picture leads its Discover card, and listings follow the server picture", () => {
+  assert.ok(app.includes("  if (entry.picture) card.appendChild(discoverCardPicture(entry.picture));\n  card.appendChild(el(\"div\", \"discover-card-name\", entry.name));"));
+  assert.ok(app.includes("    if (!server.group && !server.host_removed) syncListingPicture(server);"));
+  assert.ok(app.includes('    await invoke("set_listing_picture", { serverId: server.id, pictureOf: picture ? want : null, picture });'));
+  assert.ok(app.includes("  followLateLanding();\n  keepListingPicturesCurrent();\n}"));
+});

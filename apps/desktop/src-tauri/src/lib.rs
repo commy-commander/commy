@@ -9617,6 +9617,7 @@ pub fn run() {
             invite_link::take_pending_invite_link,
             push_wake::take_notification_target,
             directory::publish_listing,
+            directory::set_listing_picture,
             directory::unlist_server,
             directory::server_listing,
             directory::browse_directory,

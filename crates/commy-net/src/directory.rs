@@ -10,6 +10,7 @@ pub const CATEGORIES: &[&str] = &["gaming", "music", "art", "tech", "science", "
 pub const MEMBER_BUCKETS: &[u32] = &[10, 25, 50, 100, 250, 500, 1000];
 pub const NAME_MAX: usize = 48;
 pub const DESCRIPTION_MAX: usize = 300;
+pub const PICTURE_MAX: usize = 24 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
     pub origin: String,
@@ -20,7 +21,13 @@ pub struct Listing {
     pub category: String,
     pub description: String,
     pub members: u32,
+    #[serde(default)]
+    pub member_count: Option<u32>,
     pub listed_at: i64,
+    #[serde(default)]
+    pub picture: Option<String>,
+    #[serde(default)]
+    pub picture_of: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -30,8 +37,10 @@ pub struct DirectoryEntry {
     pub description: String,
     pub category: String,
     pub members: u32,
+    pub member_count: Option<u32>,
     pub link: String,
     pub official: bool,
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,13 +67,21 @@ pub struct ListedRow {
     pub description: String,
     pub category: String,
     pub members: u32,
+    #[serde(default, rename = "memberCount")]
+    pub member_count: Option<u32>,
     #[serde(default)]
     pub official: bool,
+    #[serde(default)]
+    pub picture: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct PublishResponse {
     pub code: String,
+}
+
+pub fn exact_members(count: usize) -> Option<u32> {
+    u32::try_from(count).ok()
 }
 
 pub fn member_bucket(count: usize) -> u32 {
@@ -138,13 +155,15 @@ pub fn entries_from(origin: &str, rows: Vec<ListedRow>) -> Vec<DirectoryEntry> {
             description: row.description.chars().take(DESCRIPTION_MAX).collect(),
             category: if CATEGORIES.contains(&row.category.as_str()) { row.category } else { "other".into() },
             members: member_bucket(row.members as usize),
+            member_count: row.member_count,
             official: row.official,
+            picture: row.picture.as_deref().and_then(clean_picture).map(|picture| format!("data:image/jpeg;base64,{picture}")),
         })
         .collect()
 }
 
 pub fn current_listing(listing: &Listing, server_name: &str, member_count: usize) -> Listing {
-    Listing { name: listing_name(server_name), members: member_bucket(member_count), ..listing.clone() }
+    Listing { name: listing_name(server_name), members: member_bucket(member_count), member_count: exact_members(member_count), ..listing.clone() }
 }
 
 pub fn list_path(q: Option<&str>, category: Option<&str>, cursor: Option<&str>) -> Result<String, String> {
@@ -171,7 +190,24 @@ pub fn publish_body(listing: &Listing) -> Option<serde_json::Value> {
         "description": listing.description,
         "category": listing.category,
         "members": listing.members,
+        "memberCount": listing.member_count,
+        "picture": listing.picture,
     }))
+}
+
+pub fn clean_picture(picture: &str) -> Option<String> {
+    use base64::Engine;
+    if picture.len() > PICTURE_MAX {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(picture).ok()?;
+    bytes.starts_with(&[0xFF, 0xD8, 0xFF]).then(|| picture.to_string())
+}
+
+pub fn with_picture(listing: &Listing, picture_of: Option<String>, picture: Option<String>) -> Listing {
+    let picture = picture.as_deref().and_then(clean_picture);
+    let picture_of = picture.is_some().then_some(picture_of).flatten();
+    Listing { picture, picture_of, ..listing.clone() }
 }
 
 pub fn directory_missing(status: u16) -> bool {
@@ -251,9 +287,9 @@ mod tests {
     fn directory_rows_become_joinable_links() {
         let key = "k".repeat(43);
         let rows = vec![
-            ListedRow { code: "KQ7M3N4P".into(), key: key.clone(), name: "Rust Hangout".into(), description: "Crabs".into(), category: "tech".into(), members: 25, official: true },
-            ListedRow { code: "pixel-club".into(), key: "Zx9-_Zx9-_Zx9-_Zx9-_aA".into(), name: "Pixel Club".into(), description: String::new(), category: "weird".into(), members: 37, official: false },
-            ListedRow { code: "../bad".into(), key: key.clone(), name: "Bad".into(), description: String::new(), category: "art".into(), members: 10, official: false },
+            ListedRow { code: "KQ7M3N4P".into(), key: key.clone(), name: "Rust Hangout".into(), description: "Crabs".into(), category: "tech".into(), members: 25, member_count: Some(31), official: true, picture: Some(JPEG.into()) },
+            ListedRow { code: "pixel-club".into(), key: "Zx9-_Zx9-_Zx9-_Zx9-_aA".into(), name: "Pixel Club".into(), description: String::new(), category: "weird".into(), members: 37, member_count: None, official: false, picture: Some("bm90IGEganBlZw==".into()) },
+            ListedRow { code: "../bad".into(), key: key.clone(), name: "Bad".into(), description: String::new(), category: "art".into(), members: 10, member_count: None, official: false, picture: None },
         ];
         let entries = entries_from("https://commy.chat", rows);
         assert_eq!(entries.len(), 2, "rows that do not form a valid invite link are dropped");
@@ -263,5 +299,77 @@ mod tests {
         assert_eq!(entries[1].category, "other");
         assert_eq!(entries[1].members, 25);
         assert_eq!(entries[1].link, "https://commy.chat/i/pixel-club#Zx9-_Zx9-_Zx9-_Zx9-_aA");
+        assert_eq!(entries[0].member_count, Some(31));
+        assert_eq!(entries[1].member_count, None);
+        assert_eq!(entries[0].picture.as_deref(), Some(format!("data:image/jpeg;base64,{JPEG}").as_str()));
+        assert_eq!(entries[1].picture, None, "a picture that is not a JPEG is dropped");
+    }
+
+    const JPEG: &str = "/9j/4AAQSkZJRgABAQ==";
+
+    #[test]
+    fn a_listing_picture_must_be_a_small_jpeg() {
+        assert_eq!(clean_picture(JPEG).as_deref(), Some(JPEG));
+        assert_eq!(clean_picture("iVBORw0KGgo="), None);
+        assert_eq!(clean_picture("not base64!"), None);
+        assert_eq!(clean_picture(&"A".repeat(PICTURE_MAX + 4)), None);
+    }
+
+    #[test]
+    fn a_new_server_picture_changes_the_listing_and_rides_the_publish_body() {
+        let listing = with_picture(&sample_listing(), Some("icon-1".into()), Some(JPEG.into()));
+        assert_ne!(listing, sample_listing());
+        assert_eq!(listing.picture_of.as_deref(), Some("icon-1"));
+        assert_eq!(publish_body(&listing).unwrap()["picture"], JPEG);
+        assert_eq!(current_listing(&listing, "Rust", 3).picture.as_deref(), Some(JPEG), "member changes keep the picture");
+        let cleared = with_picture(&listing, Some("icon-2".into()), Some("bad".into()));
+        assert_eq!((cleared.picture, cleared.picture_of), (None, None));
+    }
+
+    #[test]
+    fn listed_rows_carry_the_real_member_count_when_sent() {
+        let row: ListedRow = serde_json::from_str(r#"{"code":"KQ7M3N4P","key":"k","name":"Rust","category":"tech","members":10,"memberCount":3}"#).unwrap();
+        assert_eq!(row.member_count, Some(3));
+        let older: ListedRow = serde_json::from_str(r#"{"code":"KQ7M3N4P","key":"k","name":"Rust","category":"tech","members":10,"memberCount":null}"#).unwrap();
+        assert_eq!(older.member_count, None);
+    }
+
+    fn sample_listing() -> Listing {
+        Listing {
+            origin: "https://commy.chat".into(),
+            code: "KQ7M3N4P".into(),
+            link: format!("https://commy.chat/i/KQ7M3N4P#{}", "k".repeat(43)),
+            name: "Rust".into(),
+            category: "tech".into(),
+            description: String::new(),
+            members: 10,
+            member_count: None,
+            listed_at: 1,
+            picture: None,
+            picture_of: None,
+        }
+    }
+
+    #[test]
+    fn a_new_member_changes_the_listing_so_it_is_sent_again() {
+        let listing = current_listing(&sample_listing(), "Rust", 3);
+        assert_eq!((listing.members, listing.member_count), (10, Some(3)));
+        assert_ne!(current_listing(&listing, "Rust", 4), listing);
+        assert_eq!(current_listing(&listing, "Rust", 3), listing);
+    }
+
+    #[test]
+    fn publish_body_sends_the_size_and_the_real_count() {
+        let body = publish_body(&current_listing(&sample_listing(), "Rust", 37)).unwrap();
+        assert_eq!(body["members"], 25);
+        assert_eq!(body["memberCount"], 37);
+    }
+
+    #[test]
+    fn listings_saved_before_real_counts_still_load() {
+        let old = r#"{"origin":"https://commy.chat","code":"KQ7M3N4P","link":"https://commy.chat/i/KQ7M3N4P","name":"Rust","category":"tech","description":"","members":10,"listed_at":1}"#;
+        let listing: Listing = serde_json::from_str(old).unwrap();
+        assert_eq!(listing.member_count, None);
+        assert_eq!((listing.picture, listing.picture_of), (None, None));
     }
 }

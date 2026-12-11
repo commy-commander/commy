@@ -666,6 +666,7 @@ export const FEATURES = [
   { id: "focus-ring", prs: [581], about: "Focus ring on a dialog opened from the keyboard", manual: "checked in Chromium and WebKit by focus-ring.test.mjs and the Mac WebKit focus ring job; the Mac app itself still needs a person" },
   { id: "stream-deck-titles", prs: [569], about: "Stream Deck keys with one short title line", manual: "the Stream Deck plugin workflow keeps a sheet of every key and its title (npm run key-sheet); a real Stream Deck still needs a person" },
   { id: "official-discover", prs: [883], about: "Commy's own servers lead Discover with the Official seal", manual: "shows only where DIRECTORY_OFFICIAL_ACCOUNTS names the Commy account on the auth server; checked by studio-discover.test.mjs on every UI change, and by hand on staging once set: open Discover and see the Commy servers first with the Official seal" },
+  { id: "discover-pictures", prs: [917], about: "Discover cards show each listed server's picture", manual: "needs a server listed with a picture on an account server running this change; checked by studio-discover.test.mjs on every UI change, and by hand on staging: as the owner of a listed server with a picture, open Discover and see the picture at the top of its card" },
   { id: "web-icon", prs: [568], about: "Browser tab and Home Screen icons in the new look load and draw", only: ["web"], wide: [{ icons: true }] },
 ];
 

@@ -1117,7 +1117,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const start = Number(args.cursor) || 0;
       const page = rows.slice(start, start + 24);
       return { host: "commy.chat", available: true, next_cursor: start + 24 < rows.length ? String(start + 24) : null,
-        entries: page.map(l => ({ code: l.code, name: l.name, description: l.description, category: l.category, members: l.members, official: Boolean(l.official), link: `https://commy.chat/i/${l.code}#${l.key}` })) };
+        entries: page.map(l => ({ code: l.code, name: l.name, description: l.description, category: l.category, members: l.members, member_count: l.member_count ?? null, picture: l.picture ? `data:image/jpeg;base64,${l.picture}` : null, official: Boolean(l.official), link: `https://commy.chat/i/${l.code}#${l.key}` })) };
     }
     case "publish_listing": {
       const s = mock.servers[args.serverId];
@@ -1126,10 +1126,10 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const existing = (mock.listings || {})[args.serverId];
       const code = existing ? existing.code : "KQ7M3N4P";
       const listing = { origin: "https://commy.chat", code, link: `https://commy.chat/i/${code}#${"q".repeat(43)}`, category: args.category,
-        description: args.description, members: memberBucket(s.members.length), listed_at: Date.now() };
+        description: args.description, members: memberBucket(s.members.length), member_count: s.members.length, listed_at: Date.now() };
       mock.listings = { ...(mock.listings || {}), [args.serverId]: listing };
       mock.directory = (mock.directory || []).filter(l => l.code !== code)
-        .concat({ code, key: "q".repeat(43), name: s.name, category: listing.category, members: listing.members, description: listing.description });
+        .concat({ code, key: "q".repeat(43), name: s.name, category: listing.category, members: listing.members, member_count: listing.member_count, description: listing.description });
       return listing;
     }
     case "unlist_server": {
@@ -1140,6 +1140,14 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     }
     case "server_listing": return (mock.listings || {})[args.serverId] || null;
+    case "set_listing_picture": {
+      const listing = (mock.listings || {})[args.serverId];
+      if (!listing) return null;
+      listing.picture = args.picture || null;
+      listing.picture_of = args.picture ? args.pictureOf : null;
+      mock.directory = (mock.directory || []).map(l => l.code === listing.code ? { ...l, picture: listing.picture } : l);
+      return null;
+    }
     case "resolve_invite_link": {
       if (/[?&]invitegone\b/.test(location.search)) throw "This invite was already used. Ask for a new link.";
       if (/[?&]invitepassword\b/.test(location.search) && args.password !== "blue-otter") throw args.password ? "That password is not right. 4 tries left." : "This invite needs a password";
@@ -25298,6 +25306,7 @@ async function refreshServers() {
   loadShareableEmojis();
   renderServerRail();
   followLateLanding();
+  keepListingPicturesCurrent();
 }
 
 async function followServerList() {
@@ -35092,6 +35101,7 @@ function renderDiscoverCards(outcome = {}) {
 
 function discoverCard(entry) {
   const card = el("div", "discover-card");
+  if (entry.picture) card.appendChild(discoverCardPicture(entry.picture));
   card.appendChild(el("div", "discover-card-name", entry.name));
   const meta = el("div", "discover-card-meta");
   if (entry.official) {
@@ -35100,7 +35110,7 @@ function discoverCard(entry) {
   }
   meta.appendChild(el("span", null, directoryCategoryLabel(entry.category)));
   meta.appendChild(el("span", "discover-dot"));
-  meta.appendChild(el("span", null, memberBucketLabel(entry.members)));
+  meta.appendChild(el("span", null, listingMembersLabel(entry)));
   card.appendChild(meta);
   card.appendChild(el("div", "discover-card-text", directoryExcerpt(entry.description, 300)));
   const foot = el("div", "discover-card-foot");
@@ -35110,6 +35120,47 @@ function discoverCard(entry) {
   card.appendChild(foot);
   showOpenWhenJoined(join, entry);
   return card;
+}
+
+function discoverCardPicture(src) {
+  const img = el("img", "discover-card-picture");
+  img.src = src;
+  img.alt = "";
+  img.draggable = false;
+  return img;
+}
+
+const LISTING_PICTURE_MAX = 24 * 1024;
+const listingPictureSent = new Map();
+
+function keepListingPicturesCurrent() {
+  for (const server of state.servers || []) {
+    if (!server.group && !server.host_removed) syncListingPicture(server);
+  }
+}
+
+async function syncListingPicture(server) {
+  const want = server.icon || null;
+  if (listingPictureSent.get(server.id) === want) return;
+  listingPictureSent.set(server.id, want);
+  try {
+    const listing = await invoke("server_listing", { serverId: server.id });
+    if (!listing || (listing.picture_of ?? null) === want) return;
+    const picture = want ? await listingPicture(want) : null;
+    await invoke("set_listing_picture", { serverId: server.id, pictureOf: picture ? want : null, picture });
+  } catch {
+    listingPictureSent.delete(server.id);
+  }
+}
+
+async function listingPicture(ref) {
+  const url = await loadServerImage(ref);
+  if (!url) return null;
+  for (const [size, quality] of [[128, 0.82], [96, 0.7]]) {
+    const picture = await cropImageFile(url, size, size, quality);
+    if (picture.length <= LISTING_PICTURE_MAX) return picture;
+  }
+  return null;
 }
 
 const discoverServerIds = new Map();
@@ -35199,6 +35250,8 @@ async function saveDiscoveryListing() {
   buttons.forEach(b => { b.disabled = true; });
   try {
     await invoke("publish_listing", { serverId: server.id, description: $("discovery-description").value, category: $("discovery-category").value });
+    listingPictureSent.delete(server.id);
+    await syncListingPicture(server);
     discoveryState.dirty = false;
     discoverState.entries = [];
     toast(discoveryState.listing ? t("ui.listing-updated") : t("ui.listed-in-discover"));
