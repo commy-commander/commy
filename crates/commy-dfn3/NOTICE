@@ -15,4 +15,6 @@ DeepFilterNet code and model weights are MIT OR Apache-2.0. Original license
 texts are included in LICENSE-MIT and LICENSE-APACHE. This is an independent
 implementation, not an official DeepFilterNet release.
 
-Commy changes: the source comments were removed to match the Commy code style, the plain (non-AVX2) matrix kernel was rewritten to work on whole 16-column tiles so compilers vectorize it on every CPU, half-precision weights expand without branches, and tests were added.
+Commy changes: the source comments were removed to match the Commy code style, the plain (non-AVX2) matrix kernel was rewritten to work on whole 16-column tiles so compilers vectorize it on every CPU, half-precision weights expand without branches, the input is lifted 24 dB before analysis and the output lowered by the same amount so quiet microphones are not treated as silence, and tests were added.
+
+testdata/noisy-speech-48k-s16le.pcm is the first 4 seconds of p232_003 from the noisy test set of the VoiceBank-DEMAND corpus (Valentini-Botinhao, University of Edinburgh, https://doi.org/10.7488/ds/2117), CC BY 4.0, stored as 48 kHz mono 16-bit little-endian PCM.

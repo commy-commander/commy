@@ -21,6 +21,7 @@ pub const ALGORITHM_DELAY: usize = dsp::FFT - HOP + 2 * HOP;
 const LOOKAHEAD: usize = 2;
 const TAIL_FRAMES: usize = DF_ORDER + 1;
 const RESUME_FADE_SAMPLES: usize = 2 * FRAME_SIZE;
+const QUIET_INPUT_LIFT: f32 = 16.0;
 
 enum State {
     Running,
@@ -173,7 +174,7 @@ impl Denoiser {
     ) -> f32 {
         self.spectra.copy_within(1.., 0);
         let newest = &mut self.spectra[DF_ORDER - 1];
-        self.stft.analyze(input, newest);
+        self.stft.analyze(&input.map(|s| s * QUIET_INPUT_LIFT), newest);
         self.features.compute(newest);
         let f = &self.features;
         let lsnr = self.net.encode(&f.erb, &f.re, &f.im);
@@ -203,6 +204,7 @@ impl Denoiser {
             }
         }
         self.stft.synthesize(&mut self.enhanced, output);
+        output.iter_mut().for_each(|s| *s /= QUIET_INPUT_LIFT);
         lsnr
     }
 }
@@ -219,6 +221,46 @@ fn wet_mix(db: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RECORDED_NOISY_SPEECH: &[u8] = include_bytes!("../testdata/noisy-speech-48k-s16le.pcm");
+    const SETTLE_SAMPLES: usize = SAMPLE_RATE as usize / 2;
+
+    fn recorded_noisy_speech_at(level_db: f32) -> Vec<f32> {
+        let samples: Vec<f32> = RECORDED_NOISY_SPEECH
+            .chunks_exact(2)
+            .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
+            .collect();
+        let gain = 10f32.powf((level_db - power_db(&samples)) / 20.0);
+        samples.iter().map(|s| s * gain).collect()
+    }
+
+    fn power_db(samples: &[f32]) -> f32 {
+        let mean = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / samples.len().max(1) as f64;
+        (10.0 * mean.max(1e-30).log10()) as f32
+    }
+
+    fn cleaned_level_db(level_db: f32) -> f32 {
+        let mut denoiser = Denoiser::new();
+        denoiser.set_thresholds(-15.0, 35.0, 35.0);
+        let input = recorded_noisy_speech_at(level_db);
+        let mut output = Vec::with_capacity(input.len());
+        for frame in input.chunks_exact(FRAME_SIZE) {
+            let mut out = [0.0; FRAME_SIZE];
+            denoiser.process(frame.try_into().unwrap(), &mut out);
+            output.extend(out);
+        }
+        power_db(&output[SETTLE_SAMPLES + ALGORITHM_DELAY..]) - power_db(&input[SETTLE_SAMPLES..input.len() - ALGORITHM_DELAY])
+    }
+
+    #[test]
+    fn loud_and_quiet_microphones_keep_their_voice() {
+        let loud = cleaned_level_db(-12.0);
+        assert!(loud > -6.0, "a loud mic lost {:.1} dB", -loud);
+        for level in [-6.0, -24.0, -40.0, -54.0, -64.0] {
+            let kept = cleaned_level_db(level);
+            assert!((kept - loud).abs() < 2.0, "a mic at {level} dBFS kept {kept:.1} dB against {loud:.1} dB for a loud one");
+        }
+    }
 
     fn speechy(frames: usize) -> Vec<[f32; FRAME_SIZE]> {
         let mut state = 9u32;
