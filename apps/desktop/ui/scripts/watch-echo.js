@@ -234,5 +234,11 @@ function watchEchoWords() {
   const arrived = watchEcho.arrived;
   const found = arrived && arrived.room ? ` tv ${arrived.foundMs} ms moved ${arrived.movedMs} ms` : "";
   if (!watchEchoSoundOn()) return [`tv echo waiting for a tap, sound ${watchEchoSound.context ? watchEchoSound.context.state : "none"}`];
-  return [`tv echo tries ${watchEcho.tries} sent ${watchEcho.sent} with sound ${watchEcho.loud} from ${watchEcho.heardPlayer ? "player" : watchEcho.copy ? "stream" : "nothing yet"}${found}`];
+  const words = [`tv echo tries ${watchEcho.tries} sent ${watchEcho.sent} with sound ${watchEcho.loud} from ${watchEcho.heardPlayer ? "player" : watchEcho.copy ? "stream" : "nothing yet"}${found}`];
+  if (!arrived) return words;
+  return [
+    ...words,
+    `tv copy arrived ${arrived.pieces} with sound ${arrived.sounding} late ${arrived.late} ahead ${arrived.aheadMs} ms of ${arrived.depthMs}`,
+    `tv mic ${arrived.micDb} dB sent ${arrived.sentDb} dB while the movie sounds`,
+  ];
 }

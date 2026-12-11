@@ -160,3 +160,29 @@ for (const name of ["iphone", "android"]) {
     });
   });
 }
+
+test("on a phone whose TV is the screen, the playback report can still be copied and tells how much of the TV's sound left the mic", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.iphone);
+    await page.locator("#watch-away-hush").tap();
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
+    await page.locator("#watch-away-play").tap();
+    await page.waitForFunction(() => watchEcho.arrived !== null, null, { timeout: 15000 });
+    await page.evaluate(() => {
+      window.copiedReports = [];
+      navigator.clipboard.writeText = text => {
+        window.copiedReports.push(text);
+        return Promise.resolve();
+      };
+    });
+    await page.locator("#watch-more").tap();
+    await page.getByRole("button", { name: "Playback settings", exact: true }).and(page.getByText("Playback settings")).tap();
+    await page.getByRole("button", { name: "Copy playback report" }).tap();
+    await page.waitForFunction(() => window.copiedReports.length === 1);
+    const report = await page.evaluate(() => window.copiedReports[0]);
+    assert.match(report, /^tv echo tries \d+ sent \d+ with sound \d+ from /m);
+    assert.match(report, /^tv copy arrived \d+ with sound \d+ late \d+ ahead \d+ ms of \d+$/m);
+    assert.match(report, /^tv mic -?\d+ dB sent -?\d+ dB while the movie sounds$/m);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
