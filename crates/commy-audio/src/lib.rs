@@ -265,7 +265,7 @@ impl VoiceProcessor {
             (gained.to_vec(), None)
         };
         if let Some(level) = &mut self.level {
-            level.process(&mut samples);
+            level.process(&mut samples, vad);
         }
         let open = self.gate_opens(input_level_db, vad);
         if vad.is_some() || self.sensitivity != Sensitivity::Automatic {
