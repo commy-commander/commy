@@ -59,7 +59,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         internal set
 
     lateinit var model: TvModel
-    var player: ExoPlayer? = null
+    var player by mutableStateOf<ExoPlayer?>(null)
         internal set
 
     private var seq = System.currentTimeMillis().toDouble()

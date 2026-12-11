@@ -586,6 +586,7 @@ private fun PlexHome(library: PlexLibrary, pick: (PlexItem) -> Unit) {
             item(key = "busy") { Box(Modifier.fillMaxWidth().padding(top = 200.dp), contentAlignment = Alignment.Center) { Spinner() } }
         }
         items(library.rows.filter { it.section == null }, key = { "row ${it.id}" }) { row -> PlexRow(library, row, pick) }
+        items(library.rows.filter { it.section != null }, key = { "row ${it.id}" }) { row -> PlexRow(library, row, pick) }
         if (library.playlists.isNotEmpty()) {
             item(key = "playlists") {
                 PlexShelfRow("Playlists") {
@@ -601,7 +602,6 @@ private fun PlexHome(library: PlexLibrary, pick: (PlexItem) -> Unit) {
                 }
             }
         }
-        items(library.rows.filter { it.section != null }, key = { "row ${it.id}" }) { row -> PlexRow(library, row, pick) }
     }
 }
 
@@ -609,7 +609,7 @@ private fun PlexHome(library: PlexLibrary, pick: (PlexItem) -> Unit) {
 private fun PlexShelfRow(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Column(Modifier.focusGroup()) {
         PlexShelfTitle(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = PaddingValues(vertical = 30.dp), content = content)
+        LazyRow(Modifier.bleed(96.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = PaddingValues(horizontal = 96.dp, vertical = 30.dp), content = content)
     }
 }
 
@@ -807,7 +807,7 @@ private fun PlexPage(
                 item.isShow -> {
                     if (shelf.items.size > 1) {
                         item(key = "seasons") {
-                            LazyRow(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 20.dp)) {
+                            LazyRow(Modifier.bleed(96.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(horizontal = 96.dp, vertical = 20.dp)) {
                                 items(shelf.items, key = { it.key }) { season -> PlexChip(season.name, season.key == shelf.season) { library.pickSeason(season.key) } }
                             }
                         }
@@ -959,7 +959,7 @@ private fun FilterChoices(title: String, list: List<PlexChoice>, picked: PlexCho
 private fun FilterGroup(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Words(title, 28, weight = FontWeight.SemiBold, color = PlexLook.muted)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 20.dp), content = content)
+        LazyRow(Modifier.bleed(80.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(horizontal = 80.dp, vertical = 20.dp), content = content)
     }
 }
 

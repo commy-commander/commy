@@ -418,7 +418,7 @@ fun RoomMain(server: ServerInfo, channel: ChannelInfo, modifier: Modifier = Modi
             )
         } else {
             Words("On in this room", 32, weight = FontWeight.SemiBold, color = Tone.muted, modifier = Modifier.padding(top = 44.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = PaddingValues(vertical = 24.dp)) {
+            LazyRow(Modifier.bleed(32.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp)) {
                 if (run != null) {
                     item(key = "run") {
                         Tile(onClick = {
