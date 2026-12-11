@@ -86,3 +86,9 @@ test("official servers lead with the Official seal and come first in the preview
   assert.ok(app.includes('  if (entry.official) {\n    card.classList.add("official");\n    meta.append(officialServerMark(), el("span", "discover-dot"));\n  }'));
   assert.ok(app.includes("Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.members - a.members"));
 });
+
+test("a server the viewer is already in says Open, checked against the invite's server and not the name alone", () => {
+  assert.ok(app.includes("  showOpenWhenJoined(join, entry);\n  return card;"));
+  assert.ok(app.includes("  if (!joinedServerNamed(entry.name)) return;\n  const joined = joinedServerWithId(await discoverServerId(entry));\n  if (!joined || !button.isConnected) return;\n  button.textContent = t(\"ui.open-3\");"));
+  assert.ok(app.includes('invoke("resolve_invite_link", { link: entry.link, password: null }).then(invite => invite.server_id || null, () => null)'));
+});

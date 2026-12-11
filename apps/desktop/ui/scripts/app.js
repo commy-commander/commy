@@ -1145,7 +1145,9 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       if (/[?&]invitepassword\b/.test(location.search) && args.password !== "blue-otter") throw args.password ? "That password is not right. 4 tries left." : "This invite needs a password";
       const host = /commy(?:-beta)?:\/\/i\/([^/]+)\//.exec(args.link)?.[1] || new URL(args.link).host;
       const background = Object.values(mock.servers).map(s => s.invite_background).find(Boolean);
-      return { server_name: "Pixel Pioneers", host, trusted: host === "commy.chat", account_server_host: "commy.chat",
+      const listed = (mock.directory || []).find(l => args.link.includes(`/i/${l.code}#`));
+      const home = listed && Object.values(mock.servers).find(s => s.name === listed.name);
+      return { server_id: home?.id || "", server_name: "Pixel Pioneers", host, trusted: host === "commy.chat", account_server_host: "commy.chat",
         expires_at: new Date(Date.now() + 6 * 86400e3).toISOString(), ticket: "mock",
         background: background ? mock.serverImages?.[background] || null : null,
         community_host: /[?&]roomshost\b/.test(location.search) ? { origin: "https://rooms.example.org", host: "rooms.example.org", listed: null, ask: true } : null };
@@ -35095,7 +35097,36 @@ function discoverCard(entry) {
   join.onclick = () => openInviteLink(entry.link);
   foot.appendChild(join);
   card.appendChild(foot);
+  showOpenWhenJoined(join, entry);
   return card;
+}
+
+const discoverServerIds = new Map();
+
+function listedServerName(name) {
+  return String(name || "").split(/\s+/).filter(Boolean).join(" ").slice(0, 48);
+}
+
+function joinedServerNamed(name) {
+  return (state.servers || []).some(server => !server.host_removed && listedServerName(server.name) === name);
+}
+
+function joinedServerWithId(id) {
+  return (state.servers || []).find(server => server.id === id && !server.host_removed) || null;
+}
+
+function discoverServerId(entry) {
+  if (!discoverServerIds.has(entry.code)) {
+    discoverServerIds.set(entry.code, invoke("resolve_invite_link", { link: entry.link, password: null }).then(invite => invite.server_id || null, () => null));
+  }
+  return discoverServerIds.get(entry.code);
+}
+
+async function showOpenWhenJoined(button, entry) {
+  if (!joinedServerNamed(entry.name)) return;
+  const joined = joinedServerWithId(await discoverServerId(entry));
+  if (!joined || !button.isConnected) return;
+  button.textContent = t("ui.open-3");
 }
 
 function fillDiscoveryCategories() {
