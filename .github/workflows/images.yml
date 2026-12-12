@@ -696,7 +696,7 @@ jobs:
     name: Publish ${{ matrix.service }}
     needs: [changes, tagged-from-main, auth-tests, sync-tests, agent-tests, stack-e2e, sync-host-e2e, image, sync-image, relay-image, crew-image]
     if: github.event_name != 'pull_request' && !cancelled() && !failure()
-    runs-on: ubuntu-latest
+    runs-on: commy-release
     concurrency:
       group: publish-${{ matrix.service }}-${{ github.ref }}
       cancel-in-progress: false

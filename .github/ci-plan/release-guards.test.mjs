@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const GUARDED_WORKFLOWS = ["cut-release.yml", "promote.yml"];
 
@@ -27,3 +27,27 @@ for (const file of GUARDED_WORKFLOWS) {
     assert.equal(exitCodeAt(run, ""), 1, "an unknown attempt stops");
   });
 }
+
+const RELEASE_LANE = /runs-on: commy-release(-2204)?\n/;
+
+function jobsOf(text) {
+  const jobs = text.slice(text.indexOf("\njobs:\n"));
+  return jobs.split(/\n(?=  [A-Za-z0-9_-]+:\n)/).slice(1);
+}
+
+test("release work has its own lane, and no pull request job can take it", () => {
+  const folder = new URL("../workflows/", import.meta.url);
+  const release = readFileSync(new URL("release.yml", folder), "utf8").replace(/\r\n/g, "\n");
+  assert.match(release, /- name: Linux x64\n\s+os: commy-release-2204\n/);
+  assert.match(release.slice(release.indexOf("\n  publish:\n")), /^[\s\S]*?runs-on: commy-release\n/);
+  for (const file of ["images.yml", "promote.yml"]) {
+    assert.match(readFileSync(new URL(file, folder), "utf8").replace(/\r\n/g, "\n"), RELEASE_LANE, `${file} publishes on the release lane`);
+  }
+  for (const file of readdirSync(folder).filter(name => name.endsWith(".yml"))) {
+    const text = readFileSync(new URL(file, folder), "utf8").replace(/\r\n/g, "\n");
+    if (!text.slice(0, text.indexOf("\njobs:\n")).includes("\n  pull_request:")) continue;
+    for (const job of jobsOf(text).filter(body => RELEASE_LANE.test(body))) {
+      assert.match(job, /if: [^\n]*github\.event_name != 'pull_request'/, `${file}: a job on the release lane must not run for pull requests`);
+    }
+  }
+});

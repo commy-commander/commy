@@ -24,7 +24,7 @@ jobs:
   promote:
     name: Promote to ${{ inputs.environment }}
     if: github.ref == 'refs/heads/main' && inputs.environment == 'staging'
-    runs-on: ubuntu-latest
+    runs-on: commy-release
     environment: ${{ inputs.environment == 'prod' && 'production' || 'staging' }}
     concurrency: promote-${{ inputs.environment }}
     permissions:
