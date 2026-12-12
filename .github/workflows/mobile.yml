@@ -536,7 +536,7 @@ jobs:
     env:
       APP_VERSION_INPUT: ${{ needs.changes.outputs.version }}
       IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}
-      ANDROID_BUILT: ${{ needs.android.result == 'success' && needs.changes.outputs.android_mode != 'none' }}
+      ANDROID_BUILT: ${{ needs.android.result == 'success' && needs.changes.outputs.android_mode == 'play' }}
       ANDROID_ARTIFACT: commy-android-${{ needs.changes.outputs.android_mode == 'play' && 'play' || 'debug' }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log

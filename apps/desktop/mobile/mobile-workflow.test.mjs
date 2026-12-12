@@ -179,3 +179,8 @@ test("every night and every rc tag puts a development build on the test iPhone a
 test("a newer push to main replaces the phone builds of an older one still in the queue", () => {
   assert.match(workflow, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\) \}\}\n/);
 });
+
+test("the phone smoke check puts only a Play build on the tablet, and skips it for a debug build", () => {
+  const devices = job("devices");
+  assert.match(devices, /ANDROID_BUILT: \$\{\{ needs\.android\.result == 'success' && needs\.changes\.outputs\.android_mode == 'play' \}\}/);
+});
