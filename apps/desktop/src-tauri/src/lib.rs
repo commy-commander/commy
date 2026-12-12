@@ -70,6 +70,7 @@ mod profile_images;
 mod notify_anyway;
 mod official_check;
 mod push_wake;
+mod page_watch;
 mod passes;
 mod read_state;
 mod relaunch;
@@ -158,6 +159,11 @@ fn can_share_screen() -> bool {
 #[tauri::command]
 fn ui_ready() {
     tracing::info!("webview connected over the tauri bridge");
+}
+
+#[tauri::command]
+fn ui_booted() {
+    page_watch::page_started();
 }
 
 #[tauri::command]
@@ -9225,6 +9231,7 @@ fn note_phone_moved(handle: &tauri::AppHandle, to_front: bool) {
 }
 
 fn on_resumed(handle: &tauri::AppHandle) {
+    page_watch::came_to_front(handle);
     entry_list::on_resumed(handle);
     account_log::nudge();
     dm_sync::nudge();
@@ -9313,7 +9320,14 @@ pub fn run() {
                 })
                 .build(),
         );
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder.on_web_content_process_terminate(|webview| page_watch::page_process_ended(webview));
     builder
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                page_watch::page_loading(webview);
+            }
+        })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(true)) && window.label() == "main" {
                 account::check_session_soon();
@@ -9594,6 +9608,7 @@ pub fn run() {
             pick_sound,
             list_shareable_expressions,
             ui_ready,
+            ui_booted,
             is_mobile_app,
             can_share_screen,
             share_sheet::share_link,
@@ -9863,10 +9878,12 @@ pub fn run() {
             }
             #[cfg(target_os = "android")]
             if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::Suspended, .. } = &event {
+                page_watch::went_away();
                 app_lock::went_away();
             }
             #[cfg(target_os = "ios")]
             if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::Suspended, .. } = &event {
+                page_watch::went_away();
                 note_phone_moved(handle, false);
                 if relaunch::reopen_needed() {
                     leave_cleanly(handle);

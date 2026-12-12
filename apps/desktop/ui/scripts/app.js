@@ -26076,7 +26076,7 @@ function holdPageStillWhileTyping(root) {
 }
 
 async function markMobileApp() {
-  const mobile = await invoke("is_mobile_app").catch(() => false);
+  const mobile = await invoke("is_mobile_app").catch(() => null);
   document.body.classList.toggle("mobile-app", Boolean(mobile));
   document.documentElement.classList.toggle("mobile-app", Boolean(mobile));
   if (mobile) lockPhoneViewport();
@@ -26084,6 +26084,7 @@ async function markMobileApp() {
   keepCameraAvatarsOffOnPhones();
   const share = mobile ? await invoke("can_share_screen").catch(() => false) : true;
   document.body.classList.toggle("can-share-screen", Boolean(share));
+  return mobile !== null;
 }
 
 function setViewMode(mode) {
@@ -34008,7 +34009,7 @@ async function startApp() {
 }
 
 async function boot() {
-  await markMobileApp();
+  const deviceKnown = await markMobileApp();
   await prepareEmojiFonts();
   wireAccessibility();
   wireEvents();
@@ -34041,6 +34042,7 @@ async function boot() {
   loadSpeechVoices();
   loadVoicePack();
   await loadAccount();
+  if (IS_TAURI && deviceKnown) invoke("ui_booted").catch(() => {});
   if (!account.signed_in) {
     showSignIn();
     return;
