@@ -70,6 +70,29 @@ test("a missed channel pick keeps the Add key and its note leaves once a channel
   }
 });
 
+test("the Add to server picker opens on the server you have open, even one made a moment ago", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  try {
+    const made = await page.evaluate(async () => {
+      const server = await invoke("create_server", { name: "Zz Made Just Now" });
+      await refreshServers();
+      await selectServer(server.id);
+      return server.id;
+    });
+    await page.click("#store-btn");
+    await page.locator(".store-card", { hasText: "Orbit FM" }).click();
+    await page.waitForFunction(() => !document.getElementById("store-server").disabled);
+    assert.equal(await page.inputValue("#store-server"), made);
+    assert.equal(await page.evaluate(() => document.getElementById("store-server").selectedOptions[0].textContent), "Zz Made Just Now");
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
 test("a developer's bot shows its maker's links, joins through the store and can be reported", async () => {
   const ui = await serveUi();
   const browser = await chromium.launch();

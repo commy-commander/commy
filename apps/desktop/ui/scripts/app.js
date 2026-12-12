@@ -33221,16 +33221,21 @@ async function openBotStore() {
   await listings;
 }
 
-async function storeServerViews() {
-  const summaries = await invoke("list_servers");
-  const views = [];
-  for (const summary of summaries) {
-    if (summary.group) continue;
+const STORE_VIEW_TRIES = 2;
+
+async function storeServerView(serverId) {
+  for (let attempt = 0; attempt < STORE_VIEW_TRIES; attempt++) {
     try {
-      views.push(await invoke("get_server", { serverId: summary.id }));
+      return await invoke("get_server", { serverId });
     } catch {}
   }
-  return views;
+  return null;
+}
+
+async function storeServerViews() {
+  const summaries = (await invoke("list_servers")).filter(summary => !summary.group);
+  const views = await Promise.all(summaries.map(summary => storeServerView(summary.id)));
+  return views.filter(Boolean);
 }
 
 function storeRun() {
@@ -33426,7 +33431,7 @@ function paintStoreAddonServers(addon, keep) {
     option.disabled = !choice.can;
     return option;
   }));
-  const pick = botStore.choices.find(c => c.id === keep && c.can) || botStore.choices.find(c => c.can);
+  const pick = storePreferredChoice(botStore.choices, keep, c => c.can);
   if (pick) select.value = pick.id;
   select.disabled = !botStore.choices.length;
   $("store-addon-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
@@ -33553,8 +33558,8 @@ async function openStoreBot(slug) {
     return option;
   });
   select.replaceChildren(...options);
-  const first = botStore.choices.find(c => c.can && !c.here);
-  if (first) select.value = first.id;
+  const pick = storePreferredChoice(botStore.choices, state.currentServer && state.currentServer.id);
+  if (pick) select.value = pick.id;
   select.disabled = !botStore.choices.length;
   $("store-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
   paintStoreAddButton();

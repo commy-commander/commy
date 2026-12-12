@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storeAddonOutcome, storeAddonLine, storeAddonSteps, storeAddonTry, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
+  STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storePreferredChoice, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storeAddonOutcome, storeAddonLine, storeAddonSteps, storeAddonTry, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
   listedStoreBots, storeMadeBy, storeSupport, storeWebLink,
 } = require("../scripts/bot-store.js");
 const english = require("../scripts/locales/en.js");
@@ -79,6 +79,23 @@ test("the server picker offers servers you may add bots to and marks the ones th
   assert.deepEqual(choices.map(c => c.id), ["s5", "s1", "s2", "s3"]);
   assert.deepEqual(choices.map(storeChoiceLabel), ["Helpers", "Zeta", "Alpha (needs Add Bots)", "Mid (already added)"]);
   assert.equal(storeServerChoices(servers, null).find(c => c.id === "s3").here, false);
+});
+
+test("the server picker opens on the server you have open when the bot can join it", () => {
+  const servers = [
+    { id: "a", name: "Alpha", can_manage_server: true, members: [] },
+    { id: "n", name: "Reach 12121200 2", can_manage_server: true, members: [] },
+    { id: "h", name: "Home", can_manage_server: true, members: [{ id: "bot" }] },
+    { id: "v", name: "Visitors", can_manage_server: false, members: [] },
+  ];
+  const choices = storeServerChoices(servers, "bot");
+  assert.equal(storePreferredChoice(choices, "n").id, "n");
+  assert.equal(storePreferredChoice(choices, "h").id, "a", "a server the bot is already in falls back to the first open one");
+  assert.equal(storePreferredChoice(choices, "v").id, "a", "a server you can't add bots to falls back to the first open one");
+  assert.equal(storePreferredChoice(choices, null).id, "a");
+  assert.equal(storePreferredChoice(storeServerChoices([servers[3]], "bot"), "v"), null);
+  const addons = storeAddonChoices(servers, "tuner");
+  assert.equal(storePreferredChoice(addons, "h", c => c.can).id, "h", "add-ons only need the permission");
 });
 
 test("running it yourself gives the crew commands with a folder per bot", () => {
