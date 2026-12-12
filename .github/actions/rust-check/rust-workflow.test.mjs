@@ -19,7 +19,7 @@ const FILES_RUST_TESTS_READ = [
 const WORKSPACE_FOLDERS_OUTSIDE_CRATES = ["apps/desktop/call-pip/**", "apps/tv/core/**"];
 
 function triggerPaths() {
-  const start = workflow.indexOf("    paths: &rust-paths\n");
+  const start = workflow.indexOf("    paths:\n", workflow.indexOf("\n  push:\n"));
   const end = workflow.indexOf("\n  pull_request:\n");
   return [...workflow.slice(start, end).matchAll(/^      - "([^"]+)"$/gm)].map(([, path]) => path);
 }
@@ -54,7 +54,6 @@ test("changing a file a Rust test reads starts the Rust checks", () => {
   for (const { trigger } of FILES_RUST_TESTS_READ) {
     assert.ok(paths.includes(trigger), `${trigger} is in the trigger paths`);
   }
-  assert.ok(workflow.includes("  pull_request:\n    paths: *rust-paths\n"), "pull requests use the same paths");
 });
 
 test("workspace members outside the crates folder start the Rust checks", () => {
@@ -67,18 +66,7 @@ test("workspace members outside the crates folder start the Rust checks", () => 
   assert.match(readFileSync(new URL("apps/desktop/src-tauri/Cargo.toml", repo), "utf8"), /path = "\.\.\/call-pip"/);
 });
 
-test("a pull request that changes only a file a Rust test reads runs the Linux tests", () => {
-  for (const { file } of FILES_RUST_TESTS_READ) {
-    assert.equal(pickedFor([file]).linux, true, `${file} runs the Linux tests`);
-  }
-});
-
-test("a pull request with only notes or the bot's client code still skips the Rust builds", () => {
-  assert.deepEqual(pickedFor(["README.md", "crates/commy-core/NOTES.md"]), { camera_fix: false, linux: false, windows: false, macos: false });
-  assert.equal(pickedFor(["crates/commy-bot/clients/node/index.mjs"]).linux, false);
-});
-
-test("a pull request with Rust code runs the Linux tests", () => {
-  assert.equal(pickedFor(["crates/commy-core/src/lib.rs"]).linux, true);
-  assert.equal(pickedFor(["apps/tv/core/src/lib.rs"]).linux, true);
+test("a pull request takes its Rust checks from the plan, and a push still runs them all", () => {
+  assert.match(workflow, /run: node \.github\/ci-plan\/plan\.mjs --outputs "linux=Rust checks \/ Linux tests" --outputs "camera_fix=Rust checks \/ Linux camera fix plugin"/);
+  assert.deepEqual(pickedFor([]), { linux: true, windows: true, macos: true, camera_fix: true });
 });

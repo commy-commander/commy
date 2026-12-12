@@ -7,7 +7,6 @@ const MAP_PATH = fileURLToPath(new URL("../ci-map.yml", import.meta.url));
 const BENCH_SIZE_SCRIPT = fileURLToPath(new URL("../bench-size/size.mjs", import.meta.url));
 const OVERRIDE_LINE = /^\s*CI:\s*(.+?)\s*$/im;
 const UNMATCHED = "not in the map";
-const EVERYTHING = "everything";
 const WHY_FILES_SHOWN = 3;
 
 function indentOf(line) {
@@ -147,9 +146,6 @@ function turnOnEverything(reasons, map, why) {
   for (const [name, area] of Object.entries(map.areas || {})) {
     for (const check of area.checks || []) addReason(reasons, check, { area: name, why });
   }
-  for (const checks of Object.values(map.bench_gates || {})) {
-    for (const check of checks) addReason(reasons, check, { area: EVERYTHING, why });
-  }
 }
 
 function applyOverride(reasons, override, map) {
@@ -179,6 +175,14 @@ export function planChecks({ files, body, benchGates = [] }, map = loadMap()) {
   if (override && !override.all) applyOverride(reasons, override, map);
   const checks = [...reasons].map(([name, why]) => ({ name, why })).sort((a, b) => a.name.localeCompare(b.name));
   return { files: files.length, everything, override, unmatched, areas, checks };
+}
+
+export function plannedFor(plan, pattern) {
+  return plan.checks.some(check => check.name === pattern || checkNameMatches(pattern, check.name) || checkNameMatches(check.name, pattern));
+}
+
+export function outputLines(plan, wanted) {
+  return wanted.map(({ name, pattern }) => `${name}=${plannedFor(plan, pattern)}`);
 }
 
 function describeReason(reason) {
@@ -225,12 +229,19 @@ function pullRequestFacts() {
   return { number: pr.number, title: pr.title, body: pr.body, base: pr.base.sha, head: pr.head.sha };
 }
 
+function wantedOutput(text) {
+  const at = text.indexOf("=");
+  if (at < 1) throw new Error(`--outputs needs name=check, got ${text}`);
+  return { name: text.slice(0, at), pattern: text.slice(at + 1) };
+}
+
 function options(argv) {
-  const out = {};
+  const out = { outputs: [] };
   const names = { "--base": "base", "--head": "head", "--title": "title", "--body": "body", "--out": "out" };
   for (let i = 0; i < argv.length; i++) {
-    if (!names[argv[i]]) throw new Error(`unknown option ${argv[i]}`);
-    out[names[argv[i]]] = argv[++i];
+    if (argv[i] === "--outputs") out.outputs.push(wantedOutput(argv[++i]));
+    else if (names[argv[i]]) out[names[argv[i]]] = argv[++i];
+    else throw new Error(`unknown option ${argv[i]}`);
   }
   return out;
 }
@@ -242,6 +253,9 @@ function main() {
   const plan = { pr: args.number ?? null, head: args.head ?? null, bench, ...planChecks({ files, body: args.body, benchGates: bench?.gates || [] }) };
   if (args.out) writeFileSync(args.out, JSON.stringify(plan, null, 2));
   console.log(plan.checks.map(check => check.name).join("\n"));
+  const lines = outputLines(plan, args.outputs);
+  if (lines.length) console.log(lines.join("\n"));
+  if (lines.length && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(plan, bench));
 }
 

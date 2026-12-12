@@ -11,25 +11,6 @@ on:
   schedule:
     - cron: "37 19 * * *"
   pull_request:
-    paths:
-      - "apps/web/**"
-      - "apps/desktop/ui/**"
-      - "crates/commy-core/**"
-      - "crates/commy-net/**"
-      - "crates/commy-privacy/**"
-      - "crates/commy-view/**"
-      - "deploy/relay/**"
-      - "deploy/relay-tools/**"
-      - "deploy/relay-host/**"
-      - "deploy/docker-compose.yml"
-      - "deploy/docker-compose.relay.yml"
-      - "deploy/edge/Caddyfile"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".cargo/config.toml"
-      - ".github/workflows/web.yml"
-      - ".github/workflows/web-client.yml"
-      - "auth/Dockerfile"
   workflow_dispatch:
 
 permissions:
@@ -44,8 +25,25 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  plan:
+    name: Pick from the plan
+    if: github.event_name == 'pull_request'
+    runs-on: commy-light
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - id: plan
+        run: node .github/ci-plan/plan.mjs --outputs "run=Web client / Browser checks"
+
   build:
     name: Browser checks
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.plan.outputs.run == 'true') }}
     runs-on: commy-any
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,4 +75,6 @@ jobs:
 
   bundle:
     name: Browser bundle
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.plan.outputs.run == 'true') }}
     uses: ./.github/workflows/web-client.yml

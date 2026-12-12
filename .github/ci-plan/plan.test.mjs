@@ -139,7 +139,7 @@ test("a change under .github turns every area on", () => {
   const plan = planChecks({ files: [".github/workflows/ui.yml"], body: "" }, map);
   assert.ok(plan.everything);
   assert.ok(plan.checks.some(check => check.name === "Mobile builds / iOS * build"));
-  assert.ok(plan.checks.some(check => check.name === "Plumbing / Sync promises on a fresh local stack"));
+  assert.ok(!plan.checks.some(check => check.name === "Plumbing / Sync promises on a fresh local stack"), "the fresh stack check follows the bench size, which the Plumbing workflow reads itself");
 });
 
 test("a file the map does not know turns every area on and is listed", () => {
@@ -161,4 +161,71 @@ test("the PR body can ask for everything or add and drop areas", () => {
   assert.ok(checks.includes("Mobile builds / iOS * build"));
   assert.ok(!checks.includes("Web client / Browser checks"));
   assert.ok(planChecks({ files: ["README.md"], body: "CI: all" }, map).everything);
+});
+
+const wants = (files, pattern) => planned(files).includes(pattern);
+
+test("the Rust tests run for every file a Rust test reads, and skip notes and the bot's client code", () => {
+  for (const file of ["docs/developers/first-bot.md", "crates/commy-bot/clients/node/examples/ping.mjs", "apps/file-store/worker.js", "apps/desktop/mobile/sounds/commy_dm.wav", "apps/desktop/ui/images/commy-star-512.png"]) {
+    assert.ok(wants([file], "Rust checks / Linux tests"), `${file} runs the Linux tests`);
+  }
+  assert.ok(!wants(["README.md", "crates/commy-core/NOTES.md"], "Rust checks / Linux tests"));
+  assert.ok(!wants(["crates/commy-bot/clients/node/index.mjs"], "Rust checks / Linux tests"));
+  assert.ok(wants(["crates/commy-core/src/lib.rs"], "Rust checks / Linux tests"));
+  assert.ok(wants(["apps/tv/core/src/lib.rs"], "Rust checks / Linux tests"));
+});
+
+const phoneBuilds = (...files) => ({
+  android: wants(files, "Mobile builds / Android *"),
+  ios: wants(files, "Mobile builds / iOS * build"),
+  tvos: wants(files, "Mobile builds / Apple TV * build"),
+});
+const builds = (android, ios, tvos) => ({ android, ios, tvos });
+
+test("phone builds follow the phone code a pull request touches", () => {
+  for (const file of ["apps/desktop/call-pip/ios/Sources/PipView.swift", "apps/desktop/mobile/ios/notifications/NotificationService.swift", "apps/desktop/mobile/ios-build.sh", "apps/desktop/mobile/ios-entitlements.sh", "apps/desktop/src-tauri/Info.ios.plist", "apps/desktop/src-tauri/tauri.ios.conf.json"]) {
+    assert.deepEqual(phoneBuilds(file), builds(true, true, false), file);
+  }
+  for (const file of ["apps/tv/app/Sources/HomeView.swift", "apps/tv/core/src/lib.rs", "apps/tv/build-core.sh"]) {
+    assert.deepEqual(phoneBuilds(file), builds(false, false, true), file);
+  }
+  assert.deepEqual(phoneBuilds("apps/desktop/mobile/release-env.sh"), builds(true, true, true));
+  assert.deepEqual(phoneBuilds(".github/workflows/mobile.yml"), builds(true, true, true));
+  for (const file of ["apps/desktop/src-tauri/src/lib.rs", "crates/commy-media/src/capture.rs", "apps/desktop/mobile/android-build.sh"]) {
+    assert.deepEqual(phoneBuilds(file), builds(true, false, false), file);
+  }
+  assert.deepEqual(phoneBuilds("apps/desktop/ui/scripts/app.js"), builds(false, false, false));
+  assert.deepEqual(phoneBuilds("apps/tv/core/tests/session.rs", "apps/desktop/mobile/README.md"), builds(false, false, false));
+  assert.deepEqual(phoneBuilds("apps/desktop/mobile/ios-project.test.mjs"), builds(true, false, false));
+});
+
+test("server checks follow the server code a pull request touches", () => {
+  assert.ok(!planned(["apps/desktop/ui/scripts/app.js"]).some(check => check.startsWith("Server images")));
+  for (const file of ["crates/commy-core/src/lib.rs", "crates/commy-privacy/src/lib.rs", "crates/commy-sync/src/lib.rs", "crates/commy-sync-server/src/main.rs", "Cargo.toml", "Cargo.lock"]) {
+    assert.ok(wants([file], "Server images / Sync service tests"), `${file} runs the sync tests`);
+  }
+  assert.ok(wants(["deploy/postgres/init.sql"], "Server images / Sync host setup end to end"));
+  assert.ok(wants(["deploy/edge/Caddyfile"], "Server images / Deploy agent tests"));
+  assert.ok(wants(["auth/src/server.js"], "Server images / Auth server tests"));
+  assert.ok(wants(["auth/src/server.js"], "Server images / VPS setup end to end"));
+  assert.ok(!wants(["auth/test/server.test.js"], "Server images / VPS setup end to end"));
+});
+
+test("the outputs a workflow reads say whether the plan picked its checks", async () => {
+  const { outputLines } = await import("./plan.mjs");
+  const plan = planChecks({ files: ["apps/tv/app/Sources/HomeView.swift"], body: "" }, map);
+  assert.deepEqual(outputLines(plan, [{ name: "tvos", pattern: "Mobile builds / Apple TV * build" }, { name: "ios", pattern: "Mobile builds / iOS * build" }]), ["tvos=true", "ios=false"]);
+});
+
+test("every pull request workflow reads the plan instead of path filters", () => {
+  for (const file of readdirSync(workflowsFolder).filter(name => name.endsWith(".yml"))) {
+    const text = readFileSync(new URL(file, workflowsFolder), "utf8").replace(/\r\n/g, "\n");
+    const trigger = text.slice(0, text.indexOf("\njobs:\n"));
+    const pullRequest = trigger.indexOf("\n  pull_request:\n");
+    if (pullRequest < 0) continue;
+    const next = trigger.slice(pullRequest + "\n  pull_request:\n".length).split("\n")[0];
+    assert.ok(!/^\s{4}paths/.test(next), `${file} has no pull request path filter`);
+    if (["secret-scan.yml", "bench-size.yml", "plumbing.yml", "gate.yml"].includes(file)) continue;
+    assert.match(text, /node \.github\/ci-plan\/plan\.mjs --outputs/, `${file} picks its jobs from the plan`);
+  }
 });

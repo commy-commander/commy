@@ -8,10 +8,6 @@ on:
       - "apps/tv/core/**"
       - ".github/workflows/googletv.yml"
   pull_request:
-    paths:
-      - "apps/tv/android/**"
-      - "apps/tv/core/**"
-      - ".github/workflows/googletv.yml"
   workflow_dispatch:
     inputs:
       build:
@@ -41,8 +37,25 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  plan:
+    name: Pick from the plan
+    if: github.event_name == 'pull_request'
+    runs-on: commy-light
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - id: plan
+        run: node .github/ci-plan/plan.mjs --outputs "run=Google TV builds / Google TV *"
+
   googletv:
     name: Google TV ${{ inputs.build == 'play' && 'Play bundle' || 'debug APK and tests' }}
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.plan.outputs.run == 'true') }}
     runs-on: ${{ inputs.build == 'play' && 'commy-frigate' || 'commy-any' }}
     timeout-minutes: 90
     defaults:

@@ -3,7 +3,7 @@ name: UI checks
 on:
   push:
     branches: [main]
-    paths: &ui-paths
+    paths:
       - "apps/desktop/ui/**"
       - "apps/desktop/src-tauri/src/expressions.rs"
       - "crates/commy-view/src/safety.rs"
@@ -16,7 +16,6 @@ on:
       - ".github/actions/release-config/**"
       - ".github/workflows/ui.yml"
   pull_request:
-    paths: *ui-paths
   workflow_dispatch:
 
 permissions:
@@ -31,34 +30,28 @@ jobs:
     name: Pick UI checks
     runs-on: commy-light
     outputs:
-      layout: ${{ steps.pick.outputs.layout }}
-      installer: ${{ steps.pick.outputs.installer }}
+      layout: ${{ steps.plan.outputs.layout || steps.pick.outputs.layout }}
+      installer: ${{ steps.plan.outputs.installer || steps.pick.outputs.installer }}
+      tests: ${{ steps.plan.outputs.tests || steps.pick.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/node
+        if: github.event_name == 'pull_request'
+      - id: plan
+        if: github.event_name == 'pull_request'
+        run: node .github/ci-plan/plan.mjs --outputs "layout=UI checks / Call bar layout" --outputs "installer=UI checks / Installer data folder page" --outputs "tests=UI checks / UI tests"
       - id: pick
-        env:
-          BASE: ${{ github.event.pull_request.base.ref }}
+        if: github.event_name != 'pull_request'
         run: |
-          if [ -z "$BASE" ]; then
-            echo "layout=true" >> "$GITHUB_OUTPUT"
-            echo "installer=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(git diff --name-only "origin/$BASE...HEAD")"
-          workflow='^\.github/workflows/ui\.yml$'
-          touches() { [ -n "$(printf '%s\n' "$files" | grep -E "$1" | grep -Ev "$2")" ]; }
-          pick() {
-            echo "$1=$2" >> "$GITHUB_OUTPUT"
-            echo "$1: $2"
-          }
-          touches "^apps/desktop/ui/|$workflow" '^apps/desktop/ui/(tests|scripts/[^/]*\.test\.)|\.md$' && pick layout true || pick layout false
-          touches "^apps/desktop/src-tauri/installer/|^\.github/actions/release-config/|$workflow" '\.md$' && pick installer true || pick installer false
+          for check in layout installer tests; do echo "$check=true" >> "$GITHUB_OUTPUT"; done
 
   test:
     name: UI tests
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
     runs-on: commy-ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

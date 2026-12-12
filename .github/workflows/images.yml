@@ -30,23 +30,6 @@ on:
       - "!deploy/*.md"
       - "!apps/desktop/ui/tests/**"
   pull_request:
-    paths:
-      - "auth/**"
-      - "apps/web/**"
-      - "deploy/**"
-      - "crates/commy-core/**"
-      - "crates/commy-privacy/**"
-      - "crates/commy-sync/**"
-      - "crates/commy-sync-server/**"
-      - "crates/commy-crew/**"
-      - "crates/commy-bot/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".dockerignore"
-      - ".github/workflows/images.yml"
-      - ".github/workflows/web-client.yml"
-      - ".github/actions/test-databases/**"
-      - "!deploy/*.md"
   workflow_dispatch:
 
 permissions:
@@ -66,19 +49,24 @@ jobs:
     name: Pick server checks
     runs-on: commy-light
     outputs:
-      auth: ${{ steps.pick.outputs.auth }}
-      sync: ${{ steps.pick.outputs.sync }}
-      agent: ${{ steps.pick.outputs.agent }}
-      stack: ${{ steps.pick.outputs.stack }}
-      sync_host: ${{ steps.pick.outputs.sync_host }}
+      auth: ${{ steps.plan.outputs.auth || steps.pick.outputs.auth }}
+      sync: ${{ steps.plan.outputs.sync || steps.pick.outputs.sync }}
+      agent: ${{ steps.plan.outputs.agent || steps.pick.outputs.agent }}
+      stack: ${{ steps.plan.outputs.stack || steps.pick.outputs.stack }}
+      sync_host: ${{ steps.plan.outputs.sync_host || steps.pick.outputs.sync_host }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/node
+        if: github.event_name == 'pull_request'
+      - id: plan
+        if: github.event_name == 'pull_request'
+        run: node .github/ci-plan/plan.mjs --outputs "auth=Server images / Auth server tests" --outputs "sync=Server images / Sync service tests" --outputs "agent=Server images / Deploy agent tests" --outputs "stack=Server images / VPS setup end to end" --outputs "sync_host=Server images / Sync host setup end to end"
       - id: pick
+        if: github.event_name != 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.ref }}
           BEFORE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before || '' }}
         run: |
           checks="auth sync agent stack sync_host"
@@ -87,34 +75,12 @@ jobs:
             git cat-file -e "$1^{commit}" 2>/dev/null || return 1
             ! git diff --name-only "$1" HEAD | grep -Ev "$web_client_files" | grep -q .
           }
-          if [ -z "$BASE" ]; then
-            outcome=true
-            if [ -n "$BEFORE" ] && only_web_client_changed_since "$BEFORE"; then
-              echo "Only files the web client is built from changed since $BEFORE, so the server checks are skipped"
-              outcome=false
-            fi
-            for check in $checks; do echo "$check=$outcome" >> "$GITHUB_OUTPUT"; done
-            exit 0
+          outcome=true
+          if [ -n "$BEFORE" ] && only_web_client_changed_since "$BEFORE"; then
+            echo "Only files the web client is built from changed since $BEFORE, so the server checks are skipped"
+            outcome=false
           fi
-          files="$(git diff --name-only "origin/$BASE...HEAD")"
-          workflow='^\.github/workflows/(images|web-client)\.yml$'
-          sync_crates='^crates/commy-sync(-server)?/'
-          crates_sync_is_built_from='^crates/commy-(core|privacy)/'
-          databases='^\.github/actions/test-databases/'
-          image_inputs="^(auth/|deploy/|\.dockerignore$)|$sync_crates|$workflow"
-          not_in_stack='^apps/web/|^auth/test/|^crates/[^/]+/tests/|^deploy/(sync-host|relay|relay-host|relay-tools|releases|host|forge|forge-runner)/|\.md$'
-          not_in_sync_host='/tests?/|\.md$'
-          touches() { [ -n "$(printf '%s\n' "$files" | grep -E "$1")" ]; }
-          touches_outside() { [ -n "$(printf '%s\n' "$files" | grep -E "$1" | grep -Ev "$2")" ]; }
-          pick() {
-            echo "$1=$2" >> "$GITHUB_OUTPUT"
-            echo "$1: $2"
-          }
-          touches "^auth/|$databases|$workflow" && pick auth true || pick auth false
-          touches "$sync_crates|$crates_sync_is_built_from|^Cargo\.(toml|lock)$|$databases|$workflow" && pick sync true || pick sync false
-          touches "^deploy/(agent/|edge/|setup-vps\.sh$)|$workflow" && pick agent true || pick agent false
-          touches_outside "$image_inputs" "$not_in_stack" && pick stack true || pick stack false
-          touches_outside "$sync_crates|^deploy/(sync-host|relay|postgres)/|^\.dockerignore$|$workflow" "$not_in_sync_host" && pick sync_host true || pick sync_host false
+          for check in $checks; do echo "$check=$outcome" >> "$GITHUB_OUTPUT"; done
 
   auth-tests:
     name: Auth server tests
