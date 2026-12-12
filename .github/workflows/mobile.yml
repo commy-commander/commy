@@ -51,9 +51,9 @@ on:
         options: [internal, closed, open, none]
         default: internal
       devices:
-        description: "Install the built apps on the test iPhone and tablet at the Mac mini and run the smoke check, or none"
+        description: "Install the built apps on the test iPhone and tablet at the Mac mini and run the smoke check, the smoke check and every feature journey, or none"
         type: choice
-        options: [none, smoke]
+        options: [none, smoke, journeys]
         default: none
 
 permissions:
@@ -81,10 +81,11 @@ jobs:
       version: ${{ steps.phones.outputs.version }}
       play_testing: ${{ steps.phones.outputs.play_testing }}
       devices: ${{ steps.phones.outputs.devices }}
+      journeys_since: ${{ steps.phones.outputs.journeys_since }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule') && '0' || '1' }}
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.ref_type == 'tag') && '0' || '1' }}
       - name: Pick what goes on the test phones
         id: phones
         env:
@@ -500,8 +501,8 @@ jobs:
   devices:
     name: Phones at the Mac mini
     needs: [changes, android, ios]
-    if: always() && needs.changes.outputs.devices == 'smoke' && (needs.android.result == 'success' || needs.ios.result == 'success')
-    timeout-minutes: 30
+    if: always() && (needs.changes.outputs.devices == 'smoke' || needs.changes.outputs.devices == 'journeys') && (needs.android.result == 'success' || needs.ios.result == 'success')
+    timeout-minutes: 150
     runs-on: commy-devices
     defaults:
       run:
@@ -511,6 +512,8 @@ jobs:
       IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}
       ANDROID_BUILT: ${{ needs.android.result == 'success' && needs.changes.outputs.android_mode == 'play' }}
       ANDROID_ARTIFACT: commy-android-${{ needs.changes.outputs.android_mode == 'play' && 'play' || 'debug' }}
+      JOURNEYS: ${{ needs.changes.outputs.devices == 'journeys' }}
+      JOURNEYS_SINCE: ${{ needs.changes.outputs.journeys_since }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log
         run: |
@@ -522,6 +525,8 @@ jobs:
             | while read -r name; do [ -z "$name" ] || echo "::add-mask::$name"; done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ needs.changes.outputs.journeys_since != '' && '0' || '1' }}
 
       - name: Pick the app ids
         run: |
@@ -562,6 +567,23 @@ jobs:
             --ipa "$ipa" --apk "$apk" \
             --ios-bundle "$IOS_BUNDLE" --android-package "$ANDROID_PACKAGE" --out device-results
 
+      - name: Get the journey runner ready
+        if: ${{ !cancelled() && env.JOURNEYS == 'true' }}
+        working-directory: apps/desktop/ui/layout-tests
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund
+
+      - name: Walk the feature journeys on the phones
+        if: ${{ !cancelled() && env.JOURNEYS == 'true' }}
+        run: |
+          ios=""
+          android=""
+          [ "$IOS_BUILT" != true ] || ios="$IOS_BUNDLE"
+          [ "$ANDROID_BUILT" != true ] || android="$ANDROID_PACKAGE"
+          node apps/desktop/mobile/devices/journeys.mjs --health device-results/health.json --smoke device-results/results.json \
+            --ios-bundle "$ios" --android-package "$android" --new-since "$JOURNEYS_SINCE" --budget 50 --out device-results/journeys
+
       - name: Put the phones to sleep
         if: always()
         run: node apps/desktop/mobile/devices/device-check.mjs --sleep || true
@@ -570,7 +592,7 @@ jobs:
         if: always()
         with:
           name: commy-device-results
-          path: device-results/*
+          path: device-results/
           if-no-files-found: ignore
           retention-days: 14
 

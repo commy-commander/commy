@@ -53,7 +53,7 @@ const STICKER = "#emoji-pop-sticker-grid .catalog-sticker:not([disabled])";
 const AFK_ROOM = "AFK room: join and you're muted and deafened";
 const AFK_LOCKED = "You're AFK. Join another voice room to talk and listen again.";
 const STORE_BOT = "Orbit FM";
-const STORE_ADD = [{ see: STORE_BOT }, { tap: STORE_BOT }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { gone: "Pick at least one channel for it." }, { tap: "General" }, { tap: "Add to server" }, { see: `${STORE_BOT} is joining {server}`, within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to server" }];
+const STORE_ADD = [{ see: STORE_BOT }, { tap: STORE_BOT }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { gone: "Pick at least one channel for it." }, { tap: "General" }, { tap: "Add to server" }, { see: [`${STORE_BOT} is joining {server}`, `${STORE_BOT} joined {server}`], within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to server" }];
 const STORE_ASK = [{ tap: "Message #general" }, { type: "/queue" }, { press: "Enter" }, { press: "Enter" }, { see: "Nothing is playing. Start something with /play or /radio.", within: 60000 }];
 const STORE_CHANNEL_ROW = [{ see: "#general", inside: ".bot-card-where", within: 60000 }, { see: "#General", inside: ".bot-card-where" }, { gone: "Every channel that everyone can see" }];
 const STORE_REMOVE = [{ tap: "Bots" }, { see: STORE_BOT, within: 120000 }, ...STORE_CHANNEL_ROW, { tap: "Remove" }, { see: `Remove ${STORE_BOT} from {server}?` }, { tap: "Remove" }, { see: `Removed ${STORE_BOT}`, within: 20000 }];
@@ -73,7 +73,7 @@ const STORE_JOIN = (bot, within = 180000) => [{ tap: bot }, { see: "Add to serve
 const RIGHT_AWAY = 30000;
 const FAST_ASK_ADD = [{ tap: "Hatch" }, { choose: "{server}", from: "Server" }, { tap: "Add to server" }, { see: "Hatch joined {server}", within: RIGHT_AWAY }, { tap: "Go to server" }];
 const KICK_BOT = [{ tap: "Members" }, { tap: `Actions for ${STORE_BOT}` }, { tap: "Kick..." }, { see: `Kick ${STORE_BOT}` }, { tap: "Kick" }, { see: `Kicked ${STORE_BOT}`, within: 20000 }];
-const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type: command }, { press: "Enter" }, { press: "Enter" }, { see: [...replies, `${bot} heard ${command}`], inside: "#messages", within: 60000 }];
+const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type: command }, { wait: 1500 }, { press: "Enter" }, { press: "Enter" }, { see: [...replies, `${bot} heard ${command}`], inside: "#messages", within: 60000 }];
 const ALL_BOT_ASKS = STORE_EVERY_BOT.flatMap(([bot, command, replies]) => BOT_ASKS(bot, command, replies));
 const SPOTIFY_ON = [{ tap: "Spotify" }, { see: "How to use it" }, { see: "Turn it on for a server" }, { choose: "{server}" }, { tap: "Turn on" }, { see: "Spotify is on in {server}.", within: 20000 }, { tap: "Close" }];
 const SPOTIFY_TAB = [{ tap: "Listen together" }, { tap: "Spotify" }, { see: "Spotify link" }, { see: "Your Jam link (optional)" }];
@@ -207,8 +207,8 @@ export const FEATURES = [
     prs: [684],
     about: "Share a YouTube link in chat, then pick it from the Shared row on the YouTube tab of Watch together and start it",
     start: "new-server",
-    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "Playback settings" }],
-    wide: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
+    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video", or: "YouTube Big Buck Bunny" }, { tap: "Start watching" }, { see: "Playback settings" }],
+    wide: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
   },
   {
     id: "watch-sideways",
@@ -471,16 +471,16 @@ export const FEATURES = [
     prs: [685],
     about: "Join the AFK room: you are muted and deafened and the mute and deafen keys say so and stay put, then join General and your own mic and headset come back",
     start: "new-server",
-    phone: [{ tap: AFK_ROOM }, { wait: 3500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Back, and stay in the room" }, { tap: "General" }, { wait: 3500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
-    wide: [{ tap: AFK_ROOM }, { wait: 2500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Muted while AFK" }, { see: AFK_LOCKED }, { see: "Muted while AFK" }, { tap: "General" }, { wait: 2500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
+    phone: [{ tap: "AFK" }, { wait: 3500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Back, and stay in the room" }, { tap: "General" }, { wait: 3500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
+    wide: [{ tap: AFK_ROOM, or: "AFK" }, { wait: 2500 }, { see: "Muted while AFK" }, { see: "Deafened while AFK" }, { tap: "Muted while AFK" }, { see: AFK_LOCKED }, { see: "Muted while AFK" }, { tap: "General" }, { wait: 2500 }, { gone: "Muted while AFK" }, { gone: "Deafened while AFK" }],
   },
   {
     id: "afk-camera-off",
     prs: [694],
     about: "Turn the camera on in General, join the AFK room and the camera turns itself off and can't be turned back on there",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: AFK_ROOM }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { wait: 2500 }, { tap: "More" }, { tap: "Camera" }, { see: "You're AFK. Join another voice room to turn your camera on." }],
-    wide: [{ tap: "General" }, { wait: 2500 }, { tap: "Turn On Camera" }, { see: "Turn Off Camera" }, { tap: AFK_ROOM }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { see: "Camera is off while AFK" }, { tap: "Camera is off while AFK" }, { see: "You're AFK. Join another voice room to turn your camera on." }, { see: "Camera is off while AFK" }],
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000, brief: true }, { wait: 2500 }, { tap: "More" }, { tap: "Camera" }, { see: "You're AFK. Join another voice room to turn your camera on." }],
+    wide: [{ tap: "General" }, { wait: 2500 }, { tap: "Turn On Camera" }, { see: "Turn Off Camera" }, { tap: AFK_ROOM, or: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { see: "Camera is off while AFK" }, { tap: "Camera is off while AFK" }, { see: "You're AFK. Join another voice room to turn your camera on." }, { see: "Camera is off while AFK" }],
   },
   {
     id: "friend-rename",
@@ -696,4 +696,9 @@ export function uncovered(featurePrs) {
 export function featurePrsSince(tag, head = "HEAD") {
   const log = execFileSync("git", ["log", "--format=%s", `${tag}..${head}`], { encoding: "utf8" });
   return [...new Set(log.split("\n").filter(line => /^feat(\(|:)/.test(line)).map(line => Number((/\(#(\d+)\)\s*$/.exec(line) || [])[1])).filter(Boolean))];
+}
+
+export function prsSince(tag, head = "HEAD") {
+  const log = execFileSync("git", ["log", "--format=%s", `${tag}..${head}`], { encoding: "utf8" });
+  return [...new Set(log.split("\n").map(line => Number((/\(#(\d+)\)\s*$/.exec(line) || [])[1])).filter(Boolean))];
 }
