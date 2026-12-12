@@ -142,6 +142,21 @@ test("a link video gets no silent copy, and the copy aims a second past where th
   });
 });
 
+test("a TV echo copy that will not play says why in the playback report and stops asking Plex after three tries", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url);
+    await page.evaluate(() => {
+      mock.plexStream = { ...mock.plexStream, path: URL.createObjectURL(new Blob(["not a movie"], { type: "video/webm" })) };
+    });
+    const drops = () => page.evaluate(() => (watchReport().match(/^\+[\d.]+s echo-drop .*\(video error \d\)$/gm) || []).length);
+    await page.waitForFunction(() => (watchReport().match(/echo-drop .*\(video error \d\)$/gm) || []).length >= 3, null, { timeout: 45000, polling: 500 });
+    await new Promise(next => setTimeout(next, 12000));
+    assert.equal(await drops(), 3, "three tries, each with its reason, then no more");
+    assert.match(await page.evaluate(() => watchReport()), /^tv echo tries 3 sent 0/m);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
 test("when the phone holds sound back until a tap, the copy waits for one and the remote asks for it only then", async () => {
   await withBrowser(async (browser, url) => {
     const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.desktop, { soundWaitsForTap: true });

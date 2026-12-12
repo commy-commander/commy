@@ -66,7 +66,7 @@ function paintWatchAway() {
 function stopWatchAway() {
   clearInterval(watchUi.awayTimer);
   watchUi.awayTimer = 0;
-  dropWatchEcho();
+  dropWatchEcho("left the tv screen");
 }
 
 function toggleWatchAwayPlay() {

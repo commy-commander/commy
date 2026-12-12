@@ -24,12 +24,12 @@ function watchEchoTarget(playback, now = Date.now()) {
 function syncWatchEcho(run = activityUi.run) {
   if (!watchEchoWanted(run)) {
     watchEcho.awaySince = 0;
-    return dropWatchEcho();
+    return dropWatchEcho("not wanted");
   }
   wakeWatchEchoSoundByItself();
   const key = watchEchoKey(run);
   if (watchEcho.key !== key) {
-    dropWatchEcho();
+    dropWatchEcho("new item");
     if (!watchEcho.awaySince) watchEcho.awaySince = Date.now();
     if (Date.now() - watchEcho.awaySince < WATCH_ECHO_SETTLE_MS) return;
     paintWatchEchoHush(run);
@@ -137,13 +137,14 @@ async function startWatchEcho(run, key) {
     video.muted = fromStream;
     document.body.appendChild(video);
     watchEcho.video = video;
-    video.addEventListener("error", () => current() && dropWatchEcho(), { once: true });
+    video.addEventListener("error", () => current() && dropWatchEcho(`video error ${video.error ? video.error.code : "unknown"}`), { once: true });
     video.addEventListener("loadedmetadata", () => current() && activityUi.run && followWatchEcho(activityUi.run), { once: true });
+    video.addEventListener("pause", () => current() && noteWatch("echo-paused", video.currentTime.toFixed(1)));
     const url = plexMediaUrl(stream.path);
     if (stream.hls) {
       const Hls = await loadHlsLibrary();
       if (!current()) return;
-      if (!Hls || !Hls.isSupported()) return dropWatchEcho();
+      if (!Hls || !Hls.isSupported()) return dropWatchEcho("no hls");
       const hls = new Hls({ enableWorker: true, maxBufferLength: PLEX_BUFFER_AHEAD_SECS, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
       watchEcho.hls = hls;
       if (fromStream) {
@@ -154,7 +155,7 @@ async function startWatchEcho(run, key) {
         });
       }
       hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data && data.fatal && watchEcho.hls === hls) dropWatchEcho();
+        if (data && data.fatal && watchEcho.hls === hls) dropWatchEcho(`hls ${data.details || data.type || "fatal"}`);
       });
       hls.loadSource(url);
       hls.attachMedia(video);
@@ -164,14 +165,14 @@ async function startWatchEcho(run, key) {
     await tapWatchEcho(video, current);
   } catch (e) {
     noteWatch("echo-failed", e && (e.name || e.message || String(e)));
-    if (current()) dropWatchEcho();
+    if (current()) dropWatchEcho("failed");
   }
 }
 
 async function tapWatchEcho(video, current) {
   const context = watchEchoSound.context;
   if (!current()) return;
-  if (!watchEchoSoundOn()) return dropWatchEcho();
+  if (!watchEchoSoundOn()) return dropWatchEcho("sound off");
   watchEcho.context = context;
   const source = context.createMediaElementSource(video);
   const tap = watchSoundTapNode(context);
@@ -181,7 +182,6 @@ async function tapWatchEcho(video, current) {
   source.connect(tap).connect(silent).connect(context.destination);
   watchEcho.nodes = [source, tap, silent];
   watchEcho.anchor = watchAnchor();
-  watchEcho.tries = 0;
   noteWatch("echo-on", video.muted ? "stream" : "player");
   if (activityUi.run) followWatchEcho(activityUi.run);
 }
@@ -210,6 +210,7 @@ function sendWatchEcho({ at, samples: tapped }, rate) {
   if (!piece) return;
   const samples = piece.samples;
   watchEcho.sent += 1;
+  watchEcho.tries = 0;
   if (watchSoundIsLoud(samples)) watchEcho.loud += 1;
   invokeWithBytes("watch_sound", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
     headers: { "x-commy-rate": String(rate), "x-commy-at": String(at), "x-commy-lead": String(piece.leadMs), "x-commy-room": String(WATCH_ECHO_AHEAD_SECS * 1000) },
@@ -218,8 +219,9 @@ function sendWatchEcho({ at, samples: tapped }, rate) {
   }).catch(() => {});
 }
 
-function dropWatchEcho() {
+function dropWatchEcho(reason = "stopped") {
   const had = watchEcho.key !== null;
+  if (had) noteWatch("echo-drop", reason);
   const { video, hls, nodes, copy, server, session } = watchEcho;
   Object.assign(watchEcho, { nodes: null, key: null, load: null, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null });
   if (hls) hls.destroy();
@@ -247,7 +249,11 @@ function watchEchoWords() {
   const arrived = watchEcho.arrived;
   const found = arrived && arrived.room ? ` tv ${arrived.foundMs} ms moved ${arrived.movedMs} ms` : "";
   if (!watchEchoSoundOn()) return [`tv echo waiting for a tap, sound ${watchEchoSound.context ? watchEchoSound.context.state : "none"}`];
-  const words = [`tv echo tries ${watchEcho.tries} sent ${watchEcho.sent} with sound ${watchEcho.loud} from ${watchEcho.heardPlayer ? "player" : watchEcho.copy ? "stream" : "nothing yet"}${found}`];
+  const video = watchEcho.video;
+  const words = [
+    `tv echo tries ${watchEcho.tries} sent ${watchEcho.sent} with sound ${watchEcho.loud} from ${watchEcho.heardPlayer ? "player" : watchEcho.copy ? "stream" : "nothing yet"}${found}`,
+    ...(video ? [`tv copy video ${video.paused ? "paused" : "playing"} ready ${video.readyState} at ${video.currentTime.toFixed(1)}`] : []),
+  ];
   if (!arrived) return words;
   return [
     ...words,
