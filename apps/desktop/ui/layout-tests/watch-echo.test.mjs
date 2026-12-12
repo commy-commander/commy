@@ -186,7 +186,6 @@ for (const name of ["iphone", "android"]) {
 test("on a phone whose TV is the screen, the playback report can still be copied and tells how much of the TV's sound left the mic", async () => {
   await withBrowser(async (browser, url) => {
     const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.iphone);
-    await page.locator("#watch-away-hush").tap();
     await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
     await page.locator("#watch-away-play").tap();
     await page.waitForFunction(() => watchEcho.arrived !== null, null, { timeout: 15000 });
