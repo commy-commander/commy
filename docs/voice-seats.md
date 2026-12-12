@@ -221,8 +221,8 @@ never carries voice: the **screen device**. Today that is the Apple TV app.
   sweep, so a TV that lost power does not keep the picture.
 - The device in voice takes the picture back by announcing its own room as
   `screen` once. That clears the account's screen on every app.
-- When the device in voice leaves, the Google TV app takes the voice seat
-  itself as a listener instead of closing. A Watch together run its account
+- When the device in voice leaves, the TV apps (Google TV and Apple TV) take
+  the voice seat themselves as a muted listener instead of closing. A Watch together run its account
   started ends with the seat everywhere, so the TV holds its player for up to
   10 seconds and sets the same run again once it sits, then sends the room
   the current position and lineup.
