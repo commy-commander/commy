@@ -174,7 +174,7 @@ async function tapWatchEcho(video, current) {
   if (!watchEchoSoundOn()) return dropWatchEcho();
   watchEcho.context = context;
   const source = context.createMediaElementSource(video);
-  const tap = new AudioWorkletNode(context, "watch-sound-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+  const tap = watchSoundTapNode(context);
   const silent = context.createGain();
   silent.gain.value = 0;
   tap.port.onmessage = event => sendWatchEcho(event.data, context.sampleRate);

@@ -23330,6 +23330,17 @@ function sendWatchSound({ at, samples: tapped }, rate) {
   });
 }
 
+function watchSoundTapNode(context) {
+  return new AudioWorkletNode(context, "watch-sound-tap", {
+    numberOfInputs: 1,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+    channelCount: 2,
+    channelCountMode: "explicit",
+    channelInterpretation: "speakers",
+  });
+}
+
 async function tapWatchSound(video) {
   if (activityUi.sound || !watchSoundWanted(video) || typeof AudioWorkletNode !== "function") return;
   if (Date.now() - activityUi.soundTriedAt < WATCH_SOUND_RETRY_MS) return;
@@ -23347,7 +23358,7 @@ async function tapWatchSound(video) {
       return;
     }
     const source = context.createMediaElementSource(video);
-    const tap = new AudioWorkletNode(context, "watch-sound-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    const tap = watchSoundTapNode(context);
     tap.port.onmessage = event => sendWatchSound(event.data, context.sampleRate);
     const lead = context.createDelay(1);
     lead.delayTime.value = WATCH_SOUND_LEAD_MS / 1000;
