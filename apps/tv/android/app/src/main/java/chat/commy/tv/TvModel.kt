@@ -270,12 +270,17 @@ class TvModel(
     private suspend fun handedOver() {
         Log.i(SEAT_LOG, "another device of this account took the voice seat")
         dropMic()
-        refreshServer()
-        val roomId = myVoiceRoom
-        val channel = openServer?.channels?.firstOrNull { it.id == roomId }
-        if (channel != null && beScreen(channel)) {
-            voiceProblem = null
-            return
+        val keepsRun = theater.holdForHandOver()
+        repeat(SCREEN_TRIES) { attempt ->
+            if (attempt > 0) delay(SCREEN_RETRY_MS)
+            refreshServer()
+            val roomId = myVoiceRoom
+            val channel = openServer?.channels?.firstOrNull { it.id == roomId }
+            if (channel != null && beScreen(channel)) {
+                voiceProblem = null
+                if (keepsRun) theater.keepAfterHandOver()
+                return
+            }
         }
         screenOnly = false
         listening = null
@@ -733,6 +738,8 @@ class TvModel(
         const val DEVICE = "Google TV"
         private const val SEAT_LOG = "commy.seat"
 
+        private const val SCREEN_TRIES = 4
+        private const val SCREEN_RETRY_MS = 1_000L
         fun refusal(problem: Throwable): String? = (problem as? TvException.Refused)?.reason
     }
 }

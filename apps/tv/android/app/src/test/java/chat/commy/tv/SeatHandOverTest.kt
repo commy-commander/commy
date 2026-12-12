@@ -74,6 +74,20 @@ class SeatHandOverTest {
     }
 
     @Test
+    fun whenThePhoneJoinsTheTvBecomesTheScreenAndTellsThePhoneWhatIsPlaying() {
+        watchingOnTheTvScreen()
+        model.screenOnly = false
+
+        host.emit("voice-elsewhere", "s1")
+        idle { "set_media_watch" in core.asked }
+
+        assertTrue("the TV is the screen now", model.screenOnly)
+        assertTrue("asked ${core.asked}", core.asked.indexOf("set_screen_room") in 0 until core.asked.indexOf("set_media_watch"))
+        assertEquals("r1", model.theater.room?.run?.id)
+        assertEquals(null, model.voiceProblem)
+    }
+
+    @Test
     fun aRunThatIsNotOursIsNotStartedAgain() {
         watchingOnTheTvScreen()
         model.theater.room = model.theater.room!!.let { WatchRoom(it.run.copy(starter = "tango")) }

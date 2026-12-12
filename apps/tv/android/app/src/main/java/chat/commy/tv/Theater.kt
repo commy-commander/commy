@@ -176,7 +176,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         val current = room ?: return false
         if (!mine) return false
         if (holding != null) return true
-        Log.i(LOG, "holding run ${current.run.id} while this TV takes the seat")
+        Log.i(LOG, "holding run ${current.run.id} while the seat moves")
         holding = scope.launch {
             delay((HAND_OVER_WAIT * 1000).toLong())
             holding = null
@@ -200,7 +200,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         }
         holding?.cancel()
         holding = null
-        Log.i(LOG, "kept run ${current.run.id} after this TV took the seat")
+        Log.i(LOG, "kept run ${current.run.id} after the seat moved")
         model.refreshServer()
         val kept = room ?: return
         if (kept.run.id != current.run.id) return
