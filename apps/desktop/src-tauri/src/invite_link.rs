@@ -649,6 +649,19 @@ pub fn start(handle: &AppHandle, data_dir: &Path, launch_link: Option<String>) {
     if let Some(link) = launch_link.filter(|link| app_link(link) == Some(AppLink::Invite)) {
         *PENDING.lock_or_recover() = Some(link);
     }
+    if cfg!(desktop) {
+        listen_for_handoffs(handle, data_dir);
+    }
+}
+
+const FIRST_ACCEPT_RETRY: Duration = Duration::from_millis(50);
+const LONGEST_ACCEPT_RETRY: Duration = Duration::from_secs(5);
+
+fn next_accept_retry(previous: Duration) -> Duration {
+    (previous * 2).min(LONGEST_ACCEPT_RETRY)
+}
+
+fn listen_for_handoffs(handle: &AppHandle, data_dir: &Path) {
     let listener = match TcpListener::bind(("127.0.0.1", 0)) {
         Ok(l) => l,
         Err(e) => {
@@ -664,24 +677,38 @@ pub fn start(handle: &AppHandle, data_dir: &Path, launch_link: Option<String>) {
     }
     let handle = handle.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut line = String::new();
-            let mut reader = BufReader::new(stream.take(HANDOFF_LIMIT));
-            if reader.read_line(&mut line).is_err() {
-                continue;
-            }
-            let request = answer(&line);
-            let mut stream = reader.into_inner().into_inner();
-            let _ = stream.write_all(if request.is_some() { b"ok\n" } else { b"no\n" });
-            match request {
-                Some(Handoff::Link(link)) => deliver(&handle, link),
-                Some(Handoff::Show) => crate::tray::show_main_window(&handle),
-                Some(Handoff::Quit) => handle.exit(0),
-                Some(Handoff::Here) | None => {}
+        let mut retry = FIRST_ACCEPT_RETRY;
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    retry = FIRST_ACCEPT_RETRY;
+                    serve_handoff(&handle, stream);
+                }
+                Err(_) => {
+                    std::thread::sleep(retry);
+                    retry = next_accept_retry(retry);
+                }
             }
         }
     });
+}
+
+fn serve_handoff(handle: &AppHandle, stream: TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut line = String::new();
+    let mut reader = BufReader::new(stream.take(HANDOFF_LIMIT));
+    if reader.read_line(&mut line).is_err() {
+        return;
+    }
+    let request = answer(&line);
+    let mut stream = reader.into_inner().into_inner();
+    let _ = stream.write_all(if request.is_some() { b"ok\n" } else { b"no\n" });
+    match request {
+        Some(Handoff::Link(link)) => deliver(handle, link),
+        Some(Handoff::Show) => crate::tray::show_main_window(handle),
+        Some(Handoff::Quit) => handle.exit(0),
+        Some(Handoff::Here) | None => {}
+    }
 }
 
 #[cfg(windows)]
@@ -877,6 +904,19 @@ mod tests {
         assert!(hand_to_running_instance(&dir, &request));
         assert_eq!(server.join().unwrap(), "commy-link-v1 commy://i/commy.chat/AB23CD45\n");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failing_handoff_listener_waits_longer_each_time_instead_of_spinning() {
+        let mut retry = FIRST_ACCEPT_RETRY;
+        let mut waits = vec![retry];
+        for _ in 0..10 {
+            retry = next_accept_retry(retry);
+            waits.push(retry);
+        }
+        assert!(waits.windows(2).all(|pair| pair[1] >= pair[0]));
+        assert_eq!(waits[1], FIRST_ACCEPT_RETRY * 2);
+        assert_eq!(*waits.last().unwrap(), LONGEST_ACCEPT_RETRY);
     }
 
     #[test]
