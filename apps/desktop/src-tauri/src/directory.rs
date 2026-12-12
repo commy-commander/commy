@@ -10,7 +10,7 @@ use crate::account::host_of;
 use crate::invite_link::{self, Expiry, InviteLink};
 use crate::state::App;
 
-pub use commy_net::directory::{clean_category, clean_description, current_listing, listing_name, member_bucket, DirectoryPage, Listing};
+pub use commy_net::directory::{clean_category, clean_description, current_listing, exact_members, listing_name, member_bucket, with_picture, DirectoryPage, Listing};
 use commy_net::directory::{self as shared, ListResponse, PublishResponse};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(300);
@@ -56,10 +56,10 @@ pub async fn publish_listing(
     crate::require_manage_server(&app, sid, "list this server in Discover")?;
     let category = clean_category(&category)?;
     let description = clean_description(&description)?;
-    let (name, members, public) = {
+    let (name, count, public) = {
         let servers = app.servers.lock_or_recover();
         let state = servers.get(&sid).ok_or("unknown server")?;
-        (listing_name(&state.server.name), member_bucket(state.server.members.len()), state.server.public)
+        (listing_name(&state.server.name), state.server.members.len(), state.server.public)
     };
     if !public {
         return Err("Make the server public before listing it in Discover".into());
@@ -68,6 +68,7 @@ pub async fn publish_listing(
     let origin = crate::account::effective_server();
     require_directory(&app, &origin).await?;
     let link = permanent_link(&app, &handle, &server_id, sid, &origin).await?;
+    let earlier = app.listings.lock_or_recover().get(&sid).cloned();
     let mut listing = Listing {
         origin,
         code: link.code.clone(),
@@ -75,14 +76,39 @@ pub async fn publish_listing(
         name,
         category,
         description,
-        members,
+        members: member_bucket(count),
+        member_count: exact_members(count),
         listed_at: chrono::Utc::now().timestamp_millis(),
+        picture: earlier.as_ref().and_then(|l| l.picture.clone()),
+        picture_of: earlier.and_then(|l| l.picture_of),
     };
     let _serial = LISTING_CHANGES.lock().await;
     listing.code = send_listing(&app, &listing, &token).await?;
     app.listings.lock_or_recover().insert(sid, listing.clone());
     app.persist_listings();
     Ok(listing)
+}
+
+#[tauri::command]
+pub async fn set_listing_picture(
+    app: tauri::State<'_, App>,
+    server_id: String,
+    picture_of: Option<String>,
+    picture: Option<String>,
+) -> Result<(), String> {
+    let sid: ServerId = server_id.parse().map_err(|_| "unknown server".to_string())?;
+    crate::require_manage_server(&app, sid, "change this server's Discover listing")?;
+    let origin = crate::account::effective_server();
+    let Some(listing) = app.listings.lock_or_recover().get(&sid).filter(|l| l.origin == origin).cloned() else { return Ok(()) };
+    let pictured = with_picture(&listing, picture_of, picture);
+    if pictured == listing {
+        return Ok(());
+    }
+    let token = signed_in_token(&app)?;
+    let _serial = LISTING_CHANGES.lock().await;
+    let code = send_listing(&app, &pictured, &token).await?;
+    store_refreshed(&app, sid, Listing { code, ..pictured });
+    Ok(())
 }
 
 async fn send_listing(app: &App, listing: &Listing, token: &str) -> Result<String, String> {
@@ -270,7 +296,10 @@ mod tests {
             category: "tech".into(),
             description: "Crabs".into(),
             members: member_bucket(server.members.len()),
+            member_count: exact_members(server.members.len()),
             listed_at: 1,
+            picture: None,
+            picture_of: None,
         };
         app.servers.lock().unwrap().insert(sid, commy_core::ServerState::new(server));
         app.listings.lock().unwrap().insert(sid, listing.clone());

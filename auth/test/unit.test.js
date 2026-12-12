@@ -31,6 +31,16 @@ test("loadConfig reports every invalid value at once", () => {
   );
 });
 
+test("schema changes use the owner login when one is given", () => {
+  assert.equal(loadConfig(base).schemaDatabaseUrl, base.DATABASE_URL);
+  const owner = "postgres://owner:q@db:5432/auth";
+  const c = loadConfig({ ...base, DATABASE_OWNER_URL: owner });
+  assert.equal(c.databaseUrl, base.DATABASE_URL);
+  assert.equal(c.schemaDatabaseUrl, owner);
+  assert.equal(loadConfig({ ...base, DATABASE_OWNER_URL: " " }).schemaDatabaseUrl, base.DATABASE_URL);
+  assert.throws(() => loadConfig({ ...base, DATABASE_OWNER_URL: "mysql://x" }), /DATABASE_OWNER_URL/);
+});
+
 test("loadConfig refuses the published local test secret on a public site", () => {
   const compose = readFileSync(new URL("../docker-compose.dev.yml", import.meta.url), "utf8");
   const devSecret = compose.match(/BETTER_AUTH_SECRET:\s*(\S+)/)[1];

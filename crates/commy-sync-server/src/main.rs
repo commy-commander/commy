@@ -26,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
     }
     raise_open_file_limit();
     let store = match &config.database_url {
-        Some(url) => Store::postgres_pooled(url, config.db_pool).await?,
+        Some(url) => Store::postgres_with_owner(url, config.database_owner_url.as_deref(), config.db_pool).await?,
         None => {
             tracing::warn!("DATABASE_URL is not set, so entries live in memory and are lost on restart");
             Store::memory()
@@ -94,15 +94,19 @@ async fn run_operator_command(config: &Config, words: &[String]) -> anyhow::Resu
         if open == "open" {
             let mut key = String::new();
             std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), 4096), &mut key)?;
-            let store = Store::postgres(url).await?;
+            let store = operator_store(config, url).await?;
             print!("{}", operator::open(&store, id, &key).await?);
             return Ok(());
         }
     }
     let command = operator::Command::parse(words).map_err(|usage| anyhow::anyhow!("{usage}"))?;
-    let store = Store::postgres(url).await?;
+    let store = operator_store(config, url).await?;
     print!("{}", operator::run(&store, command).await?);
     Ok(())
+}
+
+async fn operator_store(config: &Config, url: &str) -> anyhow::Result<Store> {
+    Ok(Store::postgres_with_owner(url, config.database_owner_url.as_deref(), commy_sync_server::store::DEFAULT_POOL_SIZE).await?)
 }
 
 #[cfg(unix)]

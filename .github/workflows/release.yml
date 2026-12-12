@@ -60,7 +60,7 @@ jobs:
             rust_targets: x86_64-pc-windows-msvc
             bundles: nsis
           - name: Linux x64
-            os: ubuntu-22.04
+            os: commy-release-2204
             target: x86_64-unknown-linux-gnu
             rust_targets: x86_64-unknown-linux-gnu
             bundles: deb,rpm,appimage
@@ -633,7 +633,7 @@ jobs:
     name: Publish release
     needs: [plan, tagged-from-main, build, build-macos, macos-universal, streamdeck, bot]
     if: (github.ref_type == 'tag' || needs.plan.outputs.nightly != '') && !cancelled() && !failure()
-    runs-on: ubuntu-latest
+    runs-on: commy-release
     permissions:
       contents: write
       id-token: write

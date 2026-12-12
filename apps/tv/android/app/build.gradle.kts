@@ -11,6 +11,7 @@ val appName = setting("commy.appName", "Commy Beta")
 val accountServer = setting("commy.accountServer", "https://staging.commy.chat")
 val coreOut = rootProject.layout.projectDirectory.dir("core-out")
 val uploadKeystore = System.getenv("ANDROID_UPLOAD_KEYSTORE_FILE")
+val debugKeystore = System.getenv("ANDROID_DEBUG_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "chat.commy.tv"
@@ -33,6 +34,14 @@ android {
     }
 
     signingConfigs {
+        if (debugKeystore != null) {
+            getByName("debug") {
+                storeFile = file(debugKeystore)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (uploadKeystore != null) {
             create("upload") {
                 storeFile = file(uploadKeystore)

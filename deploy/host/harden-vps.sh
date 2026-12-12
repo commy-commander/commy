@@ -143,7 +143,9 @@ Match Address $CONSOLE_NET
 	fi
 	wanted="PasswordAuthentication no
 KbdInteractiveAuthentication no
-PermitRootLogin $policy"
+PermitRootLogin $policy
+MaxAuthTries 3
+X11Forwarding no"
 	previous=""
 	if [ -f "$SSHD_DROPIN" ]; then
 		previous="$(cat "$SSHD_DROPIN")"
@@ -229,7 +231,7 @@ main() {
 	ufw status verbose | sed -n '1,4p'
 	echo "Open to everyone: ${ssh_ports:-22}/tcp (rate limited), 80/tcp, $PUBLIC_PORTS"
 	echo "443 only from Cloudflare; refreshed daily by commy-firewall.timer"
-	sshd -T 2>/dev/null | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin) ' || true
+	sshd -T 2>/dev/null | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|maxauthtries|x11forwarding) ' || true
 	return $status
 }
 

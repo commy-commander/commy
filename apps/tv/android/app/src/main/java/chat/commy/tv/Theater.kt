@@ -59,7 +59,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         internal set
 
     lateinit var model: TvModel
-    var player: ExoPlayer? = null
+    var player by mutableStateOf<ExoPlayer?>(null)
         internal set
 
     private var seq = System.currentTimeMillis().toDouble()
@@ -69,6 +69,9 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
     private var plexTries = 0
     private var ticker: Job? = null
     private var closing: Job? = null
+    private var holding: Job? = null
+    private var arrivedAt = 0L
+    private var runWire: Pair<Json?, Json?>? = null
     private var plexStop: Job? = null
     private var endedRun: String? = null
     private var advancedFrom: String? = null
@@ -149,21 +152,69 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
 
     fun reconcile(here: ChannelInfo?) {
         pinned = here?.activityChannel != null
+        if (here != null && here.id != channel) arrivedAt = System.currentTimeMillis()
         val next = here?.let { WatchRun.of(it.activity, it.mediaWatch) }
+        if (here != null && next != null) runWire = here.activity to here.mediaWatch
+        if (here != null && next == null && holdsForHandOver(here.id)) return
         if (here == null || next == null) {
             channel = here?.id
             if (here == null) talking.clear()
             if (room != null) endRun()
             return
         }
-        val arriving = channel != here.id
+        val arriving = channel != here.id || System.currentTimeMillis() - arrivedAt < ARRIVAL_WINDOW_MS
         channel = here.id
         if (room?.run?.id == next.id) return
         adopt(next, arriving)
     }
 
+    private fun holdsForHandOver(here: String): Boolean {
+        if (holding != null) return true
+        if (channel != here || !model.screenOnly) return false
+        return holdForHandOver()
+    }
+
+    fun holdForHandOver(): Boolean {
+        val current = room ?: return false
+        if (!mine) return false
+        if (holding != null) return true
+        Log.i(LOG, "holding run ${current.run.id} while the seat moves")
+        holding = scope.launch {
+            delay((HAND_OVER_WAIT * 1000).toLong())
+            holding = null
+            if (room?.run?.id == current.run.id) endRun()
+        }
+        return true
+    }
+
+    suspend fun keepAfterHandOver() {
+        val current = room ?: return
+        val server = model.openServer?.id ?: return
+        val (activity, media) = runWire ?: return
+        val again = if (media != null) "set_media_watch" to mapOf("serverId" to server, "watch" to media.plain)
+        else if (activity != null) "set_activity" to mapOf("serverId" to server, "activity" to activity.plain)
+        else return
+        try {
+            model.send(again.first, again.second)
+        } catch (problem: Exception) {
+            Log.e(LOG, "could not keep run ${current.run.id}: $problem")
+            return
+        }
+        holding?.cancel()
+        holding = null
+        Log.i(LOG, "kept run ${current.run.id} after the seat moved")
+        model.refreshServer()
+        val kept = room ?: return
+        if (kept.run.id != current.run.id) return
+        val at = nowMs
+        sendInput(kept.syncWire(at))
+        sendLineup()
+    }
+
     private fun adopt(next: WatchRun, arriving: Boolean) {
         closing?.cancel()
+        holding?.cancel()
+        holding = null
         Log.i(LOG, "run ${next.id} begins, open $open")
         val current = room
         if (current != null && current.continues(next)) {
@@ -175,7 +226,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         }
         picks.clear()
         releaseMedia()
-        if (open || (pinned && arriving) || model.screenOnly) {
+        if (open || arriving || model.screenOnly) {
             open = true
             begin()
         }
@@ -202,6 +253,8 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
     }
 
     private fun endRun() {
+        holding?.cancel()
+        holding = null
         room?.let {
             Log.i(LOG, "run ${it.run.id} ended")
             started.remove(it.run.id)
@@ -708,12 +761,16 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         room = copy
         Log.i(LOG, "heard ${input.kind} from ${nameOf(by)}: $result, playing ${copy.playback.playing} at ${copy.playback.position}")
         when (result) {
-            WatchRoom.Heard.PlaybackChanged -> {
+            WatchRoom.Heard.PlaybackChanged, WatchRoom.Heard.LateJoiner -> {
                 if (!synced) {
                     syncWait?.cancel()
                     synced = true
                 }
                 sync()
+                if (result == WatchRoom.Heard.LateJoiner && keeps) {
+                    sendInput(copy.syncWire(nowMs))
+                    if (copy.queue.isNotEmpty()) sendLineup()
+                }
             }
             WatchRoom.Heard.People, WatchRoom.Heard.Rejoined -> {
                 if (keeps && input.text == "join") {
@@ -746,6 +803,8 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         private const val QUALITY_KEY = "watch.quality"
         const val PLEX_REPORT_EVERY = 10.0
         const val BETWEEN_VIDEOS = 4.0
+        const val HAND_OVER_WAIT = 10.0
+        const val ARRIVAL_WINDOW_MS = 15_000L
         const val SYNC_WAITS = 6.0
         const val SYNC_ASKS = 3
         const val PLEX_RETRIES = 2

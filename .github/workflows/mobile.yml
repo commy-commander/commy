@@ -24,22 +24,6 @@ on:
     - cron: "47 19 * * *"
     - cron: "23 10 * * *"
   pull_request:
-    paths:
-      - "apps/desktop/src-tauri/**"
-      - "apps/desktop/apple-sign-in/**"
-      - "apps/desktop/app-lock/**"
-      - "apps/desktop/call-pip/**"
-      - "apps/desktop/mobile/**"
-      - "crates/commy-media/**"
-      - "crates/commy-ios-push/**"
-      - "apps/tv/**"
-      - "**/*.swift"
-      - "**/Cargo.toml"
-      - "Cargo.lock"
-      - ".github/workflows/mobile.yml"
-      - ".github/actions/rust-check/retry-on-damaged-cache.sh"
-      - "!**/tests/**"
-      - "!**/*.md"
   workflow_dispatch:
     inputs:
       android:
@@ -77,7 +61,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && github.ref || format('{0}-{1}-{2}-{3}-{4}-{5}', github.event_name, github.ref, github.sha, inputs.android, inputs.ios, inputs.tvos) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -89,9 +73,9 @@ jobs:
     name: Pick phone builds
     runs-on: commy-light
     outputs:
-      android: ${{ steps.pick.outputs.android }}
-      ios: ${{ steps.pick.outputs.ios }}
-      tvos: ${{ steps.pick.outputs.tvos }}
+      android: ${{ steps.plan.outputs.android || steps.pick.outputs.android }}
+      ios: ${{ steps.plan.outputs.ios || steps.pick.outputs.ios }}
+      tvos: ${{ steps.plan.outputs.tvos || steps.pick.outputs.tvos }}
       android_mode: ${{ steps.phones.outputs.android_mode }}
       ios_mode: ${{ steps.phones.outputs.ios_mode }}
       version: ${{ steps.phones.outputs.version }}
@@ -113,9 +97,14 @@ jobs:
           PLAY_TESTING_INPUT: ${{ inputs.play_testing }}
           DEVICES_INPUT: ${{ inputs.devices }}
         run: node apps/desktop/mobile/phone-builds.mjs >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/node
+        if: github.event_name == 'pull_request'
+      - id: plan
+        if: github.event_name == 'pull_request'
+        run: node .github/ci-plan/plan.mjs --outputs "android=Mobile builds / Android *" --outputs "ios=Mobile builds / iOS * build" --outputs "tvos=Mobile builds / Apple TV * build"
       - id: pick
+        if: github.event_name != 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.ref }}
           ANDROID_ASKED: ${{ steps.phones.outputs.android_mode != 'none' }}
           IOS_ASKED: ${{ steps.phones.outputs.ios_mode != 'none' }}
           TVOS_ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.tvos != 'none' && inputs.tvos != '' }}
@@ -124,25 +113,9 @@ jobs:
             echo "$1=$2" >> "$GITHUB_OUTPUT"
             echo "$1: $2"
           }
-          if [ -z "$BASE" ]; then
-            pick android "$ANDROID_ASKED"
-            pick ios "$IOS_ASKED"
-            pick tvos "$TVOS_ASKED"
-            exit 0
-          fi
-          files="$(git diff --name-only "origin/$BASE...HEAD")"
-          workflow='^\.github/workflows/mobile\.yml$'
-          android_inputs="^apps/desktop/(src-tauri|apple-sign-in|app-lock|call-pip|mobile)/|^crates/commy-(media|ios-push)/|(^|/)Cargo\.toml$|^Cargo\.lock$|^\.github/actions/rust-check/retry-on-damaged-cache\.sh$|$workflow"
-          android_unbuilt='(^|/)tests/|\.md$'
-          apple_scripts='^apps/desktop/mobile/release-env\.sh$'
-          ios_inputs="^apps/desktop/mobile/(ios/|ios-[^/]+$)|^apps/desktop/(apple-sign-in|app-lock|call-pip)/ios/|^apps/desktop/src-tauri/((Info|Entitlements)\.ios\.plist|tauri\.ios\.conf\.json)$|\.swift$|$apple_scripts|$workflow"
-          ios_elsewhere='^apps/tv/'
-          tvos_inputs="^apps/tv/|$apple_scripts|$workflow"
-          apple_unbuilt='(^|/)tests/|\.md$|\.test\.mjs$'
-          touches_outside() { [ -n "$(printf '%s\n' "$files" | grep -E "$1" | grep -Ev "$2")" ]; }
-          touches_outside "$android_inputs" "$android_unbuilt" && pick android true || pick android false
-          touches_outside "$ios_inputs" "$ios_elsewhere|$apple_unbuilt" && pick ios true || pick ios false
-          touches_outside "$tvos_inputs" "$apple_unbuilt" && pick tvos true || pick tvos false
+          pick android "$ANDROID_ASKED"
+          pick ios "$IOS_ASKED"
+          pick tvos "$TVOS_ASKED"
 
   android:
     name: Android ${{ (inputs.android == 'play' || github.ref_type == 'tag') && 'Play bundle' || 'debug APK' }}
@@ -536,7 +509,7 @@ jobs:
     env:
       APP_VERSION_INPUT: ${{ needs.changes.outputs.version }}
       IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}
-      ANDROID_BUILT: ${{ needs.android.result == 'success' && needs.changes.outputs.android_mode != 'none' }}
+      ANDROID_BUILT: ${{ needs.android.result == 'success' && needs.changes.outputs.android_mode == 'play' }}
       ANDROID_ARTIFACT: commy-android-${{ needs.changes.outputs.android_mode == 'play' && 'play' || 'debug' }}
     steps:
       - name: Keep the runner's home folder and signing names out of the log
@@ -583,8 +556,8 @@ jobs:
 
       - name: Install and open the apps on the phones
         run: |
-          ipa="$(find apps-under-test/ios -name '*.ipa' 2>/dev/null | head -n 1)"
-          apk="$(find apps-under-test/android -name '*.apk' 2>/dev/null | head -n 1)"
+          ipa="$(find apps-under-test/ios -name '*.ipa' 2>/dev/null | head -n 1 || true)"
+          apk="$(find apps-under-test/android -name '*.apk' 2>/dev/null | head -n 1 || true)"
           node apps/desktop/mobile/devices/smoke.mjs --health device-results/health.json \
             --ipa "$ipa" --apk "$apk" \
             --ios-bundle "$IOS_BUNDLE" --android-package "$ANDROID_PACKAGE" --out device-results

@@ -569,11 +569,12 @@ function applyActivityInput(run, input, by, seq) {
       if (by === run.starter) return { ok: false, reason: "the starter ends it instead" };
       return { ok: removeParticipant(run, by), reason: null };
     case "playback": {
-      if (!runPlaysMedia(run) || !isParticipant(run, by)) return { ok: false, reason: "not watching" };
+      if (!runPlaysMedia(run)) return { ok: false, reason: "not watching" };
       const position = Number(body.position);
       if (!Number.isFinite(position) || position < 0) return { ok: false, reason: "bad position" };
+      const missedJoin = addParticipant(run, by);
       run.playback = { playing: Boolean(body.playing), position, at: Number(body.at) || null };
-      return { ok: true, reason: null };
+      return { ok: true, reason: null, missedJoin };
     }
     case "move": {
       if (run.kind !== "tictactoe") return { ok: false, reason: "not a game" };

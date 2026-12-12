@@ -24,13 +24,19 @@ jobs:
   promote:
     name: Promote to ${{ inputs.environment }}
     if: github.ref == 'refs/heads/main' && inputs.environment == 'staging'
-    runs-on: ubuntu-latest
+    runs-on: commy-release
     environment: ${{ inputs.environment == 'prod' && 'production' || 'staging' }}
     concurrency: promote-${{ inputs.environment }}
     permissions:
       contents: read
       packages: write
     steps:
+      - name: Refuse re-runs
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          [ "$RUN_ATTEMPT" = 1 ] || { echo "This is attempt $RUN_ATTEMPT: re-runs are refused; start a new run"; exit 1; }
+
       - name: Clear other containers off the runner
         if: runner.os == 'Linux'
         shell: sh

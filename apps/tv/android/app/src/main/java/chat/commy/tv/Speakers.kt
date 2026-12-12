@@ -2,6 +2,7 @@ package chat.commy.tv
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -94,6 +95,19 @@ class MicFramer(private val rate: Int, private val send: (ShortArray) -> Unit) {
     }
 }
 
+object MicKinds {
+    private val plugged = setOf(
+        AudioDeviceInfo.TYPE_USB_DEVICE,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+    )
+
+    fun real(type: Int, hasBuiltInMic: Boolean): Boolean =
+        type in plugged || (type == AudioDeviceInfo.TYPE_BUILTIN_MIC && hasBuiltInMic)
+}
+
 class Speakers(private val context: Context) {
     private val log = "commy.voice"
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -110,17 +124,10 @@ class Speakers(private val context: Context) {
 
     val micOn: Boolean get() = micSend != null
 
-    private val micKinds = setOf(
-        AudioDeviceInfo.TYPE_BUILTIN_MIC,
-        AudioDeviceInfo.TYPE_USB_DEVICE,
-        AudioDeviceInfo.TYPE_USB_HEADSET,
-        AudioDeviceInfo.TYPE_WIRED_HEADSET,
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-        AudioDeviceInfo.TYPE_BLE_HEADSET,
-    )
+    private val hasBuiltInMic = context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
 
     private fun microphones(): List<AudioDeviceInfo> =
-        audio.getDevices(AudioManager.GET_DEVICES_INPUTS).filter { it.type in micKinds }
+        audio.getDevices(AudioManager.GET_DEVICES_INPUTS).filter { MicKinds.real(it.type, hasBuiltInMic) }
 
     val micShowing: Boolean get() = microphones().isNotEmpty()
 

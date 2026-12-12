@@ -16,6 +16,7 @@ const PROGRAM_SLACK: i64 = 15 * MS;
 const PROGRAM_LOST: i64 = 500 * MS;
 const PROGRAM_ROOM_AIM: i64 = 40 * MS;
 const PROGRAM_ROOM_DEEPEST: i64 = 3000 * MS;
+const PROGRAM_ROOM_STILL: i64 = 80 * MS;
 const PROGRAM_WATCH_BATCHES: u32 = 100;
 const PROGRAM_SOUNDING: f32 = 1e-3;
 const PROGRAM_LEVEL_KEEP: f32 = 0.995;
@@ -77,6 +78,7 @@ struct ProgramLine {
     count: ProgramCount,
     sounding_now: bool,
     room: bool,
+    guessed: bool,
     moved: i64,
     finder: DelayFinder,
 }
@@ -146,12 +148,36 @@ impl ProgramLine {
     fn set_room(&mut self, room: bool) {
         if self.room != room {
             self.room = room;
+            self.guessed = false;
             self.moved = 0;
             self.finder.forget();
             self.count.room = room;
             self.count.found = 0;
             self.count.moved = 0;
         }
+    }
+
+    fn guess_room(&mut self, ahead: i64) {
+        if !self.room || self.guessed {
+            return;
+        }
+        self.guessed = true;
+        let ceiling = PROGRAM_ROOM_DEEPEST - (self.depth - self.moved);
+        self.move_by((ahead - PROGRAM_ROOM_AIM).clamp(0, ceiling) - self.moved);
+    }
+
+    fn move_by(&mut self, by: i64) {
+        if by == 0 {
+            return;
+        }
+        self.moved += by;
+        if self.placed {
+            self.depth += by;
+            self.shift(-by);
+        }
+        self.deepest = 0;
+        self.batches = 0;
+        self.count.moved = self.moved;
     }
 
     fn played(&mut self, at: i64, movie: &[f32]) {
@@ -169,15 +195,9 @@ impl ProgramLine {
         let floor = PROGRAM_MIN_DEPTH - (self.depth - self.moved);
         let ceiling = PROGRAM_ROOM_DEEPEST - (self.depth - self.moved);
         let moved = (self.moved + found - PROGRAM_ROOM_AIM).clamp(floor, ceiling);
-        let by = moved - self.moved;
-        if by != 0 {
-            self.moved = moved;
-            self.depth += by;
-            self.shift(-by);
-            self.deepest = 0;
-            self.batches = 0;
+        if (moved - self.moved).abs() > PROGRAM_ROOM_STILL {
+            self.move_by(moved - self.moved);
         }
-        self.count.moved = self.moved;
         self.finder.forget();
     }
 
@@ -217,6 +237,10 @@ impl ProgramFeed {
 
     pub fn set_room(&self, room: bool) {
         self.line.lock().unwrap_or_else(|e| e.into_inner()).set_room(room);
+    }
+
+    pub fn guess_room(&self, ahead: i64) {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).guess_room(ahead);
     }
 
     pub fn hear_mic(&self, mic: &[f32]) {

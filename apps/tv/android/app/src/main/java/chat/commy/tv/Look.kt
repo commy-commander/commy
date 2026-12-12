@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -221,6 +224,12 @@ fun Glyph(name: String, size: Int, color: Color, modifier: Modifier = Modifier) 
     )
 }
 
+fun Modifier.bleed(edge: Dp): Modifier = layout { measurable, constraints ->
+    val side = edge.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = side * 2))
+    layout(placeable.width - side * 2, placeable.height) { placeable.place(-side, 0) }
+}
+
 @Composable
 fun HomeSky(modifier: Modifier = Modifier) {
     val starsA = ImageBitmap.imageResource(R.drawable.stars_a)
@@ -281,6 +290,7 @@ fun Pressable(
             pressedContentColor = Color.White,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = scale),
+        border = ClickableSurfaceDefaults.border(focusedDisabledBorder = Border.None),
         interactionSource = interaction,
     ) {
         if (gradient && focused) Box(Modifier.matchParentSize().background(Tone.mainKey, shape))

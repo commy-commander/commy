@@ -2,10 +2,6 @@ name: Bot builds
 
 on:
   pull_request:
-    paths:
-      - "crates/commy-bot/**"
-      - "crates/commy-crew/**"
-      - ".github/workflows/bot.yml"
   workflow_call:
   workflow_dispatch:
 
@@ -16,8 +12,25 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  plan:
+    name: Pick from the plan
+    if: github.event_name == 'pull_request'
+    runs-on: commy-light
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - id: plan
+        run: node .github/ci-plan/plan.mjs --outputs "run=Bot builds / commy-bot *"
+
   build:
     name: commy-bot ${{ matrix.name }}
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.plan.outputs.run == 'true') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -121,7 +134,8 @@ jobs:
 
   build-macos:
     name: commy-bot ${{ matrix.name }}
-    if: github.server_url == 'https://github.com' || vars.MAC_BUILDS == 'true'
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.plan.outputs.run == 'true') && (github.server_url == 'https://github.com' || vars.MAC_BUILDS == 'true') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

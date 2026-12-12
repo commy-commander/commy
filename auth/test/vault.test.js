@@ -13,7 +13,7 @@ const SEALED = (n) => "sealed1." + `Ab-_${n}`.padEnd(60, "x");
 
 function makeAuth() {
   const options = buildAuthOptions(loadConfig(ENV), { pool: null, send: async () => {} });
-  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], inviteClaim: [], vaultItem: [], vaultEarlier: [], doorbellRing: [] };
+  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [], vaultItem: [], vaultEarlier: [], doorbellRing: [] };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   const auth = betterAuth(options);

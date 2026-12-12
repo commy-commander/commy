@@ -12,14 +12,17 @@ import {
   MEMBER_BUCKETS,
   NAME_MAX,
   PAGE_SIZE,
+  PICTURE_MAX,
   cleanDescription,
   cleanName,
   matchesWords,
   parseCursor,
+  officialAccountSet,
   publicListing,
   searchWords,
   sortListings,
   validBucket,
+  validMemberCount,
   validCategory,
   validKey,
 } from "../src/directory.js";
@@ -29,12 +32,15 @@ const TICKET = "sealed1." + "AbCd-_0123456789".repeat(5);
 const KEY = "k".repeat(43);
 const ENV = { BETTER_AUTH_SECRET: "test-secret-".repeat(4), DATABASE_URL: "postgres://unused", BETTER_AUTH_URL: ORIGIN };
 
-function makeAuth(extraEnv = {}) {
-  const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
-  const db = {
+function emptyDb() {
+  return {
     user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [],
-    invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [], directoryListing: [],
+    invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [], doorbellRing: [], directoryListing: [],
   };
+}
+
+function makeAuth(extraEnv = {}, db = emptyDb()) {
+  const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   const auth = betterAuth(options);
@@ -84,6 +90,12 @@ test("categories, buckets and keys come from fixed sets", () => {
   for (const b of MEMBER_BUCKETS) assert.equal(validBucket(b), b);
   assert.equal(validBucket(37), null);
   assert.equal(validBucket("25"), null);
+  assert.equal(validMemberCount(0), 0);
+  assert.equal(validMemberCount(37), 37);
+  assert.equal(validMemberCount(-1), null);
+  assert.equal(validMemberCount(2.5), null);
+  assert.equal(validMemberCount("37"), null);
+  assert.equal(validMemberCount(10_000_000), null);
   assert.equal(validKey(KEY), KEY);
   assert.equal(validKey("Zx9-_".repeat(4) + "ab"), "Zx9-_".repeat(4) + "ab");
   assert.equal(validKey("short"), null);
@@ -119,7 +131,32 @@ test("cursors are offsets and sorting puts bigger, fresher servers first", () =>
   ]);
   assert.deepEqual(sorted.map((r) => r.code), ["C", "A", "D", "B"]);
   assert.deepEqual(Object.keys(publicListing({ ...listing("X"), id: "1", createdBy: "u", createdAt: old, updatedAt: old })).sort(),
-    ["category", "code", "description", "key", "members", "name"]);
+    ["category", "code", "description", "key", "memberCount", "members", "name", "official", "picture"]);
+  assert.equal(publicListing({ ...listing("X"), createdBy: "u" }).memberCount, null, "listings from older apps have no real count");
+});
+
+test("a real member count sorts ahead of an older listing's size", () => {
+  const at = new Date("2026-06-01T00:00:00Z");
+  const sorted = sortListings([
+    { code: "OLD", members: 25, updatedAt: at },
+    { code: "SMALL", members: 10, memberCount: 3, updatedAt: at },
+    { code: "REAL", members: 25, memberCount: 40, updatedAt: at },
+  ]);
+  assert.deepEqual(sorted.map((r) => r.code), ["REAL", "OLD", "SMALL"]);
+  assert.equal(publicListing(sorted[0]).memberCount, 40);
+});
+
+test("official accounts' listings come first and say so", () => {
+  const official = officialAccountSet([" commy ", ""]);
+  assert.deepEqual([...official], ["commy"]);
+  const sorted = sortListings([
+    { code: "BIG", members: 1000, updatedAt: new Date(), createdBy: "u" },
+    { code: "OFFICIAL", members: 10, updatedAt: new Date(), createdBy: "commy" },
+  ], official);
+  assert.deepEqual(sorted.map((r) => r.code), ["OFFICIAL", "BIG"]);
+  assert.equal(publicListing(sorted[0], official).official, true);
+  assert.equal(publicListing(sorted[1], official).official, false);
+  assert.equal(publicListing(sorted[0]).official, false, "no official accounts by default");
 });
 
 test("discovery advertises the directory endpoints", () => {
@@ -147,9 +184,11 @@ test("only the signed in owner of a permanent invite can list it, and the row ho
 
   const created = await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code.toLowerCase()) });
   assert.equal(created.status, 200, JSON.stringify(created.json));
-  assert.deepEqual(created.json, { code, key: KEY, name: "Rust Hangout", description: "Borrow checker support group", category: "tech", members: 25 });
+  assert.deepEqual(created.json, {
+    code, key: KEY, name: "Rust Hangout", description: "Borrow checker support group", category: "tech", members: 25, memberCount: null, official: false, picture: null,
+  });
   assert.deepEqual(Object.keys(db.directoryListing[0]).sort(),
-    ["category", "code", "createdAt", "createdBy", "description", "id", "key", "members", "name", "updatedAt"]);
+    ["category", "code", "createdAt", "createdBy", "description", "id", "key", "memberCount", "members", "name", "updatedAt"]);
   assert.equal(db.directoryListing[0].createdBy, alice.id);
 
   const updated = await call("POST", "/commy/directory/publish", {
@@ -160,6 +199,30 @@ test("only the signed in owner of a permanent invite can list it, and the row ho
   assert.equal(db.directoryListing[0].description, "Now with more crabs");
   assert.equal(db.directoryListing[0].category, "gaming");
   assert.equal(db.directoryListing[0].members, 50);
+
+  const counted = await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code, { members: 50, memberCount: 63 }) });
+  assert.equal(counted.status, 200);
+  assert.equal(counted.json.memberCount, 63);
+  assert.equal(db.directoryListing[0].memberCount, 63);
+});
+
+test("a listing can carry a small JPEG picture, keeps it when an older app republishes, and clears it on null", async () => {
+  const { call, signUp, permanentInvite } = makeAuth();
+  const alice = await signUp("pictures@example.test");
+  const code = await permanentInvite(alice.cookie);
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString("base64");
+  const withPicture = await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code, { picture: JPEG }) });
+  assert.equal(withPicture.status, 200, JSON.stringify(withPicture.json));
+  assert.equal(withPicture.json.picture, JPEG);
+  const older = await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code) });
+  assert.equal(older.json.picture, JPEG, "an app that sends no picture leaves it alone");
+  const listed = await call("GET", "/commy/directory/list");
+  assert.equal(listed.json.listings[0].picture, JPEG);
+  const cleared = await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code, { picture: null }) });
+  assert.equal(cleared.json.picture, null);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]).toString("base64");
+  assert.equal((await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code, { picture: png }) })).status, 400);
+  assert.equal((await call("POST", "/commy/directory/publish", { cookie: alice.cookie, body: listing(code, { picture: "A".repeat(PICTURE_MAX + 4) }) })).status, 400);
 });
 
 test("listing fields are validated", async () => {
@@ -172,6 +235,9 @@ test("listing fields are validated", async () => {
   assert.equal((await publish({ description: "x".repeat(DESCRIPTION_MAX + 1) })).status, 400);
   assert.equal((await publish({ category: "crypto" })).status, 400);
   assert.equal((await publish({ members: 37 })).status, 400);
+  assert.equal((await publish({ memberCount: -1 })).status, 400);
+  assert.equal((await publish({ memberCount: 2.5 })).status, 400);
+  assert.equal((await publish({ memberCount: null })).status, 200, "an app without real counts sends none");
   assert.equal((await publish({ key: "nope" })).status, 400);
   assert.equal((await publish({ code: "../x" })).status, 400);
   assert.equal((await publish({ description: undefined })).status, 200, "the description may be left out");
@@ -191,6 +257,26 @@ test("each account lists at most a few servers", async () => {
   assert.match(over.json.message, /Unlist one first/);
 });
 
+test("an official account lists past the cap and its servers lead the directory", async () => {
+  const first = makeAuth();
+  const commy = await first.signUp("official@example.test");
+  const bob = await first.signUp("bob@example.test");
+  const { call, permanentInvite } = makeAuth({ DIRECTORY_OFFICIAL_ACCOUNTS: commy.id }, first.db);
+  const bobCode = await permanentInvite(bob.cookie, "bob");
+  await call("POST", "/commy/directory/publish", { cookie: bob.cookie, body: listing(bobCode, { name: "Raid Night", members: 1000 }) });
+  for (let i = 0; i <= MAX_PER_ACCOUNT; i++) {
+    const code = await permanentInvite(commy.cookie, String(i));
+    const r = await call("POST", "/commy/directory/publish", { cookie: commy.cookie, body: listing(code, { name: `Official ${i}`, members: 10 }) });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.official, true);
+  }
+  const page = await call("GET", "/commy/directory/list");
+  assert.equal(page.json.listings.length, MAX_PER_ACCOUNT + 2);
+  assert.deepEqual(page.json.listings.slice(0, MAX_PER_ACCOUNT + 1).map((l) => l.official), Array(MAX_PER_ACCOUNT + 1).fill(true));
+  assert.equal(page.json.listings.at(-1).name, "Raid Night");
+  assert.equal(page.json.listings.at(-1).official, false);
+});
+
 test("anyone can browse, results hide the creator, and only the owner can unlist", async () => {
   const { db, call, signUp, permanentInvite } = makeAuth();
   const alice = await signUp("alice@example.test");
@@ -207,7 +293,7 @@ test("anyone can browse, results hide the creator, and only the owner can unlist
   assert.deepEqual(all.json.listings.map((l) => l.name), ["Synth Lounge", "Rust Hangout"], "bigger servers come first");
   assert.equal(all.json.nextCursor, null);
   for (const row of all.json.listings) {
-    assert.deepEqual(Object.keys(row).sort(), ["category", "code", "description", "key", "members", "name"]);
+    assert.deepEqual(Object.keys(row).sort(), ["category", "code", "description", "key", "memberCount", "members", "name", "official", "picture"]);
   }
 
   const music = await call("GET", "/commy/directory/list", { query: { category: "music" } });

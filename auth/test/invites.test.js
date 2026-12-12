@@ -31,7 +31,7 @@ const ENV = { BETTER_AUTH_SECRET: "test-secret-".repeat(4), DATABASE_URL: "postg
 
 function makeAuth(extraEnv = {}) {
   const options = buildAuthOptions(loadConfig({ ...ENV, ...extraEnv }), { pool: null, send: async () => {} });
-  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], inviteClaim: [], doorbellRing: [] };
+  const db = { user: [], session: [], commyIdentity: [], account: [], verification: [], deviceCode: [], linkedDevice: [], deviceRequest: [], invite: [], inviteBackground: [], invitePicture: [], inviteClaim: [], doorbellRing: [] };
   options.database = sealedAtRest(memoryAdapter(db), options.secret);
   options.rateLimit = { enabled: false };
   const auth = betterAuth(options);
@@ -406,6 +406,38 @@ test("a short-key invite keeps its ticket until someone proves they hold the key
 
   for (let i = 0; i < 3; i++) assert.equal((await claim(call, code, key, claimId())).json.ticket, TICKET, "no limit means no limit");
   assert.equal((await claim(call, code, proof(), claimId())).status, 404);
+});
+
+test("the server picture rides sealed with a short-key invite, without an account, and goes with its link", async () => {
+  const { db, call } = makeAuth();
+  const PICTURE = "sealed1." + "PiCt-_0123456789".repeat(5);
+  const bad = await call("POST", "/commy/invites/create", {
+    body: { ticket: TICKET + "x", card: CARD, keyHash: hashRevokeSecret(proof()), inviteCode: generateCode(), picture: "data:image/png;base64,AAAA" },
+  });
+  assert.equal(bad.status, 400);
+  const huge = await call("POST", "/commy/invites/create", {
+    body: { ticket: TICKET + "y", card: CARD, keyHash: hashRevokeSecret(proof()), inviteCode: generateCode(), picture: "sealed1." + "a".repeat(400000) },
+  });
+  assert.equal(huge.status, 400);
+
+  const { key, code } = await keyedInvite(call, { picture: PICTURE });
+  assert.deepEqual(Object.keys(db.invitePicture[0]).sort(), ["code", "data", "expiresAt", "id"]);
+  assert.equal((await open(call, code, key)).json.picture, PICTURE);
+  assert.equal((await open(call, code, proof())).json.picture, undefined, "the picture needs the key");
+  const stub = await call("GET", "/commy/invites/resolve", { query: { code, v: "2" } });
+  assert.equal(stub.json.picture, undefined);
+  const plain = await keyedInvite(call);
+  assert.equal((await open(call, plain.code, plain.key)).json.picture, null);
+
+  db.invite.find((r) => r.code === code).expiresAt = new Date(Date.now() - 1000);
+  db.invitePicture[0].expiresAt = new Date(Date.now() - 1000);
+  await keyedInvite(call);
+  assert.equal(db.invitePicture.length, 0, "expired pictures are swept");
+
+  const kept = await keyedInvite(call, { picture: PICTURE, revokeHash: hashRevokeSecret(SECRET) });
+  assert.equal(db.invitePicture.length, 1);
+  assert.equal((await call("POST", "/commy/invites/revoke", { body: { code: kept.code, secret: SECRET } })).status, 200);
+  assert.equal(db.invitePicture.length, 0, "revoking drops the picture too");
 });
 
 test("a one-person invite stops working for everyone after the first person", async () => {

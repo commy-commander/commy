@@ -3,6 +3,10 @@ package chat.commy.tv
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Before
@@ -15,8 +19,14 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.commy_tv.NoHandle
 import uniffi.commy_tv.TvClient
 
-class FakeCore(private val replies: Map<String, String>) : TvClient(NoHandle) {
-    override suspend fun invoke(cmd: String, args: String): String = replies[cmd] ?: "{}"
+class FakeCore(private val replies: Map<String, String>, private val slow: Set<String> = emptySet()) : TvClient(NoHandle) {
+    val asked = mutableListOf<String>()
+
+    override suspend fun invoke(cmd: String, args: String): String {
+        asked += cmd
+        if (cmd in slow) kotlinx.coroutines.delay(300)
+        return replies[cmd] ?: "{}"
+    }
     override fun voiceFrame(pcm: List<Short>) = Unit
     override fun close() = Unit
 }
@@ -147,6 +157,30 @@ class ScreensTest {
         inServer()
         model.showingPeople = true
         show("06-server-people") { ServerScreen(row) {} }
+    }
+
+    @Test
+    fun confirmBlock() {
+        inServer()
+        model.safety = SafetyStep.ConfirmBlock(ReportTarget("biscuit", "Biscuit", ReportTarget.Place.Server, serverId = "s1"))
+        show("07b-confirm-block") { ServerScreen(row) {} }
+    }
+
+    @Test
+    fun blockingFinishesAfterTheSheetCloses() {
+        val core = FakeCore(Fixtures.replies, slow = setOf("set_blocked"))
+        model = TvModel(ApplicationProvider.getApplicationContext(), "https://staging.commy.chat", MemoryStore()) { _, _ -> core }
+        inServer()
+        model.safety = SafetyStep.ConfirmBlock(ReportTarget("biscuit", "Biscuit", ReportTarget.Place.Server, serverId = "s1"))
+        compose.setContent { CompositionLocalProvider(LocalModel provides model) { TvScale { ServerScreen(row) {} } } }
+        compose.waitForIdle()
+        compose.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) }
+        repeat(30) {
+            if (model.safety !is SafetyStep.Done) org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        }
+        assertTrue("asked ${core.asked} safety ${model.safety}", model.safety is SafetyStep.Done)
+        assertEquals("Blocked Biscuit", (model.safety as SafetyStep.Done).words)
+        assertTrue("set_blocked" in core.asked)
     }
 
     @Test

@@ -54,7 +54,7 @@ for (const name of ["desktop", "narrowDesktop", "iphone", "android"]) {
       assert.deepEqual(page.mediaAsked, []);
       assert.equal(now.drawn, false, "the player keys are for the device that plays");
       assert.equal(now.keeps, false, "the TV keeps Up next while it is the screen");
-      assert.equal(now.title, "Playing on your Apple TV");
+      assert.equal(now.title, "Playing on your TV");
       assert.ok(now.spill <= 0, `the page spills ${now.spill}px sideways`);
       const keys = await awayKeys(page);
       assert.deepEqual(keys.map(key => key.id), ["watch-away-play", "watch-away-next", "watch-away-here"]);

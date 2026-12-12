@@ -6,6 +6,7 @@ import { COMMY_NET_SEALED_FORMAT } from "./vault.js";
 
 const MODEL = "invite";
 const BACKGROUND_MODEL = "inviteBackground";
+const PICTURE_MODEL = "invitePicture";
 const CLAIM_MODEL = "inviteClaim";
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -30,6 +31,7 @@ export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 8;
 export const MAX_TICKET_LENGTH = 8192;
 export const MAX_BACKGROUND_LENGTH = 600_000;
+export const MAX_PICTURE_LENGTH = 360_000;
 export const MAX_CUSTOM_PER_ACCOUNT = 10;
 export const NAME_MIN = 3;
 export const NAME_MAX = 32;
@@ -127,6 +129,11 @@ export function validBackground(value) {
   return background.length <= MAX_BACKGROUND_LENGTH && COMMY_NET_SEALED_FORMAT.test(background) ? background : null;
 }
 
+export function validPicture(value) {
+  const picture = String(value ?? "").trim();
+  return picture.length <= MAX_PICTURE_LENGTH && COMMY_NET_SEALED_FORMAT.test(picture) ? picture : null;
+}
+
 export function validTicket(value) {
   const ticket = String(value ?? "").trim();
   return ticket.length <= MAX_TICKET_LENGTH && COMMY_NET_SEALED_FORMAT.test(ticket) ? ticket : null;
@@ -191,6 +198,13 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         expiresAt: { type: "date", required: true, index: true },
       },
     },
+    [PICTURE_MODEL]: {
+      fields: {
+        code: { type: "string", required: true, unique: true },
+        data: { type: "string", required: true },
+        expiresAt: { type: "date", required: true, index: true },
+      },
+    },
   },
   endpoints: {
     createCommyInvite: createAuthEndpoint(
@@ -204,6 +218,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
           revokeHash: z.string().optional(),
           code: z.string().optional(),
           background: z.string().optional(),
+          picture: z.string().optional(),
           inviteCode: z.string().optional(),
           keyHash: z.string().optional(),
           card: z.string().optional(),
@@ -239,6 +254,10 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         if (ctx.body.background !== undefined && !background) {
           throw new APIError("BAD_REQUEST", { message: "That invite background is not valid" });
         }
+        const picture = ctx.body.picture === undefined ? null : validPicture(ctx.body.picture);
+        if (ctx.body.picture !== undefined && !picture) {
+          throw new APIError("BAD_REQUEST", { message: "That server picture is not valid" });
+        }
         if ((name || background) && !session) {
           throw new APIError("UNAUTHORIZED", { message: "Sign in to pick a custom name or background for invite links" });
         }
@@ -265,6 +284,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         const now = new Date();
         await adapter.deleteMany({ model: MODEL, where: [{ field: "expiresAt", operator: "lt", value: now }] });
         await adapter.deleteMany({ model: BACKGROUND_MODEL, where: [{ field: "expiresAt", operator: "lt", value: now }] });
+        await adapter.deleteMany({ model: PICTURE_MODEL, where: [{ field: "expiresAt", operator: "lt", value: now }] });
         await adapter.deleteMany({ model: CLAIM_MODEL, where: [{ field: "expiresAt", operator: "lt", value: now }] });
 
         const createdBy = session?.user.id ?? null;
@@ -283,10 +303,12 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
           }
         }
         const extra = revokeHash ? { revokeHash } : {};
-        const storeBackground = async (code) => {
+        const storeExtras = async (code) => {
           await adapter.deleteMany({ model: BACKGROUND_MODEL, where: [{ field: "code", value: code }] });
+          await adapter.deleteMany({ model: PICTURE_MODEL, where: [{ field: "code", value: code }] });
           await adapter.deleteMany({ model: CLAIM_MODEL, where: [{ field: "code", value: code }] });
           if (background) await adapter.create({ model: BACKGROUND_MODEL, data: { code, data: background, expiresAt } });
+          if (picture) await adapter.create({ model: PICTURE_MODEL, data: { code, data: picture, expiresAt } });
         };
         const reply = (row) => ctx.json({ ...publicInvite(row, serverUrl), keyed: isKeyed(row) });
 
@@ -314,7 +336,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
                 model: MODEL,
                 data: { code: name, serverName: SEALED_INVITES_STORE_NO_SERVER_NAME, createdBy, ...fields },
               });
-          await storeBackground(name);
+          await storeExtras(name);
           return reply(row);
         }
 
@@ -326,7 +348,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
             model: MODEL,
             data: { code: chosenCode, ticket, serverName: SEALED_INVITES_STORE_NO_SERVER_NAME, createdBy, createdAt: now, expiresAt, ...extra, ...keyed },
           });
-          await storeBackground(chosenCode);
+          await storeExtras(chosenCode);
           return reply(created);
         }
 
@@ -337,7 +359,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
             where: [{ field: "id", value: existing.id }],
             update: { expiresAt, ...extra },
           });
-          await storeBackground(existing.code);
+          await storeExtras(existing.code);
           return reply(updated ?? { ...existing, expiresAt, ...extra });
         }
 
@@ -349,7 +371,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
             model: MODEL,
             data: { code, ticket, serverName: SEALED_INVITES_STORE_NO_SERVER_NAME, createdBy, createdAt: now, expiresAt, ...extra },
           });
-          await storeBackground(code);
+          await storeExtras(code);
           return reply(created);
         }
         throw new APIError("INTERNAL_SERVER_ERROR", { message: "Could not allocate an invite code" });
@@ -386,6 +408,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
         const row = await unlockedInvite(adapter, ctx.query.code, ctx.query.proof);
         if (ctx.query.password !== undefined) await checkPassword(adapter, row, ctx.query.password);
         const background = await adapter.findOne({ model: BACKGROUND_MODEL, where: [{ field: "code", value: row.code }] });
+        const picture = await adapter.findOne({ model: PICTURE_MODEL, where: [{ field: "code", value: row.code }] });
         const claims = await adapter.count({ model: CLAIM_MODEL, where: [{ field: "code", value: row.code }] });
         ctx.setHeader("cache-control", "no-store");
         return ctx.json({
@@ -396,6 +419,7 @@ export const commyInvites = ({ serverUrl, requireAccount = false, maxPermanent =
           needsPassword: Boolean(row.passwordHash),
           maxUses: row.maxUses ?? null,
           usesLeft: usesLeft(row, claims),
+          picture: picture?.data ?? null,
         });
       },
     ),
@@ -533,6 +557,7 @@ async function madeBySuspendedAccount(adapter, row) {
 export async function removeInvite(adapter, code) {
   await adapter.deleteMany({ model: MODEL, where: [{ field: "code", value: code }] });
   await adapter.deleteMany({ model: BACKGROUND_MODEL, where: [{ field: "code", value: code }] });
+  await adapter.deleteMany({ model: PICTURE_MODEL, where: [{ field: "code", value: code }] });
   await adapter.deleteMany({ model: CLAIM_MODEL, where: [{ field: "code", value: code }] });
 }
 

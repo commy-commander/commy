@@ -243,7 +243,7 @@ function watchRoomStatus({ joined, playing, held, by, me, since, now, holdMs }) 
   return by === me ? null : { kind: "paused", by };
 }
 
-function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, pictured = true, subtitles = 0, audioTracks = 0 }) {
+function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, away = false, youtube, pictured = true, subtitles = 0, audioTracks = 0 }) {
   const mine = [];
   if (plex) mine.push("quality");
   if (plex && subtitles > 0) mine.push("captions");
@@ -252,7 +252,7 @@ function watchSheetRows({ plex, joined, pinned, canPip, phone, drawn, youtube, p
   mine.push("duck");
   if (phone && drawn && pictured) mine.push("start-full");
   if (canPip) mine.push("pip");
-  if (drawn) mine.push("report");
+  if (drawn || away) mine.push("report");
   const shared = plex && pinned && joined ? ["autoplay"] : [];
   return { mine, shared };
 }

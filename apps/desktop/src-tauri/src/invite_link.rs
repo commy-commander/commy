@@ -19,7 +19,7 @@ use crate::state::App;
 
 pub use commy_net::invite::{
     looks_like_link, normalize_origin, parse, CreatedInvite, Expiry, InviteLink, InviteView, ResolvedInvite,
-    MAX_INVITE_BACKGROUND_BYTES, MAX_LINK_LEN,
+    MAX_INVITE_BACKGROUND_BYTES, MAX_INVITE_PICTURE_BYTES, MAX_LINK_LEN,
 };
 
 pub const DEFAULT_ACCOUNT_SERVER: &str = match option_env!("COMMY_DEFAULT_ACCOUNT_SERVER") {
@@ -162,6 +162,7 @@ async fn resolve_keyed(app: &App, parsed: InviteLink, secrets: InviteSecrets, pa
     };
     let mut resolved = commy_net::invite::previewed(&parsed, &card, &preview, &crate::account::effective_server(), background, Utc::now())?;
     resolved.trusted |= from_official_server(&parsed.origin);
+    resolved.picture = shown_picture(&secrets, &preview);
     hold_pending(PendingClaim { link: resolved.link.clone(), parsed, secrets, password, at: std::time::Instant::now() });
     Ok(resolved)
 }
@@ -268,6 +269,11 @@ async fn fetch_keyed_background(app: &App, link: &InviteLink, secrets: &InviteSe
     Some(crate::picture_data_url(&bytes))
 }
 
+fn shown_picture(secrets: &InviteSecrets, reply: &OpenResponse) -> Option<String> {
+    let bytes = commy_net::invite::open_picture(secrets, reply).filter(|b| commy_view::pictures::is_server_picture(b))?;
+    Some(crate::picture_data_url(&bytes))
+}
+
 #[tauri::command]
 pub async fn create_invite_link(
     app: tauri::State<'_, App>,
@@ -313,6 +319,18 @@ async fn background_bytes(app: &App, server: commy_core::ServerId) -> Option<Vec
     }
 }
 
+async fn picture_bytes(app: &App, server: commy_core::ServerId) -> Option<Vec<u8>> {
+    let icon = app.servers.lock_or_recover().get(&server)?.server.icon.clone()?;
+    match crate::server_image_bytes(app, &icon).await {
+        Ok(bytes) if bytes.len() <= MAX_INVITE_PICTURE_BYTES => Some(bytes),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::debug!("invite made without the server picture: {e}");
+            None
+        }
+    }
+}
+
 pub(crate) async fn create(
     app: &App,
     handle: &AppHandle,
@@ -333,8 +351,15 @@ pub(crate) async fn create(
     let origin = crate::account::effective_server();
     let chosen = app.servers.lock_or_recover().get(&id).and_then(|s| s.server.sync_host.clone());
     let sync_host = commy_view::away::invite_host(chosen.as_deref(), crate::community_sync::place_of(id).as_deref());
-    let background_ref = app.servers.lock_or_recover().get(&id).and_then(|s| s.invite_background().map(str::to_string));
-    let cache_key = format!("{origin} {} {} {} {}", expiry.as_str(), sync_host.as_deref().unwrap_or_default(), background_ref.unwrap_or_default(), ticket.encode());
+    let (background_ref, icon_ref) = app.servers.lock_or_recover().get(&id).map(|s| (s.invite_background().map(str::to_string), s.server.icon.clone())).unwrap_or_default();
+    let cache_key = format!(
+        "{origin} {} {} {} {} {}",
+        expiry.as_str(),
+        sync_host.as_deref().unwrap_or_default(),
+        background_ref.unwrap_or_default(),
+        icon_ref.unwrap_or_default(),
+        ticket.encode()
+    );
     let reusable = name.is_none() && limits.none();
     let cached = if reusable { CREATED.lock_or_recover().get(&cache_key).cloned() } else { None };
     let cached = cached.filter(|(created, _)| {
@@ -360,6 +385,7 @@ pub(crate) async fn create(
             .map_err(|_| "Could not make an invite link. Try again.".to_string())?
     };
     let background = background_bytes(app, id).await;
+    let picture = picture_bytes(app, id).await;
     if crate::community_sync::invite_key(app, id).is_none() {
         crate::channel_lock::tend_scope(app, handle, id, commy_core::channel_key::KeyScope::Community).await;
     }
@@ -379,6 +405,7 @@ pub(crate) async fn create(
         community: community.as_ref().map(|(id, secret)| (*id, secret)),
         sync_host: sync_host.as_deref(),
         background: background.as_deref(),
+        picture: picture.as_deref(),
         revoke_key: &revoke_key,
         max_uses: limits.max_uses,
         password: limits.password.as_deref(),
@@ -622,6 +649,19 @@ pub fn start(handle: &AppHandle, data_dir: &Path, launch_link: Option<String>) {
     if let Some(link) = launch_link.filter(|link| app_link(link) == Some(AppLink::Invite)) {
         *PENDING.lock_or_recover() = Some(link);
     }
+    if cfg!(desktop) {
+        listen_for_handoffs(handle, data_dir);
+    }
+}
+
+const FIRST_ACCEPT_RETRY: Duration = Duration::from_millis(50);
+const LONGEST_ACCEPT_RETRY: Duration = Duration::from_secs(5);
+
+fn next_accept_retry(previous: Duration) -> Duration {
+    (previous * 2).min(LONGEST_ACCEPT_RETRY)
+}
+
+fn listen_for_handoffs(handle: &AppHandle, data_dir: &Path) {
     let listener = match TcpListener::bind(("127.0.0.1", 0)) {
         Ok(l) => l,
         Err(e) => {
@@ -637,24 +677,38 @@ pub fn start(handle: &AppHandle, data_dir: &Path, launch_link: Option<String>) {
     }
     let handle = handle.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut line = String::new();
-            let mut reader = BufReader::new(stream.take(HANDOFF_LIMIT));
-            if reader.read_line(&mut line).is_err() {
-                continue;
-            }
-            let request = answer(&line);
-            let mut stream = reader.into_inner().into_inner();
-            let _ = stream.write_all(if request.is_some() { b"ok\n" } else { b"no\n" });
-            match request {
-                Some(Handoff::Link(link)) => deliver(&handle, link),
-                Some(Handoff::Show) => crate::tray::show_main_window(&handle),
-                Some(Handoff::Quit) => handle.exit(0),
-                Some(Handoff::Here) | None => {}
+        let mut retry = FIRST_ACCEPT_RETRY;
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    retry = FIRST_ACCEPT_RETRY;
+                    serve_handoff(&handle, stream);
+                }
+                Err(_) => {
+                    std::thread::sleep(retry);
+                    retry = next_accept_retry(retry);
+                }
             }
         }
     });
+}
+
+fn serve_handoff(handle: &AppHandle, stream: TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut line = String::new();
+    let mut reader = BufReader::new(stream.take(HANDOFF_LIMIT));
+    if reader.read_line(&mut line).is_err() {
+        return;
+    }
+    let request = answer(&line);
+    let mut stream = reader.into_inner().into_inner();
+    let _ = stream.write_all(if request.is_some() { b"ok\n" } else { b"no\n" });
+    match request {
+        Some(Handoff::Link(link)) => deliver(handle, link),
+        Some(Handoff::Show) => crate::tray::show_main_window(handle),
+        Some(Handoff::Quit) => handle.exit(0),
+        Some(Handoff::Here) | None => {}
+    }
 }
 
 #[cfg(windows)]
@@ -850,6 +904,19 @@ mod tests {
         assert!(hand_to_running_instance(&dir, &request));
         assert_eq!(server.join().unwrap(), "commy-link-v1 commy://i/commy.chat/AB23CD45\n");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failing_handoff_listener_waits_longer_each_time_instead_of_spinning() {
+        let mut retry = FIRST_ACCEPT_RETRY;
+        let mut waits = vec![retry];
+        for _ in 0..10 {
+            retry = next_accept_retry(retry);
+            waits.push(retry);
+        }
+        assert!(waits.windows(2).all(|pair| pair[1] >= pair[0]));
+        assert_eq!(waits[1], FIRST_ACCEPT_RETRY * 2);
+        assert_eq!(*waits.last().unwrap(), LONGEST_ACCEPT_RETRY);
     }
 
     #[test]

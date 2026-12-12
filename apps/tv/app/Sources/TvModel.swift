@@ -242,11 +242,17 @@ final class TvModel: ObservableObject {
 
     private func handedOver() async {
         dropMic()
-        await refreshServer()
-        if let room = myVoiceRoom, let channel = openServer?.channels.first(where: { $0.id == room }), await beScreen(in: channel) {
-            voiceProblem = nil
-            return
+        theater.holdForSeat()
+        for attempt in 0..<TvModel.screenTries {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
+            await refreshServer()
+            if let room = myVoiceRoom, let channel = openServer?.channels.first(where: { $0.id == room }), await beScreen(in: channel) {
+                voiceProblem = nil
+                await theater.startAgainAfterSeat()
+                return
+            }
         }
+        theater.releaseSeatHold()
         screenOnly = false
         listening = nil
         theater.reconcile(nil)
@@ -264,6 +270,13 @@ final class TvModel: ObservableObject {
                 theater.reconcile(listeningNow)
                 return
             }
+        case "left":
+            theater.holdForSeat()
+            if let channel = listeningNow, await takeVoice(in: channel) {
+                await theater.startAgainAfterSeat()
+                return
+            }
+            theater.releaseSeatHold()
         default:
             break
         }
@@ -298,6 +311,7 @@ final class TvModel: ObservableObject {
     }
 
     static let micWaits = 24
+    static let screenTries = 4
 
     var micPickerWorks: Bool { AVContinuityDevicePickerViewController.isSupported }
 

@@ -3161,7 +3161,8 @@ function fillInvite() {
   const wall = $("pt-invite-wall");
   wall.style.backgroundImage = picture;
   wall.classList.toggle("wash", !picture);
-  $("pt-invite-tile").textContent = $("invite-link-icon").textContent;
+  if (pendingInvite) paintInvitePicture($("pt-invite-tile"), pendingInvite);
+  else $("pt-invite-tile").textContent = $("invite-link-icon").textContent;
   $("pt-invite-name").textContent = $("invite-link-name").textContent;
   $("pt-invite-from").textContent = $("invite-link-host").textContent;
   const warning = $("invite-link-warning");
@@ -3212,6 +3213,7 @@ async function joinInviteHere(again) {
   try {
     await trustInviteHost(invite);
     const summary = await invoke("join_server", { ticket: invite.ticket, link: invite.link });
+    rememberInvitePicture(invite, summary);
     pendingInvite = null;
     hideModals();
     await enterJoinedServer(summary);

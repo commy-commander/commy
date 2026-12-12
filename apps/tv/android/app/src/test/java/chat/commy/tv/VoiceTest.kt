@@ -1,10 +1,21 @@
 package chat.commy.tv
 
+import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceTest {
+    @Test
+    fun aBoxWithoutAMicOnlyTalksThroughAPluggedInOne() {
+        assertFalse(MicKinds.real(AudioDeviceInfo.TYPE_BUILTIN_MIC, hasBuiltInMic = false))
+        assertTrue(MicKinds.real(AudioDeviceInfo.TYPE_BUILTIN_MIC, hasBuiltInMic = true))
+        assertTrue(MicKinds.real(AudioDeviceInfo.TYPE_USB_HEADSET, hasBuiltInMic = false))
+        assertFalse(MicKinds.real(AudioDeviceInfo.TYPE_REMOTE_SUBMIX, hasBuiltInMic = false))
+        assertFalse(MicKinds.real(AudioDeviceInfo.TYPE_TV_TUNER, hasBuiltInMic = true))
+    }
+
     @Test
     fun peerQueueWaitsForEnoughSound() {
         val queue = PeerQueue()

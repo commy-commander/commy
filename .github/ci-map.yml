@@ -212,6 +212,7 @@ areas:
       - "crates/commy-sync-server/**"
       - "deploy/sync-host/**"
       - "deploy/relay/**"
+      - "deploy/postgres/**"
       - ".dockerignore"
     except:
       - "**/test/**"

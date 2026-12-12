@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createVerify } from "node:crypto";
-import { readServiceAccount, signedAssertion, versionCodeOf, trackRelease, uploadBundle, PACKAGE } from "./play-upload.mjs";
+import { readServiceAccount, signedAssertion, versionCodeOf, trackRelease, uploadBundle, pickTrack, PACKAGE } from "./play-upload.mjs";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const keyJson = JSON.stringify({ type: "service_account", client_email: "play-upload@commy.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }), token_uri: "https://oauth2.example/token" });
@@ -36,7 +36,7 @@ test("release notes are capped at Play's 500 characters", () => {
   assert.equal(trackRelease({ track: "internal", name: "n", versionCode: 1, status: "draft" }).releases[0].releaseNotes, undefined);
 });
 
-function fakePlay({ draftApp = false } = {}) {
+function fakePlay({ draftApp = false, tracks = ["internal", "alpha", "beta", "production", "tv:internal"] } = {}) {
   const calls = [];
   const fetch = async (url, init) => {
     calls.push({ url, method: init.method, body: init.body });
@@ -44,6 +44,7 @@ function fakePlay({ draftApp = false } = {}) {
     if (url.endsWith("/token")) return reply(200, { access_token: "tok" });
     if (url.endsWith("/edits")) return reply(200, { id: "e1" });
     if (url.includes("/bundles")) return reply(200, { versionCode: 445952 });
+    if (url.endsWith("/tracks")) return reply(200, { kind: "androidpublisher#tracksListResponse", tracks: tracks.map(track => ({ track })) });
     if (url.includes("/tracks/")) {
       const status = JSON.parse(init.body).releases[0].status;
       if (draftApp && status !== "draft") return reply(400, { error: { message: "Only releases with status draft may be created on draft app." } });
@@ -73,6 +74,19 @@ test("the Google TV build goes to the TV form factor's internal track", async ()
   const result = await uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from("aab"), versionCode: "9", track: "tv-internal", name: "1.3.0", fetch: play.fetch, log: () => {} });
   assert.equal(result.track, "tv-internal");
   assert.ok(play.calls.some(c => c.method === "PUT" && c.url.endsWith("/edits/e1/tracks/tv:internal")));
+});
+
+test("the TV track is the one Play lists for the TV form factor", () => {
+  assert.equal(pickTrack([{ track: "internal" }, { track: "tv:internal" }], "tv-internal"), "tv:internal");
+  assert.equal(pickTrack([{ track: "internal" }, { track: "tv:Internal testing" }], "tv-internal"), "tv:Internal testing");
+  assert.equal(pickTrack([], "internal"), "internal");
+  assert.throws(() => pickTrack([{ track: "internal" }, { track: "wear:internal" }], "tv-internal"), /no tv-internal track for this app yet\. Tracks Play lists: internal, wear:internal/);
+});
+
+test("a missing TV track stops the upload before the bundle is sent", async () => {
+  const play = fakePlay({ tracks: ["internal", "production"] });
+  await assert.rejects(uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from("aab"), versionCode: "9", track: "tv-internal", name: "1.3.0", fetch: play.fetch, log: () => {} }), /Tracks Play lists: internal, production/);
+  assert.ok(!play.calls.some(c => c.url.includes("/bundles")));
 });
 
 test("while Play still calls the app a draft, the release is saved as a draft instead of failing", async () => {

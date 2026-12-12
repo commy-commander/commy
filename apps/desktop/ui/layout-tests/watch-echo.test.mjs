@@ -3,11 +3,31 @@ import assert from "node:assert/strict";
 import { LAYOUTS, withBrowser, openLayout, settle } from "./sweep.mjs";
 
 const CLIP_SECS = 6;
+const LONG_CLIP_SECS = 12;
+const CLIP_END_MARGIN_SECS = 0.1;
+const FEWEST_LEADS = 5;
 const AHEAD_SECS = 1;
+const AHEAD_TOLERANCE_SECS = 0.4;
+const KEEP_UP_MS = 15000;
+const LEAD_SAMPLES = 15;
+const LEAD_SAMPLE_GAP_MS = 200;
 
-async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop) {
+function sampleLeads(page) {
+  return page.evaluate(async ({ count, gap, endMargin }) => {
+    const leads = [];
+    for (let i = 0; i < count; i++) {
+      const copy = document.getElementById("watch-echo-copy");
+      if (copy.ended || copy.currentTime >= copy.duration - endMargin) break;
+      leads.push(copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now()));
+      await new Promise(next => setTimeout(next, gap));
+    }
+    return leads;
+  }, { count: LEAD_SAMPLES, gap: LEAD_SAMPLE_GAP_MS, endMargin: CLIP_END_MARGIN_SECS });
+}
+
+async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop, { soundWaitsForTap = false, clipSecs = CLIP_SECS } = {}) {
   const page = await openLayout(browser, url, layout, "moviechannel");
-  await page.evaluate(async seconds => {
+  await page.evaluate(async ({ seconds, soundWaitsForTap }) => {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 180;
@@ -29,6 +49,18 @@ async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop)
     recorder.stop();
     await new Promise(resolve => (recorder.onstop = resolve));
     await sound.close();
+    if (soundWaitsForTap) {
+      const RealContext = AudioContext;
+      window.AudioContext = class extends RealContext {
+        constructor(options) {
+          super(options);
+          if (!navigator.userActivation.isActive) super.suspend();
+        }
+        resume() {
+          return navigator.userActivation.isActive ? super.resume() : Promise.resolve();
+        }
+      };
+    }
     mock.soundCopies = [];
     mock.plexSignedIn = true;
     mock.plexStream = { path: URL.createObjectURL(new Blob(parts, { type: "video/webm" })), hls: false, session: "echo-test", audio: [], subtitles: [], video: "test clip" };
@@ -43,22 +75,25 @@ async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop)
     await refreshCurrentServer();
     await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchPlexSource("mockplexserver", "101", "Test clip")));
     document.getElementById("toast").classList.add("hidden");
-  }, CLIP_SECS);
+  }, { seconds: clipSecs, soundWaitsForTap });
   await page.waitForFunction(() => !document.getElementById("watch-away").classList.contains("hidden"));
   return page;
 }
 
 test("while the TV is the screen, the computer plays the Plex sound silently a second ahead so the TV's sound can be taken out of the mic", async () => {
   await withBrowser(async (browser, url) => {
-    const page = await openPlexWithTheTvAsScreen(browser, url);
-    assert.match(await page.evaluate(() => watchReport()), /^tv echo waiting for a tap/m, "no Plex stream is asked for before the phone may play sound");
-    assert.equal(await page.locator("#watch-away-hush").isVisible(), true, "the phone asks for one tap");
-    await page.locator("#watch-away-hush").click();
+    const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.desktop, { clipSecs: LONG_CLIP_SECS });
     await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
-    assert.equal(await page.locator("#watch-away-hush").isVisible(), false);
+    assert.equal(await page.locator("#watch-away-hush").isVisible(), false, "the copy starts by itself, so nobody is asked to tap");
     await page.evaluate(() => { mock.inputsSent = []; mock.soundCopies = []; });
     await page.locator("#watch-away-play").click();
     await page.waitForFunction(() => mock.soundCopies.length >= 30, null, { timeout: 15000 });
+    const ahead = await page.waitForFunction(({ wanted, tolerance }) => {
+      const copy = document.getElementById("watch-echo-copy");
+      if (!copy || copy.paused || copy.seeking) return false;
+      const lead = copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now());
+      return Math.abs(lead - wanted) < tolerance ? { lead } : false;
+    }, { wanted: AHEAD_SECS, tolerance: AHEAD_TOLERANCE_SECS }, { timeout: KEEP_UP_MS }).then(found => found.jsonValue());
     const now = await page.evaluate(() => {
       const copy = document.getElementById("watch-echo-copy");
       return {
@@ -66,7 +101,6 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
         copyShown: copy.getClientRects().length > 0,
         muted: copy.muted,
         playing: !copy.paused,
-        ahead: copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now()),
         inputs: mock.inputsSent.map(args => Object.keys(args.input)[0]),
         rooms: [...new Set(mock.soundCopies.map(piece => piece["x-commy-room"]))],
         report: watchReport(),
@@ -76,9 +110,12 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     assert.equal(now.copyShown, false, "the silent copy is never drawn");
     assert.equal(now.muted, false, "the copy's sound goes to the echo remover, not the speakers, so the player must not be muted");
     assert.equal(now.playing, true);
-    assert.ok(Math.abs(now.ahead - AHEAD_SECS) < 0.4, `the copy runs about a second ahead of the TV: ${now.ahead.toFixed(2)} s`);
+    assert.ok(Math.abs(ahead.lead - AHEAD_SECS) < AHEAD_TOLERANCE_SECS, `the copy runs about a second ahead of the TV: ${ahead.lead.toFixed(2)} s`);
+    const leads = await sampleLeads(page);
+    assert.ok(leads.length >= FEWEST_LEADS, `the test clip ran out before the copy could be followed: ${leads.length} samples`);
+    assert.ok(leads.every(lead => lead > 0 && lead <= AHEAD_SECS + AHEAD_TOLERANCE_SECS), `the copy stays ahead of the TV, never more than about a second: ${leads.map(lead => lead.toFixed(2)).join(", ")} s`);
     assert.deepEqual(now.inputs, ["playback"], "only the press of Play went to everyone; the copy sends nothing");
-    assert.deepEqual(now.rooms, ["1"], "every piece says the speaker is in the room, not on this device");
+    assert.deepEqual(now.rooms, ["1000"], "every piece says the speaker is in the room, a second behind this copy");
     assert.match(now.report, /^tv echo tries \d+ sent \d+ with sound \d+ from player/m);
 
     await page.locator("#watch-away-here").click();
@@ -105,10 +142,23 @@ test("a link video gets no silent copy, and the copy aims a second past where th
   });
 });
 
+test("when the phone holds sound back until a tap, the copy waits for one and the remote asks for it only then", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.desktop, { soundWaitsForTap: true });
+    await page.waitForFunction(() => !document.getElementById("watch-away-hush").classList.contains("hidden"), null, { timeout: 20000 });
+    assert.match(await page.evaluate(() => watchReport()), /^tv echo waiting for a tap/m, "no Plex stream is asked for before the phone may play sound");
+    await page.locator("#watch-away-sub").click();
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
+    assert.equal(await page.locator("#watch-away-hush").isVisible(), false, "a tap anywhere starts the copy");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
 for (const name of ["iphone", "android"]) {
   test(`on ${name} the hush key sits in the remote's key row where a tap reaches it`, async () => {
     await withBrowser(async (browser, url) => {
-      const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS[name]);
+      const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS[name], { soundWaitsForTap: true });
+      await page.waitForFunction(() => !document.getElementById("watch-away-hush").classList.contains("hidden"), null, { timeout: 20000 });
       await settle(page, 400);
       const key = await page.evaluate(() => {
         const button = document.getElementById("watch-away-hush");
@@ -132,3 +182,28 @@ for (const name of ["iphone", "android"]) {
     });
   });
 }
+
+test("on a phone whose TV is the screen, the playback report can still be copied and tells how much of the TV's sound left the mic", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.iphone);
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
+    await page.locator("#watch-away-play").tap();
+    await page.waitForFunction(() => watchEcho.arrived !== null, null, { timeout: 15000 });
+    await page.evaluate(() => {
+      window.copiedReports = [];
+      navigator.clipboard.writeText = text => {
+        window.copiedReports.push(text);
+        return Promise.resolve();
+      };
+    });
+    await page.locator("#watch-more").tap();
+    await page.getByRole("button", { name: "Playback settings", exact: true }).and(page.getByText("Playback settings")).tap();
+    await page.getByRole("button", { name: "Copy playback report" }).tap();
+    await page.waitForFunction(() => window.copiedReports.length === 1);
+    const report = await page.evaluate(() => window.copiedReports[0]);
+    assert.match(report, /^tv echo tries \d+ sent \d+ with sound \d+ from /m);
+    assert.match(report, /^tv copy arrived \d+ with sound \d+ late \d+ ahead \d+ ms of \d+$/m);
+    assert.match(report, /^tv mic -?\d+ dB sent -?\d+ dB while the movie sounds$/m);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});

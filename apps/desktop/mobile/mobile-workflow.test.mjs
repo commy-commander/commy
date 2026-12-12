@@ -94,40 +94,7 @@ function pickedBuilds(env, changedFiles = []) {
   return Object.fromEntries([...output.matchAll(/^(\w+)=(true|false)$/gm)].map(([, build, value]) => [build, value === "true"]));
 }
 
-const pullRequestTouching = (...files) => pickedBuilds({ BASE: "main" }, files);
 const builds = (android, ios, tvos) => ({ android, ios, tvos });
-
-test("a pull request builds the iPhone app when it touches iOS code, Swift or the iOS build scripts", () => {
-  assert.deepEqual(pullRequestTouching("apps/desktop/call-pip/ios/Sources/PipView.swift"), builds(true, true, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios/notifications/NotificationService.swift"), builds(true, true, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios-build.sh"), builds(true, true, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios-entitlements.sh"), builds(true, true, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/src-tauri/Info.ios.plist"), builds(true, true, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/src-tauri/tauri.ios.conf.json"), builds(true, true, false));
-});
-
-test("a pull request builds the Apple TV app when it touches the TV app or its core", () => {
-  assert.deepEqual(pullRequestTouching("apps/tv/app/Sources/HomeView.swift"), builds(false, false, true));
-  assert.deepEqual(pullRequestTouching("apps/tv/core/src/lib.rs"), builds(false, false, true));
-  assert.deepEqual(pullRequestTouching("apps/tv/build-core.sh"), builds(false, false, true));
-});
-
-test("a pull request that changes the shared release settings or this workflow builds every phone app", () => {
-  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/release-env.sh"), builds(true, true, true));
-  assert.deepEqual(pullRequestTouching(".github/workflows/mobile.yml"), builds(true, true, true));
-});
-
-test("a pull request keeps building Android for the phone code it did before", () => {
-  assert.deepEqual(pullRequestTouching("apps/desktop/src-tauri/src/lib.rs"), builds(true, false, false));
-  assert.deepEqual(pullRequestTouching("crates/commy-media/src/capture.rs"), builds(true, false, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/android-build.sh"), builds(true, false, false));
-});
-
-test("a pull request with no phone code, or only tests and notes, starts no phone build", () => {
-  assert.deepEqual(pullRequestTouching("apps/desktop/ui/scripts/app.js"), builds(false, false, false));
-  assert.deepEqual(pullRequestTouching("apps/tv/core/tests/session.rs", "apps/desktop/mobile/README.md"), builds(false, false, false));
-  assert.deepEqual(pullRequestTouching("apps/desktop/mobile/ios-project.test.mjs"), builds(true, false, false));
-});
 
 test("pushes, nightly runs and manual runs build what was asked, as before", () => {
   assert.deepEqual(pickedBuilds({ ANDROID_ASKED: "true", IOS_ASKED: "false", TVOS_ASKED: "false" }), builds(true, false, false));
@@ -139,11 +106,10 @@ test("pushes, nightly runs and manual runs build what was asked, as before", () 
   assert.match(changes, /TVOS_ASKED: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.tvos != 'none' && inputs\.tvos != '' \}\}/);
 });
 
-test("the pull request trigger includes the Apple code the picker builds", () => {
+test("a pull request takes its phone builds from the plan", () => {
   const trigger = workflow.slice(workflow.indexOf("\n  pull_request:\n"), workflow.indexOf("\n  workflow_dispatch:\n"));
-  for (const path of ["apps/tv/**", "**/*.swift", "apps/desktop/mobile/**", ".github/workflows/mobile.yml"]) {
-    assert.ok(trigger.includes(`- "${path}"\n`), `${path} starts the workflow on a pull request`);
-  }
+  assert.ok(!trigger.includes("paths"), "every pull request starts the picker");
+  assert.match(job("changes"), /run: node \.github\/ci-plan\/plan\.mjs --outputs "android=Mobile builds \/ Android \*" --outputs "ios=Mobile builds \/ iOS \* build" --outputs "tvos=Mobile builds \/ Apple TV \* build"/);
 });
 
 test("every build waits for the picker and runs only when it picked that build", () => {
@@ -174,4 +140,13 @@ test("every night and every rc tag puts a development build on the test iPhone a
   assert.ok(workflow.includes("ANDROID_MODE: ${{ needs.changes.outputs.android_mode }}"), "the Android build takes the picked mode");
   assert.ok(workflow.includes("IOS_BUILT: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_mode == 'device' }}"), "the phones job installs the development IPA");
   assert.ok(workflow.includes("if: env.ANDROID_MODE == 'play' && needs.changes.outputs.play_testing != 'none'"), "a tag or nightly build never goes to Play");
+});
+
+test("a newer push to main replaces the phone builds of an older one still in the queue", () => {
+  assert.match(workflow, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\) \}\}\n/);
+});
+
+test("the phone smoke check puts only a Play build on the tablet, and skips it for a debug build", () => {
+  const devices = job("devices");
+  assert.match(devices, /ANDROID_BUILT: \$\{\{ needs\.android\.result == 'success' && needs\.changes\.outputs\.android_mode == 'play' \}\}/);
 });

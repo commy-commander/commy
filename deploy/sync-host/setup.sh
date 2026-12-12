@@ -205,6 +205,11 @@ write_bundle() {
 		fetch "sync-host/$file" "$DIR/$file.next" || fail "could not fetch $file for release $version"
 		mv "$DIR/$file.next" "$DIR/$file"
 	done
+	mkdir -p "$DIR/postgres"
+	for file in db-roles.sh db-roles.sql; do
+		fetch "postgres/$file" "$DIR/postgres/$file.next" || fail "could not fetch $file for release $version"
+		mv "$DIR/postgres/$file.next" "$DIR/postgres/$file"
+	done
 	if [ "$VERIFY" = on ] && [ -z "${COMMY_COSIGN_KEY:-}" ]; then
 		fetch agent/cosign.pub "$DIR/cosign.pub" || fail "could not fetch the Commy signing key"
 	fi
@@ -238,7 +243,9 @@ write_settings() {
 	mkdir -p "$DIR"
 	touch "$DIR/.env"
 	chmod 600 "$DIR/.env"
-	[ -n "$(saved POSTGRES_PASSWORD)" ] || set_setting POSTGRES_PASSWORD "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+	for login in POSTGRES_PASSWORD SYNC_DB_PASSWORD SYNC_DB_OWNER_PASSWORD; do
+		[ -n "$(saved "$login")" ] || set_setting "$login" "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+	done
 	set_setting COMPOSE_PROJECT_NAME commy-sync
 	set_setting SYNC_DOMAIN "$domain"
 	set_setting ACME_EMAIL "$email"

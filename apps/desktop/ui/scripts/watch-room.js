@@ -533,6 +533,7 @@ function watchSheetMain(run) {
     canPip: watchPipOffered(),
     phone: watchOnPhone(),
     drawn: watchDrawn(run),
+    away: watchElsewhere(run),
     youtube: kind === "youtube",
     pictured: watchPictured(run),
     subtitles: view.subtitles.length,

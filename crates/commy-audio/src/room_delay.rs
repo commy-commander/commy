@@ -13,6 +13,8 @@ const STANDS_OUT: f64 = 1.6;
 const NEAR_BINS: i64 = 20;
 const AGREE_BINS: i64 = 2;
 const FLOOR: f64 = 1e-8;
+const SMOOTH_BINS: i64 = 5;
+const CHANGE_SPAN_BINS: i64 = 10;
 
 #[derive(Default)]
 pub(crate) struct DelayFinder {
@@ -65,29 +67,58 @@ impl DelayFinder {
         if self.mic.len() < WINDOW_BINS {
             return None;
         }
-        let movie = changes(&self.movie.iter().copied().collect());
+        let movie: BTreeMap<i64, f64> = self.movie.iter().copied().collect();
         let mut mic: BTreeMap<i64, (f64, u32)> = BTreeMap::new();
         for (bin, heard) in self.mic.iter().skip(self.mic.len() - WINDOW_BINS) {
             let slot = mic.entry(*bin).or_insert((0.0, 0));
             slot.0 += heard;
             slot.1 += 1;
         }
-        let mic: Vec<(i64, f64)> = changes(&mic.into_iter().map(|(bin, (sum, n))| (bin, sum / f64::from(n))).collect()).into_iter().collect();
-        let scores: Vec<(i64, f64)> = (EARLIEST_BINS..=LATEST_BINS)
-            .filter_map(|lag| alike(&mic, &movie, lag).map(|score| (lag, score)))
-            .collect();
-        let &(lag, top) = scores.iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
-        let rival = scores
-            .iter()
-            .filter(|(other, _)| (other - lag).abs() > NEAR_BINS)
-            .map(|(_, score)| *score)
-            .fold(f64::NEG_INFINITY, f64::max);
-        (top >= CLEAR && top >= rival * STANDS_OUT).then_some(lag)
+        let mic: BTreeMap<i64, f64> = mic.into_iter().map(|(bin, (sum, n))| (bin, sum / f64::from(n))).collect();
+        [Scale::Frame, Scale::Spread].into_iter().find_map(|scale| standout_lag(&scale.changes(&mic), &scale.changes(&movie)))
     }
 }
 
-fn changes(line: &BTreeMap<i64, f64>) -> BTreeMap<i64, f64> {
-    line.iter().filter_map(|(bin, now)| line.get(&(bin - 1)).map(|before| (*bin, now - before))).collect()
+enum Scale {
+    Frame,
+    Spread,
+}
+
+impl Scale {
+    fn changes(&self, line: &BTreeMap<i64, f64>) -> BTreeMap<i64, f64> {
+        match self {
+            Scale::Frame => changes(line, 1, 1),
+            Scale::Spread => changes(line, SMOOTH_BINS, CHANGE_SPAN_BINS),
+        }
+    }
+}
+
+fn standout_lag(mic: &BTreeMap<i64, f64>, movie: &BTreeMap<i64, f64>) -> Option<i64> {
+    let mic: Vec<(i64, f64)> = mic.iter().map(|(bin, change)| (*bin, *change)).collect();
+    let scores: Vec<(i64, f64)> = (EARLIEST_BINS..=LATEST_BINS)
+        .filter_map(|lag| alike(&mic, movie, lag).map(|score| (lag, score)))
+        .collect();
+    let &(lag, top) = scores.iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let rival = scores
+        .iter()
+        .filter(|(other, _)| (other - lag).abs() > NEAR_BINS)
+        .map(|(_, score)| *score)
+        .fold(f64::NEG_INFINITY, f64::max);
+    (top >= CLEAR && top >= rival * STANDS_OUT).then_some(lag)
+}
+
+fn smoothed(line: &BTreeMap<i64, f64>, bin: i64, over: i64) -> Option<f64> {
+    let mut sum = 0.0;
+    for back in 0..over {
+        sum += line.get(&(bin - back))?;
+    }
+    Some(sum / over as f64)
+}
+
+fn changes(line: &BTreeMap<i64, f64>, over: i64, span: i64) -> BTreeMap<i64, f64> {
+    line.keys()
+        .filter_map(|&bin| Some((bin, smoothed(line, bin, over)? - smoothed(line, bin - span, over)?)))
+        .collect()
 }
 
 fn alike(mic: &[(i64, f64)], movie: &BTreeMap<i64, f64>, lag: i64) -> Option<f64> {

@@ -73,6 +73,7 @@ impl Session {
                 let name = manage::server_name(args.name.as_deref().unwrap_or(""))?;
                 let template = templates::resolve(args.template.as_deref())?;
                 let server = self.start_server(&name, |owner| template.build(&name, owner))?;
+                self.announce_founding(server)?;
                 to_json(&self.client.borrow().get_server(server)?)
             }
             "leave_server" => {
@@ -201,6 +202,15 @@ impl Session {
             return Err("Could not save the picture right now, try again in a moment".into());
         }
         Ok(ImageRef { blob, provider }.encode())
+    }
+
+    fn announce_founding(&self, server: ServerId) -> Result<(), String> {
+        let founding = self.read_state(server, |state, _| Ok(commy_core::template::ServerTemplate::founding_events(&state.server)))?;
+        for event in founding {
+            let payload = self.client.borrow().act(server, |_, _, _, _| Ok(event))?;
+            self.publish(server, &payload);
+        }
+        Ok(())
     }
 
     pub(super) fn read_state<T>(&self, server: ServerId, read: impl FnOnce(&ServerState, UserId) -> Result<T, String>) -> Result<T, String> {

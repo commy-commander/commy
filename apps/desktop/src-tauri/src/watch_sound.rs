@@ -73,9 +73,12 @@ fn at_voice_place(at: f64, rate: f32) -> i64 {
     (at * f64::from(commy_audio::SAMPLE_RATE) / f64::from(rate)).round() as i64
 }
 
+fn ms_samples(ms: f64) -> i64 {
+    (ms * f64::from(commy_audio::SAMPLE_RATE) / 1000.0).round() as i64
+}
+
 fn lead_samples(lead_ms: f64) -> i64 {
-    let lead_ms = lead_ms.min(f64::from(commy_audio::echo::PROGRAM_LEAD_MAX_MS));
-    (lead_ms * f64::from(commy_audio::SAMPLE_RATE) / 1000.0).round() as i64
+    ms_samples(lead_ms.min(f64::from(commy_audio::echo::PROGRAM_LEAD_MAX_MS)))
 }
 
 #[tauri::command]
@@ -88,9 +91,12 @@ pub fn watch_sound(app: tauri::State<'_, App>, request: tauri::ipc::Request<'_>)
     let at: f64 = header(&request, "x-commy-at").ok_or("the movie sound has no place")?;
     let lead_ms: f64 = header(&request, "x-commy-lead").ok_or("the movie sound has no lead")?;
     let samples = at_voice_rate(crate::speech::pcm_samples(&bytes), rate);
-    let room = header(&request, "x-commy-room").is_some_and(|room| room > 0.0);
+    let room_ahead_ms = header(&request, "x-commy-room").filter(|ahead| *ahead > 0.0);
     let feed = app.processor.lock_or_recover().program_feed();
-    feed.set_room(room);
+    feed.set_room(room_ahead_ms.is_some());
+    if let Some(ahead_ms) = room_ahead_ms {
+        feed.guess_room(ms_samples(ahead_ms));
+    }
     feed.push(at_voice_place(at, rate), lead_samples(lead_ms), &samples);
     Ok(sound_copy(feed.count()))
 }

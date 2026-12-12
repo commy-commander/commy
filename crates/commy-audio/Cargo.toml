@@ -11,3 +11,8 @@ sonora = { version = "0.2", default-features = false }
 realfft = "3.5"
 rusty-opus = "1"
 thiserror = { workspace = true }
+web-time = "1.1"
+commy-dfn3 = { path = "../commy-dfn3", optional = true }
+
+[features]
+neural-noise = ["dep:commy-dfn3"]

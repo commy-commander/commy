@@ -166,6 +166,7 @@ class WatchRoom(val run: WatchRun) {
         data object People : Heard()
         data object Rejoined : Heard()
         data object PlaybackChanged : Heard()
+        data object LateJoiner : Heard()
         data object Lineup : Heard()
         data class Asked(val change: Json) : Heard()
     }
@@ -278,9 +279,11 @@ class WatchRoom(val run: WatchRun) {
             return Heard.People
         }
         input["playback"]?.let { wire ->
-            if (!participants.contains(by)) return Heard.Ignored
-            playback = Playback.of(wire) ?: return Heard.Ignored
-            return Heard.PlaybackChanged
+            val heard = Playback.of(wire) ?: return Heard.Ignored
+            playback = heard
+            if (participants.contains(by)) return Heard.PlaybackChanged
+            participants = participants + by
+            return Heard.LateJoiner
         }
         input["sync"]?.let { wire ->
             if (by != run.starter) return Heard.Ignored

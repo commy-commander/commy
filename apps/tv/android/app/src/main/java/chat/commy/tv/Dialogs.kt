@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -100,7 +99,6 @@ fun SafetyFlow(place: ReportTarget.Place) {
     val model = LocalModel.current
     val step = model.safety ?: return
     if (step.target.place != place) return
-    val scope = rememberCoroutineScope()
     val target = step.target
     val blocked = model.blocked.contains(target.user)
     when (step) {
@@ -111,9 +109,9 @@ fun SafetyFlow(place: ReportTarget.Place) {
             choices = SafetyChoices.menu(target, blocked).map { pick ->
                 Choice(pick.label, pick.danger) {
                     when (pick) {
-                        is SafetyChoices.Pick.Message -> scope.launch { model.message(target.user) }
+                        is SafetyChoices.Pick.Message -> model.scope.launch { model.message(target.user) }
                         is SafetyChoices.Pick.Report -> model.step(SafetyStep.Reasons(target))
-                        is SafetyChoices.Pick.Block -> scope.launch { model.setBlocked(target, pick.on) }
+                        is SafetyChoices.Pick.Block -> if (pick.on) model.step(SafetyStep.ConfirmBlock(target)) else model.scope.launch { model.setBlocked(target, false) }
                     }
                 }
             },
@@ -123,14 +121,20 @@ fun SafetyFlow(place: ReportTarget.Place) {
             message = "Reports go privately to the server's owner and moderators and to the people who run its sync server.",
             onClose = { model.dropSafety() },
             choices = ReportReason.entries.map { reason ->
-                Choice(reason.words) { scope.launch { model.report(target, reason) } }
+                Choice(reason.words) { model.scope.launch { model.report(target, reason) } }
             },
+        )
+        is SafetyStep.ConfirmBlock -> Sheet(
+            title = BlockWords.title(target.name),
+            message = BlockWords.BODY,
+            onClose = { model.dropSafety() },
+            choices = listOf(Choice("Block", danger = true) { model.scope.launch { model.setBlocked(target, true) } }),
         )
         is SafetyStep.Done -> Sheet(
             title = step.words,
             onClose = { model.dropSafety() },
             choices = if (step.offerBlock && !blocked) {
-                listOf(Choice("Also block ${target.name}", danger = true) { scope.launch { model.setBlocked(target, true) } })
+                listOf(Choice("Also block ${target.name}", danger = true) { model.step(SafetyStep.ConfirmBlock(target)) })
             } else {
                 emptyList()
             },

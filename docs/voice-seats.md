@@ -221,6 +221,16 @@ never carries voice: the **screen device**. Today that is the Apple TV app.
   sweep, so a TV that lost power does not keep the picture.
 - The device in voice takes the picture back by announcing its own room as
   `screen` once. That clears the account's screen on every app.
+- When the device in voice leaves, the TV apps (Google TV and Apple TV) take
+  the voice seat themselves as a muted listener instead of closing. A Watch together run its account
+  started ends with the seat everywhere, so the TV holds its player for up to
+  10 seconds and sets the same run again once it sits, then sends the room
+  the current position and lineup.
+- When another device of the account joins the room the Google TV sits in,
+  the TV becomes its screen and sets its own running Watch together again.
+  A run is a live signal, not part of the snapshot, so this is how the
+  joining device learns what is playing. Becoming the screen is tried up to
+  four times, a second apart, while the TV holds its player.
 - Members carry `voice_screen` in their view. The phone, desktop and browser
   never ask for the screen themselves, so for your own account it means the
   picture is on another device: they stop playing the Watch together video,
@@ -242,13 +252,24 @@ voice. The desktop and phone apps take that sound out of the mic:
   about a second ahead of the room (`watch-echo.js`). Its sound goes to the
   echo remover with `x-commy-room: 1`, never to the speakers, and the copy
   never sends a Watch together input.
-- The TV's own delay (its sound, the room and the gap between two players)
-  is not known, so the echo remover finds it: `room_delay::DelayFinder`
-  compares how the movie's loudness changes with how the mic's loudness
-  changes, over the last six seconds, for delays from half a second early to
-  three seconds late. Once the same delay is found twice in a row, the copy
-  is held back so it reaches the echo remover 40 ms before the TV's sound
-  reaches the mic.
+- The page says how far ahead its copy runs (`x-commy-room` carries the
+  milliseconds, today 1000), and the echo remover holds the copy back by that
+  much at once, so a TV with little delay of its own is already close.
+- The rest of the TV's delay (its sound, the room and the gap between two
+  players) is not known, so the echo remover finds it:
+  `room_delay::DelayFinder` compares how the movie's loudness changes with how
+  the mic's loudness changes, over the last six seconds, for delays from half
+  a second early to three seconds late. It looks at changes from one 10 ms
+  frame to the next and, when those don't stand out, at changes over 100 ms of
+  50 ms averages, which survive a room's echo and a small TV speaker. Once the
+  same delay is found twice in a row, the copy is held back so it reaches the
+  echo remover 40 ms before the TV's sound reaches the mic. A later finding
+  within 80 ms of the current place leaves the copy where it is, because every
+  move makes the echo remover learn the room again.
+- `crates/commy-audio/tests/tv_echo.rs` plays a real movie clip through a
+  small TV speaker, a living room and a TV 120 ms to 1.3 s late into the
+  phone's whole voice chain, and needs more than 25 dB of the movie gone from
+  12 seconds in.
 - Only Plex gets a copy. YouTube and shared files keep playing on the device
   in voice, and link videos often refuse to share their sound. The browser
   app has no echo remover of its own, so it gets no copy.

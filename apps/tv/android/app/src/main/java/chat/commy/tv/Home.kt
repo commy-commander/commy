@@ -168,7 +168,7 @@ fun ServersView() {
                     if (model.live.isNotEmpty()) {
                         item { Heading("Happening now", 44) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp)) {
+                            LazyRow(Modifier.bleed(96.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 96.dp, vertical = 24.dp)) {
                                 items(model.live, key = { it.id }) { live ->
                                     Tile(onClick = {
                                         model.pendingChannel = live.channel.id
@@ -183,7 +183,7 @@ fun ServersView() {
                         item { Words("No servers yet. Join one from Commy on your phone or computer.", 30, color = Tone.muted, modifier = Modifier.padding(top = 24.dp)) }
                     }
                     item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp)) {
+                        LazyRow(Modifier.bleed(96.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 96.dp, vertical = 24.dp)) {
                             items(model.servers, key = { it.id }) { row ->
                                 Tile(onClick = { server = row }) {
                                     Row(
@@ -204,7 +204,7 @@ fun ServersView() {
                     if (model.dmThreads.isNotEmpty()) {
                         item { Heading("Direct messages", 24) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp)) {
+                            LazyRow(Modifier.bleed(96.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 96.dp, vertical = 24.dp)) {
                                 items(model.dmThreads, key = { it.id }) { thread ->
                                     Tile(onClick = { dm = thread }) { DmTile(thread) }
                                 }

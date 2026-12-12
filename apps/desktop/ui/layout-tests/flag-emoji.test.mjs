@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser } from "./browser.mjs";
 import { serveUi } from "./serve.mjs";
+import { PAGE_LOAD } from "./sweep.mjs";
 
 const ITALY = "\u{1F1EE}\u{1F1F9}";
 
 async function openApp(browser, url, { noFlagEmoji = true } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.goto(`${url}/index.html`);
-  await page.waitForFunction(() => typeof state !== "undefined" && state.user && document.getElementById("startup").classList.contains("hidden"));
+  await page.goto(`${url}/index.html`, PAGE_LOAD);
+  await page.waitForFunction(() => typeof state !== "undefined" && state.user && document.getElementById("startup").classList.contains("hidden"), null, PAGE_LOAD);
   if (noFlagEmoji) await page.evaluate(() => document.documentElement.classList.add("emoji-flag-font"));
   return page;
 }

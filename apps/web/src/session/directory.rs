@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use chrono::Utc;
 use commy_core::{Permissions, ServerId};
-use commy_net::directory::{self as shared, clean_category, clean_description, current_listing, listing_name, member_bucket, Listing, ListResponse, PublishResponse};
+use commy_net::directory::{self as shared, clean_category, clean_description, current_listing, exact_members, listing_name, member_bucket, with_picture, Listing, ListResponse, PublishResponse};
 use commy_net::invite::{self, InviteLink};
 use serde_json::{json, Value};
 
@@ -29,6 +29,10 @@ impl Session {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 let category = args.category.as_ref().and_then(Value::as_str).unwrap_or("");
                 to_json(&self.publish_listing(server, args.description.as_deref().unwrap_or(""), category).await?)
+            }
+            "set_listing_picture" => {
+                let server: ServerId = parse(args.server_id.as_ref(), "server")?;
+                self.set_listing_picture(server, args.picture_of.clone(), args.picture.clone()).await.map(|_| Value::Null)
             }
             "unlist_server" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
@@ -63,8 +67,8 @@ impl Session {
         self.need_permission(server, Permissions::MANAGE_SERVER, "list this server in Discover")?;
         let category = clean_category(category)?;
         let description = clean_description(description)?;
-        let (name, members, public) =
-            self.read_state(server, |state, _| Ok((listing_name(&state.server.name), member_bucket(state.server.members.len()), state.server.public)))?;
+        let (name, count, public) =
+            self.read_state(server, |state, _| Ok((listing_name(&state.server.name), state.server.members.len(), state.server.public)))?;
         if !public {
             return Err("Make the server public before listing it in Discover".into());
         }
@@ -72,6 +76,7 @@ impl Session {
             return Err(format!("{} does not list public servers yet", self.host_name()));
         }
         let link = self.permanent_link(server).await?;
+        let earlier = self.listings().remove(&server.to_string());
         let mut listing = Listing {
             origin: self.origin.clone(),
             code: link.code.clone(),
@@ -79,8 +84,11 @@ impl Session {
             name,
             category,
             description,
-            members,
+            members: member_bucket(count),
+            member_count: exact_members(count),
             listed_at: Utc::now().timestamp_millis(),
+            picture: earlier.as_ref().and_then(|l| l.picture.clone()),
+            picture_of: earlier.and_then(|l| l.picture_of),
         };
         listing.code = self.send_listing(&listing).await?;
         let stored = listing.clone();
@@ -88,6 +96,20 @@ impl Session {
             listings.insert(server.to_string(), stored);
         })?;
         Ok(listing)
+    }
+
+    async fn set_listing_picture(&self, server: ServerId, picture_of: Option<String>, picture: Option<String>) -> Result<(), String> {
+        self.need_permission(server, Permissions::MANAGE_SERVER, "change this server's Discover listing")?;
+        let Some(listing) = self.listings().remove(&server.to_string()).filter(|l| l.origin == self.origin) else { return Ok(()) };
+        let pictured = with_picture(&listing, picture_of, picture);
+        if pictured == listing {
+            return Ok(());
+        }
+        let code = self.send_listing(&pictured).await?;
+        let refreshed = Listing { code, ..pictured };
+        self.change_listings(|listings| {
+            listings.insert(server.to_string(), refreshed);
+        })
     }
 
     fn reusable_link(&self, server: ServerId) -> Option<String> {

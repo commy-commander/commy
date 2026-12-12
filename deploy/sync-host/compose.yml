@@ -64,7 +64,8 @@ services:
     image: ${SYNC_IMAGE:?set SYNC_IMAGE in .env}
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://commy:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/commy_sync
+      DATABASE_URL: postgres://commy_sync_app:${SYNC_DB_PASSWORD:?set SYNC_DB_PASSWORD in .env}@postgres:5432/commy_sync
+      DATABASE_OWNER_URL: postgres://commy_sync_owner:${SYNC_DB_OWNER_PASSWORD:?set SYNC_DB_OWNER_PASSWORD in .env}@postgres:5432/commy_sync
       SYNC_RETENTION_DAYS: ${SYNC_RETENTION_DAYS:-90}
       SYNC_ABUSE_CONTACT: ${SYNC_ABUSE_CONTACT:-}
       SYNC_REPORT_KEY: ${SYNC_REPORT_KEY:-}
@@ -87,9 +88,30 @@ services:
       - ./custom-tls:/custom-tls
       - ./Caddyfile:/etc/commy/Caddyfile:ro
     depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    networks: [edge, db, control]
+    logging: *logging
+
+  db-roles:
+    <<: *hardened
+    image: postgres:16-alpine
+    user: postgres
+    restart: "no"
+    entrypoint: ["sh", "/db-roles/db-roles.sh"]
+    command: ["commy_sync"]
+    environment:
+      PGHOST: postgres
+      PGUSER: commy
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      COMMY_SYNC_OWNER_PASSWORD: ${SYNC_DB_OWNER_PASSWORD:?set SYNC_DB_OWNER_PASSWORD in .env}
+      COMMY_SYNC_APP_PASSWORD: ${SYNC_DB_PASSWORD:?set SYNC_DB_PASSWORD in .env}
+    volumes:
+      - ./postgres:/db-roles:ro
+    depends_on:
       postgres:
         condition: service_healthy
-    networks: [edge, db, control]
+    networks: [db]
     logging: *logging
 
   postgres:

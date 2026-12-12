@@ -116,7 +116,7 @@ export function buildAuthOptions(config, { pool, send, fetch, redis = null, home
       requireAccount: config.invitesRequireAccount,
       maxPermanent: config.invitesMaxPermanent,
     }),
-    commyDirectory(),
+    commyDirectory({ officialAccounts: config.directoryOfficialAccounts }),
     commyMedia({ secret: config.secret, klipyKey: config.klipyKey, igdb: config.igdb, fetch }),
     commyVault(),
     commyFolderLock({ secret: config.secret }),

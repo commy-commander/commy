@@ -35,33 +35,42 @@ function compared(name, map) {
   return !(map.not_compared || []).some(pattern => checkNameMatches(pattern, name));
 }
 
-export function compare(plan, statuses, map) {
-  const latest = latestStatuses(statuses);
-  const ranNames = [...latest].filter(([, status]) => outcomeOf(status) === "ran").map(([name]) => name);
-  const stillPending = [...latest].filter(([, status]) => outcomeOf(status) === "pending").map(([name]) => name);
-  const wanted = plan.checks.map(check => check.name).filter(name => compared(name, map));
-  const ranFor = pattern => ranNames.filter(name => checkNameMatches(pattern, name));
-  const planWantedOldSkipped = wanted.filter(pattern => ranFor(pattern).length === 0);
-  const oldRanPlanSkips = ranNames.filter(name => compared(name, map) && !wanted.some(pattern => checkNameMatches(pattern, name)));
-  const agreed = wanted.filter(pattern => ranFor(pattern).length > 0);
-  return { agreed, planWantedOldSkipped, oldRanPlanSkips, stillPending: stillPending.filter(name => compared(name, map)) };
+function wantedPatterns(plan, map) {
+  return plan.checks.map(check => check.name).filter(name => compared(name, map));
 }
 
-function whyFor(plan, pattern) {
-  const check = plan.checks.find(entry => entry.name === pattern);
-  if (!check) return "";
-  const first = check.why[0];
-  return first.files ? `${first.area}: ${first.files.slice(0, 2).join(", ")}` : `${first.area}: ${first.why}`;
+function plannedCheckProblem(pattern, matches) {
+  if (!matches.length) return `${pattern}: planned, but it never ran`;
+  const failed = matches.filter(([, status]) => outcomeOf(status) === "ran" && status.status !== "success");
+  if (failed.length) return `${pattern}: planned, and ${failed.map(([name, status]) => `${name} ended in ${status.status}`).join(", ")}`;
+  const pending = matches.filter(([, status]) => outcomeOf(status) === "pending");
+  if (pending.length) return `${pattern}: planned, and ${pending.map(([name]) => name).join(", ")} has not finished`;
+  if (!matches.some(([, status]) => outcomeOf(status) === "ran")) return `${pattern}: planned, but every matching job was skipped`;
+  return null;
+}
+
+export function verdict(plan, statuses, map) {
+  const latest = [...latestStatuses(statuses)].filter(([name]) => compared(name, map));
+  const wanted = wantedPatterns(plan, map);
+  const matching = pattern => latest.filter(([name]) => checkNameMatches(pattern, name));
+  const problems = [];
+  const passed = [];
+  for (const pattern of wanted) {
+    const problem = plannedCheckProblem(pattern, matching(pattern));
+    if (problem) problems.push(problem);
+    else passed.push(pattern);
+  }
+  const unplannedRuns = latest.filter(([name, status]) => outcomeOf(status) === "ran" && !wanted.some(pattern => checkNameMatches(pattern, name)));
+  for (const [name] of unplannedRuns) problems.push(`${name}: ran, but the plan did not select it`);
+  return { ok: problems.length === 0, passed, problems };
 }
 
 export function summaryMarkdown(plan, result) {
-  const lines = ["## Ready to merge (shadow)", ""];
-  lines.push("Shadow mode: this check always passes. It compares the planned checks with what the path filters ran.", "");
-  lines.push(`Agreed: ${result.agreed.length}. Plan wanted, filters skipped: ${result.planWantedOldSkipped.length}. Filters ran, plan would skip: ${result.oldRanPlanSkips.length}.`, "");
-  for (const name of result.planWantedOldSkipped) lines.push(`- plan wanted **${name}**, old filters skipped it (${whyFor(plan, name)})`);
-  for (const name of result.oldRanPlanSkips) lines.push(`- old filters ran **${name}**, plan would skip it`);
-  if (result.stillPending.length) lines.push("", `Still running when the wait ended: ${result.stillPending.join(", ")}.`);
-  if (result.timedOut) lines.push("", `Stopped waiting after ${WAIT_MINUTES} minutes.`);
+  const lines = [`## Ready to merge: ${result.ok ? "yes" : "no"}`, ""];
+  lines.push(`${result.passed.length} planned checks passed.`, "");
+  for (const problem of result.problems) lines.push(`- ${problem}`);
+  if (result.timedOut) lines.push("", `Stopped waiting for the other workflows after ${WAIT_MINUTES} minutes.`);
+  if (!result.ok) lines.push("", "Re-run the failed job, then re-run this one. A `CI: all` or `CI: +area` line in the PR body widens the plan.");
   return lines.join("\n") + "\n";
 }
 
@@ -73,11 +82,10 @@ export function recordLine(plan, result) {
     files: plan.files,
     everything: plan.everything,
     bench: plan.bench?.size ?? null,
-    wanted: plan.checks.length,
-    agreed: result.agreed.length,
-    plan_wanted_old_skipped: result.planWantedOldSkipped,
-    old_ran_plan_skips: result.oldRanPlanSkips,
-    still_pending: result.stillPending,
+    planned: plan.checks.length,
+    passed: result.passed.length,
+    ok: result.ok,
+    problems: result.problems,
     timed_out: Boolean(result.timedOut),
   });
 }
@@ -118,13 +126,15 @@ async function main() {
   const [planPath, recordPath] = process.argv.slice(2);
   const plan = JSON.parse(readFileSync(planPath, "utf8"));
   const timedOut = await waitForOtherRuns(plan.head);
-  const result = { ...compare(plan, await allStatuses(plan.head), loadMap()), timedOut };
+  const checked = verdict(plan, await allStatuses(plan.head), loadMap());
+  const result = { ...checked, ok: checked.ok && !timedOut, timedOut };
   const markdown = summaryMarkdown(plan, result);
   console.log(markdown);
   const line = recordLine(plan, result);
   console.log(line);
   writeFileSync(recordPath, line + "\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
+  process.exitCode = result.ok ? 0 : 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

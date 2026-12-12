@@ -3,12 +3,11 @@ name: Stream Deck plugin
 on:
   push:
     branches: [main]
-    paths: &plugin-paths
+    paths:
       - "apps/streamdeck/**"
       - "apps/desktop/ui/scripts/sound-trim.js"
       - ".github/workflows/streamdeck.yml"
   pull_request:
-    paths: *plugin-paths
   workflow_call:
   workflow_dispatch:
 
@@ -16,8 +15,25 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Pick from the plan
+    if: github.event_name == 'pull_request'
+    runs-on: commy-light
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/node
+      - id: plan
+        run: node .github/ci-plan/plan.mjs --outputs "run=Stream Deck plugin / Build and test"
+
   plugin:
     name: Build and test
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.plan.outputs.run == 'true') }}
     runs-on: commy-any
     defaults:
       run:

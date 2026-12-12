@@ -72,6 +72,28 @@ struct WatchRun: Equatable, Identifiable {
     }
 }
 
+struct OwnRun {
+    let run: String
+    let command: String
+    let key: String
+    let value: Any
+
+    init?(run: String, here: ChannelInfo) {
+        if let media = here.media_watch, media["id"]?.text == run {
+            command = "set_media_watch"
+            key = "watch"
+            value = media.plain
+        } else if let activity = here.activity, activity["id"]?.text == run {
+            command = "set_activity"
+            key = "activity"
+            value = activity.plain
+        } else {
+            return nil
+        }
+        self.run = run
+    }
+}
+
 struct Playback: Equatable {
     static let tolerance = 1.0
 
@@ -155,6 +177,7 @@ struct WatchRoom: Equatable {
         case people
         case rejoined
         case playback
+        case missedJoin
         case lineup
         case asked(Json)
     }
@@ -267,9 +290,11 @@ struct WatchRoom: Equatable {
             return .people
         }
         if let wire = input["playback"] {
-            guard participants.contains(by), let heard = Playback(wire: wire) else { return .ignored }
+            guard let heard = Playback(wire: wire) else { return .ignored }
+            let missed = !participants.contains(by)
+            if missed { participants.append(by) }
             playback = heard
-            return .playback
+            return missed ? .missedJoin : .playback
         }
         if let wire = input["sync"] {
             guard by == run.starter else { return .ignored }

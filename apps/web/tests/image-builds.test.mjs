@@ -143,20 +143,12 @@ test("a main merge republishes the account server image when anything its web cl
   assert.ok(mainInputs.includes("!apps/desktop/ui/tests/**"), "UI tests are not part of the bundle");
 });
 
-test("pull requests that change only the UI do not start the server image checks", () => {
-  const prInputs = triggerPaths(readWorkflow("images.yml"), "pull_request");
-  assert.ok(prInputs.includes("auth/**"));
-  assert.ok(!prInputs.some(input => input.startsWith("apps/desktop/")));
-});
-
-test("pull requests that change a crate the sync service is built from, or the lockfile, run the sync tests", () => {
-  const prInputs = triggerPaths(readWorkflow("images.yml"), "pull_request");
-  const crates = workspaceCratesOf("crates/commy-sync-server/Cargo.toml");
-  assert.ok(crates.has("commy-core") && crates.has("commy-privacy") && crates.has("commy-sync"), "the sync service's workspace crates are found");
-  const inputs = [...[...crates].map(crate => `crates/${crate}/**`), "Cargo.toml", "Cargo.lock"];
-  for (const input of inputs) assert.ok(prInputs.includes(input), `${input} starts the server checks on a pull request`);
-  for (const file of [...[...crates].map(crate => `crates/${crate}/src/lib.rs`), "Cargo.toml", "Cargo.lock"]) {
-    assert.equal(pickedServerChecks({ BASE: "main" }, [file]).sync, "true", `${file} runs the sync tests`);
+test("a pull request takes its server checks from the plan", () => {
+  const workflow = readWorkflow("images.yml");
+  const trigger = workflow.slice(workflow.indexOf("\n  pull_request:\n"), workflow.indexOf("\n  workflow_dispatch:\n"));
+  assert.ok(!trigger.includes("paths"), "every pull request starts the picker");
+  for (const output of ["auth=Server images / Auth server tests", "sync=Server images / Sync service tests", "agent=Server images / Deploy agent tests", "stack=Server images / VPS setup end to end", "sync_host=Server images / Sync host setup end to end"]) {
+    assert.ok(workflow.includes(`--outputs "${output}"`), output);
   }
 });
 

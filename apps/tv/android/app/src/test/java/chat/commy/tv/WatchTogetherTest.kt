@@ -93,6 +93,17 @@ class WatchTogetherTest {
     }
 
     @Test
+    fun playFromSomeoneWhoseJoinWasMissedCountsAsTheirJoin() {
+        val room = WatchRoom(run)
+        val play = json("""{"playback":{"playing":true,"position":310,"at":1000}}""")
+        assertEquals(WatchRoom.Heard.LateJoiner, room.hear(play, "friend", 1.0))
+        assertTrue(room.watches("friend"))
+        assertTrue(room.playback.playing)
+        assertEquals(WatchRoom.Heard.PlaybackChanged, room.hear(json("""{"playback":{"playing":false,"position":312,"at":3000}}"""), "friend", 2.0))
+        assertEquals(false, room.playback.playing)
+    }
+
+    @Test
     fun onlyTheStarterSetsTheLineup() {
         val room = WatchRoom(run)
         val lineup = json("""{"queue":{"lineup":{"items":[{"slot":7,"by":"starter","source":{"link":{"url":"https://x.test/b.mp4"}},"title":"B"}]}}}""")

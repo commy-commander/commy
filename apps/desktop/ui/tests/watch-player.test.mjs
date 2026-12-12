@@ -135,6 +135,7 @@ test("playback settings list what this video and this screen can do", () => {
   assert.deepEqual(watchSheetRows({ youtube: true, phone: false }), { mine: ["duck"], shared: [] });
   assert.deepEqual(watchSheetRows({ phone: true, drawn: true }), { mine: ["duck", "start-full", "report"], shared: [] });
   assert.deepEqual(watchSheetRows({ phone: true, drawn: true, pictured: false }), { mine: ["duck", "report"], shared: [] });
+  assert.deepEqual(watchSheetRows({ phone: true, drawn: false, away: true }), { mine: ["duck", "report"], shared: [] });
   assert.deepEqual(watchPickedTrack([{ id: 1 }, { id: 2, picked: true }]), { id: 2, picked: true });
   assert.equal(watchPickedTrack([{ id: 1 }]), null);
   assert.equal(watchPickedTrack(null), null);

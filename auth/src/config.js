@@ -198,6 +198,10 @@ export function loadConfig(env = process.env) {
   if (!databaseUrl.startsWith("postgres")) {
     errors.push("DATABASE_URL must be a postgres:// connection string");
   }
+  const schemaDatabaseUrl = (env.DATABASE_OWNER_URL ?? "").trim() || databaseUrl;
+  if (!schemaDatabaseUrl.startsWith("postgres")) {
+    errors.push("DATABASE_OWNER_URL must be a postgres:// connection string");
+  }
 
   let baseURL = env.BETTER_AUTH_URL ?? "";
   try {
@@ -267,6 +271,7 @@ export function loadConfig(env = process.env) {
     listing,
     botListing: { enabled: env.BOT_LISTING === "on" },
     databaseUrl,
+    schemaDatabaseUrl,
     baseURL,
     basePath: "/api/auth",
     trustedOrigins: [...new Set([baseURL, ...(apple?.web ? [APPLE_ORIGIN] : []), ...list(env.TRUSTED_ORIGINS)])],
@@ -282,6 +287,7 @@ export function loadConfig(env = process.env) {
     termsVersion: (env.TERMS_VERSION ?? "").trim() || null,
     invitesRequireAccount: env.INVITES_REQUIRE_ACCOUNT === "true",
     invitesMaxPermanent: Number(env.INVITES_MAX_PERMANENT) > 0 ? Math.floor(Number(env.INVITES_MAX_PERMANENT)) : undefined,
+    directoryOfficialAccounts: list(env.DIRECTORY_OFFICIAL_ACCOUNTS),
     doorbell: env.DOORBELL !== "false",
     syncUrl,
     crewUrl,
