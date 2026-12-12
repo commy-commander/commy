@@ -306,6 +306,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
         return lastField;
       }
     }
+    if (await keyboardUp()) return null;
     const fields = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: 'visible == 1 AND type IN {"XCUIElementTypeTextField", "XCUIElementTypeTextView", "XCUIElementTypeSecureTextField"}' });
     if (fields.length === 1) {
       lastField = elementId(fields[0]);
@@ -313,9 +314,14 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
     }
     return lastField;
   };
+  const keyboardUp = async () => (await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: 'type == "XCUIElementTypeKeyboard"' })).length > 0;
   const sendKeys = async text => {
     for (let tries = 0; ; tries++) {
       const target = await typingTarget();
+      if (!target && (await keyboardUp())) {
+        await call("POST", `/session/${id}/execute/sync`, { script: "mobile: keys", args: [{ keys: [...text] }] });
+        return true;
+      }
       if (!target) return false;
       try {
         await call("POST", `/session/${id}/element/${target}/value`, { text });
@@ -374,11 +380,14 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
           await call("POST", `/session/${id}/element/${node.eid}/click`, {});
         }
         else {
+          lastField = null;
+          lastFieldName = null;
           const rect = await call("GET", `/session/${id}/element/${node.eid}/rect`);
           await call("POST", `/session/${id}/execute/sync`, { script: "mobile: tap", args: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
         }
       }
     },
+    keyboardUp,
     async shown(name) {
       const q = quote(name);
       return pickByName(await nodesFor(`visible == 1 AND (label ==[c] "${q}" OR label BEGINSWITH[c] "${q} " OR label BEGINSWITH[c] "${q}," OR label BEGINSWITH[c] "${q}:" OR label BEGINSWITH[c] "${q}." OR label CONTAINS[c] "${q}" OR name ==[c] "${q}")`), name, screen, true);
@@ -518,6 +527,7 @@ async function stepOnDevice(driver, step, what, index, names, answerCommand, typ
     return null;
   }
   if (deviceCannot(step, driver)) return { ok: false, index, step: what, kind: "browser-only", onScreen: [] };
+  if (step.unlessTyping && driver.keyboardUp && (await driver.keyboardUp())) return null;
   if (step.wait) {
     await pause(step.wait);
     return null;
@@ -600,7 +610,7 @@ const SIGNED_IN = "Messages";
 
 export const CLEANUP = {
   about: "delete the server this run made",
-  phone: [{ tap: "{server}" }, { tap: "{server} options" }, { tap: "Server Settings" }, { tap: "Overview" }, { tap: "Delete Server", scrolls: 12 }, { tap: "Type the server name to confirm" }, { type: "{server}" }, { press: "Enter" }, { gone: "Type the server name to confirm", within: 20000 }],
+  phone: [{ tap: "{server}" }, { tap: "{server} options" }, { tap: "Server Settings" }, { tap: "Overview" }, { tap: "Delete Server", scrolls: 12 }, { wait: 1500 }, { tap: "Type the server name to confirm", unlessTyping: true }, { type: "{server}" }, { press: "Enter" }, { gone: "Type the server name to confirm", within: 20000 }],
   wide: [{ tap: "{server}" }, { tap: "Server Settings" }, { tap: "Overview" }, { tap: "Delete Server" }, { tap: "Type the server name to confirm" }, { type: "{server}" }, { press: "Enter" }, { gone: "Type the server name to confirm", within: 20000 }],
 };
 
