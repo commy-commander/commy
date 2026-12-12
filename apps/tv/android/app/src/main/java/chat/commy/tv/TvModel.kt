@@ -281,8 +281,9 @@ class TvModel(
         val ended = Json.parse(payload)
         val current = openServer ?: return
         if (!screenOnly || ended?.get("server")?.text != current.id || ended["channel"]?.text != listening?.id) return
-        screenOnly = false
         val why = ended["why"]?.text ?: ""
+        if (why == "left" && stayAfterPhoneLeft()) return
+        screenOnly = false
         if (why == "moved") {
             val to = ended["room"]?.text
             val channel = current.channels.firstOrNull { it.id == to }
@@ -294,6 +295,15 @@ class TvModel(
         listening = null
         theater.reconcile(null)
         voiceProblem = if (why == "taken") "The picture moved back to your phone or computer." else "Your phone or computer left this room. Press Listen on this TV to stay."
+    }
+
+    private suspend fun stayAfterPhoneLeft(): Boolean {
+        val channel = listening ?: return false
+        val keepsRun = theater.holdForHandOver()
+        if (!takeVoice(channel)) return false
+        voiceProblem = null
+        if (keepsRun) theater.keepAfterHandOver()
+        return true
     }
 
     suspend fun watch(watch: Watch, channel: ChannelInfo) {
