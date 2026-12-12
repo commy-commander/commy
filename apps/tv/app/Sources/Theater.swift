@@ -42,6 +42,7 @@ final class Theater: ObservableObject {
     static let syncWaits = 6.0
     static let syncAsks = 3
     static let seatGap = 10.0
+    static let arrivalWindow = 15.0
     static let cantPlay = "Apple TV can't play this kind of file."
 
     static func explain(_ url: URL, error: Error?) async -> String {
@@ -104,7 +105,10 @@ final class Theater: ObservableObject {
     weak var model: TvModel?
 
     private var seq = Date().timeIntervalSince1970 * 1000
-    private var channel: String?
+    private var channel: String? {
+        didSet { if channel != oldValue { arrivedAt = Date() } }
+    }
+    private var arrivedAt = Date.distantPast
     private var loaded: String?
     private var loading = 0
     private var plexTries = 0
@@ -198,8 +202,8 @@ final class Theater: ObservableObject {
             if room != nil, !holdsForSeat(in: here) { endRun() }
             return
         }
-        let arriving = channel != here.id
         channel = here.id
+        let arriving = Date().timeIntervalSince(arrivedAt) < Theater.arrivalWindow
         if next.starter == model?.me { ownRun = OwnRun(run: next.id, here: here) }
         if room?.run.id == next.id { return }
         adopt(next, arriving: arriving)
@@ -259,7 +263,7 @@ final class Theater: ObservableObject {
         }
         picks = [:]
         releaseMedia()
-        if open || (pinned && arriving) || model?.screenOnly == true {
+        if open || arriving || model?.screenOnly == true {
             open = true
             begin()
         }
