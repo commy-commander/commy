@@ -226,8 +226,8 @@ never carries voice: the **screen device**. Today that is the Apple TV app.
   started ends with the seat everywhere, so the TV holds its player for up to
   10 seconds and sets the same run again once it sits, then sends the room
   the current position and lineup.
-- When another device of the account joins the room the Google TV sits in,
-  the TV becomes its screen and sets its own running Watch together again.
+- When another device of the account joins the room a TV app (Google TV or
+  Apple TV) sits in, the TV becomes its screen and sets its own running Watch together again.
   A run is a live signal, not part of the snapshot, so this is how the
   joining device learns what is playing. Becoming the screen is tried up to
   four times, a second apart, while the TV holds its player.
