@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CHECKOUT=/var/lib/commy-gate/commy
+REPO_URL=https://git.commy.chat/commy/commy.git
+REPO=commy/commy
+TOKEN_FILE=/etc/commy-gate.token
+NODE_IMAGE=node:24-alpine
+
+refresh_checkout() {
+  if [ ! -d "$CHECKOUT/.git" ]; then
+    git clone --quiet --depth 1 --branch main "$REPO_URL" "$CHECKOUT"
+  fi
+  git -C "$CHECKOUT" fetch --quiet --depth 1 origin main
+  git -C "$CHECKOUT" reset --quiet --hard FETCH_HEAD
+}
+
+sweep_open_pull_requests() {
+  docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --memory 256m --pids-limit 64 \
+    -v "$CHECKOUT:/repo:ro" -v "$TOKEN_FILE:/run/gate-token:ro" \
+    -e GATE_TOKEN_FILE=/run/gate-token \
+    "$NODE_IMAGE" node /repo/.github/ci-plan/sweep.mjs "$REPO" --post --quiet
+}
+
+refresh_checkout
+sweep_open_pull_requests
