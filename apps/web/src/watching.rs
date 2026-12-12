@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use commy_core::{ChannelId, UserId};
 use commy_net::media::{InkMark, InkMarkInput};
-use commy_net::{MediaHello, MediaPacket};
+use commy_net::{EncodedFrame, MediaHello, MediaPacket, VideoCodec};
 use tokio::sync::mpsc;
 use serde_json::{json, Value};
 
@@ -15,9 +15,9 @@ pub enum Feed {
 }
 
 impl Feed {
-    pub fn hello(self, me: UserId, channel: ChannelId) -> MediaHello {
+    pub fn hello(self, me: UserId, channel: ChannelId, decoders: Vec<VideoCodec>) -> MediaHello {
         match self {
-            Feed::Screen => MediaHello::screen(me, channel, Vec::new()),
+            Feed::Screen => MediaHello::screen(me, channel, decoders),
             Feed::Camera => MediaHello::CameraSubscribe { user: me, channel },
         }
     }
@@ -92,6 +92,11 @@ impl Watching {
         out.send(MediaPacket::Ink { mark }).map_err(|_| "the stream ended")
     }
 
+    pub fn ask_keyframe(&self, sharer: UserId) -> Result<(), &'static str> {
+        let out = self.feeds.get(&(Feed::Screen, sharer)).and_then(|watch| watch.out.as_ref()).ok_or("not watching")?;
+        out.send(MediaPacket::KeyframeWanted).map_err(|_| "the stream ended")
+    }
+
     pub fn current(&self, feed: Feed, user: UserId, generation: u64) -> bool {
         self.feeds.get(&(feed, user)).is_some_and(|w| w.generation == generation)
     }
@@ -126,6 +131,21 @@ pub fn frame_payload(user: UserId, seq: Option<u64>, width: u32, height: u32, jp
     payload
 }
 
+pub fn screen_key(user: UserId) -> String {
+    format!("screen:{user}")
+}
+
+pub fn encoded_ready_payload(user: UserId, frame: &EncodedFrame) -> Value {
+    json!({
+        "user": user.to_string(),
+        "key": screen_key(user),
+        "width": frame.width,
+        "height": frame.height,
+        "seq": frame.seq,
+        "codec": commy_net::video_chunks::codec_name(frame.codec),
+    })
+}
+
 pub fn newest_frame_with_all_audio(batch: Vec<MediaPacket>) -> Vec<MediaPacket> {
     let newest = batch.iter().rposition(MediaPacket::is_video);
     batch.into_iter().enumerate().filter(|(i, p)| !p.is_video() || Some(*i) == newest).map(|(_, p)| p).collect()
@@ -148,6 +168,36 @@ mod tests {
         let kept = newest_frame_with_all_audio(vec![video(1), audio(1), video(2), audio(2), video(3)]);
         assert_eq!(kept, vec![audio(1), audio(2), video(3)]);
         assert_eq!(newest_frame_with_all_audio(vec![audio(7)]), vec![audio(7)]);
+    }
+
+    #[test]
+    fn compressed_frames_reach_the_page_as_a_ready_event_without_the_picture() {
+        let user = UserId::new();
+        let frame = EncodedFrame { seq: 4, codec: VideoCodec::H264, keyframe: true, width: 1920, height: 1080, data: vec![0, 0, 0, 1] };
+        let payload = encoded_ready_payload(user, &frame);
+        assert_eq!(payload["key"], format!("screen:{user}"));
+        assert_eq!(payload["codec"], "h264");
+        assert_eq!(payload["seq"], 4);
+        assert!(payload.get("jpeg").is_none());
+    }
+
+    #[test]
+    fn a_keyframe_ask_reaches_the_sharer_of_a_watched_stream() {
+        let mut watching = Watching::default();
+        let sharer = UserId::new();
+        assert_eq!(watching.ask_keyframe(sharer), Err("not watching"));
+        let generation = watching.begin(Feed::Screen, sharer).unwrap();
+        let (out, mut rx) = mpsc::unbounded_channel();
+        assert!(watching.connected(Feed::Screen, sharer, generation, Box::new(|| {}), out));
+        assert_eq!(watching.ask_keyframe(sharer), Ok(()));
+        assert!(matches!(rx.try_recv(), Ok(MediaPacket::KeyframeWanted)));
+    }
+
+    #[test]
+    fn a_screen_watch_offers_the_decoders_the_page_has() {
+        let (me, channel) = (UserId::new(), ChannelId::new());
+        assert_eq!(Feed::Screen.hello(me, channel, vec![VideoCodec::H264]).video_codecs(), &[VideoCodec::H264]);
+        assert!(Feed::Screen.hello(me, channel, Vec::new()).video_codecs().is_empty());
     }
 
     #[test]

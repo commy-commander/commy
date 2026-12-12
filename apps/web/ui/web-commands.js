@@ -70,7 +70,7 @@ function webSessionCheckDue(lastAt, now) {
   return now - lastAt >= WEB_SESSION_CHECK_SOONEST_MS;
 }
 
-const WEB_BYTE_COMMANDS = ["get_attachment_video", "get_voice_message", "download_attachment", "drive_download"];
+const WEB_BYTE_COMMANDS = ["get_attachment_video", "get_voice_message", "download_attachment", "drive_download", "take_video_chunks"];
 const WEB_PICKED_COMMANDS = ["attach_dm_file", "attach_file", "drive_upload"];
 const WEB_PICTURE_WAIT_MS = 15_000;
 const WEB_PICTURE_STORE_MS = 60_000;

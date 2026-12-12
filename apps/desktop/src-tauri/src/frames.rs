@@ -1,42 +1,10 @@
 use crate::lock_or_recover::LockOrRecover;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use commy_core::UserId;
+use commy_net::video_chunks::{codec_name, ChunkPush, ChunkQueue};
 use commy_net::EncodedFrame;
-
-pub const MAX_QUEUED_CHUNKS: usize = 180;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChunkPush {
-    Queued,
-    WaitingForKeyframe,
-    Overflowed,
-}
-
-#[derive(Default)]
-struct ChunkQueue {
-    chunks: VecDeque<EncodedFrame>,
-    awaiting_keyframe: bool,
-}
-
-impl ChunkQueue {
-    fn push(&mut self, frame: EncodedFrame) -> ChunkPush {
-        if frame.keyframe {
-            self.chunks.clear();
-            self.awaiting_keyframe = false;
-        } else if self.awaiting_keyframe {
-            return ChunkPush::WaitingForKeyframe;
-        }
-        self.chunks.push_back(frame);
-        if self.chunks.len() <= MAX_QUEUED_CHUNKS {
-            return ChunkPush::Queued;
-        }
-        self.chunks.clear();
-        self.awaiting_keyframe = true;
-        ChunkPush::Overflowed
-    }
-}
 
 #[derive(Default)]
 pub struct FrameStore {
@@ -58,34 +26,13 @@ impl FrameStore {
     }
 
     pub fn take_chunks(&self, key: &str) -> Vec<u8> {
-        let taken: Vec<EncodedFrame> = self
-            .chunks
-            .lock_or_recover()
-            .get_mut(key)
-            .map(|queue| queue.chunks.drain(..).collect())
-            .unwrap_or_default();
-        chunk_bytes(&taken)
+        self.chunks.lock_or_recover().get_mut(key).map(ChunkQueue::take_bytes).unwrap_or_default()
     }
 
     pub fn forget(&self, key: &str) {
         self.latest.lock_or_recover().remove(key);
         self.chunks.lock_or_recover().remove(key);
     }
-}
-
-const CHUNK_HEADER_BYTES: usize = 1 + 8 + 4 + 4 + 4;
-
-pub fn chunk_bytes(frames: &[EncodedFrame]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(frames.iter().map(|f| CHUNK_HEADER_BYTES + f.data.len()).sum());
-    for frame in frames {
-        out.push(u8::from(frame.keyframe));
-        out.extend_from_slice(&frame.seq.to_le_bytes());
-        out.extend_from_slice(&frame.width.to_le_bytes());
-        out.extend_from_slice(&frame.height.to_le_bytes());
-        out.extend_from_slice(&(frame.data.len() as u32).to_le_bytes());
-        out.extend_from_slice(&frame.data);
-    }
-    out
 }
 
 pub fn screen_key(user: UserId) -> String {
@@ -100,20 +47,6 @@ pub fn encoded_ready_payload(user: UserId, key: &str, frame: &EncodedFrame) -> s
     let mut payload = ready_payload(user, key, Some(frame.seq), frame.width, frame.height);
     payload["codec"] = serde_json::json!(codec_name(frame.codec));
     payload
-}
-
-pub fn codec_name(codec: commy_net::VideoCodec) -> &'static str {
-    match codec {
-        commy_net::VideoCodec::H264 => "h264",
-        commy_net::VideoCodec::NotKnownHere => "unknown",
-    }
-}
-
-pub fn codec_named(name: &str) -> Option<commy_net::VideoCodec> {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "h264" => Some(commy_net::VideoCodec::H264),
-        _ => None,
-    }
 }
 
 pub fn ready_payload(user: UserId, key: &str, seq: Option<u64>, width: u32, height: u32) -> serde_json::Value {
@@ -132,6 +65,7 @@ pub fn ready_payload(user: UserId, key: &str, seq: Option<u64>, width: u32, heig
 #[cfg(test)]
 mod tests {
     use super::*;
+    use commy_net::video_chunks::{CHUNK_HEADER_BYTES, MAX_QUEUED_CHUNKS};
 
     #[test]
     fn only_the_newest_frame_waits_and_each_is_taken_once() {
@@ -193,16 +127,6 @@ mod tests {
     }
 
     #[test]
-    fn chunks_carry_their_keyframe_flag_size_and_bytes() {
-        let bytes = chunk_bytes(&[chunk(7, true)]);
-        assert_eq!(bytes.len(), CHUNK_HEADER_BYTES + 3);
-        assert_eq!(bytes[0], 1);
-        assert_eq!(u32::from_le_bytes(bytes[9..13].try_into().unwrap()), 3840);
-        assert_eq!(u32::from_le_bytes(bytes[13..17].try_into().unwrap()), 2160);
-        assert_eq!(&bytes[21..], &[7, 7, 7]);
-    }
-
-    #[test]
     fn forgetting_a_stream_drops_its_picture_and_chunks() {
         let store = FrameStore::default();
         store.put("screen:a".into(), vec![1]);
@@ -213,9 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn codec_names_match_what_the_viewer_page_reports() {
-        assert_eq!(codec_named(" H264 "), Some(commy_net::VideoCodec::H264));
-        assert_eq!(codec_named("av1"), None);
+    fn the_encoded_ready_event_names_its_codec() {
         let user = UserId::new();
         let payload = encoded_ready_payload(user, &screen_key(user), &chunk(4, false));
         assert_eq!(payload["codec"], "h264");

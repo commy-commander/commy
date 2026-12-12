@@ -2793,13 +2793,13 @@ fn encoded_frame_sink(
         let key = frames::screen_key(user);
         let ready = frames::encoded_ready_payload(user, &key, &frame);
         match frames.push_chunk(key, frame) {
-            frames::ChunkPush::Queued => {
+            commy_net::video_chunks::ChunkPush::Queued => {
                 let _ = emitter.emit("video-frame", ready);
             }
-            frames::ChunkPush::Overflowed => {
+            commy_net::video_chunks::ChunkPush::Overflowed => {
                 let _ = asks.send(MediaPacket::KeyframeWanted);
             }
-            frames::ChunkPush::WaitingForKeyframe => {}
+            commy_net::video_chunks::ChunkPush::WaitingForKeyframe => {}
         }
     })
 }
@@ -2818,9 +2818,8 @@ fn ask_keyframe(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
 
 #[tauri::command]
 fn set_video_decoders(app: tauri::State<App>, codecs: Vec<String>) -> Vec<String> {
-    let mut known: Vec<commy_net::VideoCodec> = codecs.iter().filter_map(|name| frames::codec_named(name)).collect();
-    known.dedup();
-    let names = known.iter().map(|codec| frames::codec_name(*codec).to_string()).collect();
+    let known = commy_net::video_chunks::codecs_named(&codecs);
+    let names = known.iter().map(|codec| commy_net::video_chunks::codec_name(*codec).to_string()).collect();
     *app.video_decoders.lock_or_recover() = known;
     names
 }

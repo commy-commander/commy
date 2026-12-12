@@ -27,6 +27,7 @@ pub mod relays;
 pub mod sealed;
 pub mod server_address;
 pub mod server_wake;
+pub mod video_chunks;
 #[cfg(not(wasm_browser))]
 pub mod shelf;
 pub mod sync_streams;
