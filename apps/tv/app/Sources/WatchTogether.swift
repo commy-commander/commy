@@ -155,6 +155,7 @@ struct WatchRoom: Equatable {
         case people
         case rejoined
         case playback
+        case missedJoin
         case lineup
         case asked(Json)
     }
@@ -267,9 +268,11 @@ struct WatchRoom: Equatable {
             return .people
         }
         if let wire = input["playback"] {
-            guard participants.contains(by), let heard = Playback(wire: wire) else { return .ignored }
+            guard let heard = Playback(wire: wire) else { return .ignored }
+            let missed = !participants.contains(by)
+            if missed { participants.append(by) }
             playback = heard
-            return .playback
+            return missed ? .missedJoin : .playback
         }
         if let wire = input["sync"] {
             guard by == run.starter else { return .ignored }

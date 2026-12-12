@@ -713,22 +713,26 @@ final class Theater: ObservableObject {
         self.room = room
         log.info("heard \(input.kind, privacy: .public) from \(self.name(of: by), privacy: .public): \(String(describing: result), privacy: .public), playing \(room.playback.playing) at \(room.playback.position)")
         switch result {
-        case .playback:
+        case .playback, .missedJoin:
             if !synced {
                 syncWait?.cancel()
                 synced = true
             }
             sync()
+            if result == .missedJoin, keeps { welcome() }
         case .people, .rejoined:
-            if keeps, input.text == "join" {
-                send(input: room.syncWire(now: nowMs))
-                if !room.queue.isEmpty { sendLineup() }
-            }
+            if keeps, input.text == "join" { welcome() }
         case .asked(let change):
             keep(change, by: by)
         case .ignored, .lineup:
             break
         }
+    }
+
+    private func welcome() {
+        guard let room else { return }
+        send(input: room.syncWire(now: nowMs))
+        if !room.queue.isEmpty { sendLineup() }
     }
 
     func plexLinked() {

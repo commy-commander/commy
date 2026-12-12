@@ -21927,7 +21927,8 @@ function onActivityInput(payload) {
   if (!result.ok && !rejoined) return;
   const away = watchElsewhere(run);
   const answers = run.starter === activityMe() || (payload.by === activityMe() && away);
-  if (payload.input === "join" && answers && (!away || activityUi.knows === run.id)) {
+  const welcomes = payload.input === "join" || result.missedJoin;
+  if (welcomes && answers && (!away || activityUi.knows === run.id)) {
     sendActivityInput(syncInput(run, Date.now()), false);
     if (activityUi.queue.items.length) sendActivityInput(queueLineupChange(activityUi.queue), false);
   }

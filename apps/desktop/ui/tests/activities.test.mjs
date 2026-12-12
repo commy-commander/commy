@@ -245,10 +245,9 @@ test("repeated or reordered inputs from one sender apply once", () => {
 
 test("playback inputs move every viewer to the same spot", () => {
   const run = newActivityRun(film("m1"));
-  assert.equal(applyActivityInput(run, { playback: { playing: true, position: 10, at: NOW } }, "me", 1).reason, "not watching");
   assert.equal(applyActivityInput(run, "join", "me", 2).ok, true);
   assert.equal(applyActivityInput(run, { playback: { playing: true, position: -1, at: NOW } }, "me", 3).reason, "bad position");
-  assert.equal(applyActivityInput(run, { playback: { playing: true, position: 10, at: NOW } }, "me", 4).ok, true);
+  assert.equal(applyActivityInput(run, { playback: { playing: true, position: 10, at: NOW } }, "me", 4).missedJoin, false);
   assert.deepEqual(run.playback, { playing: true, position: 10, at: NOW });
   assert.equal(watchTargetPosition(run.playback, NOW + 2500), 12.5);
   assert.equal(applyActivityInput(run, { playback: { playing: false, position: 30, at: NOW + 3000 } }, "m1", 1).ok, true);
@@ -257,6 +256,17 @@ test("playback inputs move every viewer to the same spot", () => {
   assert.equal(watchTargetPosition({ playing: true, position: 4, at: null }, NOW), 4);
   assert.ok(watchNeedsSeek(10, 11.2) && !watchNeedsSeek(10, 10.9) && !watchNeedsSeek(10, 9.5));
   assert.equal(WATCH_SYNC_TOLERANCE_SECS, 1);
+});
+
+test("playback from someone whose join was missed counts them in", () => {
+  const run = newActivityRun(film("m1"));
+  const heard = applyActivityInput(run, { playback: { playing: false, position: 42, at: NOW } }, "late", 1);
+  assert.equal(heard.ok, true);
+  assert.equal(heard.missedJoin, true);
+  assert.ok(run.participants.includes("late"));
+  assert.deepEqual(run.playback, { playing: false, position: 42, at: NOW });
+  assert.equal(applyActivityInput(run, { playback: { playing: true, position: 42, at: NOW } }, "late", 2).missedJoin, false);
+  assert.equal(applyActivityInput(newActivityRun(game("m1")), { playback: { playing: true, position: 1, at: NOW } }, "late", 1).reason, "not watching");
 });
 
 test("the starter's sync replaces what a late joiner knows", () => {
