@@ -15,19 +15,19 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM scratch AS web
 COPY --from=web-build /out /
 
-FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS deps
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS deps
 WORKDIR /app
 COPY auth/package.json auth/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS pages
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS pages
 WORKDIR /app
 COPY auth/package.json auth/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY auth/pages ./pages
 RUN node pages/build.mjs
 
-FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
 WORKDIR /app
 ENV NODE_ENV=production PORT=3001
 COPY --from=deps /app/node_modules ./node_modules
