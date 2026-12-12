@@ -18,6 +18,7 @@ const WEB_DEFAULTS = {
   sound_output: false,
   sound_route: null,
   choose_sound: null,
+  watch_playing: null,
   speech_problem: null,
   get_awaited: 0,
   set_window_title: null,

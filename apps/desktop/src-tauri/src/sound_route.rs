@@ -111,6 +111,21 @@ pub fn prepare(handle: &tauri::AppHandle, _voice: &VoiceSettings) {
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn prepare(_handle: &tauri::AppHandle, _voice: &VoiceSettings) {}
 
+#[cfg(target_os = "ios")]
+fn tell_watch_playing(playing: bool) -> anyhow::Result<()> {
+    commy_media::watch_playing(playing)
+}
+
+#[cfg(not(target_os = "ios"))]
+fn tell_watch_playing(_playing: bool) -> anyhow::Result<()> {
+    Ok(())
+}
+
+#[tauri::command]
+pub fn watch_playing(on: bool) -> Result<(), String> {
+    tell_watch_playing(on).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn sound_route() -> Option<SoundRouteView> {
     current()

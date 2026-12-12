@@ -81,6 +81,11 @@ pub fn steer(now: SoundPlace, speaker_wanted: bool, new_headset: bool) -> Steer 
     }
 }
 
+pub fn car_media_mode(route: &SoundRoute, watch_playing: bool) -> bool {
+    let car = route.now.place == SoundPlace::Car || route.headsets.iter().any(|port| port.place == SoundPlace::Car);
+    watch_playing && car
+}
+
 pub fn add_headset(headsets: &mut Vec<SoundPort>, port: SoundPort) {
     let known = headsets.iter().any(|seen| seen.id == port.id || seen.name == port.name);
     if !port.place.built_in() && !known {
@@ -207,6 +212,20 @@ mod tests {
 
     fn port(id: &str, name: &str, place: SoundPlace) -> SoundPort {
         SoundPort { id: id.into(), name: name.into(), place }
+    }
+
+    #[test]
+    fn the_car_stays_in_media_mode_only_while_a_watch_plays_with_carplay_connected() {
+        let car = port("car", "CarPlay", SoundPlace::Car);
+        let speaker = port("speaker", "", SoundPlace::Speaker);
+        let in_car = SoundRoute { now: car.clone(), headsets: vec![car.clone()] };
+        let car_moved_away = SoundRoute { now: speaker.clone(), headsets: vec![car] };
+        let pods = port("pods", "AirPods", SoundPlace::Bluetooth);
+        let no_car = SoundRoute { now: pods.clone(), headsets: vec![pods] };
+        assert!(car_media_mode(&in_car, true));
+        assert!(car_media_mode(&car_moved_away, true));
+        assert!(!car_media_mode(&in_car, false));
+        assert!(!car_media_mode(&no_car, true));
     }
 
     #[test]

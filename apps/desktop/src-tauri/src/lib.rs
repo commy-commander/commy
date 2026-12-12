@@ -9726,6 +9726,7 @@ pub fn run() {
             sounds::sound_output,
             sound_route::sound_route,
             sound_route::choose_sound,
+            sound_route::watch_playing,
             sounds::sound_play,
             image_save::save_image,
             sounds::sound_stop,

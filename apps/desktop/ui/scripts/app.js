@@ -2481,6 +2481,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const trusted = (args.trusted || []).includes(host);
       return { url: args.url, host, shown_host: host, site: host, trust_key: host, level: trusted ? "open" : "ask", signs: [], can_trust: !trusted };
     }
+    case "watch_playing":
     case "attach_file":
     case "download_attachment":
     case "note_user_activity": return null;
@@ -21662,6 +21663,7 @@ const RECENT_VIDEOS_KEY = "commy.watch.recent";
 const activityUi = {
   knows: null,
   run: null,
+  toldPlaying: false,
   open: false,
   seq: Date.now(),
   pick: "tictactoe",
@@ -22293,6 +22295,7 @@ function onActivityFullscreenChange() {
 }
 
 function renderActivityUi() {
+  tellVoiceWatchPlays();
   renderActivityPanel();
   renderVoicePanelActivity();
   paintRoomActivityKey();
@@ -24707,6 +24710,7 @@ function watchReport() {
     ...watchStreamWords(view.soundCopy, activityUi.sound && activityUi.sound.anchor, Boolean(activityUi.sound && activityUi.sound.fromStream)),
     ...watchEchoWords(),
     `audio session ${watchAudioSessionWord()}`,
+    `sound route ${watchSoundRouteWord(state.soundRoute)}`,
     `page ${document.visibilityState}`,
   ];
   return watchTraceText(activityUi.trace, facts);
@@ -24717,17 +24721,11 @@ function watchAudioSessionWord() {
   return session ? `${session.type} ${session.state}` : "none";
 }
 
-function steerWatchSoundForCar() {
-  const session = navigator.audioSession;
-  if (!session) return;
-  const wanted = watchSoundSession(state.soundRoute, Boolean(state.voiceChannelId));
-  if (session.type === wanted) return;
-  try {
-    session.type = wanted;
-  } catch {
-    return;
-  }
-  if (activityUi.run) noteWatch("audio-session", wanted);
+function tellVoiceWatchPlays() {
+  const playing = watchPlaysInCall(state.voiceChannelId, runPlaysMedia(activityUi.run));
+  if (activityUi.toldPlaying === playing) return;
+  activityUi.toldPlaying = playing;
+  invoke("watch_playing", { on: playing }).catch(() => {});
 }
 
 function noteWatchSurroundings() {
