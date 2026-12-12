@@ -3750,7 +3750,7 @@ const LOCALE_ES = {
   "ui.watch.no-messages-yet": "Aún no hay mensajes",
   "ui.watch.playing-on-your-tv": "Reproduciendo en tu TV",
   "ui.watch.tap-to-hush-the-tv": "Toca para que el sonido de la TV no entre en tu micrófono",
-  "ui.watch.hush-the-tv": "Silenciar la TV",
+  "ui.watch.hush-the-tv": "Quitar el eco de la TV",
   "ui.watch.watch-here": "Ver aquí",
   "ui.watch.chat-and-up-next": "Chat y A continuación",
   "ui.watch.reply-in-chat": "Responder en el chat",

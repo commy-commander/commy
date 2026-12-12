@@ -4,7 +4,7 @@ const WATCH_ECHO_RETRY_MS = 10000;
 const WATCH_ECHO_LEAD_MS = 80;
 const WATCH_ECHO_SETTLE_MS = 8000;
 const WATCH_ECHO_TRIES = 3;
-const watchEchoSound = { context: null, ready: null };
+const watchEchoSound = { context: null, ready: null, triedByItself: false, waking: false };
 const watchEcho = { tries: 0, triedKey: null, nodes: null, awaySince: 0, key: null, load: null, triedAt: 0, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null };
 
 function watchEchoWanted(run = activityUi.run) {
@@ -26,6 +26,7 @@ function syncWatchEcho(run = activityUi.run) {
     watchEcho.awaySince = 0;
     return dropWatchEcho();
   }
+  wakeWatchEchoSoundByItself();
   const key = watchEchoKey(run);
   if (watchEcho.key !== key) {
     dropWatchEcho();
@@ -49,13 +50,24 @@ function watchEchoSoundOn() {
   return Boolean(context && context.state === "running" && watchEchoSound.ready === true);
 }
 
+function watchEchoNeedsTap(run = activityUi.run) {
+  return watchEchoWanted(run) && watchEchoSound.triedByItself && !watchEchoSound.waking && !watchEchoSoundOn();
+}
+
 function paintWatchEchoHush(run = activityUi.run) {
   const key = document.getElementById("watch-away-hush");
-  if (key) key.classList.toggle("hidden", !watchEchoWanted(run) || watchEchoSoundOn());
+  if (key) key.classList.toggle("hidden", !watchEchoNeedsTap(run));
+}
+
+function wakeWatchEchoSoundByItself() {
+  if (watchEchoSound.triedByItself || watchEchoSoundOn()) return;
+  watchEchoSound.triedByItself = true;
+  wakeWatchEchoSound();
 }
 
 async function wakeWatchEchoSound() {
   if (!watchEchoWanted()) return;
+  watchEchoSound.waking = true;
   try {
     if (!watchEchoSound.context || watchEchoSound.context.state === "closed") {
       watchEchoSound.context = newWatchEchoContext();
@@ -71,6 +83,7 @@ async function wakeWatchEchoSound() {
   } catch (e) {
     noteWatch("echo-sound", e && e.name);
   }
+  watchEchoSound.waking = false;
   paintWatchEchoHush();
   if (watchEchoSoundOn()) syncWatchEcho();
 }
