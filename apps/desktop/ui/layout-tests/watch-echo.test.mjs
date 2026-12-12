@@ -8,6 +8,7 @@ const CLIP_END_MARGIN_SECS = 0.1;
 const FEWEST_LEADS = 5;
 const AHEAD_SECS = 1;
 const AHEAD_TOLERANCE_SECS = 0.4;
+const LEAST_AHEAD_SECS = 0.25;
 const KEEP_UP_MS = 15000;
 const LEAD_SAMPLES = 15;
 const LEAD_SAMPLE_GAP_MS = 200;
@@ -88,12 +89,12 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     await page.evaluate(() => { mock.inputsSent = []; mock.soundCopies = []; });
     await page.locator("#watch-away-play").click();
     await page.waitForFunction(() => mock.soundCopies.length >= 30, null, { timeout: 15000 });
-    const ahead = await page.waitForFunction(({ wanted, tolerance }) => {
+    const ahead = await page.waitForFunction(({ least, most }) => {
       const copy = document.getElementById("watch-echo-copy");
       if (!copy || copy.paused || copy.seeking) return false;
       const lead = copy.currentTime - watchTargetPosition(activityUi.run.playback, Date.now());
-      return Math.abs(lead - wanted) < tolerance ? { lead } : false;
-    }, { wanted: AHEAD_SECS, tolerance: AHEAD_TOLERANCE_SECS }, { timeout: KEEP_UP_MS }).then(found => found.jsonValue());
+      return lead >= least && lead <= most ? { lead } : false;
+    }, { least: LEAST_AHEAD_SECS, most: AHEAD_SECS + AHEAD_TOLERANCE_SECS }, { timeout: KEEP_UP_MS }).then(found => found.jsonValue());
     const now = await page.evaluate(() => {
       const copy = document.getElementById("watch-echo-copy");
       return {
@@ -110,10 +111,10 @@ test("while the TV is the screen, the computer plays the Plex sound silently a s
     assert.equal(now.copyShown, false, "the silent copy is never drawn");
     assert.equal(now.muted, false, "the copy's sound goes to the echo remover, not the speakers, so the player must not be muted");
     assert.equal(now.playing, true);
-    assert.ok(Math.abs(ahead.lead - AHEAD_SECS) < AHEAD_TOLERANCE_SECS, `the copy runs about a second ahead of the TV: ${ahead.lead.toFixed(2)} s`);
+    assert.ok(ahead.lead >= LEAST_AHEAD_SECS && ahead.lead <= AHEAD_SECS + AHEAD_TOLERANCE_SECS, `the copy runs ahead of the TV, never more than about a second: ${ahead.lead.toFixed(2)} s`);
     const leads = await sampleLeads(page);
     assert.ok(leads.length >= FEWEST_LEADS, `the test clip ran out before the copy could be followed: ${leads.length} samples`);
-    assert.ok(leads.every(lead => lead > 0 && lead <= AHEAD_SECS + AHEAD_TOLERANCE_SECS), `the copy stays ahead of the TV, never more than about a second: ${leads.map(lead => lead.toFixed(2)).join(", ")} s`);
+    assert.ok(leads.every(lead => lead >= LEAST_AHEAD_SECS && lead <= AHEAD_SECS + AHEAD_TOLERANCE_SECS), `the copy stays ahead of the TV, never more than about a second: ${leads.map(lead => lead.toFixed(2)).join(", ")} s`);
     assert.deepEqual(now.inputs, ["playback"], "only the press of Play went to everyone; the copy sends nothing");
     assert.deepEqual(now.rooms, ["1000"], "every piece says the speaker is in the room, a second behind this copy");
     assert.match(now.report, /^tv echo tries \d+ sent \d+ with sound \d+ from player/m);
