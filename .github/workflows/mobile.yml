@@ -583,8 +583,8 @@ jobs:
 
       - name: Install and open the apps on the phones
         run: |
-          ipa="$(find apps-under-test/ios -name '*.ipa' 2>/dev/null | head -n 1)"
-          apk="$(find apps-under-test/android -name '*.apk' 2>/dev/null | head -n 1)"
+          ipa="$(find apps-under-test/ios -name '*.ipa' 2>/dev/null | head -n 1 || true)"
+          apk="$(find apps-under-test/android -name '*.apk' 2>/dev/null | head -n 1 || true)"
           node apps/desktop/mobile/devices/smoke.mjs --health device-results/health.json \
             --ipa "$ipa" --apk "$apk" \
             --ios-bundle "$IOS_BUNDLE" --android-package "$ANDROID_PACKAGE" --out device-results
