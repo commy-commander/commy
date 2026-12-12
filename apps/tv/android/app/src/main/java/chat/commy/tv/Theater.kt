@@ -70,6 +70,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
     private var ticker: Job? = null
     private var closing: Job? = null
     private var holding: Job? = null
+    private var arrivedAt = 0L
     private var runWire: Pair<Json?, Json?>? = null
     private var plexStop: Job? = null
     private var endedRun: String? = null
@@ -151,6 +152,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
 
     fun reconcile(here: ChannelInfo?) {
         pinned = here?.activityChannel != null
+        if (here != null && here.id != channel) arrivedAt = System.currentTimeMillis()
         val next = here?.let { WatchRun.of(it.activity, it.mediaWatch) }
         if (here != null && next != null) runWire = here.activity to here.mediaWatch
         if (here != null && next == null && holdsForHandOver(here.id)) return
@@ -160,7 +162,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
             if (room != null) endRun()
             return
         }
-        val arriving = channel != here.id
+        val arriving = channel != here.id || System.currentTimeMillis() - arrivedAt < ARRIVAL_WINDOW_MS
         channel = here.id
         if (room?.run?.id == next.id) return
         adopt(next, arriving)
@@ -224,7 +226,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         }
         picks.clear()
         releaseMedia()
-        if (open || (pinned && arriving) || model.screenOnly) {
+        if (open || arriving || model.screenOnly) {
             open = true
             begin()
         }
@@ -802,6 +804,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         const val PLEX_REPORT_EVERY = 10.0
         const val BETWEEN_VIDEOS = 4.0
         const val HAND_OVER_WAIT = 10.0
+        const val ARRIVAL_WINDOW_MS = 15_000L
         const val SYNC_WAITS = 6.0
         const val SYNC_ASKS = 3
         const val PLEX_RETRIES = 2

@@ -99,6 +99,22 @@ class SeatHandOverTest {
         assertFalse("set_media_watch" in core.asked)
     }
 
+    @Test
+    fun aWatchHandedOverJustAfterJoiningOpensOnTheTv() {
+        model.stage = Stage.Ready
+        model.me = "me"
+        model.openServer = ServerInfo.parse(server(withRun = false))
+        model.listening = model.openServer!!.channels.first { it.id == "v1" }
+        model.theater.reconcile(model.listeningNow)
+        assertFalse(model.theater.open)
+
+        model.openServer = ServerInfo.parse(server(withRun = true).replace("\"starter\":\"me\"", "\"starter\":\"tango\""))
+        model.theater.reconcile(model.listeningNow)
+
+        assertEquals("r1", model.theater.room?.run?.id)
+        assertTrue("the movie someone is already playing opens", model.theater.open)
+    }
+
     companion object {
         private const val RUN = """"media_watch":{"id":"r1","starter":"me","started_at":1,"media":{"provider":"plex","library":"lib","item":"42","title":"Sintel"}}"""
 
