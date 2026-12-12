@@ -39,3 +39,8 @@ runs:
       if: runner.os == 'Linux'
       shell: bash
       run: bash .github/actions/rust-check/cargo-retry.sh test --workspace --locked
+
+    - name: cargo test the neural noise filter
+      if: runner.os == 'Linux'
+      shell: bash
+      run: bash .github/actions/rust-check/cargo-retry.sh test --locked -p commy-audio --features neural-noise
