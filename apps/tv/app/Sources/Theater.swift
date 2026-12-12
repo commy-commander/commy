@@ -216,7 +216,7 @@ final class Theater: ObservableObject {
         if seatHold != nil { return true }
         guard let room, room.run.starter == model?.me, ownRun?.run == room.run.id, heldRun != room.run.id else { return false }
         heldRun = room.run.id
-        log.info("holding run \(room.run.id, privacy: .public) while this TV takes the seat")
+        log.info("holding run \(room.run.id, privacy: .public) while the voice seat changes")
         seatHold = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theater.seatGap))
             guard !Task.isCancelled, let self else { return }
@@ -235,7 +235,8 @@ final class Theater: ObservableObject {
         guard seatHold != nil, let own = ownRun, room?.run.id == own.run, let server = model?.openServer?.id, let model else { return }
         do {
             _ = try await model.send(own.command, ["serverId": server, own.key: own.value])
-            log.info("set run \(own.run, privacy: .public) again from this TV's seat")
+            heldRun = nil
+            log.info("set run \(own.run, privacy: .public) again after the seat changed")
         } catch {
             log.error("could not set run \(own.run, privacy: .public) again: \(String(describing: error), privacy: .public)")
         }
