@@ -57,7 +57,7 @@ function askInvitePassword(link, problem) {
   note.classList.toggle("error", Boolean(problem));
   $("invite-password-input").value = "";
   showModal("modal-invite-password");
-  setTimeout(() => $("invite-password-input").focus(), 0);
+  setTimeout(() => focusFieldUnlessTouch($("invite-password-input")), 0);
 }
 
 function sendInvitePassword() {

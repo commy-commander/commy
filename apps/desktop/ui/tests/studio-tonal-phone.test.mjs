@@ -153,7 +153,7 @@ test("Create Event scrolls above the keyboard and the field being typed in comes
   assert.ok(css.includes(`${K} #modal-event > .modal-actions { position: static; margin-top: 18px; }`));
   assert.match(app, /const rising = frame\.keyboard > 0 && !root\.classList\.contains\("keyboard-up"\);/);
   assert.match(app, /if \(rising\) requestAnimationFrame\(revealTypingField\);/);
-  assert.match(app, /if \(!field \|\| !field\.matches \|\| !field\.matches\(TYPING_FIELDS\) \|\| !field\.closest\(SHEET_FIELDS\)\) return;\n\s+field\.scrollIntoView\(\{ block: "nearest" \}\);/);
+  assert.match(app, /if \(!field \|\| !field\.matches \|\| !field\.matches\(TYPING_FIELDS\) \|\| !field\.closest\(SHEET_FIELDS\)\) return;\n\s+const sheet = field\.closest\("\.modal\.dialog\.slab"\);\n\s+if \(sheet && typeof phoneDialogFit === "function"\) phoneDialogFit\(sheet\);\n\s+field\.scrollIntoView\(\{ block: "nearest" \}\);\n\s+clearStickyEdges\(field\);/);
 });
 
 test("the microphone choices are the phone's own mic and each headset", () => {

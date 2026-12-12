@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { MOTION, MOVES, PRESSABLE, dragSpeed, keepSamples, swipeSettles, backSettles, sheetSettles, settleMs, viewportFrame, fullHeightAfter, railFades, railReveal, chatBarAfter, moveKind, gripOf, viewHolding, pinchScale, panWithin, pullFade, scrollTakesPull } = require("../scripts/phone-motion.js");
+const { MOTION, MOVES, PRESSABLE, dragSpeed, keepSamples, swipeSettles, backSettles, sheetSettles, settleMs, viewportFrame, fullHeightAfter, railFades, railReveal, chatBarAfter, moveKind, gripOf, viewHolding, pinchScale, panWithin, pullFade, scrollTakesPull, shiftClearOfEdges } = require("../scripts/phone-motion.js");
 const { LONG_PRESS } = require("../scripts/phone.js");
 
 const read = (...parts) => readFileSync(new URL(`../${parts.join("/")}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -331,4 +331,14 @@ test("while the keyboard is up a drag moves only a list that can still scroll th
 test("a ResizeObserver loop note is not shown as an error", () => {
   assert.match(app, /const HARMLESS_UI_ERRORS = \/\^ResizeObserver loop\/;/);
   assert.match(app, /if \(HARMLESS_UI_ERRORS\.test\(String\(e\.message \|\| ""\)\)\) return;\n  try \{ toast\(`UI error: \$\{e\.message\}`\); \}/);
+});
+
+test("a field the keyboard brings up moves clear of a sheet's sticky keys and title", () => {
+  const keys = { top: 224, bottom: 328, foot: true };
+  const title = { top: 56, bottom: 116, foot: false };
+  assert.equal(shiftClearOfEdges({ top: 266, bottom: 312 }, [title, keys], 8), 96);
+  assert.equal(shiftClearOfEdges({ top: 150, bottom: 200 }, [title, keys], 8), 0);
+  assert.equal(shiftClearOfEdges({ top: 100, bottom: 150 }, [title, keys], 8), -24);
+  assert.equal(shiftClearOfEdges({ top: 100, bottom: 230 }, [title, keys], 8), 14);
+  assert.equal(shiftClearOfEdges({ top: 100, bottom: 150 }, [], 8), 0);
 });

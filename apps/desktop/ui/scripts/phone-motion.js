@@ -183,10 +183,17 @@ function scrollTakesPull(top, height, view, dy) {
   return dy > 0 ? top > 0 : top < room - 1;
 }
 
+function shiftClearOfEdges(field, edges, gap) {
+  const lift = Math.max(0, ...edges.filter(edge => edge.foot).map(edge => field.bottom + gap - edge.top));
+  if (lift > 0) return Math.round(lift);
+  const drop = Math.max(0, ...edges.filter(edge => !edge.foot).map(edge => edge.bottom + gap - field.top));
+  return drop > 0 ? -Math.round(drop) : 0;
+}
+
 function touchOnly() {
   return typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { MOTION, MOVES, PRESSABLE, dragSpeed, keepSamples, swipeSettles, backSettles, sheetSettles, settleMs, viewportFrame, fullHeightAfter, railFades, railReveal, chatBarAfter, moveKind, gripOf, viewHolding, pinchScale, panWithin, pullFade, scrollTakesPull, touchOnly };
+  module.exports = { MOTION, MOVES, PRESSABLE, dragSpeed, keepSamples, swipeSettles, backSettles, sheetSettles, settleMs, viewportFrame, fullHeightAfter, railFades, railReveal, chatBarAfter, moveKind, gripOf, viewHolding, pinchScale, panWithin, pullFade, scrollTakesPull, shiftClearOfEdges, touchOnly };
 }

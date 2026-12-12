@@ -3037,6 +3037,10 @@ function showModal(id) {
   holdFocusInModal($(id));
 }
 
+function focusFieldUnlessTouch(field) {
+  if (field && !touchOnly()) field.focus();
+}
+
 const MODAL_FIRST_FOCUS = { "modal-invite-link": "invite-link-join" };
 let modalOpener = null;
 let lastPressed = null;
@@ -4508,7 +4512,7 @@ function openVoiceStatusModal(channel) {
   $("voice-status-title").replaceChildren(svgIcon("speaker", 18), channelNameNode(channel));
   $("voice-status-input").value = channel.voice_status || "";
   showModal("modal-voice-status");
-  $("voice-status-input").focus();
+  focusFieldUnlessTouch($("voice-status-input"));
   $("voice-status-input").select();
 }
 
@@ -4801,7 +4805,7 @@ function openTransferOwner(server, leaving = false) {
     go.disabled = input.value.trim() !== server.name.trim();
   };
   showModal("modal-transfer-owner");
-  input.focus();
+  focusFieldUnlessTouch(input);
 }
 
 async function confirmTransferOwner() {
@@ -4834,7 +4838,7 @@ function openDeleteServer(server) {
     $("delete-server-go").disabled = input.value.trim() !== server.name.trim();
   };
   showModal("modal-delete-server");
-  input.focus();
+  focusFieldUnlessTouch(input);
 }
 
 async function confirmDeleteServer() {
@@ -10136,7 +10140,7 @@ function openDeleteChannel() {
   $("delete-channel-confirm").value = "";
   $("delete-channel-go").disabled = true;
   showModal("modal-delete-channel");
-  $("delete-channel-confirm").focus();
+  focusFieldUnlessTouch($("delete-channel-confirm"));
 }
 
 async function confirmDeleteChannel() {
@@ -10168,7 +10172,7 @@ function openCreateChannel(kind, parent = null) {
   paintEmojiSlot($("create-channel-emoji"), "");
   setCreateChannelKind(kind);
   showModal("modal-create-channel");
-  $("create-channel-name").focus();
+  focusFieldUnlessTouch($("create-channel-name"));
 }
 
 function setCreateChannelKind(kind) {
@@ -10849,7 +10853,7 @@ function openForumComposer(post = null) {
   paintForumPostTags();
   syncForumDraft();
   showModal("modal-forum-post");
-  $("forum-post-title").focus();
+  focusFieldUnlessTouch($("forum-post-title"));
 }
 
 function paintForumPostTags() {
@@ -11145,7 +11149,7 @@ function openDriveItemDialog(mode, item = null) {
   save.classList.toggle("btn-primary", mode !== "remove");
   syncDriveItemDialog();
   showModal("modal-drive-item");
-  if (naming) $("drive-item-name").focus();
+  if (naming) focusFieldUnlessTouch($("drive-item-name"));
 }
 
 function syncDriveItemDialog() {
@@ -15828,7 +15832,7 @@ function openEventEditor(event) {
   $("event-end").value = event && event.end ? toLocalInput(new Date(event.end)) : "";
   fillVoiceChannelSelect($("event-channel"), t("ui.no-voice-channel"), server, event && event.channel ? event.channel : "");
   showModal("modal-event");
-  $("event-title").focus();
+  focusFieldUnlessTouch($("event-title"));
 }
 
 async function saveEvent() {
@@ -16701,7 +16705,7 @@ function openAddFriend(person, onDone) {
   $("add-friend-note").value = "";
   renderFriendNoteCounter();
   showModal("modal-add-friend");
-  $("add-friend-note").focus();
+  focusFieldUnlessTouch($("add-friend-note"));
 }
 
 function renderFriendNoteCounter() {
@@ -17904,7 +17908,7 @@ function openClearAll() {
   $("clear-all-input").value = "";
   $("clear-all-go").disabled = true;
   showModal("modal-clear-all");
-  $("clear-all-input").focus();
+  focusFieldUnlessTouch($("clear-all-input"));
 }
 
 async function confirmClearAll() {
@@ -18511,7 +18515,7 @@ function openNicknameModal(member) {
   input.placeholder = member.username || t("ui.nickname");
   $("nickname-clear").disabled = !member.nickname;
   showModal("modal-nickname");
-  input.focus();
+  focusFieldUnlessTouch(input);
   input.select();
 }
 
@@ -19605,7 +19609,7 @@ async function openSoundUpload(server, afterSave = null, alert = null) {
   paintSoundSelection();
   paintSoundPreviewButton();
   showModal("modal-sound");
-  $("sound-name").focus();
+  focusFieldUnlessTouch($("sound-name"));
   $("sound-name").select();
 }
 
@@ -20724,7 +20728,7 @@ async function openForward(message) {
   $("forward-files-note").classList.toggle("hidden", !(message.attachments || []).some(a => a.filename));
   $("forward-search").value = "";
   showModal("modal-forward");
-  if (!touchOnly()) $("forward-search").focus();
+  focusFieldUnlessTouch($("forward-search"));
   const views = [];
   for (const summary of state.servers) {
     try {
@@ -26015,8 +26019,36 @@ const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, 
 function revealTypingField() {
   const field = document.activeElement;
   if (!field || !field.matches || !field.matches(TYPING_FIELDS) || !field.closest(SHEET_FIELDS)) return;
+  const sheet = field.closest(".modal.dialog.slab");
+  if (sheet && typeof phoneDialogFit === "function") phoneDialogFit(sheet);
   field.scrollIntoView({ block: "nearest" });
+  clearStickyEdges(field);
   if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+}
+
+const FIELD_EDGE_GAP = 8;
+
+function scrollingParentOf(node) {
+  for (let parent = node.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) return parent;
+  }
+  return null;
+}
+
+function stickyEdgesAround(scroller, field) {
+  return [...scroller.children]
+    .filter(node => !node.contains(field) && getComputedStyle(node).position === "sticky")
+    .map(node => {
+      const box = node.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, foot: getComputedStyle(node).bottom !== "auto" };
+    });
+}
+
+function clearStickyEdges(field) {
+  const scroller = scrollingParentOf(field);
+  if (!scroller) return;
+  const shift = shiftClearOfEdges(field.getBoundingClientRect(), stickyEdgesAround(scroller, field), FIELD_EDGE_GAP);
+  if (shift) scroller.scrollTop += shift;
 }
 
 function dragScrollsInside(start, dy) {
@@ -26178,7 +26210,7 @@ function openGroupModal(serverId, preselect = []) {
   $("group-search").value = "";
   renderGroupList();
   showModal("modal-group");
-  if (!touchOnly()) $("group-search").focus();
+  focusFieldUnlessTouch($("group-search"));
 }
 
 function groupMemberIds(serverId) {
@@ -26347,9 +26379,9 @@ function buildWelcomeHome() {
   home.appendChild(el("p", null, inBrowserApp() ? t("ui.servers-are-where-your-friends-gather") : t("ui.servers-are-where-your-friends-gather-2")));
   const actions = el("div", "welcome-actions");
   const create = el("button", "btn-primary", t("ui.create-a-server"));
-  create.onclick = () => { showModal("modal-add-server"); $("create-name-input").focus(); };
+  create.onclick = () => { showModal("modal-add-server"); focusFieldUnlessTouch($("create-name-input")); };
   const join = el("button", "btn-secondary", t("ui.join-with-an-invite"));
-  join.onclick = () => { showModal("modal-add-server"); $("join-ticket-input").focus(); };
+  join.onclick = () => { showModal("modal-add-server"); focusFieldUnlessTouch($("join-ticket-input")); };
   actions.append(create, join);
   home.appendChild(actions);
   return home;
@@ -26838,7 +26870,7 @@ function wirePrivateBackup() {
   $("private-backup-restore").onclick = () => {
     $("private-backup-code").value = "";
     showModal("modal-private-backup-restore");
-    $("private-backup-code").focus();
+    focusFieldUnlessTouch($("private-backup-code"));
   };
   $("private-backup-restore-cancel").onclick = hideModals;
   $("private-backup-restore-go").onclick = restorePrivateBackup;
@@ -27000,7 +27032,7 @@ function openNewDm(mode) {
   $("new-dm-search").value = "";
   renderNewDmList();
   showModal("modal-new-dm");
-  if (!touchOnly()) $("new-dm-search").focus();
+  focusFieldUnlessTouch($("new-dm-search"));
 }
 
 function newDmEntryRow(className, icon, name, preview, onClick) {
@@ -27585,7 +27617,7 @@ function openPollModal() {
   }));
   select.value = String(DEFAULT_POLL_HOURS);
   showModal("modal-poll");
-  $("poll-question").focus();
+  focusFieldUnlessTouch($("poll-question"));
 }
 
 function addPollRow(text) {
@@ -30229,7 +30261,7 @@ function wireEvents() {
     if (!menuFolder) return;
     $("rename-folder-input").value = menuFolder.name || "";
     showModal("modal-rename-folder");
-    $("rename-folder-input").focus();
+    focusFieldUnlessTouch($("rename-folder-input"));
   };
   const saveFolderName = () => {
     const name = $("rename-folder-input").value.trim().slice(0, 32);
@@ -31170,7 +31202,7 @@ function openCatalog(kind, { upload = false } = {}) {
   showModal("modal-catalog");
   if (source) {
     $("catalog-search").disabled = false;
-    $("catalog-search").focus();
+    focusFieldUnlessTouch($("catalog-search"));
     loadCatalog();
   } else {
     $("catalog-search").disabled = true;
@@ -31345,7 +31377,7 @@ function openEmoticonModal(text = "", name = "") {
   $("emoticon-text").value = text;
   $("emoticon-name").value = name;
   showModal("modal-emoticon");
-  $("emoticon-text").focus();
+  focusFieldUnlessTouch($("emoticon-text"));
 }
 
 async function saveEmoticon() {
@@ -31759,7 +31791,7 @@ async function openCreateServer(code = "") {
   renderTemplatePreview();
   showModal("modal-create-server");
   if (code) await readTemplateCode();
-  else $("create-name-input").focus();
+  else focusFieldUnlessTouch($("create-name-input"));
 }
 
 function renderTemplateGrid() {
@@ -34073,7 +34105,7 @@ async function continueBoot() {
     showModal("modal-username");
     const suggestion = ((account.user && account.user.name) || "").toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 32);
     if (suggestion && !$("username-input").value) $("username-input").value = suggestion;
-    $("username-input").focus();
+    focusFieldUnlessTouch($("username-input"));
     return;
   }
   hideModals();
@@ -35379,7 +35411,7 @@ async function openVoiceInvite(serverId, channelId) {
   $("voice-invite-search").value = "";
   renderVoiceInviteList();
   showModal("modal-voice-invite");
-  $("voice-invite-search").focus();
+  focusFieldUnlessTouch($("voice-invite-search"));
   const views = [];
   for (const summary of state.servers) {
     try {
