@@ -31,6 +31,7 @@ const state = {
   sharing: false,
   watchingUser: null,
   streamsWatched: new Set(),
+  plainVideoStreams: new Set(),
   view: "server",
   currentDm: null,
   micTesting: false,
@@ -7490,9 +7491,17 @@ function frameData(frame) {
     return encodedFrameSource(
       () => invoke("take_video_chunks", { key: frame.key }),
       () => invoke("ask_keyframe", { userId: frame.user }).catch(() => {}),
+      () => watchWithoutVideoCodecs(frame.user),
     );
   }
   return frame.jpeg || (() => invoke("take_video_frame", { key: frame.key }));
+}
+
+function watchWithoutVideoCodecs(userId) {
+  const serverId = state.currentServer ? state.currentServer.id : state.voiceServer && state.voiceServer.id;
+  if (!serverId || state.plainVideoStreams.has(userId) || !state.streamsWatched.has(userId)) return;
+  state.plainVideoStreams.add(userId);
+  invoke("watch_screen", { serverId, userId, plainVideo: true }).catch(() => {});
 }
 
 function onVideoFrame(frame) {
@@ -8490,7 +8499,7 @@ async function watchVoiceRoomTile(t) {
   state.streamsWatched.add(t.user);
   renderCamGrid();
   try {
-    await invoke("watch_screen", { serverId: server.id, userId: t.user });
+    await invoke("watch_screen", { serverId: server.id, userId: t.user, plainVideo: state.plainVideoStreams.has(t.user) });
   } catch (e) {
     state.streamsWatched.delete(t.user);
     renderCamGrid();
@@ -28901,7 +28910,7 @@ async function watchScreen(userId, name, { retry = false } = {}) {
     const dial = retry || !state.streamsWatched.has(userId);
     state.streamsWatched.add(userId);
     renderVoicePanel();
-    if (dial) await invoke("watch_screen", { serverId, userId });
+    if (dial) await invoke("watch_screen", { serverId, userId, plainVideo: state.plainVideoStreams.has(userId) });
     renderStageInkTools();
   } catch (e) {
     state.streamsWatched.delete(userId);

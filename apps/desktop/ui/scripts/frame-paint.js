@@ -72,7 +72,7 @@ function createFramePainter(
       const bytes = await frameBytes(source.take);
       if (at !== generation || !bytes.length) return;
       video = video || videoPainter();
-      video.paint(chunksIn(bytes), source.askKeyframe);
+      video.paint(chunksIn(bytes), source.askKeyframe, source.unplayable);
       return;
     }
     const bytes = await frameBytes(source);

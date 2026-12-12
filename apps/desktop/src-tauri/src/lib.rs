@@ -2751,6 +2751,7 @@ async fn watch_screen(
     handle: tauri::AppHandle,
     server_id: String,
     user_id: String,
+    plain_video: Option<bool>,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
     let user: UserId = user_id.parse().map_err(err_to_string)?;
@@ -2767,7 +2768,10 @@ async fn watch_screen(
         (hex, channel)
     };
 
-    let decoders = app.video_decoders.lock_or_recover().clone();
+    let decoders = match plain_video {
+        Some(true) => Vec::new(),
+        _ => app.video_decoders.lock_or_recover().clone(),
+    };
     let media = dial_media(&app, &their_hex, MediaHello::screen(profile.id, channel, decoders)).await?;
 
     let emitter = handle.clone();

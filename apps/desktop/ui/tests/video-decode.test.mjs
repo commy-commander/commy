@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { CHUNK_HEADER_BYTES, readChunks, annexBUnits, h264CodecOf, supportedVideoDecoders, encodedFrameSource, createVideoDecodePainter } = require("../scripts/video-decode.js");
+const { CHUNK_HEADER_BYTES, readChunks, annexBUnits, avcDescription, lengthPrefixed, supportedVideoDecoders, encodedFrameSource, createVideoDecodePainter } = require("../scripts/video-decode.js");
 const { createFramePainter } = require("../scripts/frame-paint.js");
 
 const SPS = [0, 0, 0, 1, 0x67, 0x64, 0x00, 0x34, 0xac];
@@ -83,10 +83,17 @@ test("chunk bytes from the app read back as frames in order", () => {
   assert.equal(readChunks(chunkBytes([key(1)]).subarray(0, 30)).length, 0, "a cut chunk is left out");
 });
 
-test("the decoder setting comes from the stream's own SPS", () => {
-  assert.equal(annexBUnits(Uint8Array.from([...SPS, ...PPS, ...IDR])).length, 3);
-  assert.equal(h264CodecOf(Uint8Array.from([...SPS, ...PPS, ...IDR])), "avc1.640034");
-  assert.equal(h264CodecOf(Uint8Array.from(SLICE)), null);
+test("the decoder setting is built from the keyframe's own SPS and PPS", () => {
+  const units = annexBUnits(Uint8Array.from([...SPS, ...PPS, ...IDR]));
+  assert.equal(units.length, 3);
+  assert.deepEqual([...avcDescription(units)], [1, 0x64, 0x00, 0x34, 0xff, 0xe1, 0, 5, 0x67, 0x64, 0x00, 0x34, 0xac, 1, 0, 3, 0x68, 0xee, 0x3c]);
+  assert.equal(avcDescription(annexBUnits(Uint8Array.from(SLICE))), null);
+});
+
+test("each chunk is handed to the decoder as length-prefixed units", () => {
+  const units = annexBUnits(Uint8Array.from([...PPS, ...SLICE]));
+  assert.deepEqual([...lengthPrefixed(units)], [0, 0, 0, 3, 0x68, 0xee, 0x3c, 0, 0, 0, 2, 0x41, 0x9a]);
+  assert.equal(lengthPrefixed([]).length, 0);
 });
 
 test("H.264 is offered only when the page can decode it", async () => {
@@ -111,7 +118,9 @@ test("frames are drawn from the first keyframe on and a gap waits for the next k
   assert.deepEqual(canvas.drawn, [3, 4, 5]);
   assert.equal(made.length, 1);
   assert.equal(made[0].config.codec, "avc1.640034");
+  assert.equal(made[0].config.description[0], 1, "WebKitGTK only plays H.264 handed over with an avcC description");
   assert.equal(made[0].config.optimizeForLatency, true);
+  assert.deepEqual([...made[0].fed[1].data], [0, 0, 0, 2, 0x41, 0x9a]);
   assert.deepEqual(made[0].fed.map(c => c.type), ["key", "delta", "delta"]);
   assert.deepEqual(painted.at(-1), [3840, 2160]);
   assert.equal(canvas.width, 3840);
@@ -141,6 +150,40 @@ test("a decoder error starts a fresh decoder at the next keyframe", () => {
   assert.deepEqual(canvas.drawn, [1, 3]);
 });
 
+test("a stream the decoder cannot play is handed back once instead of retried forever", () => {
+  const { made, FakeDecoder, FakeChunk } = fakeDecoderKind();
+  class SilentDecoder extends FakeDecoder {
+    decode(chunk) {
+      this.fed.push(chunk);
+    }
+  }
+  const painter = createVideoDecodePainter(fakeCanvas(), { Decoder: SilentDecoder, Chunk: FakeChunk });
+  let unplayable = 0;
+  let asks = 0;
+  painter.paint([key(1)], () => asks++, () => unplayable++);
+  made[0].error(new Error("Decoding error."));
+  assert.equal(unplayable, 0, "one failure only asks for a keyframe");
+  painter.paint([key(2)], () => asks++, () => unplayable++);
+  made[1].error(new Error("Decoding error."));
+  assert.equal(unplayable, 1);
+  painter.paint([key(3)], () => asks++, () => unplayable++);
+  assert.equal(made.length, 2, "no new decoder after giving up");
+  painter.reset();
+  painter.paint([key(4)], () => asks++, () => unplayable++);
+  assert.equal(made.length, 3, "a reset stream tries again");
+});
+
+test("a decoder that recovers between errors keeps playing", () => {
+  const { made, FakeDecoder, FakeChunk } = fakeDecoderKind();
+  const painter = createVideoDecodePainter(fakeCanvas(), { Decoder: FakeDecoder, Chunk: FakeChunk });
+  let unplayable = 0;
+  for (const seq of [1, 2, 3]) {
+    painter.paint([key(seq)], () => {}, () => unplayable++);
+    made[made.length - 1].error(new Error("bad slice"));
+  }
+  assert.equal(unplayable, 0);
+});
+
 test("a decoder that falls far behind drops to the next keyframe", () => {
   const { made, FakeDecoder, FakeChunk } = fakeDecoderKind();
   const painter = createVideoDecodePainter(fakeCanvas(), { Decoder: FakeDecoder, Chunk: FakeChunk });
@@ -157,11 +200,11 @@ test("the frame painter routes compressed sources to the video painter and clear
   let resets = 0;
   const painter = createFramePainter(fakeCanvas(), {
     decode: () => assert.fail("JPEG path not used"),
-    videoPainter: () => ({ paint: (chunks, ask) => handed.push([chunks.map(c => c.seq), typeof ask]), reset: () => resets++ }),
+    videoPainter: () => ({ paint: (chunks, ask, unplayable) => handed.push([chunks.map(c => c.seq), typeof ask, typeof unplayable]), reset: () => resets++ }),
   });
-  painter.paint(encodedFrameSource(async () => chunkBytes([key(1), delta(2)]), () => {}));
+  painter.paint(encodedFrameSource(async () => chunkBytes([key(1), delta(2)]), () => {}, () => {}));
   await new Promise(r => setTimeout(r, 0));
-  assert.deepEqual(handed, [[[1, 2], "function"]]);
+  assert.deepEqual(handed, [[[1, 2], "function", "function"]]);
   painter.clear();
   assert.equal(resets, 1);
 });
