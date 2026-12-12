@@ -534,6 +534,7 @@ pub struct ScreenShareSession {
     stop: Arc<AtomicBool>,
     encoded: Arc<std::sync::atomic::AtomicU64>,
     compressed: Option<CompressedLane>,
+    light: Option<CompressedLane>,
     _audio_capture: Option<InputHandle>,
     audio_task: Option<JoinHandle<()>>,
     pub ink: Arc<InkHub>,
@@ -564,7 +565,18 @@ impl ShareShape {
     fn capture_interval(&self) -> std::time::Duration {
         std::time::Duration::from_micros(1_000_000 / self.fps.max(1) as u64)
     }
+
+    fn light_fps(&self) -> u32 {
+        self.fps.min(LIGHT_COPY_FPS)
+    }
+
+    fn light_width(&self) -> u32 {
+        self.max_width.min(LIGHT_COPY_WIDTH)
+    }
 }
+
+const LIGHT_COPY_FPS: u32 = 30;
+const LIGHT_COPY_WIDTH: u32 = 1920;
 
 struct CapturePace {
     interval: std::time::Duration,
@@ -587,15 +599,15 @@ impl CapturePace {
     }
 }
 
-struct JpegGate {
+struct FrameGate {
     every: std::time::Duration,
     slack: std::time::Duration,
     last: Option<std::time::Instant>,
 }
 
-impl JpegGate {
-    fn new(shape: &ShareShape) -> Self {
-        let every = std::time::Duration::from_micros(1_000_000 / shape.jpeg_fps.max(1) as u64);
+impl FrameGate {
+    fn new(fps: u32, shape: &ShareShape) -> Self {
+        let every = std::time::Duration::from_micros(1_000_000 / fps.max(1) as u64);
         Self { every, slack: shape.capture_interval() / 2, last: None }
     }
 
@@ -636,6 +648,10 @@ impl SystemAudio {
     }
 }
 
+fn hardware_h264() -> EncoderOpener {
+    Box::new(commy_media::video_encode::open_h264)
+}
+
 impl ScreenShareSession {
     pub fn start(
         server: ServerId,
@@ -649,8 +665,7 @@ impl ScreenShareSession {
             Ok(Box::new(move || capturer.grab().map(Captured::Raw)) as FrameSource)
         });
         let audio = share_audio.then(SystemAudio::open).flatten();
-        let encoder: EncoderOpener = Box::new(commy_media::video_encode::open_h264);
-        Self::start_with(server, channel, shape, opener, audio, Some(encoder))
+        Self::start_with(server, channel, shape, opener, audio, Some(hardware_h264))
     }
 
     pub fn start_with(
@@ -659,9 +674,10 @@ impl ScreenShareSession {
         shape: ShareShape,
         mut open: FrameOpener,
         audio: Option<SystemAudio>,
-        encoder: Option<EncoderOpener>,
+        encoder: Option<fn() -> EncoderOpener>,
     ) -> Self {
-        let compressed = encoder.map(|encoder| CompressedLane::start(shape.fps, shape.max_width, encoder));
+        let compressed = encoder.map(|make| CompressedLane::start(shape.fps, shape.max_width, make()));
+        let light = encoder.map(|make| CompressedLane::start(shape.light_fps(), shape.light_width(), make()));
         let subscribers: Arc<Mutex<Vec<mpsc::UnboundedSender<MediaPacket>>>> =
             Arc::new(Mutex::new(Vec::new()));
         let latest = Arc::new(Mutex::new(None));
@@ -672,9 +688,11 @@ impl ScreenShareSession {
         {
             let stop = stop.clone();
             let compressed = compressed.clone();
+            let light = light.clone();
             std::thread::spawn(move || {
                 let mut pace = CapturePace::new(shape.capture_interval(), std::time::Instant::now());
-                let mut jpeg_gate = JpegGate::new(&shape);
+                let mut jpeg_gate = FrameGate::new(shape.jpeg_fps, &shape);
+                let mut light_gate = FrameGate::new(shape.light_fps(), &shape);
                 let mut capturer: Option<FrameSource> = None;
                 let mut seq: u64 = 0;
                 while !stop.load(Ordering::Relaxed) {
@@ -694,6 +712,11 @@ impl ScreenShareSession {
                         Some(Ok(captured)) => {
                             if let (Captured::Raw(image), Some(lane)) = (&captured, &compressed) {
                                 lane.offer(image);
+                            }
+                            if let (Captured::Raw(image), Some(lane)) = (&captured, &light) {
+                                if light_gate.due(started) {
+                                    lane.offer(image);
+                                }
                             }
                             if jpeg_gate.due(started) {
                                 match raw_tx.try_send((seq, captured)) {
@@ -758,6 +781,7 @@ impl ScreenShareSession {
             stop,
             encoded,
             compressed,
+            light,
             _audio_capture: audio_capture,
             audio_task,
             ink: Arc::new(InkHub::new(UserId::new(), false)),
@@ -786,6 +810,7 @@ impl ScreenShareSession {
             jpeg: self.subscribers.clone(),
             latest: self.latest.clone(),
             lane: self.compressed.clone(),
+            light: self.light.clone(),
             codecs,
             relayed,
         };
@@ -846,7 +871,7 @@ impl ScreenShareSession {
     pub fn viewer_count(&self) -> usize {
         let mut subs = self.subscribers.lock_or_recover();
         subs.retain(|tx| !tx.is_closed());
-        subs.len() + self.compressed.as_ref().map_or(0, CompressedLane::viewer_count)
+        subs.len() + [&self.compressed, &self.light].into_iter().flatten().map(CompressedLane::viewer_count).sum::<usize>()
     }
 }
 
@@ -855,23 +880,31 @@ struct ViewerPlacement {
     jpeg: Arc<Mutex<Vec<mpsc::UnboundedSender<MediaPacket>>>>,
     latest: Arc<Mutex<Option<commy_media::screen::ScreenFrame>>>,
     lane: Option<CompressedLane>,
+    light: Option<CompressedLane>,
     codecs: Vec<VideoCodec>,
     relayed: RelayProbe,
 }
 
 impl ViewerPlacement {
+    fn lanes(&self) -> impl Iterator<Item = &CompressedLane> {
+        [&self.lane, &self.light].into_iter().flatten()
+    }
+
+    fn fitting_lane(&self) -> Option<&CompressedLane> {
+        let lane = if (self.relayed)() { &self.light } else { &self.lane };
+        lane.as_ref().filter(|lane| wants_compressed(&self.codecs, lane.is_ready()))
+    }
+
     fn place(&self) {
-        let lane = self.lane.as_ref().filter(|lane| wants_compressed(&self.codecs, lane.is_ready(), (self.relayed)()));
-        match lane {
+        match self.fitting_lane() {
             Some(lane) if !lane.holds(&self.tx) => {
+                self.leave();
                 self.leave_jpeg();
                 lane.join(self.tx.clone());
             }
             Some(_) => {}
             None => {
-                if let Some(lane) = &self.lane {
-                    lane.leave(&self.tx);
-                }
+                self.leave();
                 self.join_jpeg();
             }
         }
@@ -893,13 +926,13 @@ impl ViewerPlacement {
     }
 
     fn ask_keyframe(&self) {
-        if let Some(lane) = self.lane.as_ref().filter(|lane| lane.holds(&self.tx)) {
+        if let Some(lane) = self.lanes().find(|lane| lane.holds(&self.tx)) {
             lane.ask_keyframe();
         }
     }
 
     fn leave(&self) {
-        if let Some(lane) = &self.lane {
+        for lane in self.lanes() {
             lane.leave(&self.tx);
         }
     }
@@ -1525,6 +1558,14 @@ mod share_tests {
         }
     }
 
+    async fn until_placed(mut done: impl FnMut() -> bool) {
+        let deadline = tokio::time::Instant::now() + VIEWER_PLACEMENT_CHECK * 2;
+        while !done() {
+            assert!(tokio::time::Instant::now() < deadline, "viewer was not moved");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
     fn keyframe_on_ask() -> EncoderOpener {
         Box::new(|_| Ok(Box::new(KeyframeOnAsk) as Box<dyn commy_media::video_encode::VideoEncoder>))
     }
@@ -1550,7 +1591,7 @@ mod share_tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn direct_viewers_that_decode_h264_get_compressed_video_and_the_rest_keep_jpeg() {
-        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, Some(keyframe_on_ask()));
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, Some(keyframe_on_ask));
         until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
         let relayed = Arc::new(AtomicBool::new(false));
         let probe: RelayProbe = {
@@ -1559,7 +1600,7 @@ mod share_tests {
         };
         let (new_tx, mut new_rx) = mpsc::unbounded_channel();
         let (new_req_tx, new_req_rx) = mpsc::unbounded_channel();
-        session.add_viewer(UserId::new(), new_tx, new_req_rx, vec![VideoCodec::H264], probe);
+        session.add_viewer(UserId::new(), new_tx.clone(), new_req_rx, vec![VideoCodec::H264], probe);
         let (old_tx, mut old_rx) = mpsc::unbounded_channel();
         let (_old_req_tx, old_req_rx) = mpsc::unbounded_channel();
         session.add_viewer(UserId::new(), old_tx, old_req_rx, Vec::new(), never_relayed());
@@ -1578,16 +1619,27 @@ mod share_tests {
         assert!(asked.keyframes.contains(&true), "a keyframe ask is answered: {asked:?}");
 
         relayed.store(true, Ordering::Relaxed);
-        let mut moved = Received::default();
-        let deadline = tokio::time::Instant::now() + VIEWER_PLACEMENT_CHECK * 2;
-        while moved.jpeg == 0 && tokio::time::Instant::now() < deadline {
-            moved = receive_for(&mut new_rx, 100).await;
-        }
-        assert!(moved.jpeg > 0, "a viewer whose link falls back to a relay goes back to paced JPEG");
-        let after = receive_for(&mut new_rx, 300).await;
-        assert!(after.keyframes.is_empty() && after.jpeg > 0, "{after:?}");
+        let light = session.light.clone().unwrap();
+        until_placed(|| light.holds(&new_tx)).await;
+        assert!(!session.compressed.as_ref().unwrap().holds(&new_tx), "a viewer whose link falls back to a relay leaves the full lane");
+        let moved = receive_for(&mut new_rx, 400).await;
+        let moved = Received { keyframes: moved.keyframes.into_iter().skip_while(|keyframe| !keyframe).collect(), ..moved };
+        assert_eq!(moved.jpeg, 0, "{moved:?}");
+        assert!(moved.keyframes.len() >= 3, "the light copy starts on a keyframe and keeps coming: {moved:?}");
         assert_eq!(session.viewer_count(), 2);
+
+        relayed.store(false, Ordering::Relaxed);
+        until_placed(|| session.compressed.as_ref().unwrap().holds(&new_tx)).await;
+        assert!(!light.holds(&new_tx), "a link that turns direct again goes back to the full lane");
         drop(session);
+    }
+
+    #[test]
+    fn the_light_copy_for_relayed_viewers_is_at_most_1080p30() {
+        let ultra = ShareShape::of(commy_media::screen::StreamQuality::Uhd60);
+        assert_eq!((ultra.light_fps(), ultra.light_width()), (30, 1920));
+        let sharp = ShareShape::jpeg_only(15, 1280);
+        assert_eq!((sharp.light_fps(), sharp.light_width()), (15, 1280));
     }
 
     #[test]
@@ -1621,11 +1673,11 @@ mod share_tests {
     fn the_jpeg_fallback_takes_every_other_frame_of_a_60_fps_share_capped_at_30() {
         let shape = ShareShape::of(commy_media::screen::StreamQuality::Uhd60);
         assert_eq!(shape, ShareShape { fps: 60, max_width: 3840, jpeg_fps: 30, jpeg_width: 1600 });
-        let mut gate = JpegGate::new(&shape);
+        let mut gate = FrameGate::new(shape.jpeg_fps, &shape);
         let start = std::time::Instant::now();
         let taken = (0..60u64).filter(|n| gate.due(start + shape.capture_interval() * *n as u32)).count();
         assert_eq!(taken, 30);
-        let mut every = JpegGate::new(&ShareShape::jpeg_only(30, 1600));
+        let mut every = FrameGate::new(30, &ShareShape::jpeg_only(30, 1600));
         let interval = ShareShape::jpeg_only(30, 1600).capture_interval();
         assert!((0..30u32).all(|n| every.due(start + interval * n)), "JPEG-only shares keep every frame");
     }
@@ -1633,7 +1685,7 @@ mod share_tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_compressed_preset_sends_full_rate_video_while_jpeg_viewers_get_half() {
         let shape = ShareShape { fps: 60, max_width: 64, jpeg_fps: 30, jpeg_width: 32 };
-        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), shape, synthetic(), None, Some(keyframe_on_ask()));
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), shape, synthetic(), None, Some(keyframe_on_ask));
         until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
         let (new_tx, mut new_rx) = mpsc::unbounded_channel();
         let (_new_req_tx, new_req_rx) = mpsc::unbounded_channel();

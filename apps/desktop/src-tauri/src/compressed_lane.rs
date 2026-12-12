@@ -130,8 +130,8 @@ fn encode_lane(state: &LaneState, incoming: Receiver<image::RgbaImage>, fps: u32
     }
 }
 
-pub fn wants_compressed(offered: &[VideoCodec], lane_ready: bool, relayed: bool) -> bool {
-    lane_ready && !relayed && offered.contains(&VideoCodec::H264)
+pub fn wants_compressed(offered: &[VideoCodec], lane_ready: bool) -> bool {
+    lane_ready && offered.contains(&VideoCodec::H264)
 }
 
 #[cfg(test)]
@@ -181,11 +181,10 @@ mod tests {
     }
 
     #[test]
-    fn only_direct_viewers_that_decode_h264_get_compressed_video() {
-        assert!(wants_compressed(&[VideoCodec::H264], true, false));
-        assert!(!wants_compressed(&[VideoCodec::H264], true, true), "relayed viewers stay on paced JPEG");
-        assert!(!wants_compressed(&[VideoCodec::H264], false, false), "no encoder on this machine");
-        assert!(!wants_compressed(&[], true, false), "older or WebCodecs-less viewers");
+    fn only_viewers_that_decode_h264_get_compressed_video() {
+        assert!(wants_compressed(&[VideoCodec::H264], true));
+        assert!(!wants_compressed(&[VideoCodec::H264], false), "no encoder on this machine");
+        assert!(!wants_compressed(&[], true), "older or WebCodecs-less viewers");
     }
 
     #[tokio::test]
