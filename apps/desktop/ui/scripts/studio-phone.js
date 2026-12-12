@@ -923,13 +923,16 @@ function decorateRail() {
     if (!button || item.querySelector(".pt-name")) continue;
     const wait = joinWaits[waiting.indexOf(button)];
     const name = el("span", "pt-name", wait ? wait.name : button.title);
+    name.onclick = () => button.click();
     if (button.classList.contains("active")) name.classList.add("on");
     item.appendChild(name);
     button.classList.toggle("pt-ink", serverTintIsLight(button.style.getPropertyValue("--server-tint")));
   }
   for (const head of document.querySelectorAll("#server-list .folder-head")) {
     if (head.parentNode.querySelector(":scope > .pt-name")) continue;
-    head.after(el("span", "pt-name", head.title));
+    const name = el("span", "pt-name", head.title);
+    name.onclick = () => head.click();
+    head.after(name);
   }
   placeTileName();
   paintRailFades();

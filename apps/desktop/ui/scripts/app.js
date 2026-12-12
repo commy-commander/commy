@@ -5142,6 +5142,13 @@ function textChannelRow(channel, canCreate, pinned = false) {
   return row;
 }
 
+function voiceRowHint(channel, full) {
+  if (channel.id === state.voiceChannelId) return studioDesk() ? t("ui.open-the-room") : t("ui.click-to-disconnect");
+  if (full) return t("ui.this-channel-is-full");
+  if (isStageChannel(channel)) return t("ui.click-to-join-the-audience");
+  return isAfkRoom(channel) ? t("ui.afk-room-mutes-and-deafens") : t("ui.click-to-join-voice");
+}
+
 function voiceChannelRow(channel, canCreate, pinned = false) {
   const row = el("div", "channel voice-channel");
   row.dataset.room = channel.id;
@@ -5156,12 +5163,8 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
   if (pinned) row.appendChild(pinMark("channel-pin"));
   paintChannelBand(row, channel);
   const full = voiceFull(channel);
-  if (channel.id === state.voiceChannelId) {
-    row.classList.add("active", "connected");
-    row.title = studioDesk() ? t("ui.open-the-room") : t("ui.click-to-disconnect");
-  } else {
-    row.title = full ? t("ui.this-channel-is-full") : isStageChannel(channel) ? t("ui.click-to-join-the-audience") : isAfkRoom(channel) ? t("ui.afk-room-mutes-and-deafens") : t("ui.click-to-join-voice");
-  }
+  if (channel.id === state.voiceChannelId) row.classList.add("active", "connected");
+  if (!touchOnly()) row.title = voiceRowHint(channel, full);
   const running = channel.activity || mediaActivity(channel.media_watch);
   if (running && activityPillLabel(running)) {
     const pill = el("span", "voice-activity-pill");
