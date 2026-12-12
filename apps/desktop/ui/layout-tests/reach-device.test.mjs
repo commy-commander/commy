@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLEANUP, adbText, deviceCannot, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
+import { CLEANUP, adbText, deviceCannot, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
 import { FEATURES, STARTS, fill, runsOn, uncovered } from "./ux-bench/features.mjs";
 import { LAYOUTS } from "./ux-bench/layouts.mjs";
 
@@ -424,4 +424,22 @@ test("a list still moving after a scroll is read again before a row is tapped", 
   assert.equal(sameSpot(row, { ...row }), true);
   assert.equal(sameSpot(row, { ...row, top: 380, bottom: 440 }), false);
   assert.equal(sameSpot(row, null), false);
+});
+
+test("a native select list on Android is picked by its row names, never by a name hidden in the page behind it", () => {
+  const label = "com.google.android.webview:id/dropdown_label";
+  const row = (name, top, id = label) => ({ names: [name], left: 27, right: 587, top, bottom: top + 64, enabled: true, clickable: false, id });
+  const rows = dropdownRows([row("Reach 1212 2", 300, "server-row"), row("Bench Official", 650), row("Reach 1212 (already added)", 714), row("Reach 1212 2", 778)]);
+  assert.equal(rows.length, 3);
+  assert.equal(dropdownChoice(rows, "Reach 1212 2").top, 778);
+  assert.equal(dropdownChoice(rows, "Reach 1212").top, 714);
+  assert.equal(dropdownChoice(rows, "Reach 1212 3"), null);
+  assert.deepEqual(dropdownBounds(rows), { left: 27, right: 587, top: 650, bottom: 842 });
+});
+
+test("the iPhone reads the open server's name from the page title the app sets", () => {
+  assert.equal(serverFromWindowTitle("Bench Official - Commy"), "Bench Official");
+  assert.equal(serverFromWindowTitle("Reach 1212 2 - Commy"), "Reach 1212 2");
+  assert.equal(serverFromWindowTitle("Commy"), null);
+  assert.equal(serverFromWindowTitle(""), null);
 });

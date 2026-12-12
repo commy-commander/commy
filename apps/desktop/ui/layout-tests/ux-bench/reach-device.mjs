@@ -107,6 +107,30 @@ export function titleOf(nodes, screen, pkg = "") {
   return tallest ? tallest.names[0] : null;
 }
 
+export function serverFromWindowTitle(title) {
+  const found = /^(.+) - Commy$/.exec(String(title || "").trim());
+  return found ? found[1] : null;
+}
+
+const DROPDOWN_LABEL = "com.google.android.webview:id/dropdown_label";
+
+export function dropdownRows(nodes) {
+  return nodes.filter(node => node.id === DROPDOWN_LABEL && node.names.length);
+}
+
+export function dropdownChoice(rows, name) {
+  return rows.find(row => row.names[0] === name) || rows.find(row => row.names[0].startsWith(`${name} (`)) || null;
+}
+
+export function dropdownBounds(rows) {
+  return {
+    left: Math.min(...rows.map(row => row.left)),
+    right: Math.max(...rows.map(row => row.right)),
+    top: Math.min(...rows.map(row => row.top)),
+    bottom: Math.max(...rows.map(row => row.bottom)),
+  };
+}
+
 export function adbText(text) {
   return text.replace(/[^A-Za-z0-9 ]/g, letter => `\\${letter}`).replace(/ /g, "%s");
 }
@@ -168,6 +192,13 @@ function androidDriver(serial, pkg) {
         if (tries >= 1 && tries <= scrolls) adb("shell", "input", "swipe", String(screen.width / 2), String(screen.height * 0.7), String(screen.width / 2), String(screen.height * 0.35), "300");
         await new Promise(done => setTimeout(done, tries >= 1 ? 1500 : 900));
       }
+      for (let tries = 0; tries < scrolls + 2; tries++) {
+        adb("shell", "input", "swipe", String(screen.width / 2), String(screen.height * 0.3), String(screen.width / 2), String(screen.height * 0.75), "300");
+        await new Promise(done => setTimeout(done, 1500));
+        const nodes = dump();
+        const node = keyFor(nodes, fieldFor(nodes, pickByName(nodes, name, screen)));
+        if (node) return node;
+      }
       return null;
     },
     async tap(node, hold) {
@@ -178,9 +209,31 @@ function androidDriver(serial, pkg) {
     },
     async shown(name) { return pickByName(dump(), name, screen, true); },
     async pick(name) {
-      const node = await this.find(name, PICK_SCROLLS);
-      if (node) await this.tap(node);
-      return Boolean(node);
+      const until = Date.now() + 4000;
+      let rows = dropdownRows(dump());
+      while (!rows.length && Date.now() < until) {
+        await new Promise(done => setTimeout(done, 500));
+        rows = dropdownRows(dump());
+      }
+      if (!rows.length) {
+        const node = await this.find(name, PICK_SCROLLS);
+        if (node) await this.tap(node);
+        return Boolean(node);
+      }
+      for (let tries = 0; tries <= PICK_SCROLLS; tries++) {
+        const row = dropdownChoice(rows, name);
+        if (row) {
+          await this.tap(row);
+          return true;
+        }
+        const list = dropdownBounds(rows);
+        const x = String(Math.round((list.left + list.right) / 2));
+        adb("shell", "input", "swipe", x, String(Math.round(list.bottom - (list.bottom - list.top) * 0.25)), x, String(Math.round(list.top + (list.bottom - list.top) * 0.25)), "1500");
+        await new Promise(done => setTimeout(done, 900));
+        rows = dropdownRows(dump());
+        if (!rows.length) return false;
+      }
+      return false;
     },
     async tapAt(x, y) { adb("shell", "input", "tap", String(Math.round(screen.width * x)), String(Math.round(screen.height * y))); },
     async back() {
@@ -240,6 +293,43 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
   const window = await call("GET", `/session/${id}/window/rect`);
   const screen = { width: window.width, height: window.height };
   let lastField = null;
+  let lastFieldName = null;
+  const fieldNamed = q => `visible == 1 AND type IN {"XCUIElementTypeTextField", "XCUIElementTypeTextView", "XCUIElementTypeSecureTextField"} AND (label ==[c] "${q}" OR name ==[c] "${q}" OR placeholderValue ==[c] "${q}")`;
+  const typingTarget = async () => {
+    const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
+    if (focused.length) return elementId(focused[0]);
+    if (lastField) return lastField;
+    if (lastFieldName) {
+      const named = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: fieldNamed(quote(lastFieldName)) });
+      if (named.length) {
+        lastField = elementId(named[0]);
+        return lastField;
+      }
+    }
+    const fields = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: 'visible == 1 AND type IN {"XCUIElementTypeTextField", "XCUIElementTypeTextView", "XCUIElementTypeSecureTextField"}' });
+    if (fields.length === 1) {
+      lastField = elementId(fields[0]);
+      await call("POST", `/session/${id}/element/${lastField}/click`, {});
+    }
+    return lastField;
+  };
+  const sendKeys = async text => {
+    for (let tries = 0; ; tries++) {
+      const target = await typingTarget();
+      if (!target) return false;
+      try {
+        await call("POST", `/session/${id}/element/${target}/value`, { text });
+        return true;
+      } catch (error) {
+        if (tries >= 2 || !/stale element/.test(String(error.message || error))) throw error;
+        lastField = null;
+        await new Promise(done => setTimeout(done, 1000));
+        const again = await typingTarget();
+        const value = again ? await call("GET", `/session/${id}/element/${again}/attribute/value`).catch(() => "") : "";
+        if (text !== "\n" && String(value || "").includes(text)) return true;
+      }
+    }
+  };
   const nodesFor = async predicate => {
     const found = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: predicate });
     const nodes = [];
@@ -258,12 +348,15 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
   return {
     name: "ios",
     async names() { return [...new Set((await nodesFor('visible == 1 AND label != ""')).flatMap(node => node.names))]; },
-    async title() { return titleOf(await nodesFor('visible == 1 AND type == "XCUIElementTypeStaticText" AND label != ""'), screen); },
+    async title() {
+      const windows = await nodesFor('label ENDSWITH " - Commy"');
+      return windows.map(node => serverFromWindowTitle(node.names[0])).find(Boolean) || titleOf(await nodesFor('visible == 1 AND type != "XCUIElementTypeOther" AND label != ""'), screen);
+    },
     async find(name, scrolls = 2) {
       const q = quote(name);
       for (let tries = 0; tries < scrolls + 2; tries++) {
-        const field = (await nodesFor(`visible == 1 AND type IN {"XCUIElementTypeTextField", "XCUIElementTypeTextView", "XCUIElementTypeSecureTextField"} AND (label ==[c] "${q}" OR name ==[c] "${q}")`))[0];
-        if (field) return field;
+        const field = (await nodesFor(fieldNamed(q)))[0];
+        if (field) return { ...field, fieldName: name };
         const node = pickByName(await nodesFor(`visible == 1 AND (label ==[c] "${q}" OR label BEGINSWITH[c] "${q} " OR label BEGINSWITH[c] "${q}," OR label BEGINSWITH[c] "${q}:" OR label BEGINSWITH[c] "${q}." OR name ==[c] "${q}")`), name, screen);
         if (node) return node;
         if (tries >= 1 && tries <= scrolls) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: swipe", args: [{ direction: "up" }] }).catch(() => {});
@@ -275,7 +368,11 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
       if (hold) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: touchAndHold", args: [{ elementId: node.eid, duration: 0.9 }] });
       else {
         const kind = await call("GET", `/session/${id}/element/${node.eid}/attribute/type`).catch(() => "");
-        if (/TextField|TextView/.test(kind)) { lastField = node.eid; await call("POST", `/session/${id}/element/${node.eid}/click`, {}); }
+        if (/TextField|TextView/.test(kind)) {
+          lastField = node.eid;
+          lastFieldName = node.fieldName || null;
+          await call("POST", `/session/${id}/element/${node.eid}/click`, {});
+        }
         else {
           const rect = await call("GET", `/session/${id}/element/${node.eid}/rect`);
           await call("POST", `/session/${id}/execute/sync`, { script: "mobile: tap", args: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
@@ -285,6 +382,10 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
     async shown(name) {
       const q = quote(name);
       return pickByName(await nodesFor(`visible == 1 AND (label ==[c] "${q}" OR label BEGINSWITH[c] "${q} " OR label BEGINSWITH[c] "${q}," OR label BEGINSWITH[c] "${q}:" OR label BEGINSWITH[c] "${q}." OR label CONTAINS[c] "${q}" OR name ==[c] "${q}")`), name, screen, true);
+    },
+    async present(name) {
+      const q = quote(name);
+      return (await nodesFor(`label ==[c] "${q}" OR label BEGINSWITH[c] "${q} " OR label BEGINSWITH[c] "${q}," OR label CONTAINS[c] "${q}"`))[0] || null;
     },
     async pick(name) {
       const wheel = (await nodesFor('visible == 1 AND type == "XCUIElementTypePickerWheel"'))[0];
@@ -306,10 +407,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
       await call("POST", `/session/${id}/execute/sync`, { script: "mobile: dragFromToForDuration", args: [{ fromX: screen.width / 2, fromY: screen.height * 0.3, toX: screen.width / 2, toY: screen.height * 0.92, duration: 0.3 }] });
     },
     async type(text) {
-      const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
-      const target = focused.length ? elementId(focused[0]) : lastField;
-      if (!target) throw new Error("no field has the keyboard");
-      await call("POST", `/session/${id}/element/${target}/value`, { text });
+      if (!(await sendKeys(text))) throw new Error("no field has the keyboard");
     },
     async press(key) {
       if (key === "Escape") {
@@ -317,9 +415,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
         if (shut) await this.tap(shut);
         return;
       }
-      const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
-      const target = focused.length ? elementId(focused[0]) : lastField;
-      if (target) await call("POST", `/session/${id}/element/${target}/value`, { text: key === "Enter" ? "\n" : key });
+      await sendKeys(key === "Enter" ? "\n" : key);
     },
     async shot() { return Buffer.from(await call("GET", `/session/${id}/screenshot`), "base64"); },
     async back() {
@@ -389,6 +485,10 @@ const CONFIRM_KEYS = ["OK", "Confirm", "Yes"];
 
 async function shownNow(driver, label) {
   return driver.shown ? driver.shown(label) : driver.find(label);
+}
+
+async function offScreen(driver, label) {
+  return driver.present ? driver.present(label) : null;
 }
 
 async function seenWithin(driver, label, within) {
@@ -472,12 +572,12 @@ async function stepOnDevice(driver, step, what, index, names, answerCommand, typ
   if (Array.isArray(step.see)) {
     for (const [n, text] of step.see.entries()) {
       const shown = n === step.see.length - 1 && step.within ? await seenWithin(driver, fill(text, names), step.within) : await shownNow(driver, fill(text, names));
-      if (shown) return null;
+      if (shown || (await offScreen(driver, fill(text, names)))) return null;
     }
     return stop("not-shown");
   }
   const label = fill(step.tap || step.hold || step.see, names);
-  const node = (step.within ? await seenWithin(driver, label, step.within) : await driver.find(label, step.scrolls)) || (step.or ? await driver.find(fill(step.or, names), step.scrolls) : null);
+  const node = (step.within ? await seenWithin(driver, label, step.within) : await driver.find(label, step.scrolls)) || (step.or ? await driver.find(fill(step.or, names), step.scrolls) : null) || (step.see ? await offScreen(driver, label) : null);
   if (!node) return stop(step.see ? "not-shown" : "nothing-to-tap");
   if (step.see) return null;
   await driver.tap(node, Boolean(step.hold));
@@ -723,7 +823,7 @@ async function run() {
         await driver.relaunch();
         const opened = await openServer(driver, names);
         const removed = opened.ok ? await walkDevice(driver, CLEANUP[form], names, null) : opened;
-        const said = removed.ok ? "deleted" : `left behind: stopped at ${removed.step} (${removed.kind})`;
+        const said = removed.ok ? "deleted" : `left behind: stopped at ${removed.step} (${removed.kind}${removed.kind === "device-error" && removed.onScreen ? `: ${removed.onScreen[0]}` : ""})`;
         if (!removed.ok) left.push(`${server} ${said}`);
         console.log(`cleanup: ${server} ${said}`);
       }
