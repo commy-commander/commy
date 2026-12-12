@@ -41,6 +41,7 @@ final class Theater: ObservableObject {
     static let betweenVideos = 4.0
     static let syncWaits = 6.0
     static let syncAsks = 3
+    static let seatGap = 10.0
     static let cantPlay = "Apple TV can't play this kind of file."
 
     static func explain(_ url: URL, error: Error?) async -> String {
@@ -120,6 +121,9 @@ final class Theater: ObservableObject {
     private var plex: PlexPlay?
     private var plexReportedAt = Date.distantPast
     private var picks: [String: UInt64] = [:]
+    private var ownRun: OwnRun?
+    private var seatHold: Task<Void, Never>?
+    private var heldRun: String?
     static let qualityKey = "watch.quality"
     static let qualities: [(name: String, kbps: UInt32?, height: UInt32?)] = [("Original", nil, nil), ("1080p", 20_000, 1080), ("720p", 4_000, 720), ("480p", 1_500, 480)]
     @Published private(set) var quality = UserDefaults.standard.string(forKey: Theater.qualityKey) ?? "Original"
@@ -191,13 +195,55 @@ final class Theater: ObservableObject {
         guard let here, let next = WatchRun(activity: here.activity, media: here.media_watch) else {
             channel = here?.id
             if here == nil { talking = [] }
-            if room != nil { endRun() }
+            if room != nil, !holdsForSeat(in: here) { endRun() }
             return
         }
         let arriving = channel != here.id
         channel = here.id
+        if next.starter == model?.me { ownRun = OwnRun(run: next.id, here: here) }
         if room?.run.id == next.id { return }
         adopt(next, arriving: arriving)
+    }
+
+    private func holdsForSeat(in here: ChannelInfo?) -> Bool {
+        if seatHold != nil { return true }
+        guard let model, model.screenOnly, model.myVoiceRoom == nil, here?.id == channel else { return false }
+        return holdForSeat()
+    }
+
+    @discardableResult
+    func holdForSeat() -> Bool {
+        if seatHold != nil { return true }
+        guard let room, room.run.starter == model?.me, ownRun?.run == room.run.id, heldRun != room.run.id else { return false }
+        heldRun = room.run.id
+        log.info("holding run \(room.run.id, privacy: .public) while this TV takes the seat")
+        seatHold = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Theater.seatGap))
+            guard !Task.isCancelled, let self else { return }
+            self.seatHold = nil
+            self.reconcile(self.model?.listeningNow)
+        }
+        return true
+    }
+
+    func releaseSeatHold() {
+        seatHold?.cancel()
+        seatHold = nil
+    }
+
+    func startAgainAfterSeat() async {
+        guard seatHold != nil, let own = ownRun, room?.run.id == own.run, let server = model?.openServer?.id, let model else { return }
+        do {
+            _ = try await model.send(own.command, ["serverId": server, own.key: own.value])
+            log.info("set run \(own.run, privacy: .public) again from this TV's seat")
+        } catch {
+            log.error("could not set run \(own.run, privacy: .public) again: \(String(describing: error), privacy: .public)")
+        }
+        releaseSeatHold()
+        await model.refreshServer()
+        guard let room, room.run.id == own.run else { return }
+        send(input: room.syncWire(now: nowMs))
+        if !room.queue.isEmpty { sendLineup() }
     }
 
     private func adopt(_ next: WatchRun, arriving: Bool) {

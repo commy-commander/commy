@@ -72,6 +72,28 @@ struct WatchRun: Equatable, Identifiable {
     }
 }
 
+struct OwnRun {
+    let run: String
+    let command: String
+    let key: String
+    let value: Any
+
+    init?(run: String, here: ChannelInfo) {
+        if let media = here.media_watch, media["id"]?.text == run {
+            command = "set_media_watch"
+            key = "watch"
+            value = media.plain
+        } else if let activity = here.activity, activity["id"]?.text == run {
+            command = "set_activity"
+            key = "activity"
+            value = activity.plain
+        } else {
+            return nil
+        }
+        self.run = run
+    }
+}
+
 struct Playback: Equatable {
     static let tolerance = 1.0
 

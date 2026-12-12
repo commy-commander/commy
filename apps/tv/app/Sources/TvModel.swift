@@ -264,6 +264,13 @@ final class TvModel: ObservableObject {
                 theater.reconcile(listeningNow)
                 return
             }
+        case "left":
+            theater.holdForSeat()
+            if let channel = listeningNow, await takeVoice(in: channel) {
+                await theater.startAgainAfterSeat()
+                return
+            }
+            theater.releaseSeatHold()
         default:
             break
         }
