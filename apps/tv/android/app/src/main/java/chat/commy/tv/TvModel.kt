@@ -1,6 +1,7 @@
 package chat.commy.tv
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -235,12 +236,14 @@ class TvModel(
         try {
             send("set_muted", mapOf("muted" to (mic == null || muted)))
             send("set_voice_channel", mapOf("serverId" to current.id, "channelId" to channel.id))
+            Log.i(SEAT_LOG, "took the voice seat in ${channel.id}")
             screenOnly = false
             listening = channel
             noteActivity()
             refreshServer()
             return true
         } catch (problem: Exception) {
+            Log.w(SEAT_LOG, "could not take the voice seat in ${channel.id}: $problem")
             voiceProblem = refusal(problem) ?: "Could not join ${channel.name}."
         }
         return false
@@ -250,7 +253,9 @@ class TvModel(
         val current = openServer ?: return false
         try {
             send("set_screen_room", mapOf("serverId" to current.id, "channelId" to channel.id))
+            Log.i(SEAT_LOG, "became the screen in ${channel.id}")
         } catch (problem: Exception) {
+            Log.w(SEAT_LOG, "could not become the screen in ${channel.id}: $problem")
             voiceProblem = refusal(problem) ?: "Could not use this TV as the screen."
             return false
         }
@@ -263,6 +268,7 @@ class TvModel(
     }
 
     private suspend fun handedOver() {
+        Log.i(SEAT_LOG, "another device of this account took the voice seat")
         dropMic()
         refreshServer()
         val roomId = myVoiceRoom
@@ -282,6 +288,7 @@ class TvModel(
         val current = openServer ?: return
         if (!screenOnly || ended?.get("server")?.text != current.id || ended["channel"]?.text != listening?.id) return
         val why = ended["why"]?.text ?: ""
+        Log.i(SEAT_LOG, "screen ended: $why")
         if (why == "left" && stayAfterPhoneLeft()) return
         screenOnly = false
         if (why == "moved") {
@@ -630,10 +637,18 @@ class TvModel(
         val id = openServer?.id ?: return
         val fresh = runCatching { ServerInfo.parse(send("get_server", mapOf("serverId" to id))) }.getOrNull() ?: return
         if (openServer?.id != id) return
+        noteRoomPeople(openServer, fresh)
         openServer = fresh
         faces.learn(fresh.members)
         openChannel?.let { channel -> fresh.channels.firstOrNull { it.id == channel.id }?.let { openChannel = it } }
         theater.reconcile(listeningNow)
+    }
+
+    private fun noteRoomPeople(before: ServerInfo?, after: ServerInfo) {
+        val room = listening?.id ?: return
+        val was = before?.channels?.firstOrNull { it.id == room }?.voiceUserIds
+        val now = after.channels.firstOrNull { it.id == room }?.voiceUserIds
+        if (was != now) Log.i(SEAT_LOG, "in $room now: ${now?.joinToString() ?: "nobody"}")
     }
 
     private suspend fun refreshMessages() {
@@ -716,6 +731,7 @@ class TvModel(
 
     companion object {
         const val DEVICE = "Google TV"
+        private const val SEAT_LOG = "commy.seat"
 
         fun refusal(problem: Throwable): String? = (problem as? TvException.Refused)?.reason
     }
