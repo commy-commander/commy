@@ -71,6 +71,21 @@ test("the gate's own earlier verdict never counts as a check", () => {
   assert.equal(withoutGate(statuses).length, 2);
 });
 
+test("the retired Ready to merge job and its shadow never count as checks", () => {
+  const statuses = [
+    passing(1, "Rust checks / Linux tests"),
+    passing(2, "Secret scan / gitleaks"),
+    status(3, "PR gate / Ready to merge (shadow)", "failure"),
+    status(4, "PR gate / Ready to merge", "failure"),
+  ];
+  assert.equal(gateState(rustPlan, statuses, true, map).state, "success");
+});
+
+test("a failed Plan checks job still blocks the merge", () => {
+  const statuses = [passing(1, "Rust checks / Linux tests"), passing(2, "Secret scan / gitleaks"), status(3, "PR gate / Plan checks", "failure")];
+  assert.deepEqual(gateState(rustPlan, statuses, true, map), { state: "failure", description: "failed: PR gate / Plan checks" });
+});
+
 test("runs count as finished only when the head has runs and all of them ended", () => {
   assert.equal(runsFinished([], "abc"), false);
   assert.equal(runsFinished([{ commit_sha: "abc", status: "success" }, { commit_sha: "abc", status: "running" }], "abc"), false);
