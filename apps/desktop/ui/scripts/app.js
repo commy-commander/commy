@@ -5142,6 +5142,10 @@ function textChannelRow(channel, canCreate, pinned = false) {
   return row;
 }
 
+function showsHoverHints() {
+  return !touchOnly() && !document.body.classList.contains("mobile-app");
+}
+
 function voiceRowHint(channel, full) {
   if (channel.id === state.voiceChannelId) return studioDesk() ? t("ui.open-the-room") : t("ui.click-to-disconnect");
   if (full) return t("ui.this-channel-is-full");
@@ -5164,7 +5168,7 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
   paintChannelBand(row, channel);
   const full = voiceFull(channel);
   if (channel.id === state.voiceChannelId) row.classList.add("active", "connected");
-  if (!touchOnly()) row.title = voiceRowHint(channel, full);
+  if (showsHoverHints()) row.title = voiceRowHint(channel, full);
   const running = channel.activity || mediaActivity(channel.media_watch);
   if (running && activityPillLabel(running)) {
     const pill = el("span", "voice-activity-pill");
