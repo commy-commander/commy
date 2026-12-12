@@ -7969,6 +7969,17 @@ fn set_noise_cancellation(app: tauri::State<App>, enabled: bool) -> VoiceSetting
 }
 
 #[tauri::command]
+fn set_noise_engine(app: tauri::State<App>, engine: String) -> CmdResult<VoiceSettings> {
+    let chosen = commy_audio::NoiseEngine::from_label(&engine).ok_or("unknown noise engine")?;
+    Ok(app.update_voice(|voice| {
+        voice.noise_engine = chosen.label().to_string();
+        let mut processor = app.processor.lock_or_recover();
+        processor.set_noise_engine(chosen);
+        tracing::info!("microphone noise engine {} chosen, {} running", chosen.label(), processor.noise_engine().label());
+    }))
+}
+
+#[tauri::command]
 fn set_echo_cancellation(app: tauri::State<App>, enabled: bool) -> VoiceSettings {
     app.update_voice(|voice| {
         voice.echo_cancellation = enabled;
@@ -9823,6 +9834,7 @@ pub fn run() {
             stop_watching,
             get_voice_settings,
             set_noise_cancellation,
+            set_noise_engine,
             set_echo_cancellation,
             set_auto_level,
             set_voice_filter,

@@ -26,6 +26,10 @@ fn default_voice_filter() -> String {
     commy_audio::filters::VoiceFilter::Off.name().to_string()
 }
 
+fn default_noise_engine() -> String {
+    commy_audio::NoiseEngine::Classic.label().to_string()
+}
+
 fn default_afk_minutes() -> u32 {
     crate::afk::DEFAULT_TIMEOUT_MINUTES
 }
@@ -33,6 +37,8 @@ fn default_afk_minutes() -> u32 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceSettings {
     pub noise_cancellation: bool,
+    #[serde(default = "default_noise_engine")]
+    pub noise_engine: String,
     #[serde(default = "default_true")]
     pub echo_cancellation: bool,
     #[serde(default = "default_true")]
@@ -110,6 +116,10 @@ impl VoiceSettings {
         crate::voice_keys::VoiceKeys::from_settings(self.input_mode, &self.talk_key, &self.mute_hotkey, &self.deafen_hotkey)
     }
 
+    pub fn noise_engine(&self) -> commy_audio::NoiseEngine {
+        commy_audio::NoiseEngine::from_label(&self.noise_engine).unwrap_or(commy_audio::NoiseEngine::Classic)
+    }
+
     pub fn voice_filter(&self) -> commy_audio::filters::VoiceFilter {
         commy_audio::filters::VoiceFilter::from_name(&self.voice_filter).unwrap_or_default()
     }
@@ -128,6 +138,7 @@ impl VoiceSettings {
 
     pub fn apply_to(&self, processor: &mut VoiceProcessor) {
         processor.set_noise_cancellation(self.noise_cancellation);
+        processor.set_noise_engine(self.noise_engine());
         processor.set_echo_cancellation(self.echo_cancellation);
         processor.set_auto_level(self.auto_level);
         processor.set_muted(self.muted);
@@ -159,6 +170,7 @@ impl Default for VoiceSettings {
     fn default() -> Self {
         Self {
             noise_cancellation: true,
+            noise_engine: default_noise_engine(),
             echo_cancellation: true,
             auto_level: true,
             muted: false,

@@ -113,6 +113,14 @@ impl VoiceProcessor {
         self.denoiser.engine()
     }
 
+    pub fn set_noise_engine(&mut self, engine: NoiseEngine) {
+        let before = self.denoiser.engine();
+        self.denoiser.use_engine(engine);
+        if self.denoiser.engine() != before {
+            self.gate = VoiceGate::default();
+        }
+    }
+
     pub fn noise_engine_fell_back(&self) -> bool {
         self.denoiser.gave_up_on_neural()
     }

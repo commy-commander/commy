@@ -199,6 +199,8 @@ struct Heard {
 
 fn sit_by_the_tv(tv: Option<&TvRoom>, voice: &[f32], echo_cancel: bool) -> Heard {
     let mut phone = VoiceProcessor::new();
+    phone.set_noise_engine(engine_under_test());
+    assert_eq!(phone.noise_engine(), engine_under_test());
     phone.set_echo_cancellation(echo_cancel);
     let sink: FarEndSink = phone.far_end_sink();
     let feed = phone.program_feed();
@@ -273,7 +275,6 @@ fn engine_under_test() -> NoiseEngine {
 #[test]
 fn the_phone_takes_the_movie_from_a_tv_across_the_room_out_of_its_mic() {
     let movie = movie();
-    assert_eq!(VoiceProcessor::new().noise_engine(), engine_under_test());
     for tv_ms in [120, 500, 1300] {
         let tv = TvRoom::new(&movie, tv_ms, -30.0);
         let removed = movie_removed_db(&sit_by_the_tv(Some(&tv), &[], true));

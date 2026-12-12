@@ -51,6 +51,14 @@ function voiceInputState(voice) {
   };
 }
 
+function noiseEngineOf(voice) {
+  return voice && voice.noise_engine === "neural" ? "neural" : "classic";
+}
+
+function offersNoiseEngines(voice) {
+  return Boolean(voice) && typeof voice.noise_engine === "string";
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { SILENCE_DB, TALK_RELEASE_OPTIONS, DEFAULT_TALK_RELEASE_MS, DEFAULT_SENSITIVITY_DB, meterPercent, sensitivityLabel, meterState, inputModeCopy, talkKeyTitle, voiceInputState };
+  module.exports = { SILENCE_DB, TALK_RELEASE_OPTIONS, DEFAULT_TALK_RELEASE_MS, DEFAULT_SENSITIVITY_DB, meterPercent, sensitivityLabel, meterState, inputModeCopy, talkKeyTitle, voiceInputState, noiseEngineOf, offersNoiseEngines };
 }

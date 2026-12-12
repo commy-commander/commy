@@ -2675,10 +2675,18 @@
           <label class="settings-card setting-row" data-search="background noise suppression rnnoise">
             <div>
               <div class="setting-title" data-i18n="ui.noise-cancellation">Noise Cancellation</div>
-              <div class="setting-sub" data-i18n="ui.removes-keyboards-fans-and-other">Removes keyboards, fans and other background noise using RNNoise. If your headset or mic software also removes noise, turn one of them off; stacking two can cause hiss.</div>
+              <div class="setting-sub" data-i18n="ui.removes-keyboards-fans-and-other">Removes keyboards, fans and other background noise. If your headset or mic software also removes noise, turn one of them off; stacking two can cause hiss.</div>
             </div>
             <input type="checkbox" id="nc-toggle" class="switch" />
           </label>
+          <div class="settings-card native-only hidden" id="noise-engine-card" data-search="noise filter rnnoise neural classic new model">
+            <div class="setting-title" data-i18n="ui.noise-filter">Noise Filter</div>
+            <div class="setting-sub" data-i18n="ui.pick-which-filter-noise-cancellation-uses">Pick which filter Noise Cancellation uses. New is still being tested; switch back to Classic if your voice sounds cut off.</div>
+            <div class="segmented noise-engine" id="noise-engine" role="radiogroup" aria-label="Noise Filter" data-i18n-aria-label="ui.noise-filter">
+              <button data-engine="classic" role="radio"><strong data-i18n="ui.classic">Classic</strong><span data-i18n="ui.rnnoise-light-on-battery">RNNoise, light on battery</span></button>
+              <button data-engine="neural" role="radio"><strong data-i18n="ui.new-beta">New (beta)</strong><span data-i18n="ui.neural-model-clearer-voice">Neural model, clearer voice</span></button>
+            </div>
+          </div>
           <label class="settings-card setting-row" data-search="feedback speakers">
             <div>
               <div class="setting-title" data-i18n="ui.echo-cancellation">Echo Cancellation</div>

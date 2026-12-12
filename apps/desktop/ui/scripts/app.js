@@ -49,7 +49,7 @@ const mock = {
   servers: {},
   messages: {},
   dms: {},
-  voice: { noise_cancellation: true, echo_cancellation: true, auto_level: true, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
+  voice: { noise_cancellation: true, noise_engine: "classic", echo_cancellation: true, auto_level: true, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
 };
 
 function mockVoiceGateWaits() {
@@ -1337,6 +1337,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "check_for_updates": mock.update = { ...mock.update, phase: "up_to_date", checked_at: Math.floor(Date.now() / 1000) }; return mock.update;
     case "restart_to_update": return null;
     case "set_noise_cancellation": mock.voice.noise_cancellation = args.enabled; return mock.voice;
+    case "set_noise_engine": mock.voice.noise_engine = args.engine; return mock.voice;
     case "set_echo_cancellation": mock.voice.echo_cancellation = args.enabled; return mock.voice;
     case "set_auto_level": mock.voice.auto_level = args.enabled; return mock.voice;
     case "press_talk": setTimeout(() => setTalking(args.pressed), 0); return null;
@@ -13660,6 +13661,30 @@ function renderVoiceFilter() {
   }
   const server = state.voiceServer;
   $("voice-filter-note").textContent = voiceFilterNote(key, voiceFilterHeldHere(state.voiceFilterHeld, server), shownServerName(server));
+}
+
+function renderNoiseEngine() {
+  $("noise-engine-card").classList.toggle("hidden", !offersNoiseEngines(state.voice));
+  const engine = noiseEngineOf(state.voice);
+  for (const button of $("noise-engine").querySelectorAll("button")) {
+    const on = button.dataset.engine === engine;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-checked", String(on));
+  }
+}
+
+function wireNoiseEngine() {
+  for (const button of $("noise-engine").querySelectorAll("button")) {
+    button.type = "button";
+    button.onclick = async () => {
+      try {
+        state.voice = await invoke("set_noise_engine", { engine: button.dataset.engine });
+      } catch (e) {
+        toast(String(e));
+      }
+      renderNoiseEngine();
+    };
+  }
 }
 
 function wireVoiceFilter() {
@@ -29855,6 +29880,7 @@ function wireEvents() {
   wireHotkeyInput($("overlay-chat-key"), combo => saveOverlaySettings({ chat_hotkey: combo }));
   wireVoiceInputSettings();
   wireVoiceFilter();
+  wireNoiseEngine();
   $("dm-policy").addEventListener("change", saveDmSettings);
   wireProfilePrivacy();
   $("keep-default").addEventListener("change", e => setHistoryWindow(null, e.target.value));
@@ -31620,6 +31646,7 @@ function openUserSettings(tab) {
   clearSettingsSearch();
   renderIconPickers();
   $("nc-toggle").checked = state.voice.noise_cancellation;
+  renderNoiseEngine();
   $("ec-toggle").checked = state.voice.echo_cancellation !== false;
   $("agc-toggle").checked = state.voice.auto_level !== false;
   $("stream-ink-toggle").checked = streamInkSetting();
