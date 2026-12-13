@@ -43,6 +43,16 @@ class MainActivity : ComponentActivity() {
         return answer.await()
     }
 
+    override fun onStart() {
+        super.onStart()
+        model.sounds.shown(true)
+    }
+
+    override fun onStop() {
+        model.sounds.shown(false)
+        super.onStop()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         model.sounds.key(event)
         if (event.action == KeyEvent.ACTION_DOWN) model.noteActivity()
