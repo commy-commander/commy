@@ -14,8 +14,11 @@ function updateStatusText(status, nowMs = Date.now()) {
   switch (s.phase) {
     case "checking": return t("ui.looking-for-a-new-version");
     case "downloading": return t("ui.downloading-commy", { version: s.version, value: s.progress != null ? `, ${s.progress}%` : "" });
-    case "ready": return t("ui.commy-is-ready-restart-to-finish", { version: s.version });
+    case "ready":
+      if (s.rollback) return t("ui.commy-is-ready-restart-to-go-back", { version: s.version });
+      return t("ui.commy-is-ready-restart-to-finish", { version: s.version });
     case "available":
+      if (s.rollback && s.can_install) return t("ui.commy-is-picked-switch-now", { version: s.version });
       if (s.reason === "portable") return t("ui.commy-is-out-this-copy-runs-without-the", { version: s.version });
       if (s.can_install) return t("ui.commy-is-out-automatic-updates-are-off", { version: s.version });
       return t("ui.commy-is-out-update-it-the-way-you", { version: s.version });
@@ -47,23 +50,49 @@ const OUTDATED_SKIPS = new Set(["dev", "store"]);
 
 function outdatedNotice(status) {
   const s = status || {};
-  if (s.phase !== "available" || !s.version || OUTDATED_SKIPS.has(s.reason)) return null;
+  if (s.phase !== "available" || !s.version || s.rollback || OUTDATED_SKIPS.has(s.reason)) return null;
   return t("ui.commy-is-out-until-you-update-you-may", { version: s.version });
 }
 
 function readyNotice(status) {
   const s = status || {};
   if (s.phase !== "ready" || !s.version) return null;
+  if (s.rollback) return t("ui.commy-is-ready-restart-to-go-back", { version: s.version });
   return t("ui.commy-is-ready-restart-to-update", { version: s.version });
 }
 
-const PREVIEW_BUILD = /-nightly\./;
+const NIGHTLY_BUILD = /-nightly\./;
+const PIN = "pin:";
+const PIN_CHOICES = 3;
 
-function channelNote(status, channel) {
-  const s = status || {};
-  if (channel === "preview") return t("ui.update-channel-preview-note");
-  if (PREVIEW_BUILD.test(s.current || "")) return t("ui.update-channel-on-preview-build");
-  return t("ui.update-channel-stable-note");
+function updatePolicyValue(voice) {
+  const v = voice || {};
+  const hold = v.update_hold;
+  if (hold && typeof hold === "object" && hold.pin) return PIN + hold.pin;
+  if (hold === "lts") return "lts";
+  return v.update_channel === "preview" ? "nightly" : "latest";
 }
 
-if (typeof module !== "undefined") module.exports = { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, channelNote };
+function updatePolicyFromValue(value) {
+  return String(value).startsWith(PIN) ? { pin: String(value).slice(PIN.length) } : value;
+}
+
+function pinChoices(status, voice) {
+  const versions = ((status && status.versions) || []).slice(0, PIN_CHOICES);
+  const picked = updatePolicyValue(voice);
+  const pinned = picked.startsWith(PIN) ? picked.slice(PIN.length) : null;
+  const all = pinned && !versions.includes(pinned) ? [...versions, pinned] : versions;
+  return all.map(version => ({ value: PIN + version, label: t("ui.update-channel-pin-option", { version }) }));
+}
+
+function channelNote(status, value) {
+  const s = status || {};
+  const pauses = s.pauses_auto_update && s.version && s.phase !== "up_to_date" ? ` ${t("ui.update-channel-pauses-auto-update", { version: s.version })}` : "";
+  if (value === "nightly") return t("ui.update-channel-nightly-note");
+  if (value === "lts") return t("ui.update-channel-lts-note") + pauses;
+  if (String(value).startsWith(PIN)) return t("ui.update-channel-pin-note", { version: String(value).slice(PIN.length) }) + pauses;
+  if (NIGHTLY_BUILD.test(s.current || "")) return t("ui.update-channel-on-nightly-build");
+  return t("ui.update-channel-latest-note");
+}
+
+if (typeof module !== "undefined") module.exports = { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, channelNote, updatePolicyValue, updatePolicyFromValue, pinChoices };

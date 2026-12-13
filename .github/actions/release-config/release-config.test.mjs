@@ -83,3 +83,9 @@ test("the command writes the config and the step outputs", () => {
   execFileSync(process.execPath, [script, "--version", "1.2.0", "--os", "Linux", "--out-dir", out]);
   assert.equal(JSON.parse(readFileSync(join(out, "tauri.release.conf.json"), "utf8")).identifier, STABLE.appId);
 });
+
+test("the Windows installer lets the updater roll back to an older version", () => {
+  for (const variant of [variantFor(false), variantFor("1")]) {
+    assert.equal(releaseConfig({ version: "1.2.0", variant, os: "Windows" }).bundle.windows.allowDowngrades, true);
+  }
+});

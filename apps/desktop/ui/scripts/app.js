@@ -1328,12 +1328,17 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "get_voice_settings": return mock.voice;
     case "set_auto_update": mock.voice.auto_update = args.enabled; return mock.voice;
-    case "set_update_channel": mock.voice.update_channel = args.channel; return mock.voice;
+    case "set_update_policy": {
+      const policy = args.policy;
+      mock.voice.update_channel = policy === "nightly" ? "preview" : "stable";
+      mock.voice.update_hold = policy === "lts" || (policy && policy.pin) ? policy : null;
+      return mock.voice;
+    }
     case "startup_status":
     case "startup_first_load":
     case "startup_continue":
       return startupPreview(new URLSearchParams(location.search).get("startup"), Date.now() - (mock.startupAt || (mock.startupAt = Date.now())));
-    case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null });
+    case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null, rollback: false, pauses_auto_update: false, versions: [] });
     case "check_for_updates": mock.update = { ...mock.update, phase: "up_to_date", checked_at: Math.floor(Date.now() / 1000) }; return mock.update;
     case "restart_to_update": return null;
     case "set_noise_cancellation": mock.voice.noise_cancellation = args.enabled; return mock.voice;
@@ -13313,15 +13318,19 @@ function renderUpdateStatus() {
 }
 
 function renderUpdateChannel(s) {
-  const channel = (state.voice && state.voice.update_channel) || "stable";
+  const value = updatePolicyValue(state.voice);
   $("update-channel-card").classList.toggle("hidden", !s.can_choose_channel);
-  $("update-channel-select").value = channel;
-  $("update-channel-note").textContent = channelNote(s, channel);
+  const group = $("update-pin-group");
+  group.label = t("ui.update-channel-pin-group");
+  group.replaceChildren(...pinChoices(s, state.voice).map(choice => new Option(choice.label, choice.value)));
+  group.hidden = !group.children.length;
+  $("update-channel-select").value = value;
+  $("update-channel-note").textContent = channelNote(s, value);
 }
 
-async function chooseUpdateChannel(channel) {
+async function chooseUpdateChannel(value) {
   try {
-    state.voice = await invoke("set_update_channel", { channel });
+    state.voice = await invoke("set_update_policy", { policy: updatePolicyFromValue(value) });
   } catch (err) {
     toast(String(err));
   }

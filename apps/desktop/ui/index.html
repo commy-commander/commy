@@ -3269,14 +3269,16 @@
             </div>
             <input type="checkbox" id="auto-update-toggle" class="switch" />
           </label>
-          <div class="settings-card setting-row hidden" id="update-channel-card" data-search="preview nightly channel stable">
+          <div class="settings-card setting-row hidden" id="update-channel-card" data-search="nightly beta channel latest release lts rollback roll back older version">
             <div>
               <div class="setting-title" id="update-channel-label" data-i18n="ui.update-channel">Update channel</div>
               <div class="setting-sub" id="update-channel-note"></div>
             </div>
             <select id="update-channel-select" class="compact-select" aria-labelledby="update-channel-label">
-              <option value="stable" data-i18n="ui.update-channel-stable">Stable</option>
-              <option value="preview" data-i18n="ui.update-channel-preview">Preview</option>
+              <option value="nightly" data-i18n="ui.update-channel-nightly">Nightly (Beta)</option>
+              <option value="latest" data-i18n="ui.update-channel-latest">Latest release</option>
+              <option value="lts" data-i18n="ui.update-channel-lts">LTS (one release back)</option>
+              <optgroup id="update-pin-group" label="Stay on one version"></optgroup>
             </select>
           </div>
           <h2 class="settings-subhead desktop-only" data-i18n="settings.tab.startup">Startup</h2>

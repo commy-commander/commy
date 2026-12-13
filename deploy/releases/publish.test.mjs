@@ -18,6 +18,8 @@ import {
   publish,
   publishFiles,
   publishNightly,
+  finalFoldersIn,
+  versionsIndex,
   releaseIndex,
   signRequest,
   uploadPlan,
@@ -228,4 +230,24 @@ test("the bucket listing yields only nightly folders", () => {
     <CommonPrefixes><Prefix>nightly/1.0.1-nightly.20261118.42/</Prefix></CommonPrefixes>
     <CommonPrefixes><Prefix>nightly/notes/</Prefix></CommonPrefixes></ListBucketResult>`;
   assert.deepEqual(nightlyVersionsIn(listing), ["1.0.1-nightly.20261117.41", "1.0.1-nightly.20261118.42"]);
+});
+
+test("the versions list names the newest final release folders first and skips candidates", () => {
+  const listing = ["v1.2.0/", "v1.2.5/", "v1.10.0/", "v1.3.0-rc.1/", "nightly/", "stable/", "v1.1.9/"].map((prefix) => `<CommonPrefixes><Prefix>${prefix}</Prefix></CommonPrefixes>`).join("");
+  assert.deepEqual(finalFoldersIn(listing), ["v1.10.0", "v1.2.5", "v1.2.0", "v1.1.9"]);
+});
+
+test("the versions list keeps the newest three releases that carry a signed manifest", async () => {
+  const manifests = {
+    "v1.3.0": { version: "1.3.0", pub_date: "2026-12-17T00:00:00Z", platforms: { "windows-x86_64": {} } },
+    "v1.2.5": null,
+    "v1.2.0": { version: "1.2.0", pub_date: "2026-11-29T05:55:02Z", platforms: { "windows-x86_64": {} } },
+    "v1.1.0": { version: "1.1.1", platforms: { "windows-x86_64": {} } },
+    "v1.0.2": { version: "1.0.2", platforms: { "darwin-aarch64": {} } },
+    "v1.0.1": { version: "1.0.1", platforms: { "darwin-aarch64": {} } },
+  };
+  const fetchJson = async (url) => manifests[url.split("/").at(-2)] ?? null;
+  const index = await versionsIndex(Object.keys(manifests), { fetchJson });
+  assert.deepEqual(index.versions.map((entry) => entry.version), ["1.3.0", "1.2.0", "1.0.2"]);
+  assert.deepEqual(index.versions[0], { version: "1.3.0", pub_date: "2026-12-17T00:00:00Z", manifest: "https://releases.commy.chat/v1.3.0/latest.json" });
 });

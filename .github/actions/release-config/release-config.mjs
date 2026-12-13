@@ -55,7 +55,7 @@ export function releaseConfig({ version, variant, os, nsisTemplate }) {
       category: "SocialNetworking",
       shortDescription: "Peer to peer voice, video and chat",
       icon: icons(variant),
-      windows: { nsis },
+      windows: { nsis, allowDowngrades: true },
       linux: {
         appimage: { bundleMediaFramework: true },
         deb: cameraFix,

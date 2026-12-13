@@ -15,12 +15,14 @@ pub const RELEASES: &str = match option_env!("COMMY_RELEASES_URL") {
 };
 const DOWNLOAD_PAGE: &str = "https://commy.chat/download";
 const MANIFEST: &str = "latest.json";
+const VERSIONS: &str = "versions.json";
 const STABLE_CHANNEL: &str = "stable";
 const TEST_CHANNEL: &str = "rc";
 const NIGHTLY_CHANNEL: &str = "nightly";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const FIRST_WITH_HOLDS: (u64, u64, u64) = (1, 2, 6);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +44,76 @@ pub enum UpdateChannel {
     #[default]
     Stable,
     Preview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateHold {
+    Lts,
+    Pin(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdatePolicy {
+    Nightly,
+    Latest,
+    Lts,
+    Pin(String),
+}
+
+impl UpdatePolicy {
+    pub fn settings(self) -> Result<(UpdateChannel, Option<UpdateHold>), String> {
+        Ok(match self {
+            UpdatePolicy::Nightly => (UpdateChannel::Preview, None),
+            UpdatePolicy::Latest => (UpdateChannel::Stable, None),
+            UpdatePolicy::Lts => (UpdateChannel::Stable, Some(UpdateHold::Lts)),
+            UpdatePolicy::Pin(version) => match parse_version(&version) {
+                Some(found) if found.pre.is_empty() => (UpdateChannel::Stable, Some(UpdateHold::Pin(found.to_string()))),
+                _ => return Err(format!("{version} is not a released version.")),
+            },
+        })
+    }
+}
+
+pub fn follows_holds(version: &semver::Version) -> bool {
+    (version.major, version.minor, version.patch) >= FIRST_WITH_HOLDS
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Release {
+    pub version: String,
+    pub manifest: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReleaseList {
+    versions: Vec<Release>,
+}
+
+pub fn held_release<'a>(hold: &UpdateHold, releases: &'a [Release]) -> Option<&'a Release> {
+    match hold {
+        UpdateHold::Lts => releases.get(1).or_else(|| releases.first()),
+        UpdateHold::Pin(version) => {
+            let wanted = parse_version(version)?;
+            releases.iter().find(|release| parse_version(&release.version).as_ref() == Some(&wanted))
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Wanted {
+    Newer(Track),
+    Exactly(semver::Version),
+}
+
+impl Wanted {
+    pub fn accepts(&self, remote: &semver::Version, current: &semver::Version) -> bool {
+        match self {
+            Wanted::Newer(track) => is_offered(remote, current, *track),
+            Wanted::Exactly(target) => remote == target && remote != current,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +174,9 @@ pub struct UpdateStatus {
     pub checked_at: Option<i64>,
     pub error: Option<String>,
     pub page: Option<String>,
+    pub rollback: bool,
+    pub pauses_auto_update: bool,
+    pub versions: Vec<String>,
 }
 
 #[derive(Default)]
@@ -131,7 +206,11 @@ pub fn parse_version(tag: &str) -> Option<semver::Version> {
 }
 
 pub fn manifest_url(releases: &str, feed: &str) -> String {
-    format!("{}/{feed}/{MANIFEST}", releases.trim_end_matches('/'))
+    manifest_url_for(releases, feed, MANIFEST)
+}
+
+pub fn manifest_url_for(releases: &str, feed: &str, file: &str) -> String {
+    format!("{}/{feed}/{file}", releases.trim_end_matches('/'))
 }
 
 pub fn is_offered(remote: &semver::Version, current: &semver::Version, track: Track) -> bool {
@@ -191,15 +270,38 @@ pub fn init(handle: &AppHandle) {
     status.reason = reason.map(str::to_string);
 }
 
-fn chosen_channel(handle: &AppHandle) -> UpdateChannel {
-    handle.state::<crate::App>().voice.lock_or_recover().update_channel
+fn chosen(handle: &AppHandle) -> (UpdateChannel, Option<UpdateHold>) {
+    let app = handle.state::<crate::App>();
+    let voice = app.voice.lock_or_recover();
+    (voice.update_channel, voice.update_hold.clone())
 }
 
-pub fn channel_changed(handle: &AppHandle) {
+pub fn policy_changed(handle: &AppHandle) {
     let handle = handle.clone();
     tauri::async_runtime::spawn(async move {
-        let auto = handle.state::<crate::App>().voice.lock_or_recover().auto_update;
-        run(&handle, Mode::when_auto_update(auto)).await;
+        drop_ready_update(&handle);
+        let (auto, holding) = {
+            let app = handle.state::<crate::App>();
+            let voice = app.voice.lock_or_recover();
+            (voice.auto_update, voice.update_hold.is_some())
+        };
+        let mode = if holding { Mode::Install } else { Mode::when_auto_update(auto) };
+        run(&handle, mode).await;
+    });
+}
+
+fn drop_ready_update(handle: &AppHandle) {
+    let updates = handle.state::<Updates>();
+    if updates.status.lock_or_recover().phase != Phase::Ready {
+        return;
+    }
+    #[cfg(desktop)]
+    updates.pending.lock_or_recover().take();
+    set(handle, |s| {
+        s.phase = Phase::Idle;
+        s.version = None;
+        s.rollback = false;
+        s.pauses_auto_update = false;
     });
 }
 
@@ -290,6 +392,8 @@ async fn run(handle: &AppHandle, mode: Mode) -> UpdateStatus {
                 s.phase = Phase::UpToDate;
                 s.version = None;
                 s.page = None;
+                s.rollback = false;
+                s.pauses_auto_update = false;
             }
             s.checked_at = Some(now);
         }),
@@ -310,12 +414,22 @@ async fn run_check(handle: &AppHandle, mode: Mode) -> Result<(), String> {
     let Some(current) = VERSION.and_then(parse_version) else {
         return Err("This build does not update itself.".into());
     };
-    let track = Track::pick(crate::instance::TEST_BUILD, chosen_channel(handle));
-    let feeds = fetch_feeds(track).await?;
-    let Some((manifest, version)) = best_offer(&feeds, &current, track, &platform_key()) else {
+    let (channel, hold) = chosen(handle);
+    let track = Track::pick(crate::instance::TEST_BUILD, channel);
+    let releases = if track == Track::Test { Vec::new() } else { fetch_releases().await };
+    set(handle, |s| s.versions = releases.iter().map(|release| release.version.clone()).collect());
+    let offer = match hold.filter(|_| track != Track::Test) {
+        Some(hold) => held_offer(&hold, &releases, &current).await?,
+        None => {
+            let feeds = fetch_feeds(track).await?;
+            best_offer(&feeds, &current, track, &platform_key()).map(|(manifest, version)| (manifest.to_string(), Wanted::Newer(track), version))
+        }
+    };
+    let Some((manifest, wanted, version)) = offer else {
         return Ok(());
     };
-    let manifest = manifest.to_string();
+    let rollback = version < current;
+    let pauses = matches!(wanted, Wanted::Exactly(_)) && !follows_holds(&version);
     let found = version.to_string();
     let page = DOWNLOAD_PAGE.to_string();
     let can_install = handle.state::<Updates>().status.lock_or_recover().can_install;
@@ -324,10 +438,40 @@ async fn run_check(handle: &AppHandle, mode: Mode) -> Result<(), String> {
             s.phase = Phase::Available;
             s.version = Some(found);
             s.page = Some(page);
+            s.rollback = rollback;
+            s.pauses_auto_update = pauses;
         });
         return Ok(());
     }
-    install(handle, &manifest, current, track, found, page).await
+    set(handle, |s| s.pauses_auto_update = pauses);
+    install(handle, &manifest, current, wanted, found, page, rollback).await
+}
+
+async fn held_offer(hold: &UpdateHold, releases: &[Release], current: &semver::Version) -> Result<Option<(String, Wanted, semver::Version)>, String> {
+    let Some(release) = held_release(hold, releases) else {
+        return Ok(None);
+    };
+    let Some(target) = parse_version(&release.version).filter(|target| target != current) else {
+        return Ok(None);
+    };
+    let manifest = fetch_manifest(&release.manifest).await?;
+    if !manifest.serves(&platform_key()) || parse_version(&manifest.version).as_ref() != Some(&target) {
+        return Err(format!("Commy {target} is not available for this computer."));
+    }
+    Ok(Some((release.manifest.clone(), Wanted::Exactly(target.clone()), target)))
+}
+
+async fn fetch_releases() -> Vec<Release> {
+    match fetch_json::<ReleaseList>(&manifest_url_for(RELEASES, STABLE_CHANNEL, VERSIONS)).await {
+        Ok(list) if !list.versions.is_empty() => return list.versions,
+        Ok(_) => {}
+        Err(e) => tracing::info!("release list unavailable: {e}"),
+    }
+    let latest = manifest_url(RELEASES, STABLE_CHANNEL);
+    match fetch_manifest(&latest).await {
+        Ok(manifest) => vec![Release { version: manifest.version, manifest: latest }],
+        Err(_) => Vec::new(),
+    }
 }
 
 async fn fetch_feeds(track: Track) -> Result<Vec<(String, Manifest)>, String> {
@@ -350,22 +494,25 @@ async fn fetch_feeds(track: Track) -> Result<Vec<(String, Manifest)>, String> {
 }
 
 #[cfg(mobile)]
-async fn install(_handle: &AppHandle, _manifest: &str, _current: semver::Version, _track: Track, _found: String, _page: String) -> Result<(), String> {
+async fn install(_handle: &AppHandle, _manifest: &str, _current: semver::Version, _wanted: Wanted, _found: String, _page: String, _rollback: bool) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(desktop)]
-async fn install(handle: &AppHandle, manifest: &str, current: semver::Version, track: Track, found: String, page: String) -> Result<(), String> {
+async fn install(handle: &AppHandle, manifest: &str, current: semver::Version, wanted: Wanted, found: String, page: String, rollback: bool) -> Result<(), String> {
     let url = manifest.parse().map_err(|e| format!("bad manifest link: {e}"))?;
-    let newer_than = current;
     let leaving = handle.clone();
+    let target = match &wanted {
+        Wanted::Exactly(target) => Some(target.clone()),
+        Wanted::Newer(_) => None,
+    };
     let update = handle
         .updater_builder()
         .endpoints(vec![url])
         .map_err(|e| e.to_string())?
         .timeout(FETCH_TIMEOUT)
         .on_before_exit(move || leave_for_installer(&leaving))
-        .version_comparator(move |_, remote| is_offered(&remote.version, &newer_than, track))
+        .version_comparator(move |_, remote| wanted.accepts(&remote.version, &current))
         .build()
         .map_err(|e| e.to_string())?
         .check()
@@ -377,6 +524,7 @@ async fn install(handle: &AppHandle, manifest: &str, current: semver::Version, t
         s.version = Some(found.clone());
         s.page = Some(page);
         s.progress = Some(0);
+        s.rollback = rollback;
     });
     let mut received = 0usize;
     let mut shown = 0u8;
@@ -397,6 +545,9 @@ async fn install(handle: &AppHandle, manifest: &str, current: semver::Version, t
         )
         .await
         .map_err(|e| e.to_string())?;
+    if let Some(target) = target.filter(|target| !follows_holds(target)) {
+        pause_auto_update_for(handle, &target);
+    }
     if cfg!(windows) {
         *handle.state::<Updates>().pending.lock_or_recover() = Some((update, bytes));
     } else {
@@ -411,6 +562,12 @@ async fn install(handle: &AppHandle, manifest: &str, current: semver::Version, t
 }
 
 #[cfg(desktop)]
+fn pause_auto_update_for(handle: &AppHandle, target: &semver::Version) {
+    tracing::info!("turning automatic updates off so Commy {target} stays installed");
+    handle.state::<crate::App>().update_voice(|voice| voice.auto_update = false);
+}
+
+#[cfg(desktop)]
 fn leave_for_installer(handle: &AppHandle) {
     crate::leave_cleanly(handle);
     crate::invite_link::step_aside();
@@ -418,6 +575,10 @@ fn leave_for_installer(handle: &AppHandle) {
 }
 
 async fn fetch_manifest(url: &str) -> Result<Manifest, String> {
+    fetch_json(url).await
+}
+
+async fn fetch_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, String> {
     let response = reqwest::Client::new()
         .get(url)
         .header("User-Agent", format!("Commy/{}", current_version()))
@@ -590,6 +751,72 @@ mod tests {
         let current = "1.0.1-nightly.20261118.42";
         assert_eq!(best(&[("stable", "1.0.0", windows)], current, Track::Stable), None);
         assert_eq!(best(&[("stable", "1.0.1", windows)], current, Track::Stable), Some(("stable".into(), "1.0.1".into())));
+    }
+
+    fn releases(versions: &[&str]) -> Vec<Release> {
+        versions.iter().map(|version| Release { version: version.to_string(), manifest: format!("https://releases.commy.chat/v{version}/latest.json") }).collect()
+    }
+
+    fn held(hold: UpdateHold, versions: &[&str]) -> Option<String> {
+        held_release(&hold, &releases(versions)).map(|release| release.version.clone())
+    }
+
+    #[test]
+    fn lts_follows_the_release_before_the_latest() {
+        assert_eq!(held(UpdateHold::Lts, &["1.3.0", "1.2.5", "1.2.0"]).as_deref(), Some("1.2.5"));
+        assert_eq!(held(UpdateHold::Lts, &["1.3.0"]).as_deref(), Some("1.3.0"));
+        assert_eq!(held(UpdateHold::Lts, &[]), None);
+    }
+
+    #[test]
+    fn a_pinned_version_is_found_only_while_it_is_still_offered() {
+        assert_eq!(held(UpdateHold::Pin("1.2.0".into()), &["1.3.0", "1.2.5", "1.2.0"]).as_deref(), Some("1.2.0"));
+        assert_eq!(held(UpdateHold::Pin("v1.2.5".into()), &["1.3.0", "1.2.5"]).as_deref(), Some("1.2.5"));
+        assert_eq!(held(UpdateHold::Pin("1.1.0".into()), &["1.3.0", "1.2.5", "1.2.0"]), None);
+    }
+
+    #[test]
+    fn a_chosen_version_installs_whether_it_is_older_or_newer() {
+        let v = |text: &str| parse_version(text).unwrap();
+        let back = Wanted::Exactly(v("1.2.0"));
+        assert!(back.accepts(&v("1.2.0"), &v("1.2.5")));
+        assert!(back.accepts(&v("1.2.0"), &v("1.2.6-nightly.20261213.1")));
+        assert!(!back.accepts(&v("1.2.5"), &v("1.3.0")));
+        assert!(!back.accepts(&v("1.2.0"), &v("1.2.0")));
+        assert!(Wanted::Newer(Track::Stable).accepts(&v("1.2.5"), &v("1.2.0")));
+        assert!(!Wanted::Newer(Track::Stable).accepts(&v("1.2.0"), &v("1.2.5")));
+    }
+
+    #[test]
+    fn each_policy_maps_to_settings_that_older_builds_still_read() {
+        assert_eq!(UpdatePolicy::Nightly.settings(), Ok((UpdateChannel::Preview, None)));
+        assert_eq!(UpdatePolicy::Latest.settings(), Ok((UpdateChannel::Stable, None)));
+        assert_eq!(UpdatePolicy::Lts.settings(), Ok((UpdateChannel::Stable, Some(UpdateHold::Lts))));
+        assert_eq!(UpdatePolicy::Pin("v1.2.0".into()).settings(), Ok((UpdateChannel::Stable, Some(UpdateHold::Pin("1.2.0".into())))));
+        assert!(UpdatePolicy::Pin("1.3.0-rc.1".into()).settings().is_err());
+        assert!(UpdatePolicy::Pin("latest".into()).settings().is_err());
+    }
+
+    #[test]
+    fn the_policy_arrives_from_the_settings_page_as_plain_json() {
+        assert_eq!(serde_json::from_str::<UpdatePolicy>(r#""lts""#).unwrap(), UpdatePolicy::Lts);
+        assert_eq!(serde_json::from_str::<UpdatePolicy>(r#"{"pin":"1.2.0"}"#).unwrap(), UpdatePolicy::Pin("1.2.0".into()));
+        assert_eq!(serde_json::to_string(&Some(UpdateHold::Pin("1.2.0".into()))).unwrap(), r#"{"pin":"1.2.0"}"#);
+    }
+
+    #[test]
+    fn versions_from_before_holds_need_automatic_updates_off_to_stay_put() {
+        assert!(!follows_holds(&parse_version("1.2.5").unwrap()));
+        assert!(!follows_holds(&parse_version("1.2.0").unwrap()));
+        assert!(follows_holds(&parse_version("1.2.6-nightly.20261213.1").unwrap()));
+        assert!(follows_holds(&parse_version("1.3.0").unwrap()));
+    }
+
+    #[test]
+    fn the_release_list_lives_beside_the_stable_feed() {
+        assert_eq!(manifest_url_for("https://releases.commy.chat", "stable", "versions.json"), "https://releases.commy.chat/stable/versions.json");
+        let list: ReleaseList = serde_json::from_str(r#"{"versions":[{"version":"1.2.5","pub_date":"2026-12-07T15:52:30Z","manifest":"https://releases.commy.chat/v1.2.5/latest.json"}]}"#).unwrap();
+        assert_eq!(list.versions, releases(&["1.2.5"]));
     }
 
     #[test]
