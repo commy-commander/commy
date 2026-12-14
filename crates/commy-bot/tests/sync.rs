@@ -5,6 +5,7 @@ use commy_bot::{Act, Bot, BotEvent, Ctx, Moderator, Policy, Replica};
 use commy_core::bot_install::letter_keys;
 use commy_core::bot_keys::{bot_key_events, keys_for_arrival};
 use commy_core::channel_key::{community_key_task, ChannelSecret, KeyId, KeyScope, Keyring};
+use commy_core::command::{BotCommand, CommandUse};
 use commy_core::day_keys::DayKeyring;
 use commy_core::test_support::{fixture, identity_for, join, keyed_profile, post, signed_event};
 use commy_core::{ChannelId, Message, ServerEvent, ServerState, UserId};
@@ -394,6 +395,76 @@ async fn pump(syncer: &mut Syncer, inbox: &mut Inbox, mut done: impl FnMut(&Sync
     .await
     .expect("the sync service did not answer in time");
     heard
+}
+
+fn stats() -> Vec<BotCommand> {
+    vec![BotCommand { name: "stats".into(), description: "Show this server's numbers".into(), options: vec![] }]
+}
+
+fn counts(_: &Ctx, event: &BotEvent) -> Vec<Act> {
+    match event {
+        BotEvent::Ready => vec![Act::SetCommands { commands: stats() }],
+        BotEvent::CommandInvoked(used) if used.command == "stats" => vec![used.reply("Online now: 1")],
+        _ => Vec::new(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_let_in_after_the_owners_copy_was_saved_still_lists_its_commands_and_answers_them() {
+    let url = sync_service().await;
+    let (mut state, channel, owner) = fixture();
+    let member = join(&mut state, "member");
+    let sid = state.server.id;
+    let asking = signed_event(&state, owner, chrono::Utc::now(), ServerEvent::JoinApprovalSet { server: sid, on: true, at: chrono::Utc::now().timestamp_millis() });
+    state.apply_signed(&asking).unwrap();
+    let (key, secret) = settle(&mut state, owner);
+
+    let lasting = stream_for(&secret, sid, KeyScope::Community, Lane::State);
+    let texts = stream_for(&secret, sid, KeyScope::Community, Lane::Channel(channel));
+    let (client, events) = SyncClient::spawn(url.clone());
+    let mut online = Member { client, events, lasting: lasting.clone(), channel, seen: Vec::new() };
+    online.client.follow(lasting.clone(), 0);
+    online.client.follow(texts.clone(), 0);
+    let mut copy = build_sync_response_within(&state, 0, owner, SNAPSHOT_BYTES);
+    sign_sync_response(&mut copy, chrono::Utc::now().timestamp_millis(), &identity_for(owner));
+    online.write(&lasting, &copy).await;
+    for record in &owner_key_records(&state) {
+        online.write(&lasting, record).await;
+    }
+
+    let dir = std::env::temp_dir().join(format!("commy-bot-sync-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let bot = data.create_profile("Telemetry").unwrap().id;
+    let let_in = signed_event(&state, owner, chrono::Utc::now(), ServerEvent::JoinAnswer { server: sid, user: bot, admit: true });
+    state.apply_signed(&let_in).unwrap();
+    online.write(&lasting, &WirePayload::Signed(let_in)).await;
+
+    let mut ticket = ServerTicket::new(sid, "test", [7; 32], vec![]);
+    ticket.owner = Some((owner, identity_for(owner).public()));
+    let (ticket, arrival) = invite_in(&ticket.encode_with_key(Some((key, &secret)))).unwrap();
+    data.save_arrival(&ticket, &arrival).unwrap();
+    data.save_server(&ticket, None).unwrap();
+
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let setup = Setup { sync: Some(url.clone()), ..Setup::default() };
+    let runner = tokio::spawn(async move {
+        let quit = async {
+            let _ = stopped.await;
+        };
+        run_with(&data, setup, Some(RelayMap::empty()), quit, |bot| bot.with(counts)).await
+    });
+
+    online.until(&mut state, |state, _| !state.commands_of(bot).is_empty()).await;
+    assert_eq!(state.commands_of(bot), stats().as_slice(), "members learn the commands of a bot let in after the copy was saved");
+    let mut asked = post(&state, channel, member, "/stats");
+    asked.attachments.push(CommandUse::new(bot, "stats").into_attachment());
+    let asked = commy_core::test_support::signed(&state, asked);
+    let reply = online.answer_to(&mut state, &texts, asked.clone(), bot).await;
+    assert_eq!((reply.content.as_str(), reply.reply_to), ("Online now: 1", Some(asked.id)));
+
+    stop.send(()).unwrap();
+    runner.await.unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test(flavor = "multi_thread")]
