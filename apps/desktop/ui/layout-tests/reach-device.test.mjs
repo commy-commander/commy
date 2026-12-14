@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
+import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, outOfTime, IOS_CLEANUP_MS, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
 import { FEATURES, STARTS, fill, runsOn, uncovered } from "./ux-bench/features.mjs";
 import { LAYOUTS } from "./ux-bench/layouts.mjs";
 
@@ -506,4 +506,12 @@ test("an open sheet in the tablet's dump is marked as a dialog, so the runner ne
 <node text="Shared in #general" class="android.widget.TextView" clickable="false" enabled="true" bounds="[22,891][193,918]" />
 </hierarchy>`);
   assert.deepEqual(nodes.map(node => node.dialog), [true, false]);
+});
+
+test("a run stops starting journeys early enough to delete every server it made inside its budget", () => {
+  const minute = 60000;
+  const deadline = 50 * minute;
+  assert.equal(outOfTime(20 * minute, deadline, 2, IOS_CLEANUP_MS), false);
+  assert.equal(outOfTime(30 * minute, deadline, 3, IOS_CLEANUP_MS), true);
+  assert.equal(outOfTime(0, Infinity, 40, IOS_CLEANUP_MS), false);
 });

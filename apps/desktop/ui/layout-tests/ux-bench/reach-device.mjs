@@ -78,6 +78,13 @@ export function fieldBelowReach(node, screen) {
   return (node.top + node.bottom) / 2 > screen.height * 0.75;
 }
 
+export const ANDROID_CLEANUP_MS = 150000;
+export const IOS_CLEANUP_MS = 330000;
+
+export function outOfTime(now, deadline, madeCount, cleanupMs) {
+  return now + (madeCount + 1) * cleanupMs > deadline;
+}
+
 export function sameSpot(a, b) {
   return Boolean(a && b) && a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 }
@@ -840,7 +847,7 @@ async function run() {
         console.log(`skip ${driver.name}/${feature.id}: no friend device to answer the call`);
         continue;
       }
-      if (Date.now() > deadline) {
+      if (outOfTime(Date.now(), deadline, madeServers.length, opts.android ? ANDROID_CLEANUP_MS : IOS_CLEANUP_MS)) {
         rows.push({ feature: feature.id, prs: feature.prs, about: feature.about, device: driver.name, ok: false, skipped: "out-of-time", kind: "out-of-time" });
         console.log(`skip ${driver.name}/${feature.id}: the run used its ${opts.budget} minutes`);
         continue;
