@@ -26,9 +26,9 @@ function sampleLeads(page) {
   }, { count: LEAD_SAMPLES, gap: LEAD_SAMPLE_GAP_MS, endMargin: CLIP_END_MARGIN_SECS });
 }
 
-async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop, { soundWaitsForTap = false, clipSecs = CLIP_SECS } = {}) {
+async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop, { soundWaitsForTap = false, clipSecs = CLIP_SECS, tvStreamListed = false } = {}) {
   const page = await openLayout(browser, url, layout, "moviechannel");
-  await page.evaluate(async ({ seconds, soundWaitsForTap }) => {
+  await page.evaluate(async ({ seconds, soundWaitsForTap, tvStreamListed }) => {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 180;
@@ -65,6 +65,8 @@ async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop,
     mock.soundCopies = [];
     mock.plexSignedIn = true;
     mock.plexStream = { path: URL.createObjectURL(new Blob(parts, { type: "video/webm" })), hls: false, session: "echo-test", audio: [], subtitles: [], video: "test clip" };
+    mock.plexScreenStream = tvStreamListed ? { ...mock.plexStream, session: null } : null;
+    mock.plexPlays = 0;
     const home = Object.values(mock.servers).find(server => (server.channels || []).some(channel => channel.name === "Movie Night"));
     home.needs_rules = false;
     home.channels.find(channel => channel.name === "Movie Night").activity_channel = { kind: "watch", plex: null, autoplay_off: false };
@@ -76,7 +78,7 @@ async function openPlexWithTheTvAsScreen(browser, url, layout = LAYOUTS.desktop,
     await refreshCurrentServer();
     await startActivity(makeActivity("watch", activityMe(), Date.now(), crypto.randomUUID(), watchPlexSource("mockplexserver", "101", "Test clip")));
     document.getElementById("toast").classList.add("hidden");
-  }, { seconds: clipSecs, soundWaitsForTap });
+  }, { seconds: clipSecs, soundWaitsForTap, tvStreamListed });
   await page.waitForFunction(() => !document.getElementById("watch-away").classList.contains("hidden"));
   return page;
 }
@@ -139,6 +141,35 @@ test("a link video gets no silent copy, and the copy aims a second past where th
     });
     assert.equal(wanted.link, false);
     assert.ok(Math.abs(wanted.target - 13) < 0.1, `the copy aims a second past where the TV is: ${wanted.target}`);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("the TV echo copy reads the TV's own Plex stream when Plex lists one, so Plex is never asked for a second conversion", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url, LAYOUTS.desktop, { tvStreamListed: true });
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
+    await page.evaluate(() => { mock.soundCopies = []; });
+    await page.locator("#watch-away-play").click();
+    await page.waitForFunction(() => mock.soundCopies.length >= 10, null, { timeout: 15000 });
+    const seen = await page.evaluate(() => ({ asks: mock.screenStreamAsks, plays: mock.plexPlays, report: watchReport(), shared: watchEcho.shared }));
+    assert.ok(seen.asks >= 1, "the copy asks for the TV's stream first");
+    assert.equal(seen.plays, 0, "no second Plex conversion is started");
+    assert.equal(seen.shared, true);
+    assert.match(seen.report, /echo-stream .*\(the tv's\)$/m);
+    await page.evaluate(() => dropWatchEcho("test over"));
+    assert.deepEqual(await page.evaluate(() => mock.plexStops || []), [], "leaving the copy never stops the TV's stream");
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
+test("with no TV stream listed on Plex the copy asks for its own small one", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openPlexWithTheTvAsScreen(browser, url);
+    await page.waitForFunction(() => Boolean(watchEcho.context) && watchEcho.context.state === "running", null, { timeout: 20000 });
+    const seen = await page.evaluate(() => ({ asks: mock.screenStreamAsks, plays: mock.plexPlays, report: watchReport() }));
+    assert.ok(seen.asks >= 1 && seen.plays >= 1);
+    assert.match(seen.report, /echo-stream .*\(own\)$/m);
     assert.deepEqual(page.uiErrors, []);
   });
 });

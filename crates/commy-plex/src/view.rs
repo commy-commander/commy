@@ -149,6 +149,10 @@ pub struct TrackView {
     pub picked: bool,
 }
 
+pub fn shared_play_view(path: String, item: &Item) -> PlayView {
+    PlayView { hls: true, ..play_view(path, None, item) }
+}
+
 pub fn play_view(path: String, session: Option<String>, item: &Item) -> PlayView {
     let tracks = |kind: TrackKind| -> Vec<TrackView> {
         item.first_part().map_or_else(Vec::new, |part| part.tracks_of(kind).map(|track| TrackView { id: track.id, label: track.label(), picked: track.selected }).collect())

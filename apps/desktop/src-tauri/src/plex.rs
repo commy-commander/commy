@@ -503,6 +503,18 @@ pub async fn plex_play(
 }
 
 #[tauri::command]
+pub async fn plex_screen_stream(app: tauri::State<'_, App>, handle: tauri::AppHandle, server: String, item: String) -> Result<Option<PlayView>, String> {
+    let dir = data_dir(&app)?;
+    let device = device(&handle, &dir);
+    let at = reach(&app.http, &device, &dir, &server).await?;
+    let found = fetch_item(&app.http, &device, &at, &item).await?;
+    let Ok(body) = send(&app.http, plex::now_playing(&device, &at.base, &at.token), PROBE_TIMEOUT).await else { return Ok(None) };
+    let Some(session) = plex::others_hls_session(&body, &found.rating_key, &device.client_id) else { return Ok(None) };
+    let path = proxied(&server, &at, &plex::session_playlist_url(&at.base, &at.token, &session)).ok_or_else(|| view::CANT_PLAY.to_string())?;
+    Ok(Some(view::shared_play_view(path, &found)))
+}
+
+#[tauri::command]
 pub async fn plex_report(
     app: tauri::State<'_, App>,
     handle: tauri::AppHandle,

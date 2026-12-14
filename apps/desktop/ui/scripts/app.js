@@ -1466,15 +1466,21 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "plex_browse": return mockPlexBrowse(args.place);
     case "plex_mark": return null;
     case "plex_play":
+      mock.plexPlays = (mock.plexPlays || 0) + 1;
       if (mock.plexStream) return mock.plexStream;
       throw "Plex playback needs the desktop app";
+    case "plex_screen_stream":
+      mock.screenStreamAsks = (mock.screenStreamAsks || 0) + 1;
+      return mock.plexScreenStream || null;
     case "watch_sound":
       if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, loudest: mockLoudest(args), ...options.headers });
       mock.soundPieces = (mock.soundPieces || 0) + 1;
       return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100 };
     case "watch_sound_stop": return null;
-    case "plex_report":
-    case "plex_stop": return null;
+    case "plex_report": return null;
+    case "plex_stop":
+      mock.plexStops = [...(mock.plexStops || []), args.session];
+      return null;
     case "plex_stop_all": return null;
     case "send_activity_queue": {
       if (args.serverId === CALL_SERVER_ID) {

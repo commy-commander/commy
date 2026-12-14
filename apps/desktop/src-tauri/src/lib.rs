@@ -9598,6 +9598,7 @@ pub fn run() {
             plex::plex_browse,
             plex::plex_mark,
             plex::plex_play,
+            plex::plex_screen_stream,
             plex::plex_report,
             plex::plex_stop,
             plex::plex_stop_all,

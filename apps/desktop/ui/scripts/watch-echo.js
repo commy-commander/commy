@@ -4,8 +4,9 @@ const WATCH_ECHO_RETRY_MS = 10000;
 const WATCH_ECHO_LEAD_MS = 80;
 const WATCH_ECHO_SETTLE_MS = 8000;
 const WATCH_ECHO_TRIES = 3;
+const WATCH_ECHO_SHARED_AHEAD_SECS = 20;
 const watchEchoSound = { context: null, ready: null, triedByItself: false, waking: false };
-const watchEcho = { tries: 0, triedKey: null, nodes: null, awaySince: 0, key: null, load: null, triedAt: 0, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null };
+const watchEcho = { tries: 0, triedKey: null, nodes: null, awaySince: 0, key: null, load: null, triedAt: 0, video: null, hls: null, server: null, session: null, shared: false, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null };
 
 function watchEchoWanted(run = activityUi.run) {
   return Boolean(run && !inBrowserApp() && state.voiceServer && watchElsewhere(run)
@@ -117,15 +118,23 @@ function followWatchEcho(run) {
   if (!run.playback.playing && !video.paused) video.pause();
 }
 
+async function watchEchoStream(plex) {
+  const shared = await invoke("plex_screen_stream", { server: plex.library, item: plex.item }).catch(() => null);
+  if (shared) return { ...shared, session: null, shared: true };
+  return invoke("plex_play", { server: plex.library, item: plex.item, choice: { ...plexChoice({}), maxKbps: 720, maxHeight: 360 } });
+}
+
 async function startWatchEcho(run, key) {
   const plex = watchPlex(run.activity);
   const load = {};
   Object.assign(watchEcho, { key, load, server: plex.library });
   const current = () => watchEcho.load === load;
   try {
-    const stream = await invoke("plex_play", { server: plex.library, item: plex.item, choice: { ...plexChoice({}), maxKbps: 720, maxHeight: 360 } });
+    const stream = await watchEchoStream(plex);
     if (!current()) return stopPlexSession(plex.library, stream && stream.session);
     watchEcho.session = stream.session || null;
+    watchEcho.shared = Boolean(stream.shared);
+    noteWatch("echo-stream", watchEcho.shared ? "the tv's" : "own");
     const video = document.createElement("video");
     video.id = "watch-echo-copy";
     video.className = "hidden";
@@ -145,7 +154,8 @@ async function startWatchEcho(run, key) {
       const Hls = await loadHlsLibrary();
       if (!current()) return;
       if (!Hls || !Hls.isSupported()) return dropWatchEcho("no hls");
-      const hls = new Hls({ enableWorker: true, maxBufferLength: PLEX_BUFFER_AHEAD_SECS, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
+      const ahead = watchEcho.shared ? WATCH_ECHO_SHARED_AHEAD_SECS : PLEX_BUFFER_AHEAD_SECS;
+      const hls = new Hls({ enableWorker: true, maxBufferLength: ahead, maxMaxBufferLength: ahead, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
       watchEcho.hls = hls;
       if (fromStream) {
         const copy = watchStreamCopy();
@@ -223,7 +233,7 @@ function dropWatchEcho(reason = "stopped") {
   const had = watchEcho.key !== null;
   if (had) noteWatch("echo-drop", reason);
   const { video, hls, nodes, copy, server, session } = watchEcho;
-  Object.assign(watchEcho, { nodes: null, key: null, load: null, video: null, hls: null, server: null, session: null, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null });
+  Object.assign(watchEcho, { nodes: null, key: null, load: null, video: null, hls: null, server: null, session: null, shared: false, context: null, copy: null, anchor: null, followed: 0, heardPlayer: false, sent: 0, loud: 0, arrived: null });
   if (hls) hls.destroy();
   if (copy) watchStreamClose(copy);
   if (video) {
