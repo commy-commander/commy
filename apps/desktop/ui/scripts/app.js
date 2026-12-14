@@ -22321,26 +22321,40 @@ function voiceServerAllowsActivities() {
 
 function voiceServerManaged() {
   const vs = state.voiceServer;
-  const current = vs && state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
-  return Boolean(current && current.can_manage_server);
+  if (!vs || !vs.id) return false;
+  const current = state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
+  return Boolean(current ? current.can_manage_server : vs.can_manage);
 }
 
 function voiceActivitiesOffered() {
   return voiceServerAllowsActivities() || voiceServerManaged();
 }
 
+let activitiesTurningOn = null;
+
 async function turnOnVoiceActivities() {
-  const server = state.currentServer;
-  if (!server || !state.voiceServer || server.id !== state.voiceServer.id) return;
+  const serverId = state.voiceServer && state.voiceServer.id;
+  if (!serverId) {
+    toast(t("ui.join-a-voice-channel-first"));
+    return;
+  }
+  if (activitiesTurningOn === serverId) return;
+  activitiesTurningOn = serverId;
   try {
-    await invoke("set_activities_enabled", { serverId: server.id, enabled: true });
-    server.activities_enabled = true;
-    state.voiceServer.activities_enabled = true;
+    await invoke("set_activities_enabled", { serverId, enabled: true });
+    markActivitiesOn(serverId);
     renderActivityUi();
-    openActivityPicker();
+    if (state.voiceServer && state.voiceServer.id === serverId) openActivityPicker();
   } catch (err) {
     toast(String(err));
+  } finally {
+    activitiesTurningOn = null;
   }
+}
+
+function markActivitiesOn(serverId) {
+  if (state.voiceServer && state.voiceServer.id === serverId) state.voiceServer.activities_enabled = true;
+  if (state.currentServer && state.currentServer.id === serverId) state.currentServer.activities_enabled = true;
 }
 
 function renderVoicePanelActivity() {
@@ -26155,10 +26169,7 @@ async function selectServer(serverId) {
   state.currentDm = null;
   syncGifButton();
   if (state.currentServer.group) rememberSwitcherRecent(`group:${serverId}`);
-  if (state.voiceServer && state.voiceServer.id === serverId) {
-    state.voiceServer.activities_enabled = Boolean(state.currentServer.activities_enabled);
-    state.voiceServer.addons = [...(state.currentServer.addons || [])];
-  }
+  followVoiceServer(state.currentServer);
   const firstText = state.currentServer.channels.find(c => c.kind === "text" && c.can_view !== false);
   renderServerRail();
   renderMembers();
@@ -26166,6 +26177,14 @@ async function selectServer(serverId) {
   if (state.currentServer.group) paintGroupHeader();
   noteSyncHostRelease(serverId);
   offerFileBackupTour(state.currentServer);
+}
+
+function followVoiceServer(server) {
+  const voice = state.voiceServer;
+  if (!server || !voice || voice.id !== server.id) return;
+  voice.activities_enabled = Boolean(server.activities_enabled);
+  voice.can_manage = Boolean(server.can_manage_server);
+  voice.addons = [...(server.addons || [])];
 }
 
 let syncHostNotice = null;
@@ -28111,7 +28130,7 @@ async function toggleVoice(channel, back = false) {
     }
     state.voiceServer = leaving
       ? null
-      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), addons: [...(state.currentServer.addons || [])], room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
+      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), can_manage: Boolean(state.currentServer.can_manage_server), addons: [...(state.currentServer.addons || [])], room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
     if (leaving) {
       state.sharing = false;
       state.shareSource = null;
@@ -33810,6 +33829,7 @@ async function refreshCurrentServer() {
   } catch {
     return;
   }
+  followVoiceServer(state.currentServer);
   syncGifButton();
   renderServerRail();
   renderMembers();
