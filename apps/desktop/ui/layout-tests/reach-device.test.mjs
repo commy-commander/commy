@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLEANUP, adbText, deviceCannot, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
+import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
 import { FEATURES, STARTS, fill, runsOn, uncovered } from "./ux-bench/features.mjs";
 import { LAYOUTS } from "./ux-bench/layouts.mjs";
 
@@ -407,6 +407,8 @@ test("each Store journey on a phone gets a server of its own, so bots added earl
   const byId = id => FEATURES.find(feature => feature.id === id);
   assert.equal(needsOwnServer(byId("store-kick-then-add"), "phone"), true);
   assert.equal(needsOwnServer(byId("bot-store-add"), "phone"), true);
+  assert.equal(needsOwnServer(byId("youtube-rows"), "phone"), true);
+  assert.equal(needsOwnServer(byId("join-sound"), "phone"), false);
   assert.equal(needsOwnServer(byId("long-game-name"), "phone"), false);
 });
 
@@ -442,4 +444,66 @@ test("the iPhone reads the open server's name from the page title the app sets",
   assert.equal(serverFromWindowTitle("Reach 1212 2 - Commy"), "Reach 1212 2");
   assert.equal(serverFromWindowTitle("Commy"), null);
   assert.equal(serverFromWindowTitle(""), null);
+});
+
+test("a field in the bottom quarter of the screen is scrolled up before it is tapped, so the tap never lands on the dialog's keys over it", () => {
+  const screen = { width: 800, height: 1340 };
+  assert.equal(fieldBelowReach({ top: 1290, bottom: 1350 }, screen), true);
+  assert.equal(fieldBelowReach({ top: 1500, bottom: 1560 }, screen), true);
+  assert.equal(fieldBelowReach({ top: 600, bottom: 660 }, screen), false);
+});
+
+test("on the iPhone a key beats a heading of the same name, but never a row whose name fits better", () => {
+  const key = names => ({ names });
+  assert.deepEqual(keyOverLabel(key(["Create Channel"]), key(["Create Channel"]), "Create Channel").names, ["Create Channel"]);
+  assert.equal(keyOverLabel(key(["More voice controls"]), key(["More"]), "More").names[0], "More");
+  assert.equal(keyOverLabel(key(["General voice channel options"]), key(["General"]), "General").names[0], "General");
+  assert.equal(keyOverLabel(null, key(["General"]), "General").names[0], "General");
+});
+
+test("on the iPhone a key's caption taps the round key just above it", () => {
+  const caption = { names: ["More"], left: 24, right: 60, top: 640, bottom: 656, enabled: true };
+  const keys = [
+    { names: ["Speaker"], left: 113, right: 165, top: 572, bottom: 624, enabled: true },
+    { names: ["More voice controls"], left: 16, right: 68, top: 572, bottom: 624, enabled: true },
+  ];
+  assert.equal(keyAbove(keys, caption).names[0], "More voice controls");
+  assert.equal(keyAbove(keys, { ...caption, top: 700, bottom: 716 }), null);
+  const row = { names: ["general"], left: 20, right: 355, top: 272, bottom: 322, enabled: true };
+  assert.equal(keyAbove([row], { names: ["General"], left: 66, right: 150, top: 352, bottom: 372, enabled: true }), null);
+});
+
+test("on the iPhone a section header is skipped when its room sits a little lower and indented for its icon", () => {
+  const screen = { width: 375, height: 667 };
+  const header = { names: ["AFK"], left: 32, right: 58, top: 426, bottom: 444, enabled: true };
+  const row = { names: ["AFK"], left: 66, right: 97, top: 458, bottom: 480, enabled: true };
+  assert.equal(pickByName([header, row], "AFK", screen, false, 40), row);
+});
+
+test("the iPhone's names come from its page source, visible labels only, once each", () => {
+  const xml = `<AppiumAUT><XCUIElementTypeApplication type="XCUIElementTypeApplication" label="Commy" visible="true">
+<XCUIElementTypeButton type="XCUIElementTypeButton" name="More voice controls" label="More voice controls" visible="true"/>
+<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" label="File Backup&#10;Off" visible="true"/>
+<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" label="Tom &amp; Jerry" visible="true"/>
+<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" label="Hidden" visible="false"/>
+<XCUIElementTypeOther type="XCUIElementTypeOther" label="" visible="true"/>
+<XCUIElementTypeButton type="XCUIElementTypeButton" label="More voice controls" visible="true"/>
+</XCUIElementTypeApplication></AppiumAUT>`;
+  assert.deepEqual(namesFromIosSource(xml), ["Commy", "More voice controls", "File Backup\nOff", "Tom & Jerry"]);
+});
+
+test("on the iPhone a section header named like the room under it is skipped even with a small gap between them", () => {
+  const screen = { width: 375, height: 667 };
+  const header = { names: ["AFK"], left: 32, right: 60, top: 425, bottom: 445, enabled: true };
+  const row = { names: ["AFK"], left: 20, right: 355, top: 460, bottom: 477, enabled: true };
+  assert.equal(pickByName([header, row], "AFK", screen), header);
+  assert.equal(pickByName([header, row], "AFK", screen, false, 40), row);
+});
+
+test("an open sheet in the tablet's dump is marked as a dialog, so the runner never swipes it away", () => {
+  const nodes = parseAndroidDump(`<hierarchy>
+<node text="" resource-id="modal-activities" class="android.app.AlertDialog" clickable="false" enabled="true" bounds="[0,291][800,1340]" />
+<node text="Shared in #general" class="android.widget.TextView" clickable="false" enabled="true" bounds="[22,891][193,918]" />
+</hierarchy>`);
+  assert.deepEqual(nodes.map(node => node.dialog), [true, false]);
 });

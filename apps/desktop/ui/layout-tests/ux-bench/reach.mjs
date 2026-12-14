@@ -372,6 +372,7 @@ async function tapMarked(page, layout, label, step) {
 
 export async function walk(page, layout, steps, names, { answer = answerInMock, shots = [], problems = [], partners = {} } = {}) {
   for (const [index, step] of steps.entries()) {
+    if (step.device) continue;
     const what = describe(step, names);
     if (step.optional) {
       const { optional, ...rest } = step;

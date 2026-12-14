@@ -5,6 +5,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { FEATURES, STARTS, featurePrsSince, fill, prsSince, uncovered } from "./features.mjs";
 import { describe, signInAccount, totpCode } from "./reach.mjs";
 
+export function namesFromIosSource(xml) {
+  const text = value => value.replace(/&#10;/g, "\n").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  const names = [];
+  for (const [tag] of xml.matchAll(/<XCUIElementType\w+\s[^>]*>/g)) {
+    const label = /\slabel="([^"]*)"/.exec(tag);
+    if (/\svisible="true"/.test(tag) && label && label[1]) names.push(text(label[1]));
+  }
+  return [...new Set(names)];
+}
+
 export function parseAndroidDump(xml) {
   const nodes = [];
   const attr = (tag, name) => {
@@ -16,24 +26,41 @@ export function parseAndroidDump(xml) {
     if (!bounds) continue;
     const [left, top, right, bottom] = bounds.slice(1).map(Number);
     const names = [attr(tag, "content-desc"), attr(tag, "text"), attr(tag, "hint")].map(text => text.trim().replace(/\s+/g, " ")).filter(Boolean);
-    nodes.push({ names, left, top, right, bottom, enabled: attr(tag, "enabled") !== "false", clickable: attr(tag, "clickable") === "true", pkg: attr(tag, "package"), field: attr(tag, "class") === "android.widget.EditText", check: /CheckBox|Switch/.test(attr(tag, "class")), id: attr(tag, "resource-id") });
+    nodes.push({ names, left, top, right, bottom, enabled: attr(tag, "enabled") !== "false", clickable: attr(tag, "clickable") === "true", pkg: attr(tag, "package"), field: attr(tag, "class") === "android.widget.EditText", check: /CheckBox|Switch/.test(attr(tag, "class")), dialog: /Dialog/.test(attr(tag, "class")), id: attr(tag, "resource-id") });
   }
   return nodes;
 }
 
-export function pickByName(nodes, name, screen, loose = false) {
+export function nameScore(node, name, loose = false) {
   const want = name.toLowerCase();
-  const score = node => {
-    if (node.names.includes(name)) return 4;
-    const lower = node.names.map(text => text.toLowerCase());
-    if (lower.includes(want)) return 3;
-    if (lower.some(text => text.startsWith(want + " ") || text.startsWith(want + ":") || text.startsWith(want + "(") || text.startsWith(want + ",") || text.startsWith(want + "."))) return 2;
-    if (loose && lower.some(text => text.includes(want))) return 1;
-    return 0;
+  if (node.names.includes(name)) return 4;
+  const lower = node.names.map(text => text.toLowerCase());
+  if (lower.includes(want)) return 3;
+  if (lower.some(text => text.startsWith(want + " ") || text.startsWith(want + ":") || text.startsWith(want + "(") || text.startsWith(want + ",") || text.startsWith(want + "."))) return 2;
+  if (loose && lower.some(text => text.includes(want))) return 1;
+  return 0;
+}
+
+export function keyOverLabel(key, label, name) {
+  if (!key) return label;
+  if (!label) return key;
+  return nameScore(key, name) >= nameScore(label, name) ? key : label;
+}
+
+export function keyAbove(keys, caption) {
+  const middle = (caption.left + caption.right) / 2;
+  const round = key => {
+    const width = key.right - key.left, height = key.bottom - key.top;
+    return height >= 0.6 * width && height <= 1.6 * width && width <= 2.5 * (caption.right - caption.left);
   };
+  return keys.find(key => key.enabled && round(key) && key.left <= middle && key.right >= middle && key.bottom <= caption.top + 2 && caption.top - key.bottom <= 40) || null;
+}
+
+export function pickByName(nodes, name, screen, loose = false, headerGap = 4) {
+  const score = node => nameScore(node, name, loose);
   const shown = node => node.right > node.left && node.bottom > node.top && node.right > 0 && node.bottom > 0 && node.left < screen.width && node.top < screen.height;
   const found = nodes.filter(node => shown(node) && node.enabled && score(node));
-  const header = node => found.some(item => item !== node && item.names[0] === node.names[0] && Math.abs(item.top - node.bottom) <= 4 && item.left < node.right && item.right > node.left);
+  const header = node => found.some(item => item !== node && item.names[0] === node.names[0] && Math.abs(item.top - node.bottom) <= headerGap && item.left < node.right + 40 && item.right > node.left);
   return found.filter(node => !header(node)).sort((a, b) => score(b) - score(a) || Number(b.clickable) - Number(a.clickable) || nodes.indexOf(a) - nodes.indexOf(b))[0] || null;
 }
 
@@ -45,6 +72,10 @@ export function fieldFor(nodes, node) {
   if (node.clickable) return node;
   const height = node.bottom - node.top;
   return nodes.find(field => field.field && field.enabled && across(field) && field.top >= node.bottom - 2 && field.top <= node.bottom + Math.max(3 * height, 40)) || node;
+}
+
+export function fieldBelowReach(node, screen) {
+  return (node.top + node.bottom) / 2 > screen.height * 0.75;
 }
 
 export function sameSpot(a, b) {
@@ -136,6 +167,7 @@ export function adbText(text) {
 }
 
 const PICK_SCROLLS = 12;
+const IOS_HEADER_GAP = 40;
 const AWAKE_FOR = 45000;
 const LEAVING_KEYS = ["Escape", "Back"];
 const APP_PERMISSIONS = ["android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"];
@@ -187,12 +219,18 @@ function androidDriver(serial, pkg) {
           return keyFor(nodes, fieldFor(nodes, pickByName(nodes, name, screen))) || nodeWithId(nodes, fieldIdFor(UI_FIELDS, name), screen) || rowKeyFor(nodes, name, screen);
         };
         const node = look();
-        if (node && (tries < 2 || sameSpot(node, look()))) return node;
-        if (node) continue;
+        const lowField = node && node.field && tries <= scrolls && fieldBelowReach(node, screen);
+        if (node && !lowField && (tries < 2 || sameSpot(node, look()))) return node;
+        if (node && !lowField) continue;
+        if (lowField) {
+          adb("shell", "input", "swipe", String(screen.width / 2), String(screen.height * 0.7), String(screen.width / 2), String(screen.height * 0.4), "600");
+          await new Promise(done => setTimeout(done, 1500));
+          continue;
+        }
         if (tries >= 1 && tries <= scrolls) adb("shell", "input", "swipe", String(screen.width / 2), String(screen.height * 0.7), String(screen.width / 2), String(screen.height * 0.35), "300");
         await new Promise(done => setTimeout(done, tries >= 1 ? 1500 : 900));
       }
-      for (let tries = 0; tries < scrolls + 2; tries++) {
+      for (let tries = 0; scrolls > 0 && !dump().some(node => node.dialog) && tries < scrolls + 2; tries++) {
         adb("shell", "input", "swipe", String(screen.width / 2), String(screen.height * 0.3), String(screen.width / 2), String(screen.height * 0.75), "300");
         await new Promise(done => setTimeout(done, 1500));
         const nodes = dump();
@@ -294,6 +332,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
   const screen = { width: window.width, height: window.height };
   let lastField = null;
   let lastFieldName = null;
+  let dumps = 0;
   const fieldNamed = q => `visible == 1 AND type IN {"XCUIElementTypeTextField", "XCUIElementTypeTextView", "XCUIElementTypeSecureTextField"} AND (label ==[c] "${q}" OR name ==[c] "${q}" OR placeholderValue ==[c] "${q}")`;
   const typingTarget = async () => {
     const focused = await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: "hasKeyboardFocus == 1" });
@@ -314,6 +353,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
     }
     return lastField;
   };
+  const dialogOpen = async () => (await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: 'label ENDSWITH ", web dialog"' })).length > 0;
   const keyboardUp = async () => (await call("POST", `/session/${id}/elements`, { using: "-ios predicate string", value: 'type == "XCUIElementTypeKeyboard"' })).length > 0;
   const sendKeys = async text => {
     for (let tries = 0; ; tries++) {
@@ -353,24 +393,38 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
   };
   return {
     name: "ios",
-    async names() { return [...new Set((await nodesFor('visible == 1 AND label != ""')).flatMap(node => node.names))]; },
+    async names() {
+      const fromSource = namesFromIosSource(String(await call("GET", `/session/${id}/source`).catch(() => "")));
+      return fromSource.length ? fromSource : [...new Set((await nodesFor('visible == 1 AND label != ""')).flatMap(node => node.names))];
+    },
     async title() {
       const windows = await nodesFor('label ENDSWITH " - Commy"');
       return windows.map(node => serverFromWindowTitle(node.names[0])).find(Boolean) || titleOf(await nodesFor('visible == 1 AND type != "XCUIElementTypeOther" AND label != ""'), screen);
     },
     async find(name, scrolls = 2) {
       const q = quote(name);
-      for (let tries = 0; tries < scrolls + 2; tries++) {
+      for (let tries = 0; tries < 2 * scrolls + 4; tries++) {
         const field = (await nodesFor(fieldNamed(q)))[0];
         if (field) return { ...field, fieldName: name };
-        const node = pickByName(await nodesFor(`visible == 1 AND (label ==[c] "${q}" OR label BEGINSWITH[c] "${q} " OR label BEGINSWITH[c] "${q}," OR label BEGINSWITH[c] "${q}:" OR label BEGINSWITH[c] "${q}." OR name ==[c] "${q}")`), name, screen);
+        const named = `(label CONTAINS[c] "${q}" OR name ==[c] "${q}")`;
+        const topFirst = (await dialogOpen()) ? list => list.reverse() : list => list;
+        const key = pickByName(topFirst(await nodesFor(`visible == 1 AND type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeCell", "XCUIElementTypeSwitch"} AND ${named}`)), name, screen, false, IOS_HEADER_GAP);
+        const found = keyOverLabel(key, pickByName(topFirst(await nodesFor(`visible == 1 AND ${named}`)), name, screen, false, IOS_HEADER_GAP), name);
+        const node = found && (tries > 0 || nameScore(found, name) === 4) ? found : null;
+        if (node && node !== key && (await call("GET", `/session/${id}/element/${node.eid}/attribute/type`).catch(() => "")) === "XCUIElementTypeStaticText") {
+          return keyAbove(await nodesFor('visible == 1 AND type == "XCUIElementTypeButton"'), node) || node;
+        }
         if (node) return node;
-        if (tries >= 1 && tries <= scrolls) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: swipe", args: [{ direction: "up" }] }).catch(() => {});
+        if (process.env.REACH_DEBUG) console.log(`find ${name} try ${tries}: ${found ? `${found.names[0]} (score ${nameScore(found, name)})` : "nothing"}`);
+        const direction = tries < scrolls + 2 ? "up" : "down";
+        if (tries >= 1 && (tries <= scrolls || (scrolls > 0 && tries >= scrolls + 2 && !(await dialogOpen())))) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: swipe", args: [{ direction }] }).catch(() => {});
         await new Promise(done => setTimeout(done, 900));
       }
       return null;
     },
     async tap(node, hold) {
+      if (process.env.REACH_DEBUG) console.log(`tap ${node.names[0] || "unnamed"} at ${Math.round((node.left + node.right) / 2)},${Math.round((node.top + node.bottom) / 2)}`);
+      if (process.env.REACH_DUMP_DIR) writeFileSync(join(process.env.REACH_DUMP_DIR, `before-tap-${String(++dumps).padStart(3, "0")}-${(node.names[0] || "unnamed").replace(/[^\w]+/g, "-").slice(0, 40)}.xml`), String(await call("GET", `/session/${id}/source`).catch(error => String(error.message || error))));
       if (hold) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: touchAndHold", args: [{ elementId: node.eid, duration: 0.9 }] });
       else {
         const kind = await call("GET", `/session/${id}/element/${node.eid}/attribute/type`).catch(() => "");
@@ -382,8 +436,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
         else {
           lastField = null;
           lastFieldName = null;
-          const rect = await call("GET", `/session/${id}/element/${node.eid}/rect`);
-          await call("POST", `/session/${id}/execute/sync`, { script: "mobile: tap", args: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+          await call("POST", `/session/${id}/execute/sync`, { script: "mobile: tap", args: [{ x: (node.left + node.right) / 2, y: (node.top + node.bottom) / 2 }] });
         }
       }
     },
@@ -420,13 +473,19 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
     },
     async press(key) {
       if (key === "Escape") {
-        const shut = (await this.shown("Close")) || (await this.shown("Back"));
-        if (shut) await this.tap(shut);
+        for (let tries = 0; tries < 4; tries++) {
+          const shut = (await this.shown("Close")) || (await this.shown("Back"));
+          if (!shut) return;
+          await this.tap(shut);
+          await new Promise(done => setTimeout(done, 1200));
+          if (!(await dialogOpen())) return;
+        }
         return;
       }
       await sendKeys(key === "Enter" ? "\n" : key);
     },
     async shot() { return Buffer.from(await call("GET", `/session/${id}/screenshot`), "base64"); },
+    async source() { return String(await call("GET", `/session/${id}/source`)); },
     async back() {
       const shut = (await this.shown("Back")) || (await this.shown("Close"));
       if (shut) await this.tap(shut);
@@ -482,7 +541,7 @@ function placeholders(step) {
 }
 
 export function needsOwnServer(feature, form) {
-  return Boolean(feature.ownServer) || (feature[form] || []).some(step => step.tap === "Store");
+  return Boolean(feature.ownServer) || (feature[form] || []).some(step => step.tap === "Store" || step.tap === "Activities");
 }
 
 export function runsOnDevice(feature, form) {
@@ -521,6 +580,7 @@ async function goneWithin(driver, label, within) {
 
 async function stepOnDevice(driver, step, what, index, names, answerCommand, typing) {
   const stop = async kind => ({ ok: false, index, step: what, kind, onScreen: await driver.names() });
+  if (step.device && step.device !== driver.name) return null;
   if (step.optional || step.brief) {
     const { optional, brief, ...rest } = step;
     await stepOnDevice(driver, rest, what, index, names, answerCommand, typing);
@@ -528,6 +588,8 @@ async function stepOnDevice(driver, step, what, index, names, answerCommand, typ
   }
   if (deviceCannot(step, driver)) return { ok: false, index, step: what, kind: "browser-only", onScreen: [] };
   if (step.unlessTyping && driver.keyboardUp && (await driver.keyboardUp())) return null;
+  const [pauseName, pauseMs] = (process.env.REACH_PAUSE_BEFORE || "").split("=");
+  if (pauseName && step.tap === pauseName) await pause(Number(pauseMs) || 0);
   if (step.wait) {
     await pause(step.wait);
     return null;
@@ -587,11 +649,11 @@ async function stepOnDevice(driver, step, what, index, names, answerCommand, typ
     return stop("not-shown");
   }
   const label = fill(step.tap || step.hold || step.see, names);
-  const node = (step.within ? await seenWithin(driver, label, step.within) : await driver.find(label, step.scrolls)) || (step.or ? await driver.find(fill(step.or, names), step.scrolls) : null) || (step.see ? await offScreen(driver, label) : null);
+  const node = (step.within ? await seenWithin(driver, label, step.within) : (step.see && driver.shown && (await driver.shown(label))) || await driver.find(label, step.scrolls)) || (step.or ? await driver.find(fill(step.or, names), step.scrolls) : null) || (step.see ? await offScreen(driver, label) : null);
   if (!node) return stop(step.see ? "not-shown" : "nothing-to-tap");
   if (step.see) return null;
   await driver.tap(node, Boolean(step.hold));
-  await pause(1200);
+  await pause(step.quick ? 300 : 1200);
   if (step.accept) {
     for (const key of CONFIRM_KEYS) {
       const yes = await shownNow(driver, key);
@@ -817,6 +879,7 @@ async function run() {
       const row = { feature: feature.id, prs: feature.prs, about: feature.about, device: driver.name, ...result };
       if (!row.ok && SKIPPED_KINDS.includes(row.kind)) row.skipped = row.kind;
       row.picture = await saveShot(driver, out, `${driver.name}__${feature.id}.png`);
+      if (!row.ok && !row.skipped && process.env.REACH_DEBUG && driver.source) writeFileSync(join(out, `${driver.name}__${feature.id}.xml`), await driver.source().catch(error => String(error.message || error)));
       row.typing = typing.map((item, n) => {
         const picture = `${driver.name}__${feature.id}__typing-${n + 1}.png`;
         writeFileSync(join(out, picture), item.png);

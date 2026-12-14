@@ -29,10 +29,12 @@ const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap
 const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const WATCH_LINK_PHONE = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }];
-const TURN_ON_FIRST = [{ tap: "Activities are off" }, { see: "Watch together" }];
-const TURN_ON = [{ tap: "Activities are off", optional: true }, { see: "Watch together" }];
-const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
-const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON];
+const IOS_OPEN_ROOM = { tap: "Open General", optional: true, device: "ios", scrolls: 0 };
+const ACTIVITIES_OFF = "Activities are off in this server's voice channels. Tap to turn them on.";
+const TURN_ON_FIRST = [{ tap: ACTIVITIES_OFF, or: "Activities are off" }, { see: "Watch together" }];
+const TURN_ON = [{ tap: ACTIVITIES_OFF, or: "Activities are off", optional: true }, { see: "Watch together" }];
+const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
+const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON];
 const PHONE_PROFILE = [{ tap: "You" }, { tap: "All settings" }, { tap: "Profile" }];
 const WIDE_PROFILE = [{ tap: "Settings" }, { tap: "Profile" }];
 const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profile" }];
@@ -100,7 +102,7 @@ const WIDE_SERVER_MENU = [{ tapAny: "#server-list .server-icon.active", hold: tr
 const LANDING_ON = menu => [...menu, { tap: "Open When Commy Starts" }, { see: "Commy now opens {server} when it starts" }];
 const LANDING_OFF = menu => [...menu, { tap: "Open When Commy Starts" }, { see: "Commy now opens the server at the top of your list" }];
 const YOUTUBE_OK = { tap: "Load YouTube player", optional: true };
-const PHONE_WATCH = [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, YOUTUBE_OK];
+const PHONE_WATCH = [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, YOUTUBE_OK];
 const WIDE_WATCH = [...WIDE_VOICE, ...WATCH_LINK, YOUTUBE_OK];
 const FRIEND_PAUSES = [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Open the room", optional: true }, { on: "friend", tap: "Join", within: 20000 }, { on: "friend", ...YOUTUBE_OK }, { on: "friend", tap: "Pause for everyone", within: 20000 }];
 
@@ -141,15 +143,15 @@ export const FEATURES = [
     prs: [583, 630],
     about: "As the owner of a new server, turn Activities on from a voice channel and start Watch together with a link",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK_PHONE],
-    wide: [{ tap: "General" }, { tap: "Open the room" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK],
+    phone: [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK_PHONE],
+    wide: [{ tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK],
   },
   {
     id: "voice-activities-key",
     prs: [669],
     about: "While in a voice room, open Activities from the key next to the Store and start Watch together with a link",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "Back, and stay in the room" }, { tap: "{server}" }, { see: "Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE],
+    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "Back, and stay in the room", optional: true }, { tap: "{server}" }, { see: "Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE],
     wide: [{ tap: "General" }, { wait: 2500 }, { see: "Store" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK],
   },
   {
@@ -200,14 +202,14 @@ export const FEATURES = [
     about: "Host a Write your own quiz in a voice room you share with a friend; the friend joins, answers both questions right and both see the final scores",
     needs: ["friend", "shared"],
     only: ["wide"],
-    wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Activities" }, { tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", see: "Question 1 of 2", within: 30000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { on: "friend", see: "Question 2 of 2", within: 60000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { see: "Final scores", within: 90000 }, { on: "friend", see: "Final scores", within: 30000 }],
+    wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, { tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Join", within: 15000 }, { on: "friend", see: "Question 1 of 2", within: 30000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { on: "friend", see: "Question 2 of 2", within: 60000 }, { on: "friend", tap: "Yes" }, { on: "friend", see: "Right!", within: 40000 }, { see: "Final scores", within: 90000 }, { on: "friend", see: "Final scores", within: 30000 }],
   },
   {
     id: "youtube-rows",
     prs: [684],
     about: "Share a YouTube link in chat, then pick it from the Shared row on the YouTube tab of Watch together and start it",
     start: "new-server",
-    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video", or: "YouTube Big Buck Bunny" }, { tap: "Start watching" }, { see: "Playback settings" }],
+    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube Big Buck Bunny", or: "YouTube video" }, { tap: "Start watching" }, { see: "Playback settings" }],
     wide: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
   },
   {
@@ -216,7 +218,7 @@ export const FEATURES = [
     about: "Watch together full screen with the phone turned sideways",
     start: "new-server",
     only: ["phone"],
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, { turn: "sideways" }, { see: "Playback settings" }, { turn: "upright" }, { see: "Playback settings" }],
+    phone: [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, { turn: "sideways" }, { see: "Playback settings" }, { turn: "upright" }, { see: "Playback settings" }],
   },
   {
     id: "dm-call-video",
@@ -479,7 +481,7 @@ export const FEATURES = [
     prs: [694],
     about: "Turn the camera on in General, join the AFK room and the camera turns itself off and can't be turned back on there",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000, brief: true }, { wait: 2500 }, { tap: "More" }, { tap: "Camera" }, { see: "You're AFK. Join another voice room to turn your camera on." }],
+    phone: [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000, brief: true }, { wait: 2500 }, { tap: "More" }, { tap: "Camera", quick: true }, { see: "You're AFK. Join another voice room to turn your camera on." }],
     wide: [{ tap: "General" }, { wait: 2500 }, { tap: "Turn On Camera" }, { see: "Turn Off Camera" }, { tap: AFK_ROOM, or: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { see: "Camera is off while AFK" }, { tap: "Camera is off while AFK" }, { see: "You're AFK. Join another voice room to turn your camera on." }, { see: "Camera is off while AFK" }],
   },
   {
@@ -496,7 +498,7 @@ export const FEATURES = [
     about: "A friend shares their screen in voice, and you watch it full screen",
     needs: ["friend", "shared"],
     phone: [...SHARE_START, { tap: "{current}" }, { tap: "{shared}" }, { tap: "{sharedVoice}" }, { wait: 3500 }, { tap: "Full screen", within: 10000 }, { see: "Leave full screen" }],
-    wide: [...SHARE_START, { tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Full screen", within: 10000 }, { see: "Leave full screen" }],
+    wide: [...SHARE_START, { tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room", or: "General" }, { tap: "Full screen", within: 10000 }, { see: "Leave full screen" }],
   },
   {
     id: "stream-sideways",
@@ -577,7 +579,7 @@ export const FEATURES = [
     about: "A friend pauses Watch together in a server you share, and the video says who paused",
     needs: ["friend", "shared"],
     only: ["wide"],
-    wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room" }, { tap: "Activities" }, { tap: "Activities are off", optional: true }, ...WATCH_LINK, YOUTUBE_OK, ...FRIEND_PAUSES, { see: "Paused by {friend}", within: 20000 }, { tap: "Play for everyone" }, { gone: "Paused by {friend}", within: 15000 }],
+    wide: [{ tap: "{shared}" }, { tap: "{sharedVoice}" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, { tap: "Activities are off", optional: true }, ...WATCH_LINK, YOUTUBE_OK, ...FRIEND_PAUSES, { see: "Paused by {friend}", within: 20000 }, { tap: "Play for everyone" }, { gone: "Paused by {friend}", within: 15000 }],
   },
   { id: "plex-up-next", prs: [700], about: "Queue Plex movies and episodes in Up next", manual: "needs a bench Plex sign-in, and frigate has no plex.env yet; check by hand on the rc: Add > From Plex, pick an episode, it shows in Up next and plays when the current one ends" },
   { id: "store-bots-deploy", prs: [643], about: "The store's bots and listing pages run on a server", manual: "deploy only, no app screen; the bot-store journey covers the store once it reaches main" },
