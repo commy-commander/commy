@@ -95,6 +95,23 @@ data class Playback(val playing: Boolean = false, val position: Double = 0.0, va
     }
 }
 
+class SharedClock {
+    var offsetMs: Double = 0.0
+        private set
+
+    fun now(localMs: Double): Double = localMs + offsetMs
+
+    fun heard(answer: Json?) {
+        val offset = answer?.get("offset")?.number
+        offsetMs = if (offset != null && offset.isFinite() && abs(offset) <= MOST_OFF_MS) offset else 0.0
+    }
+
+    companion object {
+        const val MOST_OFF_MS = 10 * 60 * 1000.0
+        const val REFRESH_MS = 30_000L
+    }
+}
+
 class QueuedWatch private constructor(
     val slot: Int,
     val source: WatchSource,

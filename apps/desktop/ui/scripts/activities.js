@@ -30,6 +30,8 @@ const WATCH_HOLE_LANDING_SECS = 0.05;
 const WATCH_NUDGE_WAIT_MS = 2500;
 const WATCH_NUDGE_SECS = 0.1;
 const WATCH_NUDGE_TRIES = 3;
+const WATCH_CLOCK_REFRESH_MS = 30000;
+const WATCH_CLOCK_MOST_OFF_MS = 10 * 60 * 1000;
 const ACTIVITY_MAX_AVATARS = 8;
 const MAX_CHANNEL_VIDEOS = 6;
 const MAX_SHARED_VIDEOS = 24;
@@ -627,6 +629,17 @@ function syncInput(run, now) {
   };
 }
 
+let watchClockOffsetMs = 0;
+
+function watchNow(local = Date.now()) {
+  return local + watchClockOffsetMs;
+}
+
+function setWatchClockOffset(offset) {
+  watchClockOffsetMs = Number.isFinite(offset) && Math.abs(offset) <= WATCH_CLOCK_MOST_OFF_MS ? offset : 0;
+  return watchClockOffsetMs;
+}
+
 function watchTargetPosition(playback, now) {
   if (!playback) return 0;
   if (!playback.playing || !playback.at) return playback.position || 0;
@@ -764,7 +777,7 @@ if (typeof module !== "undefined" && module.exports) {
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
     newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
-    watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
+    WATCH_CLOCK_REFRESH_MS, watchNow, setWatchClockOffset, watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
     WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityWelcome, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };
 }

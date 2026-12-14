@@ -85,6 +85,7 @@ mod screen_service;
 use crate::lock_or_recover::LockOrRecover;
 use commy_view::catalog;
 use commy_view::search;
+mod server_clock;
 mod server_guard;
 mod server_wake;
 mod settle;
@@ -9443,6 +9444,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             take_video_frame,
+            server_clock::server_clock,
             doorbell::get_awaited,
             notify_anyway::notify_anyway,
             link_preview::prepare_link_preview,

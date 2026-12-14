@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use n0_future::time::{self, Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::pass::{Pass, Wallet};
+use crate::server_clock::{self, Reading};
 use crate::stream::{SealError, StreamId, StreamKeys, APPEND_NONCE_BYTES};
 use crate::wire::{
     ClientFrame, ErrorCode, Greeting, OpenRequest, ServerFrame, WatchRequest, KEEPALIVE_SECS, MAX_STREAMS_PER_CONNECTION, MAX_WATCHES_PER_FRAME, OPEN_MANY_SINCE, SIGNALS_SINCE,
@@ -234,6 +235,7 @@ struct Link {
     heard: Heard,
     purse: Option<Purse>,
     passes_from: Option<String>,
+    pings: VecDeque<Instant>,
 }
 
 enum Ended {
@@ -243,7 +245,7 @@ enum Ended {
 
 impl Link {
     fn new(url: String, events: mpsc::UnboundedSender<SyncEvent>, heard: Heard) -> Self {
-        Self { url, events, streams: HashMap::new(), watched: HashMap::new(), pending: HashMap::new(), reopen: HashMap::new(), protocol: 0, wills_due: false, heard, purse: None, passes_from: None }
+        Self { url, events, streams: HashMap::new(), watched: HashMap::new(), pending: HashMap::new(), reopen: HashMap::new(), protocol: 0, wills_due: false, heard, purse: None, passes_from: None, pings: VecDeque::new() }
     }
 
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
@@ -295,6 +297,7 @@ impl Link {
     async fn serve(&mut self, mut socket: Socket, inbox: &mut mpsc::UnboundedReceiver<Command>) -> Ended {
         self.protocol = 0;
         self.wills_due = false;
+        self.pings.clear();
         if !self.await_hello(&mut socket).await {
             return Ended::Lost;
         }
@@ -310,6 +313,9 @@ impl Link {
         if self.wills_due && self.send_wills(&mut socket).await.is_err() {
             return Ended::Lost;
         }
+        if self.ping(&mut socket).await.is_err() {
+            return Ended::Lost;
+        }
         let mut keepalive = time::interval(Duration::from_secs(KEEPALIVE_SECS));
         keepalive.tick().await;
         let mut heard = Instant::now();
@@ -318,7 +324,7 @@ impl Link {
             tokio::select! {
                 command = inbox.recv() => match command {
                     Some(Command::Nudge) => {
-                        if gone_quiet(heard.elapsed()) || send(&mut socket, &ClientFrame::Ping).await.is_err() {
+                        if gone_quiet(heard.elapsed()) || self.ping(&mut socket).await.is_err() {
                             return Ended::Lost;
                         }
                     }
@@ -347,7 +353,7 @@ impl Link {
                     }
                 }
                 _ = keepalive.tick() => {
-                    if heard.elapsed() > SILENCE_LIMIT || send(&mut socket, &ClientFrame::Ping).await.is_err() {
+                    if heard.elapsed() > SILENCE_LIMIT || self.ping(&mut socket).await.is_err() {
                         return Ended::Lost;
                     }
                 }
@@ -357,6 +363,18 @@ impl Link {
                     }
                 }
             }
+        }
+    }
+
+    async fn ping(&mut self, socket: &mut Socket) -> Result<(), ()> {
+        self.pings.push_back(Instant::now());
+        send(socket, &ClientFrame::Ping).await
+    }
+
+    fn ponged(&mut self, at: Option<i64>) {
+        let Some(asked) = self.pings.pop_front() else { return };
+        if let Some(at) = at {
+            server_clock::note(Reading::new(at, asked, Instant::now()));
         }
     }
 
@@ -563,8 +581,8 @@ impl Link {
                 self.passes_from = passes;
                 self.pass_pending();
             }
-            ServerFrame::Pong
-            | ServerFrame::Claimed { .. }
+            ServerFrame::Pong { at } => self.ponged(at),
+            ServerFrame::Claimed { .. }
             | ServerFrame::Erased { .. }
             | ServerFrame::Released { .. }
             | ServerFrame::Reported { .. }

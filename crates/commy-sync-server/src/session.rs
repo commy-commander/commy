@@ -118,7 +118,7 @@ async fn handle(
     }
     match frame {
         ClientFrame::Ping => {
-            let _ = out.send(ServerFrame::Pong).await;
+            let _ = out.send(ServerFrame::Pong { at: Some(crate::now_ms()) }).await;
         }
         ClientFrame::Report { report } => {
             let _ = out.send(crate::reports::take(service, caller.address, Filed::Plain(*report)).await).await;

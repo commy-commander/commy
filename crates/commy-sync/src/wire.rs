@@ -281,7 +281,10 @@ pub enum ServerFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retry_after_ms: Option<u64>,
     },
-    Pong,
+    Pong {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<i64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -483,13 +486,27 @@ mod tests {
             ServerFrame::stream_error(ErrorCode::BadSignature, id),
             ServerFrame::Error { code: ErrorCode::RateLimited, stream: None, nonce: None, retry_after_ms: Some(900) },
             ServerFrame::Heads { heads: vec![Head { stream: id, head: 12 }] },
-            ServerFrame::Pong,
+            ServerFrame::Pong { at: None },
+            ServerFrame::Pong { at: Some(1_765_000_000_000) },
         ];
         for frame in frames {
             let json = serde_json::to_string(&frame).unwrap();
             assert_eq!(serde_json::from_str::<ServerFrame>(&json).unwrap(), frame);
         }
         assert_eq!(serde_json::to_string(&ServerFrame::error(ErrorCode::BadFrame)).unwrap(), r#"{"t":"error","code":"bad_frame"}"#);
+    }
+
+    #[test]
+    fn a_pong_carries_the_service_clock_without_breaking_older_apps() {
+        #[derive(Deserialize, Debug, PartialEq)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        enum OlderServerFrame {
+            Pong,
+        }
+        let stamped = serde_json::to_string(&ServerFrame::Pong { at: Some(1_765_000_000_000) }).unwrap();
+        assert_eq!(stamped, r#"{"t":"pong","at":1765000000000}"#);
+        assert_eq!(serde_json::from_str::<OlderServerFrame>(&stamped).unwrap(), OlderServerFrame::Pong);
+        assert_eq!(serde_json::from_str::<ServerFrame>(r#"{"t":"pong"}"#).unwrap(), ServerFrame::Pong { at: None });
     }
 
     #[test]

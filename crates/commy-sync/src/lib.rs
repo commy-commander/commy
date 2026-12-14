@@ -18,6 +18,8 @@ pub mod key_directory;
 pub mod pool;
 #[cfg(feature = "client")]
 pub mod reporting;
+#[cfg(feature = "client")]
+pub mod server_clock;
 
 pub use file::FileKey;
 pub use pass::{Pass, PassKey, Wallet};

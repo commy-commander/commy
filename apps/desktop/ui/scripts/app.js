@@ -1096,6 +1096,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     }
     case "verify_account_server": return Object.assign(mock.account || {}, { server_verified: !/[?&]impostor\b/.test(location.search), server_impostor: /[?&]impostor\b/.test(location.search) });
+    case "server_clock": return { offset: null };
     case "account_server_info": return { origin: "https://commy.chat", host: "commy.chat", is_default: true };
     case "account_moved_to": return { moved_to: /[?&]movedto\b/.test(location.search) ? "https://friends.example" : null };
     case "account_move_pending": return /[?&]movepending\b/.test(location.search) ? "https://friends.example" : null;
@@ -21984,7 +21985,7 @@ function onActivityInput(payload) {
   const answers = run.starter === activityMe() || (payload.by === activityMe() && away);
   const welcomes = payload.input === "join" || result.missedJoin;
   if (welcomes && answers && (!away || activityUi.knows === run.id)) {
-    sendActivityInput(syncInput(run, Date.now()), false);
+    sendActivityInput(syncInput(run, watchNow()), false);
     if (activityUi.queue.items.length) sendActivityInput(queueLineupChange(activityUi.queue), false);
   }
   if (rejoined) return;
@@ -22127,7 +22128,7 @@ async function advanceActivityQueue() {
     return;
   }
   if (!activityUi.run || activityUi.run.id !== next.id) adoptActivity(next, activityMe());
-  const started = Date.now();
+  const started = watchNow();
   activityUi.run.playback = { playing: true, position: 0, at: started };
   sendActivityInput(syncInput(activityUi.run, started), false);
   sendQueueLineup();
@@ -22143,7 +22144,7 @@ function onActivityWatchEnded() {
   if (watchSourceKind(run.activity) === "plex" && voicePinned()) queueNextEpisode(run);
   if (keepsQueue(run)) {
     if (activityUi.queue.items.length) advanceActivityQueue();
-    else sendActivityInput({ playback: { playing: false, position: activityPlayerTime(run), at: Date.now() } });
+    else sendActivityInput({ playback: { playing: false, position: activityPlayerTime(run), at: watchNow() } });
   } else {
     sendActivityInput(queueFinishedChange(run.id), false);
   }
@@ -22152,10 +22153,10 @@ function onActivityWatchEnded() {
 function activityPlayerTime(run) {
   if (watchSourceKind(run.activity) === "youtube") {
     const time = youtubeExpectedTime(activityUi.yt.seen, Date.now());
-    return Number.isFinite(time) ? time : watchTargetPosition(run.playback, Date.now());
+    return Number.isFinite(time) ? time : watchTargetPosition(run.playback, watchNow());
   }
   const video = $("activity-video");
-  return video && Number.isFinite(video.currentTime) ? video.currentTime : watchTargetPosition(run.playback, Date.now());
+  return video && Number.isFinite(video.currentTime) ? video.currentTime : watchTargetPosition(run.playback, watchNow());
 }
 
 function setActivityVolume(level) {
@@ -23523,7 +23524,7 @@ function holdForPicker() {
   if (!runPlaysMedia(run) || !run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
   activityUi.pickerHold = { run: run.id, reloading: false, at: Date.now() };
   noteWatch("hold", "picker");
-  sendActivityInput({ playback: watchHoldInput(video.currentTime, Date.now()) });
+  sendActivityInput({ playback: watchHoldInput(video.currentTime, watchNow()) });
   syncActivityVideo();
 }
 
@@ -23542,7 +23543,7 @@ function checkPickerHold() {
   activityUi.letGoAt = Date.now();
   noteWatch("let-go", "picker");
   showOthersCarriedOn();
-  sendActivityInput({ playback: { playing: true, position: run.playback.position || 0, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: run.playback.position || 0, at: watchNow() } });
   syncActivityVideo(true);
 }
 
@@ -23561,7 +23562,7 @@ function resumeAfterPicker() {
   if (!activityVideoLoaded(video) || video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
   if (watchNeedsSeek(video.currentTime, run.playback.position || 0)) return;
   activityUi.pickerHold = null;
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: watchNow() } });
   syncActivityVideo();
 }
 
@@ -24364,14 +24365,14 @@ function onYouTubeInfo(message) {
   if (!run || watchSourceKind(run.activity) !== "youtube") return;
   if (state === YOUTUBE_STATE.PLAYING) Object.assign(yt, { played: true, endedAt: null });
   if (turned && youtubeEndCounts(yt, state)) {
-    yt.endedAt = now;
+    yt.endedAt = watchNow(now);
     onActivityWatchEnded();
   }
   if (now >= yt.settling && isParticipant(run, activityMe()) && Number.isFinite(time)) {
     const pressed = turned && (state === YOUTUBE_STATE.PLAYING || state === YOUTUBE_STATE.PAUSED);
     const playing = youtubePlaying(state);
     if ((pressed && playing !== Boolean(run.playback.playing)) || seeked) {
-      sendActivityInput({ playback: { playing, position: time, at: now } });
+      sendActivityInput({ playback: { playing, position: time, at: watchNow(now) } });
     }
   }
   renderActivitySyncLabel(run);
@@ -24382,7 +24383,7 @@ function syncActivityYouTube() {
   const yt = activityUi.yt;
   if (!run || !yt.ready || !yt.frame || !isParticipant(run, activityMe())) return;
   const now = Date.now();
-  const target = watchTargetPosition(run.playback, now);
+  const target = watchTargetPosition(run.playback, watchNow(now));
   const current = youtubeExpectedTime(yt.seen, now);
   const playing = yt.seen ? youtubePlaying(yt.seen.state) : false;
   const seek = current === null ? target > 0 : youtubeNeedsSeek(current, target);
@@ -24423,7 +24424,7 @@ function renderActivitySyncLabel(run) {
     }
     const now = Date.now();
     const current = youtubeExpectedTime(yt.seen, now);
-    const off = current === null || youtubeNeedsSeek(current, watchTargetPosition(run.playback, now)) || youtubePlaying(yt.seen.state) !== Boolean(run.playback.playing);
+    const off = current === null || youtubeNeedsSeek(current, watchTargetPosition(run.playback, watchNow(now))) || youtubePlaying(yt.seen.state) !== Boolean(run.playback.playing);
     label.textContent = off ? t("ui.catching-up") : t("ui.in-sync");
     label.className = `activity-sync ${off ? "catching" : "good"}`;
     return;
@@ -24434,7 +24435,7 @@ function renderActivitySyncLabel(run) {
     label.className = "activity-sync";
     return;
   }
-  const off = watchNeedsSeek(video.currentTime, watchTargetPosition(run.playback, Date.now()));
+  const off = watchNeedsSeek(video.currentTime, watchTargetPosition(run.playback, watchNow()));
   label.textContent = off ? t("ui.catching-up") : t("ui.in-sync");
   label.className = `activity-sync ${off ? "catching" : "good"}`;
 }
@@ -24526,7 +24527,7 @@ function syncActivityVideo(follow = false) {
     return;
   }
   const now = Date.now();
-  const target = watchTargetPosition(run.playback, now);
+  const target = watchTargetPosition(run.playback, watchNow(now));
   const holding = holdingForBuffer();
   const step = holding || video.seeking || !Number.isFinite(video.duration) ? "none" : watchCatchUp(video.currentTime, target, {
     follow,
@@ -24608,7 +24609,7 @@ function holdForBuffering() {
   stall.heldAt = Date.now();
   stall.heldFrom = video.currentTime;
   noteWatch("hold");
-  sendActivityInput({ playback: watchHoldInput(video.currentTime, Date.now()) });
+  sendActivityInput({ playback: watchHoldInput(video.currentTime, watchNow()) });
   syncActivityVideo();
 }
 
@@ -24617,7 +24618,7 @@ function resumeAfterBuffering() {
   const video = $("activity-video");
   if (!watchStallApplies() || run.playback.playing) return;
   noteWatch("resume");
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: watchNow() } });
   syncActivityVideo();
 }
 
@@ -24632,7 +24633,7 @@ function releaseBufferHold() {
   noteWatch("let-go");
   showOthersCarriedOn();
   if (!watchStallApplies() || run.playback.playing) return;
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: watchNow() } });
   syncActivityVideo();
 }
 
@@ -24816,7 +24817,7 @@ function onActivityVideoChange(event) {
 
 function shareVideoPlayback(run, video) {
   if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
-  sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: watchNow() } });
 }
 
 function watchHearsInterruptions() {
@@ -25297,7 +25298,14 @@ function initActivityUi() {
     checkPickerHold();
     paintWatchStatus();
   }, WATCH_STALL_CHECK_MS);
+  refreshWatchClock();
+  setInterval(refreshWatchClock, WATCH_CLOCK_REFRESH_MS);
   noteWatchSurroundings();
+}
+
+async function refreshWatchClock() {
+  const clock = await invoke("server_clock").catch(() => null);
+  if (clock) setWatchClockOffset(clock.offset);
 }
 
 function wireActivityVideo(video) {

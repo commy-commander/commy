@@ -126,6 +126,25 @@ struct Playback: Equatable {
     }
 }
 
+struct SharedClock: Equatable {
+    static let mostOffMs = 10 * 60 * 1000.0
+    static let refresh = Duration.seconds(30)
+
+    private(set) var offsetMs = 0.0
+
+    func now(localMs: Double) -> Double {
+        localMs + offsetMs
+    }
+
+    mutating func heard(_ answer: Json?) {
+        if let offset = answer?["offset"]?.number, offset.isFinite, abs(offset) <= SharedClock.mostOffMs {
+            offsetMs = offset
+        } else {
+            offsetMs = 0
+        }
+    }
+}
+
 struct QueuedWatch: Equatable, Identifiable {
     static let most = 50
     static let titleMost = 120

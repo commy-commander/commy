@@ -51,7 +51,7 @@ function paintWatchAway() {
   setWatchIcon(key, playing ? "pause" : "play");
   key.setAttribute("aria-label", word);
   setWatchWords($("watch-away-play-word"), playing ? t("ui.pause") : t("ui.play"));
-  setWatchWords($("watch-away-sub"), `${$("activity-watch-title").textContent} · ${watchClock(watchTargetPosition(run.playback, Date.now()))}`);
+  setWatchWords($("watch-away-sub"), `${$("activity-watch-title").textContent} · ${watchClock(watchTargetPosition(run.playback, watchNow()))}`);
   const count = activityUi.queue.items.length;
   setWatchWords($("watch-away-next-count"), count ? String(count) : "");
   const now = Date.now();
@@ -72,7 +72,7 @@ function stopWatchAway() {
 function toggleWatchAwayPlay() {
   const run = activityUi.run;
   if (!watchElsewhere(run)) return;
-  const now = Date.now();
+  const now = watchNow();
   sendActivityInput({ playback: { playing: !run.playback.playing, position: watchTargetPosition(run.playback, now), at: now } });
   paintWatchAway();
 }
@@ -181,7 +181,7 @@ function setWatchStartFull(on) {
 function setWatchPlayback(playing, position) {
   const run = activityUi.run;
   if (!watchDrawn(run) || !activityVideoLoaded(watchVideo())) return;
-  sendActivityInput({ playback: { playing, position, at: Date.now() } });
+  sendActivityInput({ playback: { playing, position, at: watchNow() } });
   syncActivityVideo(true);
   if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
   paintWatchPlayback();

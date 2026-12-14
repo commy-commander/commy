@@ -18,7 +18,7 @@ function watchEchoKey(run) {
   return plex ? `${run.id}:${plex.library}:${plex.item}` : null;
 }
 
-function watchEchoTarget(playback, now = Date.now()) {
+function watchEchoTarget(playback, now = watchNow()) {
   return Math.max(0, watchTargetPosition(playback, now) + WATCH_ECHO_AHEAD_SECS);
 }
 

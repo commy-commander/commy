@@ -217,7 +217,9 @@ async fn the_service_refuses_what_it_cannot_check() {
     socket.send(Message::Text("{\"t\":\"what\"}".into())).await.unwrap();
     assert_eq!(receive(&mut socket).await, ServerFrame::error(ErrorCode::BadFrame));
     send(&mut socket, &ClientFrame::Ping).await;
-    assert_eq!(receive(&mut socket).await, ServerFrame::Pong);
+    let ServerFrame::Pong { at: Some(at) } = receive(&mut socket).await else { panic!("a pong carries the service clock") };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    assert!((now - at).abs() < 5_000, "the pong's clock {at} is the service's own, not {now}");
 }
 
 #[tokio::test]
@@ -704,7 +706,7 @@ async fn a_live_signal_reaches_the_other_followers_and_is_never_stored() {
     send(&mut sender, &ClientFrame::signal(&keys, rand::random(), body.clone())).await;
     assert_eq!(receive(&mut listener).await, ServerFrame::Signal { stream: keys.id, body: Blob(body.clone()) });
     send(&mut sender, &ClientFrame::Ping).await;
-    assert_eq!(receive(&mut sender).await, ServerFrame::Pong, "the sender does not hear its own signal");
+    assert!(matches!(receive(&mut sender).await, ServerFrame::Pong { .. }), "the sender does not hear its own signal");
 
     let forged = ClientFrame::Signal { stream: keys.id, nonce: Bytes([3; APPEND_NONCE_BYTES]), body: Blob(body.clone()), sig: Bytes([7; 64]) };
     send(&mut sender, &forged).await;
@@ -767,7 +769,7 @@ async fn a_last_word_is_heard_when_a_connection_drops_but_not_after_a_close() {
     send(&mut closing, &ClientFrame::will(&keys, rand::random(), keys.seal(b"closed").unwrap())).await;
     send(&mut closing, &ClientFrame::Close { stream: keys.id }).await;
     send(&mut closing, &ClientFrame::Ping).await;
-    assert_eq!(receive(&mut closing).await, ServerFrame::Pong);
+    assert!(matches!(receive(&mut closing).await, ServerFrame::Pong { .. }));
     drop(closing);
 
     let (speaker, mut said) = SyncClient::spawn(url.clone());
