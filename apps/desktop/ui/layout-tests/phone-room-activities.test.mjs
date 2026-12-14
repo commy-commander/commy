@@ -89,3 +89,15 @@ test("a member who can't manage the voice server gets no Activities row while an
     assert.equal(shown, false);
   });
 });
+
+test("the phone room's Activities notice still turns Activities on when tapped 8 s after it shows", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openLayout(browser, url, LAYOUTS.iphone);
+    const voiceId = await joinVoiceWithActivitiesOff(page);
+    await openRoomActivities(page);
+    await settle(page, 8000);
+    assert.equal(await page.evaluate(() => document.getElementById("toast").classList.contains("hidden")), false);
+    await tapNoticeAndWaitForPicker(page);
+    assert.equal(await page.evaluate(id => mock.servers[id].activities_enabled, voiceId), true);
+  });
+});

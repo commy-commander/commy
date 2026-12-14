@@ -3019,6 +3019,8 @@ function paintRole(node, color) {
   node.classList.toggle("role-ink", Boolean(color));
 }
 
+const TOAST_SHOWN_MS = { plain: 3000, action: 15000 };
+
 function toast(message, { avatar = null, onClick = null } = {}) {
   const node = $("toast");
   node.replaceChildren(...(avatar ? [avatar] : []), el("span", "toast-text", message));
@@ -3031,7 +3033,7 @@ function toast(message, { avatar = null, onClick = null } = {}) {
   } : null;
   node.classList.remove("hidden");
   clearTimeout(node._timer);
-  node._timer = setTimeout(() => node.classList.add("hidden"), onClick ? 6000 : 3000);
+  node._timer = setTimeout(() => node.classList.add("hidden"), onClick ? TOAST_SHOWN_MS.action : TOAST_SHOWN_MS.plain);
 }
 
 function showModal(id) {
