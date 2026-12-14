@@ -269,5 +269,6 @@ function watchEchoWords() {
     ...words,
     `tv copy arrived ${arrived.pieces} with sound ${arrived.sounding} late ${arrived.late} ahead ${arrived.aheadMs} ms of ${arrived.depthMs}`,
     `tv mic ${arrived.micDb} dB sent ${arrived.sentDb} dB while the movie sounds`,
+    `tv dialogue ${arrived.dialogue ?? 0} dropped ${arrived.dropped ?? 0}`,
   ];
 }

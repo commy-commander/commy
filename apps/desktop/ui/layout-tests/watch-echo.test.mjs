@@ -251,6 +251,7 @@ test("on a phone whose TV is the screen, the playback report can still be copied
     assert.match(report, /^tv echo tries \d+ sent \d+ with sound \d+ from /m);
     assert.match(report, /^tv copy arrived \d+ with sound \d+ late \d+ ahead \d+ ms of \d+$/m);
     assert.match(report, /^tv mic -?\d+ dB sent -?\d+ dB while the movie sounds$/m);
+    assert.match(report, /^tv dialogue \d+ dropped \d+$/m);
     assert.deepEqual(page.uiErrors, []);
   });
 });

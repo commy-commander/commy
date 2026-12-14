@@ -6,6 +6,7 @@ pub const FRAME_SIZE: usize = nnnoiseless::DenoiseState::FRAME_SIZE;
 pub const SAMPLE_RATE: u32 = 48_000;
 
 pub mod codec;
+mod dialogue_gate;
 pub mod echo;
 mod room_delay;
 pub mod filters;
@@ -48,6 +49,7 @@ pub struct VoiceProcessor {
     noise_cancellation: bool,
     echo: Option<echo::EchoCanceller>,
     far_end: echo::FarEndInbox,
+    dialogue_gate: dialogue_gate::DialogueGate,
     level: Option<level::LevelControl>,
     muted: bool,
     push_to_talk: bool,
@@ -84,6 +86,7 @@ impl VoiceProcessor {
             noise_cancellation: true,
             echo: Some(echo::EchoCanceller::new()),
             far_end: echo::FarEndInbox::new(),
+            dialogue_gate: dialogue_gate::DialogueGate::new(),
             level: Some(level::LevelControl::new()),
             muted: false,
             push_to_talk: false,
@@ -147,6 +150,7 @@ impl VoiceProcessor {
 
     pub fn start_fresh(&mut self) {
         self.far_end.discard();
+        self.dialogue_gate = dialogue_gate::DialogueGate::new();
         if self.echo.is_some() {
             self.echo = Some(echo::EchoCanceller::new());
         }
@@ -185,6 +189,11 @@ impl VoiceProcessor {
                 self.far_end.drain_into(canceller);
                 let mut cleared = [0.0f32; FRAME_SIZE];
                 canceller.process(gained, &mut cleared);
+                let program = self.far_end.program();
+                if program.in_room() {
+                    self.dialogue_gate.process(gained, &program.take_played(), &mut cleared);
+                    program.note_gate(self.dialogue_gate.count());
+                }
                 self.far_end.heard(echo::power(gained), echo::power(&cleared));
                 gained.copy_from_slice(&cleared);
             }

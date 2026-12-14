@@ -1476,7 +1476,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "watch_sound":
       if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, loudest: mockLoudest(args), ...options.headers });
       mock.soundPieces = (mock.soundPieces || 0) + 1;
-      return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100 };
+      return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100, dialogue: 0, dropped: 0 };
     case "watch_sound_stop": return null;
     case "plex_report": return null;
     case "plex_stop":

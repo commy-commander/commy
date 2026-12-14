@@ -21,6 +21,8 @@ pub struct SoundCopy {
     room: bool,
     found_ms: i64,
     moved_ms: i64,
+    dialogue: u64,
+    dropped: u64,
 }
 
 fn in_ms(samples: i64) -> i64 {
@@ -49,6 +51,8 @@ fn sound_copy(count: ProgramCount) -> SoundCopy {
         room: count.room,
         found_ms: in_ms(count.found),
         moved_ms: in_ms(count.moved),
+        dialogue: count.dialogue,
+        dropped: count.dropped,
     }
 }
 
@@ -119,8 +123,8 @@ mod tests {
 
     #[test]
     fn the_count_of_the_copy_is_told_in_milliseconds_and_decibels() {
-        let count = ProgramCount { pieces: 50, sounding: 40, late: 2, placed: 1, read: 96_000, ahead: 2640, depth: 2640, mic_power: 0.01, sent_power: 0.0, room: true, found: 43_200, moved: 41_280 };
-        let told = SoundCopy { pieces: 50, sounding: 40, late: 2, placed: 1, read_ms: 2000, ahead_ms: 55, depth_ms: 55, mic_db: -20, sent_db: SILENT_DB, room: true, found_ms: 900, moved_ms: 860 };
+        let count = ProgramCount { pieces: 50, sounding: 40, late: 2, placed: 1, read: 96_000, ahead: 2640, depth: 2640, mic_power: 0.01, sent_power: 0.0, room: true, found: 43_200, moved: 41_280, dialogue: 300, dropped: 240 };
+        let told = SoundCopy { pieces: 50, sounding: 40, late: 2, placed: 1, read_ms: 2000, ahead_ms: 55, depth_ms: 55, mic_db: -20, sent_db: SILENT_DB, room: true, found_ms: 900, moved_ms: 860, dialogue: 300, dropped: 240 };
         assert_eq!(sound_copy(count), told);
     }
 
