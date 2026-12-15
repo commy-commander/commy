@@ -22,6 +22,14 @@ xcap = "0.9"
 [target.'cfg(not(any(windows, target_os = "macos", target_os = "android", target_os = "ios")))'.dependencies]
 xcap = "0.4"
 
+[features]
+vaapi = ["dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer = { version = "0.25", optional = true }
+gstreamer-app = { version = "0.25", optional = true }
+gstreamer-video = { version = "0.25", optional = true }
+
 [target.'cfg(target_os = "android")'.dependencies]
 oboe = { version = "0.6", features = ["java-interface"] }
 

@@ -6,6 +6,8 @@ use rayon::prelude::*;
 mod media_foundation;
 #[cfg(target_os = "macos")]
 mod video_toolbox;
+#[cfg(all(target_os = "linux", feature = "vaapi"))]
+mod va_api;
 
 const H264_IDR: u8 = 5;
 const H264_SPS: u8 = 7;
@@ -58,7 +60,11 @@ pub fn open_h264(settings: EncoderSettings) -> Result<Box<dyn VideoEncoder>> {
     {
         video_toolbox::open(settings)
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(all(target_os = "linux", feature = "vaapi"))]
+    {
+        va_api::open(settings)
+    }
+    #[cfg(not(any(windows, target_os = "macos", all(target_os = "linux", feature = "vaapi"))))]
     {
         let _ = settings;
         anyhow::bail!("no hardware H.264 encoder on this platform yet")
@@ -288,7 +294,7 @@ mod tests {
         println!("4K RGBA to NV12: {:?} per frame", started.elapsed() / 20);
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", all(target_os = "linux", feature = "vaapi")))]
     #[test]
     #[ignore]
     fn hardware_h264_keeps_up_with_4k_at_60_fps() {
