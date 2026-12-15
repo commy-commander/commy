@@ -62,3 +62,12 @@ test("every cosign install brings envsubst first, which the release lane lacks",
     }
   }
 });
+
+test("a Beta branch build never reaches publishing or the bot and Stream Deck builds", () => {
+  const release = readFileSync(new URL("../workflows/release.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const jobs = Object.fromEntries(jobsOf(release).map(job => [job.slice(2, job.indexOf(":")), job]));
+  for (const name of ["publish", "streamdeck", "bot"]) {
+    assert.match(jobs[name], /\n    if: .*needs\.plan\.outputs\.beta != 'true'/, name);
+  }
+  assert.match(jobs["github-copy"], /needs\.publish\.result == 'success'/);
+});

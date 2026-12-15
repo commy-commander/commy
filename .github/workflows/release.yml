@@ -11,6 +11,10 @@ on:
         description: Build and publish a Preview nightly from main
         type: boolean
         default: false
+      beta:
+        description: Build Commy Beta (staging) installers from this branch as run artifacts only, never published
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +34,7 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
       nightly: ${{ steps.plan.outputs.nightly }}
+      beta: ${{ steps.beta.outputs.beta }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +49,19 @@ jobs:
           NIGHTLY_BUILDS: ${{ vars.NIGHTLY_BUILDS }}
           NIGHTLY_INPUT: ${{ github.event.inputs.nightly }}
         run: node deploy/releases/nightly.mjs
+
+      - name: Decide whether this is an unpublished Beta build
+        id: beta
+        env:
+          BETA_INPUT: ${{ github.event.inputs.beta }}
+          NIGHTLY_INPUT: ${{ github.event.inputs.nightly }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$BETA_INPUT" = true ]; then
+            [ "$NIGHTLY_INPUT" = true ] && { echo "a Beta build cannot also be a nightly"; exit 1; }
+            [ "$GITHUB_REF_TYPE" = tag ] && { echo "a Beta build runs from a branch, not a tag"; exit 1; }
+            echo "beta=true" >> "$GITHUB_OUTPUT"
+            echo "Commy Beta installers from $GITHUB_REF_NAME, kept as run artifacts and never published"
+          fi
 
   build:
     name: ${{ matrix.name }}
@@ -133,6 +151,7 @@ jobs:
         uses: ./.github/actions/release-config
         with:
           nightly: ${{ needs.plan.outputs.nightly }}
+          beta: ${{ needs.plan.outputs.beta }}
 
       - name: Windows signing
         id: signing
@@ -336,6 +355,7 @@ jobs:
         uses: ./.github/actions/release-config
         with:
           nightly: ${{ needs.plan.outputs.nightly }}
+          beta: ${{ needs.plan.outputs.beta }}
 
       - name: Build and bundle
         working-directory: apps/desktop/src-tauri
@@ -456,6 +476,7 @@ jobs:
         uses: ./.github/actions/release-config
         with:
           nightly: ${{ needs.plan.outputs.nightly }}
+          beta: ${{ needs.plan.outputs.beta }}
 
       - uses: https://data.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
         with:
@@ -605,13 +626,13 @@ jobs:
   streamdeck:
     name: Stream Deck plugin
     needs: plan
-    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.nightly == ''
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.nightly == '' && needs.plan.outputs.beta != 'true'
     uses: ./.github/workflows/streamdeck.yml
 
   bot:
     name: Bot builds
     needs: plan
-    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.nightly == ''
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.nightly == '' && needs.plan.outputs.beta != 'true'
     uses: ./.github/workflows/bot.yml
 
   tagged-from-main:
@@ -632,7 +653,7 @@ jobs:
   publish:
     name: Publish release
     needs: [plan, tagged-from-main, build, build-macos, macos-universal, streamdeck, bot]
-    if: (github.ref_type == 'tag' || needs.plan.outputs.nightly != '') && !cancelled() && !failure()
+    if: (github.ref_type == 'tag' || needs.plan.outputs.nightly != '') && needs.plan.outputs.beta != 'true' && !cancelled() && !failure()
     runs-on: commy-release
     permissions:
       contents: write

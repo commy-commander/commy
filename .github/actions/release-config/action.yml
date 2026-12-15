@@ -5,6 +5,10 @@ inputs:
     description: Nightly version to build instead of the tag or app version, e.g. 1.0.1-nightly.20261118.42
     required: false
     default: ""
+  beta:
+    description: "true for an unpublished Commy Beta build from a branch, which uses only the staging servers"
+    required: false
+    default: ""
 outputs:
   full:
     description: Full version, e.g. 0.2.0-rc.1
@@ -53,17 +57,20 @@ runs:
       shell: bash
       env:
         NIGHTLY: ${{ inputs.nightly }}
+        BETA: ${{ inputs.beta }}
       run: |
         if [[ -n "$NIGHTLY" ]]; then
           full="$NIGHTLY"
         elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
           full="${GITHUB_REF_NAME#v}"
+        elif [[ "$BETA" == "true" ]]; then
+          full="$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)-beta.${GITHUB_RUN_NUMBER}"
         else
           full="$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
         fi
         echo "full=$full" >> "$GITHUB_OUTPUT"
         echo "app=${full%%-*}" >> "$GITHUB_OUTPUT"
-        if [[ "$GITHUB_REF_TYPE" == "tag" && "$full" == *-* ]]; then
+        if [[ "$GITHUB_REF_TYPE" == "tag" && "$full" == *-* ]] || [[ "$BETA" == "true" ]]; then
           echo "test_build=1" >> "$GITHUB_OUTPUT"
         fi
 
