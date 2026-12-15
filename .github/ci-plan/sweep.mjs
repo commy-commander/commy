@@ -8,9 +8,14 @@ export const GATE_CONTEXT = "commy gate: ready to merge";
 const FINISHED_RUN = new Set(["success", "failure", "cancelled", "skipped"]);
 const DESCRIPTION_LIMIT = 140;
 const PAGE_SIZE = 50;
+const RETIRED_GATE_JOB = /^PR gate \/ Ready to merge\b/;
+
+function isGateStatus(name) {
+  return name === GATE_CONTEXT || RETIRED_GATE_JOB.test(name);
+}
 
 export function withoutGate(statuses) {
-  return statuses.filter(status => checkName(status.context) !== GATE_CONTEXT);
+  return statuses.filter(status => !isGateStatus(checkName(status.context)));
 }
 
 export function gateState(plan, statuses, runsFinished, map) {

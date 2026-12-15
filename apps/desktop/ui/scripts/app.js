@@ -50,7 +50,7 @@ const mock = {
   servers: {},
   messages: {},
   dms: {},
-  voice: { noise_cancellation: true, echo_cancellation: true, auto_level: true, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
+  voice: { noise_cancellation: true, noise_engine: "classic", echo_cancellation: true, auto_level: true, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
 };
 
 function mockVoiceGateWaits() {
@@ -1097,6 +1097,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     }
     case "verify_account_server": return Object.assign(mock.account || {}, { server_verified: !/[?&]impostor\b/.test(location.search), server_impostor: /[?&]impostor\b/.test(location.search) });
+    case "server_clock": return { offset: null };
     case "account_server_info": return { origin: "https://commy.chat", host: "commy.chat", is_default: true };
     case "account_moved_to": return { moved_to: /[?&]movedto\b/.test(location.search) ? "https://friends.example" : null };
     case "account_move_pending": return /[?&]movepending\b/.test(location.search) ? "https://friends.example" : null;
@@ -1329,15 +1330,21 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "get_voice_settings": return mock.voice;
     case "set_auto_update": mock.voice.auto_update = args.enabled; return mock.voice;
-    case "set_update_channel": mock.voice.update_channel = args.channel; return mock.voice;
+    case "set_update_policy": {
+      const policy = args.policy;
+      mock.voice.update_channel = policy === "nightly" ? "preview" : "stable";
+      mock.voice.update_hold = policy === "lts" || (policy && policy.pin) ? policy : null;
+      return mock.voice;
+    }
     case "startup_status":
     case "startup_first_load":
     case "startup_continue":
       return startupPreview(new URLSearchParams(location.search).get("startup"), Date.now() - (mock.startupAt || (mock.startupAt = Date.now())));
-    case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null });
+    case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null, rollback: false, pauses_auto_update: false, versions: [] });
     case "check_for_updates": mock.update = { ...mock.update, phase: "up_to_date", checked_at: Math.floor(Date.now() / 1000) }; return mock.update;
     case "restart_to_update": return null;
     case "set_noise_cancellation": mock.voice.noise_cancellation = args.enabled; return mock.voice;
+    case "set_noise_engine": mock.voice.noise_engine = args.engine; return mock.voice;
     case "set_echo_cancellation": mock.voice.echo_cancellation = args.enabled; return mock.voice;
     case "set_auto_level": mock.voice.auto_level = args.enabled; return mock.voice;
     case "press_talk": setTimeout(() => setTalking(args.pressed), 0); return null;
@@ -1461,15 +1468,21 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "plex_browse": return mockPlexBrowse(args.place);
     case "plex_mark": return null;
     case "plex_play":
+      mock.plexPlays = (mock.plexPlays || 0) + 1;
       if (mock.plexStream) return mock.plexStream;
       throw "Plex playback needs the desktop app";
+    case "plex_screen_stream":
+      mock.screenStreamAsks = (mock.screenStreamAsks || 0) + 1;
+      return mock.plexScreenStream || null;
     case "watch_sound":
       if (mock.soundCopies) mock.soundCopies.push({ bytes: args.byteLength, loudest: mockLoudest(args), ...options.headers });
       mock.soundPieces = (mock.soundPieces || 0) + 1;
-      return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100 };
+      return { pieces: mock.soundPieces, sounding: mock.soundPieces, late: 0, placed: 1, readMs: 0, aheadMs: 55, depthMs: 55, micDb: -100, sentDb: -100, dialogue: 0, dropped: 0 };
     case "watch_sound_stop": return null;
-    case "plex_report":
-    case "plex_stop": return null;
+    case "plex_report": return null;
+    case "plex_stop":
+      mock.plexStops = [...(mock.plexStops || []), args.session];
+      return null;
     case "plex_stop_all": return null;
     case "send_activity_queue": {
       if (args.serverId === CALL_SERVER_ID) {
@@ -2482,6 +2495,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       const trusted = (args.trusted || []).includes(host);
       return { url: args.url, host, shown_host: host, site: host, trust_key: host, level: trusted ? "open" : "ask", signs: [], can_trust: !trusted };
     }
+    case "watch_playing":
     case "attach_file":
     case "download_attachment":
     case "note_user_activity": return null;
@@ -3014,6 +3028,8 @@ function paintRole(node, color) {
   node.classList.toggle("role-ink", Boolean(color));
 }
 
+const TOAST_SHOWN_MS = { plain: 3000, action: 15000 };
+
 function toast(message, { avatar = null, onClick = null } = {}) {
   const node = $("toast");
   node.replaceChildren(...(avatar ? [avatar] : []), el("span", "toast-text", message));
@@ -3026,7 +3042,7 @@ function toast(message, { avatar = null, onClick = null } = {}) {
   } : null;
   node.classList.remove("hidden");
   clearTimeout(node._timer);
-  node._timer = setTimeout(() => node.classList.add("hidden"), onClick ? 6000 : 3000);
+  node._timer = setTimeout(() => node.classList.add("hidden"), onClick ? TOAST_SHOWN_MS.action : TOAST_SHOWN_MS.plain);
 }
 
 function showModal(id) {
@@ -3036,6 +3052,10 @@ function showModal(id) {
   $(id).classList.remove("hidden");
   placeModalClose($(id));
   holdFocusInModal($(id));
+}
+
+function focusFieldUnlessTouch(field) {
+  if (field && !touchOnly()) field.focus();
 }
 
 const MODAL_FIRST_FOCUS = { "modal-invite-link": "invite-link-join" };
@@ -4509,7 +4529,7 @@ function openVoiceStatusModal(channel) {
   $("voice-status-title").replaceChildren(svgIcon("speaker", 18), channelNameNode(channel));
   $("voice-status-input").value = channel.voice_status || "";
   showModal("modal-voice-status");
-  $("voice-status-input").focus();
+  focusFieldUnlessTouch($("voice-status-input"));
   $("voice-status-input").select();
 }
 
@@ -4802,7 +4822,7 @@ function openTransferOwner(server, leaving = false) {
     go.disabled = input.value.trim() !== server.name.trim();
   };
   showModal("modal-transfer-owner");
-  input.focus();
+  focusFieldUnlessTouch(input);
 }
 
 async function confirmTransferOwner() {
@@ -4835,7 +4855,7 @@ function openDeleteServer(server) {
     $("delete-server-go").disabled = input.value.trim() !== server.name.trim();
   };
   showModal("modal-delete-server");
-  input.focus();
+  focusFieldUnlessTouch(input);
 }
 
 async function confirmDeleteServer() {
@@ -5144,6 +5164,17 @@ function textChannelRow(channel, canCreate, pinned = false) {
   return row;
 }
 
+function showsHoverHints() {
+  return !touchOnly() && !document.body.classList.contains("mobile-app");
+}
+
+function voiceRowHint(channel, full) {
+  if (channel.id === state.voiceChannelId) return studioDesk() ? t("ui.open-the-room") : t("ui.click-to-disconnect");
+  if (full) return t("ui.this-channel-is-full");
+  if (isStageChannel(channel)) return t("ui.click-to-join-the-audience");
+  return isAfkRoom(channel) ? t("ui.afk-room-mutes-and-deafens") : t("ui.click-to-join-voice");
+}
+
 function voiceChannelRow(channel, canCreate, pinned = false) {
   const row = el("div", "channel voice-channel");
   row.dataset.room = channel.id;
@@ -5158,12 +5189,8 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
   if (pinned) row.appendChild(pinMark("channel-pin"));
   paintChannelBand(row, channel);
   const full = voiceFull(channel);
-  if (channel.id === state.voiceChannelId) {
-    row.classList.add("active", "connected");
-    row.title = studioDesk() ? t("ui.open-the-room") : t("ui.click-to-disconnect");
-  } else {
-    row.title = full ? t("ui.this-channel-is-full") : isStageChannel(channel) ? t("ui.click-to-join-the-audience") : isAfkRoom(channel) ? t("ui.afk-room-mutes-and-deafens") : t("ui.click-to-join-voice");
-  }
+  if (channel.id === state.voiceChannelId) row.classList.add("active", "connected");
+  if (showsHoverHints()) row.title = voiceRowHint(channel, full);
   const running = channel.activity || mediaActivity(channel.media_watch);
   if (running && activityPillLabel(running)) {
     const pill = el("span", "voice-activity-pill");
@@ -10144,7 +10171,7 @@ function openDeleteChannel() {
   $("delete-channel-confirm").value = "";
   $("delete-channel-go").disabled = true;
   showModal("modal-delete-channel");
-  $("delete-channel-confirm").focus();
+  focusFieldUnlessTouch($("delete-channel-confirm"));
 }
 
 async function confirmDeleteChannel() {
@@ -10176,7 +10203,7 @@ function openCreateChannel(kind, parent = null) {
   paintEmojiSlot($("create-channel-emoji"), "");
   setCreateChannelKind(kind);
   showModal("modal-create-channel");
-  $("create-channel-name").focus();
+  focusFieldUnlessTouch($("create-channel-name"));
 }
 
 function setCreateChannelKind(kind) {
@@ -10857,7 +10884,7 @@ function openForumComposer(post = null) {
   paintForumPostTags();
   syncForumDraft();
   showModal("modal-forum-post");
-  $("forum-post-title").focus();
+  focusFieldUnlessTouch($("forum-post-title"));
 }
 
 function paintForumPostTags() {
@@ -11153,7 +11180,7 @@ function openDriveItemDialog(mode, item = null) {
   save.classList.toggle("btn-primary", mode !== "remove");
   syncDriveItemDialog();
   showModal("modal-drive-item");
-  if (naming) $("drive-item-name").focus();
+  if (naming) focusFieldUnlessTouch($("drive-item-name"));
 }
 
 function syncDriveItemDialog() {
@@ -13316,15 +13343,19 @@ function renderUpdateStatus() {
 }
 
 function renderUpdateChannel(s) {
-  const channel = (state.voice && state.voice.update_channel) || "stable";
+  const value = updatePolicyValue(state.voice);
   $("update-channel-card").classList.toggle("hidden", !s.can_choose_channel);
-  $("update-channel-select").value = channel;
-  $("update-channel-note").textContent = channelNote(s, channel);
+  const group = $("update-pin-group");
+  group.label = t("ui.update-channel-pin-group");
+  group.replaceChildren(...pinChoices(s, state.voice).map(choice => new Option(choice.label, choice.value)));
+  group.hidden = !group.children.length;
+  $("update-channel-select").value = value;
+  $("update-channel-note").textContent = channelNote(s, value);
 }
 
-async function chooseUpdateChannel(channel) {
+async function chooseUpdateChannel(value) {
   try {
-    state.voice = await invoke("set_update_channel", { channel });
+    state.voice = await invoke("set_update_policy", { policy: updatePolicyFromValue(value) });
   } catch (err) {
     toast(String(err));
   }
@@ -13669,6 +13700,30 @@ function renderVoiceFilter() {
   }
   const server = state.voiceServer;
   $("voice-filter-note").textContent = voiceFilterNote(key, voiceFilterHeldHere(state.voiceFilterHeld, server), shownServerName(server));
+}
+
+function renderNoiseEngine() {
+  $("noise-engine-card").classList.toggle("hidden", !offersNoiseEngines(state.voice));
+  const engine = noiseEngineOf(state.voice);
+  for (const button of $("noise-engine").querySelectorAll("button")) {
+    const on = button.dataset.engine === engine;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-checked", String(on));
+  }
+}
+
+function wireNoiseEngine() {
+  for (const button of $("noise-engine").querySelectorAll("button")) {
+    button.type = "button";
+    button.onclick = async () => {
+      try {
+        state.voice = await invoke("set_noise_engine", { engine: button.dataset.engine });
+      } catch (e) {
+        toast(String(e));
+      }
+      renderNoiseEngine();
+    };
+  }
 }
 
 function wireVoiceFilter() {
@@ -15812,7 +15867,7 @@ function openEventEditor(event) {
   $("event-end").value = event && event.end ? toLocalInput(new Date(event.end)) : "";
   fillVoiceChannelSelect($("event-channel"), t("ui.no-voice-channel"), server, event && event.channel ? event.channel : "");
   showModal("modal-event");
-  $("event-title").focus();
+  focusFieldUnlessTouch($("event-title"));
 }
 
 async function saveEvent() {
@@ -16685,7 +16740,7 @@ function openAddFriend(person, onDone) {
   $("add-friend-note").value = "";
   renderFriendNoteCounter();
   showModal("modal-add-friend");
-  $("add-friend-note").focus();
+  focusFieldUnlessTouch($("add-friend-note"));
 }
 
 function renderFriendNoteCounter() {
@@ -17888,7 +17943,7 @@ function openClearAll() {
   $("clear-all-input").value = "";
   $("clear-all-go").disabled = true;
   showModal("modal-clear-all");
-  $("clear-all-input").focus();
+  focusFieldUnlessTouch($("clear-all-input"));
 }
 
 async function confirmClearAll() {
@@ -18495,7 +18550,7 @@ function openNicknameModal(member) {
   input.placeholder = member.username || t("ui.nickname");
   $("nickname-clear").disabled = !member.nickname;
   showModal("modal-nickname");
-  input.focus();
+  focusFieldUnlessTouch(input);
   input.select();
 }
 
@@ -19589,7 +19644,7 @@ async function openSoundUpload(server, afterSave = null, alert = null) {
   paintSoundSelection();
   paintSoundPreviewButton();
   showModal("modal-sound");
-  $("sound-name").focus();
+  focusFieldUnlessTouch($("sound-name"));
   $("sound-name").select();
 }
 
@@ -20708,7 +20763,7 @@ async function openForward(message) {
   $("forward-files-note").classList.toggle("hidden", !(message.attachments || []).some(a => a.filename));
   $("forward-search").value = "";
   showModal("modal-forward");
-  if (!touchOnly()) $("forward-search").focus();
+  focusFieldUnlessTouch($("forward-search"));
   const views = [];
   for (const summary of state.servers) {
     try {
@@ -21642,6 +21697,7 @@ const RECENT_VIDEOS_KEY = "commy.watch.recent";
 const activityUi = {
   knows: null,
   run: null,
+  toldPlaying: false,
   open: false,
   seq: Date.now(),
   pick: "tictactoe",
@@ -21945,7 +22001,7 @@ function onActivityInput(payload) {
   const answers = run.starter === activityMe() || (payload.by === activityMe() && away);
   const welcomes = payload.input === "join" || result.missedJoin;
   if (welcomes && answers && (!away || activityUi.knows === run.id)) {
-    sendActivityInput(syncInput(run, Date.now()), false);
+    sendActivityInput(syncInput(run, watchNow()), false);
     if (activityUi.queue.items.length) sendActivityInput(queueLineupChange(activityUi.queue), false);
   }
   if (rejoined) return;
@@ -22088,7 +22144,7 @@ async function advanceActivityQueue() {
     return;
   }
   if (!activityUi.run || activityUi.run.id !== next.id) adoptActivity(next, activityMe());
-  const started = Date.now();
+  const started = watchNow();
   activityUi.run.playback = { playing: true, position: 0, at: started };
   sendActivityInput(syncInput(activityUi.run, started), false);
   sendQueueLineup();
@@ -22104,7 +22160,7 @@ function onActivityWatchEnded() {
   if (watchSourceKind(run.activity) === "plex" && voicePinned()) queueNextEpisode(run);
   if (keepsQueue(run)) {
     if (activityUi.queue.items.length) advanceActivityQueue();
-    else sendActivityInput({ playback: { playing: false, position: activityPlayerTime(run), at: Date.now() } });
+    else sendActivityInput({ playback: { playing: false, position: activityPlayerTime(run), at: watchNow() } });
   } else {
     sendActivityInput(queueFinishedChange(run.id), false);
   }
@@ -22113,10 +22169,10 @@ function onActivityWatchEnded() {
 function activityPlayerTime(run) {
   if (watchSourceKind(run.activity) === "youtube") {
     const time = youtubeExpectedTime(activityUi.yt.seen, Date.now());
-    return Number.isFinite(time) ? time : watchTargetPosition(run.playback, Date.now());
+    return Number.isFinite(time) ? time : watchTargetPosition(run.playback, watchNow());
   }
   const video = $("activity-video");
-  return video && Number.isFinite(video.currentTime) ? video.currentTime : watchTargetPosition(run.playback, Date.now());
+  return video && Number.isFinite(video.currentTime) ? video.currentTime : watchTargetPosition(run.playback, watchNow());
 }
 
 function setActivityVolume(level) {
@@ -22273,6 +22329,7 @@ function onActivityFullscreenChange() {
 }
 
 function renderActivityUi() {
+  tellVoiceWatchPlays();
   renderActivityPanel();
   renderVoicePanelActivity();
   paintRoomActivityKey();
@@ -22289,26 +22346,40 @@ function voiceServerAllowsActivities() {
 
 function voiceServerManaged() {
   const vs = state.voiceServer;
-  const current = vs && state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
-  return Boolean(current && current.can_manage_server);
+  if (!vs || !vs.id) return false;
+  const current = state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
+  return Boolean(current ? current.can_manage_server : vs.can_manage);
 }
 
 function voiceActivitiesOffered() {
   return voiceServerAllowsActivities() || voiceServerManaged();
 }
 
+let activitiesTurningOn = null;
+
 async function turnOnVoiceActivities() {
-  const server = state.currentServer;
-  if (!server || !state.voiceServer || server.id !== state.voiceServer.id) return;
+  const serverId = state.voiceServer && state.voiceServer.id;
+  if (!serverId) {
+    toast(t("ui.join-a-voice-channel-first"));
+    return;
+  }
+  if (activitiesTurningOn === serverId) return;
+  activitiesTurningOn = serverId;
   try {
-    await invoke("set_activities_enabled", { serverId: server.id, enabled: true });
-    server.activities_enabled = true;
-    state.voiceServer.activities_enabled = true;
+    await invoke("set_activities_enabled", { serverId, enabled: true });
+    markActivitiesOn(serverId);
     renderActivityUi();
-    openActivityPicker();
+    if (state.voiceServer && state.voiceServer.id === serverId) openActivityPicker();
   } catch (err) {
     toast(String(err));
+  } finally {
+    activitiesTurningOn = null;
   }
+}
+
+function markActivitiesOn(serverId) {
+  if (state.voiceServer && state.voiceServer.id === serverId) state.voiceServer.activities_enabled = true;
+  if (state.currentServer && state.currentServer.id === serverId) state.currentServer.activities_enabled = true;
 }
 
 function renderVoicePanelActivity() {
@@ -23469,7 +23540,7 @@ function holdForPicker() {
   if (!runPlaysMedia(run) || !run.playback.playing || !isParticipant(run, activityMe()) || !activityVideoLoaded(video)) return;
   activityUi.pickerHold = { run: run.id, reloading: false, at: Date.now() };
   noteWatch("hold", "picker");
-  sendActivityInput({ playback: watchHoldInput(video.currentTime, Date.now()) });
+  sendActivityInput({ playback: watchHoldInput(video.currentTime, watchNow()) });
   syncActivityVideo();
 }
 
@@ -23488,7 +23559,7 @@ function checkPickerHold() {
   activityUi.letGoAt = Date.now();
   noteWatch("let-go", "picker");
   showOthersCarriedOn();
-  sendActivityInput({ playback: { playing: true, position: run.playback.position || 0, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: run.playback.position || 0, at: watchNow() } });
   syncActivityVideo(true);
 }
 
@@ -23507,7 +23578,7 @@ function resumeAfterPicker() {
   if (!activityVideoLoaded(video) || video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
   if (watchNeedsSeek(video.currentTime, run.playback.position || 0)) return;
   activityUi.pickerHold = null;
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: watchNow() } });
   syncActivityVideo();
 }
 
@@ -24310,14 +24381,14 @@ function onYouTubeInfo(message) {
   if (!run || watchSourceKind(run.activity) !== "youtube") return;
   if (state === YOUTUBE_STATE.PLAYING) Object.assign(yt, { played: true, endedAt: null });
   if (turned && youtubeEndCounts(yt, state)) {
-    yt.endedAt = now;
+    yt.endedAt = watchNow(now);
     onActivityWatchEnded();
   }
   if (now >= yt.settling && isParticipant(run, activityMe()) && Number.isFinite(time)) {
     const pressed = turned && (state === YOUTUBE_STATE.PLAYING || state === YOUTUBE_STATE.PAUSED);
     const playing = youtubePlaying(state);
     if ((pressed && playing !== Boolean(run.playback.playing)) || seeked) {
-      sendActivityInput({ playback: { playing, position: time, at: now } });
+      sendActivityInput({ playback: { playing, position: time, at: watchNow(now) } });
     }
   }
   renderActivitySyncLabel(run);
@@ -24328,7 +24399,7 @@ function syncActivityYouTube() {
   const yt = activityUi.yt;
   if (!run || !yt.ready || !yt.frame || !isParticipant(run, activityMe())) return;
   const now = Date.now();
-  const target = watchTargetPosition(run.playback, now);
+  const target = watchTargetPosition(run.playback, watchNow(now));
   const current = youtubeExpectedTime(yt.seen, now);
   const playing = yt.seen ? youtubePlaying(yt.seen.state) : false;
   const seek = current === null ? target > 0 : youtubeNeedsSeek(current, target);
@@ -24369,7 +24440,7 @@ function renderActivitySyncLabel(run) {
     }
     const now = Date.now();
     const current = youtubeExpectedTime(yt.seen, now);
-    const off = current === null || youtubeNeedsSeek(current, watchTargetPosition(run.playback, now)) || youtubePlaying(yt.seen.state) !== Boolean(run.playback.playing);
+    const off = current === null || youtubeNeedsSeek(current, watchTargetPosition(run.playback, watchNow(now))) || youtubePlaying(yt.seen.state) !== Boolean(run.playback.playing);
     label.textContent = off ? t("ui.catching-up") : t("ui.in-sync");
     label.className = `activity-sync ${off ? "catching" : "good"}`;
     return;
@@ -24380,7 +24451,7 @@ function renderActivitySyncLabel(run) {
     label.className = "activity-sync";
     return;
   }
-  const off = watchNeedsSeek(video.currentTime, watchTargetPosition(run.playback, Date.now()));
+  const off = watchNeedsSeek(video.currentTime, watchTargetPosition(run.playback, watchNow()));
   label.textContent = off ? t("ui.catching-up") : t("ui.in-sync");
   label.className = `activity-sync ${off ? "catching" : "good"}`;
 }
@@ -24472,7 +24543,7 @@ function syncActivityVideo(follow = false) {
     return;
   }
   const now = Date.now();
-  const target = watchTargetPosition(run.playback, now);
+  const target = watchTargetPosition(run.playback, watchNow(now));
   const holding = holdingForBuffer();
   const step = holding || video.seeking || !Number.isFinite(video.duration) ? "none" : watchCatchUp(video.currentTime, target, {
     follow,
@@ -24554,7 +24625,7 @@ function holdForBuffering() {
   stall.heldAt = Date.now();
   stall.heldFrom = video.currentTime;
   noteWatch("hold");
-  sendActivityInput({ playback: watchHoldInput(video.currentTime, Date.now()) });
+  sendActivityInput({ playback: watchHoldInput(video.currentTime, watchNow()) });
   syncActivityVideo();
 }
 
@@ -24563,7 +24634,7 @@ function resumeAfterBuffering() {
   const video = $("activity-video");
   if (!watchStallApplies() || run.playback.playing) return;
   noteWatch("resume");
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: watchNow() } });
   syncActivityVideo();
 }
 
@@ -24578,7 +24649,7 @@ function releaseBufferHold() {
   noteWatch("let-go");
   showOthersCarriedOn();
   if (!watchStallApplies() || run.playback.playing) return;
-  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: true, position: video.currentTime, at: watchNow() } });
   syncActivityVideo();
 }
 
@@ -24687,6 +24758,7 @@ function watchReport() {
     ...watchStreamWords(view.soundCopy, activityUi.sound && activityUi.sound.anchor, Boolean(activityUi.sound && activityUi.sound.fromStream)),
     ...watchEchoWords(),
     `audio session ${watchAudioSessionWord()}`,
+    `sound route ${watchSoundRouteWord(state.soundRoute)}`,
     `page ${document.visibilityState}`,
   ];
   return watchTraceText(activityUi.trace, facts);
@@ -24697,17 +24769,11 @@ function watchAudioSessionWord() {
   return session ? `${session.type} ${session.state}` : "none";
 }
 
-function steerWatchSoundForCar() {
-  const session = navigator.audioSession;
-  if (!session) return;
-  const wanted = watchSoundSession(state.soundRoute, Boolean(state.voiceChannelId));
-  if (session.type === wanted) return;
-  try {
-    session.type = wanted;
-  } catch {
-    return;
-  }
-  if (activityUi.run) noteWatch("audio-session", wanted);
+function tellVoiceWatchPlays() {
+  const playing = watchPlaysInCall(state.voiceChannelId, runPlaysMedia(activityUi.run));
+  if (activityUi.toldPlaying === playing) return;
+  activityUi.toldPlaying = playing;
+  invoke("watch_playing", { on: playing }).catch(() => {});
 }
 
 function noteWatchSurroundings() {
@@ -24767,7 +24833,7 @@ function onActivityVideoChange(event) {
 
 function shareVideoPlayback(run, video) {
   if (watchSourceKind(run.activity) === "plex") reportPlexProgress(true);
-  sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: Date.now() } });
+  sendActivityInput({ playback: { playing: !video.paused, position: video.currentTime, at: watchNow() } });
 }
 
 function watchHearsInterruptions() {
@@ -25248,7 +25314,14 @@ function initActivityUi() {
     checkPickerHold();
     paintWatchStatus();
   }, WATCH_STALL_CHECK_MS);
+  refreshWatchClock();
+  setInterval(refreshWatchClock, WATCH_CLOCK_REFRESH_MS);
   noteWatchSurroundings();
+}
+
+async function refreshWatchClock() {
+  const clock = await invoke("server_clock").catch(() => null);
+  if (clock) setWatchClockOffset(clock.offset);
 }
 
 function wireActivityVideo(video) {
@@ -25999,8 +26072,36 @@ const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, 
 function revealTypingField() {
   const field = document.activeElement;
   if (!field || !field.matches || !field.matches(TYPING_FIELDS) || !field.closest(SHEET_FIELDS)) return;
+  const sheet = field.closest(".modal.dialog.slab");
+  if (sheet && typeof phoneDialogFit === "function") phoneDialogFit(sheet);
   field.scrollIntoView({ block: "nearest" });
+  clearStickyEdges(field);
   if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+}
+
+const FIELD_EDGE_GAP = 8;
+
+function scrollingParentOf(node) {
+  for (let parent = node.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) return parent;
+  }
+  return null;
+}
+
+function stickyEdgesAround(scroller, field) {
+  return [...scroller.children]
+    .filter(node => !node.contains(field) && getComputedStyle(node).position === "sticky")
+    .map(node => {
+      const box = node.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, foot: getComputedStyle(node).bottom !== "auto" };
+    });
+}
+
+function clearStickyEdges(field) {
+  const scroller = scrollingParentOf(field);
+  if (!scroller) return;
+  const shift = shiftClearOfEdges(field.getBoundingClientRect(), stickyEdgesAround(scroller, field), FIELD_EDGE_GAP);
+  if (shift) scroller.scrollTop += shift;
 }
 
 function dragScrollsInside(start, dy) {
@@ -26030,7 +26131,7 @@ function holdPageStillWhileTyping(root) {
 }
 
 async function markMobileApp() {
-  const mobile = await invoke("is_mobile_app").catch(() => false);
+  const mobile = await invoke("is_mobile_app").catch(() => null);
   document.body.classList.toggle("mobile-app", Boolean(mobile));
   document.documentElement.classList.toggle("mobile-app", Boolean(mobile));
   if (mobile) lockPhoneViewport();
@@ -26038,6 +26139,7 @@ async function markMobileApp() {
   keepCameraAvatarsOffOnPhones();
   const share = mobile ? await invoke("can_share_screen").catch(() => false) : true;
   document.body.classList.toggle("can-share-screen", Boolean(share));
+  return mobile !== null;
 }
 
 function setViewMode(mode) {
@@ -26099,10 +26201,7 @@ async function selectServer(serverId) {
   state.currentDm = null;
   syncGifButton();
   if (state.currentServer.group) rememberSwitcherRecent(`group:${serverId}`);
-  if (state.voiceServer && state.voiceServer.id === serverId) {
-    state.voiceServer.activities_enabled = Boolean(state.currentServer.activities_enabled);
-    state.voiceServer.addons = [...(state.currentServer.addons || [])];
-  }
+  followVoiceServer(state.currentServer);
   const firstText = state.currentServer.channels.find(c => c.kind === "text" && c.can_view !== false);
   renderServerRail();
   renderMembers();
@@ -26110,6 +26209,14 @@ async function selectServer(serverId) {
   if (state.currentServer.group) paintGroupHeader();
   noteSyncHostRelease(serverId);
   offerFileBackupTour(state.currentServer);
+}
+
+function followVoiceServer(server) {
+  const voice = state.voiceServer;
+  if (!server || !voice || voice.id !== server.id) return;
+  voice.activities_enabled = Boolean(server.activities_enabled);
+  voice.can_manage = Boolean(server.can_manage_server);
+  voice.addons = [...(server.addons || [])];
 }
 
 let syncHostNotice = null;
@@ -26162,7 +26269,7 @@ function openGroupModal(serverId, preselect = []) {
   $("group-search").value = "";
   renderGroupList();
   showModal("modal-group");
-  if (!touchOnly()) $("group-search").focus();
+  focusFieldUnlessTouch($("group-search"));
 }
 
 function groupMemberIds(serverId) {
@@ -26331,9 +26438,9 @@ function buildWelcomeHome() {
   home.appendChild(el("p", null, inBrowserApp() ? t("ui.servers-are-where-your-friends-gather") : t("ui.servers-are-where-your-friends-gather-2")));
   const actions = el("div", "welcome-actions");
   const create = el("button", "btn-primary", t("ui.create-a-server"));
-  create.onclick = () => { showModal("modal-add-server"); $("create-name-input").focus(); };
+  create.onclick = () => { showModal("modal-add-server"); focusFieldUnlessTouch($("create-name-input")); };
   const join = el("button", "btn-secondary", t("ui.join-with-an-invite"));
-  join.onclick = () => { showModal("modal-add-server"); $("join-ticket-input").focus(); };
+  join.onclick = () => { showModal("modal-add-server"); focusFieldUnlessTouch($("join-ticket-input")); };
   actions.append(create, join);
   home.appendChild(actions);
   return home;
@@ -26822,7 +26929,7 @@ function wirePrivateBackup() {
   $("private-backup-restore").onclick = () => {
     $("private-backup-code").value = "";
     showModal("modal-private-backup-restore");
-    $("private-backup-code").focus();
+    focusFieldUnlessTouch($("private-backup-code"));
   };
   $("private-backup-restore-cancel").onclick = hideModals;
   $("private-backup-restore-go").onclick = restorePrivateBackup;
@@ -26984,7 +27091,7 @@ function openNewDm(mode) {
   $("new-dm-search").value = "";
   renderNewDmList();
   showModal("modal-new-dm");
-  if (!touchOnly()) $("new-dm-search").focus();
+  focusFieldUnlessTouch($("new-dm-search"));
 }
 
 function newDmEntryRow(className, icon, name, preview, onClick) {
@@ -27569,7 +27676,7 @@ function openPollModal() {
   }));
   select.value = String(DEFAULT_POLL_HOURS);
   showModal("modal-poll");
-  $("poll-question").focus();
+  focusFieldUnlessTouch($("poll-question"));
 }
 
 function addPollRow(text) {
@@ -28055,7 +28162,7 @@ async function toggleVoice(channel, back = false) {
     }
     state.voiceServer = leaving
       ? null
-      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), addons: [...(state.currentServer.addons || [])], room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
+      : { id: state.currentServer.id, name: shownServerName(state.currentServer), channelName: channelShownName(channel), activities_enabled: Boolean(state.currentServer.activities_enabled), can_manage: Boolean(state.currentServer.can_manage_server), addons: [...(state.currentServer.addons || [])], room: activityRoomOf(channel), afkChannel: state.currentServer.afk_channel || null };
     if (leaving) {
       state.sharing = false;
       state.shareSource = null;
@@ -29880,6 +29987,7 @@ function wireEvents() {
   wireHotkeyInput($("overlay-chat-key"), combo => saveOverlaySettings({ chat_hotkey: combo }));
   wireVoiceInputSettings();
   wireVoiceFilter();
+  wireNoiseEngine();
   $("dm-policy").addEventListener("change", saveDmSettings);
   wireProfilePrivacy();
   $("keep-default").addEventListener("change", e => setHistoryWindow(null, e.target.value));
@@ -30228,7 +30336,7 @@ function wireEvents() {
     if (!menuFolder) return;
     $("rename-folder-input").value = menuFolder.name || "";
     showModal("modal-rename-folder");
-    $("rename-folder-input").focus();
+    focusFieldUnlessTouch($("rename-folder-input"));
   };
   const saveFolderName = () => {
     const name = $("rename-folder-input").value.trim().slice(0, 32);
@@ -31175,7 +31283,7 @@ function openCatalog(kind, { upload = false } = {}) {
   showModal("modal-catalog");
   if (source) {
     $("catalog-search").disabled = false;
-    $("catalog-search").focus();
+    focusFieldUnlessTouch($("catalog-search"));
     loadCatalog();
   } else {
     $("catalog-search").disabled = true;
@@ -31350,7 +31458,7 @@ function openEmoticonModal(text = "", name = "") {
   $("emoticon-text").value = text;
   $("emoticon-name").value = name;
   showModal("modal-emoticon");
-  $("emoticon-text").focus();
+  focusFieldUnlessTouch($("emoticon-text"));
 }
 
 async function saveEmoticon() {
@@ -31651,6 +31759,7 @@ function openUserSettings(tab) {
   clearSettingsSearch();
   renderIconPickers();
   $("nc-toggle").checked = state.voice.noise_cancellation;
+  renderNoiseEngine();
   $("ec-toggle").checked = state.voice.echo_cancellation !== false;
   $("agc-toggle").checked = state.voice.auto_level !== false;
   $("stream-ink-toggle").checked = streamInkSetting();
@@ -31763,7 +31872,7 @@ async function openCreateServer(code = "") {
   renderTemplatePreview();
   showModal("modal-create-server");
   if (code) await readTemplateCode();
-  else $("create-name-input").focus();
+  else focusFieldUnlessTouch($("create-name-input"));
 }
 
 function renderTemplateGrid() {
@@ -33225,16 +33334,21 @@ async function openBotStore() {
   await listings;
 }
 
-async function storeServerViews() {
-  const summaries = await invoke("list_servers");
-  const views = [];
-  for (const summary of summaries) {
-    if (summary.group) continue;
+const STORE_VIEW_TRIES = 2;
+
+async function storeServerView(serverId) {
+  for (let attempt = 0; attempt < STORE_VIEW_TRIES; attempt++) {
     try {
-      views.push(await invoke("get_server", { serverId: summary.id }));
+      return await invoke("get_server", { serverId });
     } catch {}
   }
-  return views;
+  return null;
+}
+
+async function storeServerViews() {
+  const summaries = (await invoke("list_servers")).filter(summary => !summary.group);
+  const views = await Promise.all(summaries.map(summary => storeServerView(summary.id)));
+  return views.filter(Boolean);
 }
 
 function storeRun() {
@@ -33430,7 +33544,7 @@ function paintStoreAddonServers(addon, keep) {
     option.disabled = !choice.can;
     return option;
   }));
-  const pick = botStore.choices.find(c => c.id === keep && c.can) || botStore.choices.find(c => c.can);
+  const pick = storePreferredChoice(botStore.choices, keep, c => c.can);
   if (pick) select.value = pick.id;
   select.disabled = !botStore.choices.length;
   $("store-addon-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
@@ -33557,8 +33671,8 @@ async function openStoreBot(slug) {
     return option;
   });
   select.replaceChildren(...options);
-  const first = botStore.choices.find(c => c.can && !c.here);
-  if (first) select.value = first.id;
+  const pick = storePreferredChoice(botStore.choices, state.currentServer && state.currentServer.id);
+  if (pick) select.value = pick.id;
   select.disabled = !botStore.choices.length;
   $("store-no-servers").classList.toggle("hidden", botStore.choices.some(c => c.can));
   paintStoreAddButton();
@@ -33769,6 +33883,7 @@ async function refreshCurrentServer() {
   } catch {
     return;
   }
+  followVoiceServer(state.currentServer);
   syncGifButton();
   renderServerRail();
   renderMembers();
@@ -33977,7 +34092,7 @@ async function startApp() {
 }
 
 async function boot() {
-  await markMobileApp();
+  const deviceKnown = await markMobileApp();
   await prepareEmojiFonts();
   wireAccessibility();
   wireEvents();
@@ -34010,6 +34125,7 @@ async function boot() {
   loadSpeechVoices();
   loadVoicePack();
   await loadAccount();
+  if (IS_TAURI && deviceKnown) invoke("ui_booted").catch(() => {});
   if (!account.signed_in) {
     showSignIn();
     return;
@@ -34072,7 +34188,7 @@ async function continueBoot() {
     showModal("modal-username");
     const suggestion = ((account.user && account.user.name) || "").toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 32);
     if (suggestion && !$("username-input").value) $("username-input").value = suggestion;
-    $("username-input").focus();
+    focusFieldUnlessTouch($("username-input"));
     return;
   }
   hideModals();
@@ -35378,7 +35494,7 @@ async function openVoiceInvite(serverId, channelId) {
   $("voice-invite-search").value = "";
   renderVoiceInviteList();
   showModal("modal-voice-invite");
-  $("voice-invite-search").focus();
+  focusFieldUnlessTouch($("voice-invite-search"));
   const views = [];
   for (const summary of state.servers) {
     try {

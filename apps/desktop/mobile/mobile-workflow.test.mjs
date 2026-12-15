@@ -52,9 +52,21 @@ test("the phone smoke check runs only on the device runner, only when asked, and
   assert.ok(start >= 0, "devices job exists");
   const job = workflow.slice(start, workflow.indexOf("\n  tvos:\n"));
   assert.match(job, /runs-on: commy-devices\n/);
-  assert.match(job, /if: always\(\) && needs\.changes\.outputs\.devices == 'smoke' && /);
+  assert.match(job, /if: always\(\) && \(needs\.changes\.outputs\.devices == 'smoke' \|\| needs\.changes\.outputs\.devices == 'journeys'\) && /);
   assert.match(job, /\[ "\$status" = 0 \] \|\| \[ "\$status" = 3 \] \|\| exit "\$status"/);
   assert.match(job, /- name: Put the phones to sleep\n\s+if: always\(\)/);
+});
+
+test("the feature journeys run on the phones only when asked, after the smoke check, and keep their results", () => {
+  const job = workflow.slice(workflow.indexOf("\n  devices:\n"), workflow.indexOf("\n  tvos:\n"));
+  assert.match(job, /JOURNEYS: \$\{\{ needs\.changes\.outputs\.devices == 'journeys' \}\}/);
+  const walk = stepRun("Walk the feature journeys on the phones");
+  assert.match(walk, /if: \$\{\{ !cancelled\(\) && env\.JOURNEYS == 'true' \}\}/);
+  assert.match(walk, /node apps\/desktop\/mobile\/devices\/journeys\.mjs --health device-results\/health\.json --smoke device-results\/results\.json/);
+  assert.match(walk, /--new-since "\$JOURNEYS_SINCE"/);
+  assert.ok(job.indexOf("- name: Install and open the apps on the phones") < job.indexOf("- name: Walk the feature journeys on the phones"));
+  assert.ok(job.indexOf("- name: Walk the feature journeys on the phones") < job.indexOf("- name: Put the phones to sleep"));
+  assert.match(job, /path: device-results\/\n/);
 });
 
 test("every Mac job hides the personal name on the development signing identity before anything can print it", () => {

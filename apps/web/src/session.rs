@@ -384,6 +384,7 @@ impl Session {
         self.keep_move_checked();
         match cmd {
             "check_link" => self.check_link(args),
+            "server_clock" => Ok(json!({ "offset": commy_sync::server_clock::offset_from(crate::rt::now_ms()) })),
             "account_status" => self.account_status().await,
             "verify_account_server" => self.account_status().await,
             "account_sign_out" => self.sign_out().await,

@@ -81,6 +81,7 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.slab.pd-scrolls > .modal
   padding-top: 12px;
   background: linear-gradient(var(--sheet-bg), var(--sheet-bg)), var(--sheet-bg);
 }
+html[data-look="studio"][data-fit="slim"].keyboard-up .modal.dialog.slab > .modal-actions.answers { padding-bottom: 12px; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab > .answers > .key {
   width: 100%;
   min-width: 0;

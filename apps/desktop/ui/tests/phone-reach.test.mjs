@@ -108,7 +108,7 @@ test("nothing is picked up and dragged by a finger, and list sheets do not open 
   assert.equal(/\.draggable = true;/.test(app), false);
   assert.match(code, /document\.addEventListener\("dragstart", e => e\.preventDefault\(\), true\);/);
   assert.match(rule(".touch-only :is(img, a, .channel, .server-icon, .folder-head, .channel-group)"), /-webkit-user-drag: none;/);
-  for (const id of ["forward-search", "group-search", "new-dm-search"]) assert.ok(app.includes(`if (!touchOnly()) $("${id}").focus();`), id);
+  for (const id of ["forward-search", "group-search", "new-dm-search"]) assert.ok(app.includes(`focusFieldUnlessTouch($("${id}"));`), id);
 });
 
 test("small keys get a 44 px touch area without changing how they look", () => {

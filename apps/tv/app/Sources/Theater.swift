@@ -161,6 +161,9 @@ final class Theater: ObservableObject {
     private var syncWait: Task<Void, Never>?
 
     private var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
+    private var clock = SharedClock()
+    private var clockKeeper: Task<Void, Never>?
+    private var sharedMs: Double { clock.now(localMs: nowMs) }
 
     var watchers: [Watcher] {
         guard let room, let here = model?.listeningNow else { return [] }
@@ -247,7 +250,7 @@ final class Theater: ObservableObject {
         releaseSeatHold()
         await model.refreshServer()
         guard let room, room.run.id == own.run else { return }
-        send(input: room.syncWire(now: nowMs))
+        send(input: room.syncWire(now: sharedMs))
         if !room.queue.isEmpty { sendLineup() }
     }
 
@@ -309,6 +312,8 @@ final class Theater: ObservableObject {
         closing?.cancel()
         ticker?.cancel()
         ticker = nil
+        clockKeeper?.cancel()
+        clockKeeper = nil
         open = false
         releaseMedia()
         if let room, let me = model?.me, me != room.run.starter, room.watches(me) {
@@ -327,6 +332,9 @@ final class Theater: ObservableObject {
             send(input: "join")
         }
         load()
+        if clockKeeper == nil {
+            clockKeeper = Task { [weak self] in await self?.keepClock() }
+        }
         if ticker == nil {
             ticker = Task { [weak self] in
                 while !Task.isCancelled {
@@ -334,6 +342,15 @@ final class Theater: ObservableObject {
                     try? await Task.sleep(for: .milliseconds(500))
                 }
             }
+        }
+    }
+
+    private func keepClock() async {
+        while !Task.isCancelled {
+            if let model, let answer = try? await model.send("server_clock", [:]) {
+                clock.heard(Json.parse(answer))
+            }
+            try? await Task.sleep(for: SharedClock.refresh)
         }
     }
 
@@ -498,7 +515,7 @@ final class Theater: ObservableObject {
 
     private func sync() {
         guard let room, stage == .ready, !seeking else { return }
-        let target = room.playback.target(now: nowMs)
+        let target = room.playback.target(now: sharedMs)
         if let length, target >= length - 0.25 {
             if player.timeControlStatus != .paused { player.pause() }
             return
@@ -529,7 +546,7 @@ final class Theater: ObservableObject {
     private func opening() {
         guard mine, let room, let from = startAt, from.run == room.run.id, room.playback.at == nil, !room.playback.playing else { return }
         startAt = nil
-        say(Playback(playing: true, position: from.seconds, at: nowMs))
+        say(Playback(playing: true, position: from.seconds, at: sharedMs))
     }
 
     private func finished() {
@@ -538,7 +555,7 @@ final class Theater: ObservableObject {
         if !keeps {
             send(queue: ["finished": ["run": room.run.id]])
         } else if room.queue.isEmpty {
-            say(Playback(playing: false, position: time, at: nowMs))
+            say(Playback(playing: false, position: time, at: sharedMs))
         } else {
             advance()
         }
@@ -663,7 +680,7 @@ final class Theater: ObservableObject {
             }
             await model.refreshServer()
             guard var carried = self.room, carried.run.id == id else { return }
-            let started = nowMs
+            let started = sharedMs
             carried.playback = Playback(playing: true, position: 0, at: started)
             self.room = carried
             send(input: carried.syncWire(now: started))
@@ -675,7 +692,7 @@ final class Theater: ObservableObject {
     func togglePlay() {
         guard canControl, let room else { return }
         let current = player.currentTime().seconds
-        say(Playback(playing: !room.playback.playing, position: current.isFinite ? current : time, at: nowMs))
+        say(Playback(playing: !room.playback.playing, position: current.isFinite ? current : time, at: sharedMs))
     }
 
     func move(by seconds: Double) {
@@ -683,12 +700,12 @@ final class Theater: ObservableObject {
         let current = player.currentTime().seconds
         let from = current.isFinite ? current : time
         let to = min(max(0, from + seconds), max(0, (length ?? from + seconds) - 1))
-        say(Playback(playing: room.playback.playing, position: to, at: nowMs))
+        say(Playback(playing: room.playback.playing, position: to, at: sharedMs))
     }
 
     func startOver() {
         guard canControl else { return }
-        say(Playback(playing: true, position: 0, at: nowMs))
+        say(Playback(playing: true, position: 0, at: sharedMs))
     }
 
     func skip() {
@@ -721,7 +738,7 @@ final class Theater: ObservableObject {
 
     private func say(_ playback: Playback) {
         room?.playback = playback
-        send(input: ["playback": ["playing": playback.playing, "position": playback.position, "at": Int64(playback.at ?? nowMs)]])
+        send(input: ["playback": ["playing": playback.playing, "position": playback.position, "at": Int64(playback.at ?? sharedMs)]])
         sync()
     }
 
@@ -782,7 +799,7 @@ final class Theater: ObservableObject {
 
     private func welcome() {
         guard let room else { return }
-        send(input: room.syncWire(now: nowMs))
+        send(input: room.syncWire(now: sharedMs))
         if !room.queue.isEmpty { sendLineup() }
     }
 

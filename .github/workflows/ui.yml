@@ -72,6 +72,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.layout == 'true'
     runs-on: commy-ci
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: apps/desktop/ui/layout-tests
@@ -83,7 +84,7 @@ jobs:
           npm ci
           npx playwright install --with-deps --only-shell chromium
       - name: node --test
-        run: node --test
+        run: node --test --test-concurrency=4
 
   style:
     name: Style guide check

@@ -71,6 +71,7 @@ mod profile_images;
 mod notify_anyway;
 mod official_check;
 mod push_wake;
+mod page_watch;
 mod passes;
 mod read_state;
 mod relaunch;
@@ -85,6 +86,7 @@ mod screen_service;
 use crate::lock_or_recover::LockOrRecover;
 use commy_view::catalog;
 use commy_view::search;
+mod server_clock;
 mod server_guard;
 mod server_wake;
 mod settle;
@@ -159,6 +161,11 @@ fn can_share_screen() -> bool {
 #[tauri::command]
 fn ui_ready() {
     tracing::info!("webview connected over the tauri bridge");
+}
+
+#[tauri::command]
+fn ui_booted() {
+    page_watch::page_started();
 }
 
 #[tauri::command]
@@ -8021,6 +8028,17 @@ fn set_noise_cancellation(app: tauri::State<App>, enabled: bool) -> VoiceSetting
 }
 
 #[tauri::command]
+fn set_noise_engine(app: tauri::State<App>, engine: String) -> CmdResult<VoiceSettings> {
+    let chosen = commy_audio::NoiseEngine::from_label(&engine).ok_or("unknown noise engine")?;
+    Ok(app.update_voice(|voice| {
+        voice.noise_engine = chosen.label().to_string();
+        let mut processor = app.processor.lock_or_recover();
+        processor.set_noise_engine(chosen);
+        tracing::info!("microphone noise engine {} chosen, {} running", chosen.label(), processor.noise_engine().label());
+    }))
+}
+
+#[tauri::command]
 fn set_echo_cancellation(app: tauri::State<App>, enabled: bool) -> VoiceSettings {
     app.update_voice(|voice| {
         voice.echo_cancellation = enabled;
@@ -8882,10 +8900,14 @@ fn set_auto_update(app: tauri::State<App>, handle: tauri::AppHandle, enabled: bo
 }
 
 #[tauri::command]
-fn set_update_channel(app: tauri::State<App>, handle: tauri::AppHandle, channel: updater::UpdateChannel) -> VoiceSettings {
-    let settings = app.update_voice(|voice| voice.update_channel = channel);
-    updater::channel_changed(&handle);
-    settings
+fn set_update_policy(app: tauri::State<App>, handle: tauri::AppHandle, policy: updater::UpdatePolicy) -> CmdResult<VoiceSettings> {
+    let (channel, hold) = policy.settings()?;
+    let settings = app.update_voice(|voice| {
+        voice.update_channel = channel;
+        voice.update_hold = hold;
+    });
+    updater::policy_changed(&handle);
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -9268,6 +9290,7 @@ fn note_phone_moved(handle: &tauri::AppHandle, to_front: bool) {
 }
 
 fn on_resumed(handle: &tauri::AppHandle) {
+    page_watch::came_to_front(handle);
     entry_list::on_resumed(handle);
     account_log::nudge();
     dm_sync::nudge();
@@ -9356,7 +9379,14 @@ pub fn run() {
                 })
                 .build(),
         );
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder.on_web_content_process_terminate(|webview| page_watch::page_process_ended(webview));
     builder
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                page_watch::page_loading(webview);
+            }
+        })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(true)) && window.label() == "main" {
                 account::check_session_soon();
@@ -9471,6 +9501,7 @@ pub fn run() {
             take_video_chunks,
             ask_keyframe,
             set_video_decoders,
+            server_clock::server_clock,
             doorbell::get_awaited,
             notify_anyway::notify_anyway,
             link_preview::prepare_link_preview,
@@ -9626,6 +9657,7 @@ pub fn run() {
             plex::plex_browse,
             plex::plex_mark,
             plex::plex_play,
+            plex::plex_screen_stream,
             plex::plex_report,
             plex::plex_stop,
             plex::plex_stop_all,
@@ -9640,6 +9672,7 @@ pub fn run() {
             pick_sound,
             list_shareable_expressions,
             ui_ready,
+            ui_booted,
             is_mobile_app,
             can_share_screen,
             share_sheet::share_link,
@@ -9772,6 +9805,7 @@ pub fn run() {
             sounds::sound_output,
             sound_route::sound_route,
             sound_route::choose_sound,
+            sound_route::watch_playing,
             sounds::sound_play,
             image_save::save_image,
             sounds::sound_stop,
@@ -9802,7 +9836,7 @@ pub fn run() {
             get_autostart,
             set_autostart,
             set_auto_update,
-            set_update_channel,
+            set_update_policy,
             startup_status,
             startup_continue,
             startup_first_load,
@@ -9881,6 +9915,7 @@ pub fn run() {
             stop_watching,
             get_voice_settings,
             set_noise_cancellation,
+            set_noise_engine,
             set_echo_cancellation,
             set_auto_level,
             set_voice_filter,
@@ -9908,10 +9943,12 @@ pub fn run() {
             }
             #[cfg(target_os = "android")]
             if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::Suspended, .. } = &event {
+                page_watch::went_away();
                 app_lock::went_away();
             }
             #[cfg(target_os = "ios")]
             if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::Suspended, .. } = &event {
+                page_watch::went_away();
                 note_phone_moved(handle, false);
                 if relaunch::reopen_needed() {
                     leave_cleanly(handle);

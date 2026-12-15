@@ -6,6 +6,7 @@ pub const FRAME_SIZE: usize = nnnoiseless::DenoiseState::FRAME_SIZE;
 pub const SAMPLE_RATE: u32 = 48_000;
 
 pub mod codec;
+mod dialogue_gate;
 pub mod echo;
 mod room_delay;
 pub mod filters;
@@ -48,6 +49,7 @@ pub struct VoiceProcessor {
     noise_cancellation: bool,
     echo: Option<echo::EchoCanceller>,
     far_end: echo::FarEndInbox,
+    dialogue_gate: dialogue_gate::DialogueGate,
     level: Option<level::LevelControl>,
     muted: bool,
     push_to_talk: bool,
@@ -84,6 +86,7 @@ impl VoiceProcessor {
             noise_cancellation: true,
             echo: Some(echo::EchoCanceller::new()),
             far_end: echo::FarEndInbox::new(),
+            dialogue_gate: dialogue_gate::DialogueGate::new(),
             level: Some(level::LevelControl::new()),
             muted: false,
             push_to_talk: false,
@@ -113,6 +116,14 @@ impl VoiceProcessor {
         self.denoiser.engine()
     }
 
+    pub fn set_noise_engine(&mut self, engine: NoiseEngine) {
+        let before = self.denoiser.engine();
+        self.denoiser.use_engine(engine);
+        if self.denoiser.engine() != before {
+            self.gate = VoiceGate::default();
+        }
+    }
+
     pub fn noise_engine_fell_back(&self) -> bool {
         self.denoiser.gave_up_on_neural()
     }
@@ -139,6 +150,7 @@ impl VoiceProcessor {
 
     pub fn start_fresh(&mut self) {
         self.far_end.discard();
+        self.dialogue_gate = dialogue_gate::DialogueGate::new();
         if self.echo.is_some() {
             self.echo = Some(echo::EchoCanceller::new());
         }
@@ -177,6 +189,11 @@ impl VoiceProcessor {
                 self.far_end.drain_into(canceller);
                 let mut cleared = [0.0f32; FRAME_SIZE];
                 canceller.process(gained, &mut cleared);
+                let program = self.far_end.program();
+                if program.in_room() {
+                    self.dialogue_gate.process(gained, &program.take_played(), &mut cleared);
+                    program.note_gate(self.dialogue_gate.count());
+                }
                 self.far_end.heard(echo::power(gained), echo::power(&cleared));
                 gained.copy_from_slice(&cleared);
             }
@@ -664,5 +681,53 @@ mod tests {
         p.set_noise_cancellation(true);
         let out = p.process(&frame).unwrap();
         assert!(out.samples.iter().all(|s| s.is_finite()));
+    }
+
+    #[cfg(feature = "neural-noise")]
+    const RECORDED_NOISY_SPEECH: &[u8] = include_bytes!("../../commy-dfn3/testdata/noisy-speech-48k-s16le.pcm");
+
+    #[cfg(feature = "neural-noise")]
+    fn recorded_noisy_speech_at(level_db: f32) -> Vec<f32> {
+        let samples: Vec<f32> = RECORDED_NOISY_SPEECH
+            .chunks_exact(2)
+            .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
+            .collect();
+        let gain = 10f32.powf((level_db - level_db_of(&samples)) / 20.0);
+        samples.iter().map(|s| s * gain).collect()
+    }
+
+    #[cfg(feature = "neural-noise")]
+    fn level_db_of(samples: &[f32]) -> f32 {
+        let mean = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / samples.len().max(1) as f64;
+        (10.0 * mean.max(1e-30).log10()) as f32
+    }
+
+    #[cfg(feature = "neural-noise")]
+    fn voice_sent_db(engine: NoiseEngine, speech: &[f32]) -> f32 {
+        let mut p = VoiceProcessor::new();
+        p.denoiser = noise::NoiseSuppressor::with_engine(engine);
+        assert_eq!(p.noise_engine(), engine);
+        let settle_frames = SAMPLE_RATE as usize / FRAME_SIZE;
+        let sent: Vec<f32> = speech
+            .chunks_exact(FRAME_SIZE)
+            .map(|frame| p.process(frame).unwrap())
+            .skip(settle_frames)
+            .flat_map(|out| out.samples)
+            .collect();
+        level_db_of(&sent)
+    }
+
+    #[cfg(feature = "neural-noise")]
+    #[test]
+    fn the_neural_filter_sends_as_much_voice_as_the_classic_one_at_every_mic_level() {
+        for mic_db in [-20.0, -35.0, -45.0, -54.0, -62.0] {
+            let speech = recorded_noisy_speech_at(mic_db);
+            let classic = voice_sent_db(NoiseEngine::Classic, &speech);
+            let neural = voice_sent_db(NoiseEngine::Neural, &speech);
+            assert!(
+                neural > classic - 4.0,
+                "a mic at {mic_db} dBFS sent {neural:.1} dB through the neural filter against {classic:.1} dB through the classic one"
+            );
+        }
     }
 }

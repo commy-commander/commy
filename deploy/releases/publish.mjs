@@ -9,6 +9,8 @@ export const DOWNLOAD_PAGE = "https://commy.chat/download";
 export const DEFAULT_BUCKET = "commy-releases";
 export const MANIFEST = "latest.json";
 export const INDEX = "release.json";
+export const VERSIONS = "versions.json";
+export const KEEP_VERSIONS = 3;
 export const CHANNEL_COPIES = ["Commy-Setup.exe", "Commy-Setup-macOS.zip", "commy-soundboard.streamDeckPlugin"];
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const POINTER = "public, max-age=60, must-revalidate";
@@ -80,6 +82,58 @@ export function manifestProblemsAt(manifest, { version, folder, names }) {
     if (!entry?.signature) problems.push(`${platform} has no signature`);
   }
   return problems;
+}
+
+const FINAL_FOLDER = /^v(\d+)\.(\d+)\.(\d+)$/;
+
+function finalCore(name) {
+  const match = FINAL_FOLDER.exec(name);
+  return match ? match.slice(1, 4).map(Number) : null;
+}
+
+export function finalFoldersIn(listing) {
+  return xmlValues(listing, "Prefix")
+    .filter((prefix) => prefix.endsWith("/"))
+    .map((prefix) => prefix.slice(0, -1))
+    .filter((name) => finalCore(name))
+    .sort((a, b) => {
+      const [x, y] = [finalCore(a), finalCore(b)];
+      return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+    });
+}
+
+export function versionEntry(folder, manifest) {
+  const version = folder.slice(1);
+  if (manifest?.version !== version || Object.keys(manifest?.platforms ?? {}).length === 0) return null;
+  return { version, pub_date: manifest.pub_date ?? null, manifest: publicUrl(`${folder}/${MANIFEST}`) };
+}
+
+export async function versionsIndex(folders, { fetchJson, keep = KEEP_VERSIONS }) {
+  const versions = [];
+  for (const folder of folders) {
+    if (versions.length >= keep) break;
+    const entry = versionEntry(folder, await fetchJson(publicUrl(`${folder}/${MANIFEST}`)));
+    if (entry) versions.push(entry);
+  }
+  return { versions };
+}
+
+async function fetchPublicJson(url) {
+  try {
+    const response = await fetch(url, { headers: { "cache-control": "no-cache" } });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeVersionsIndex(credentials, { fetchJson = fetchPublicJson, log }) {
+  const folders = finalFoldersIn(await listBucket(credentials, { prefix: "v", delimiter: "/" }));
+  const index = await versionsIndex(folders, { fetchJson });
+  if (index.versions.length === 0) throw new Error("no final release with a manifest was found");
+  const step = { key: `stable/${VERSIONS}`, cacheControl: POINTER, contentType: contentType(VERSIONS) };
+  await upload(credentials, step, JSON.stringify(index, null, 2));
+  log(`${VERSIONS} lists ${index.versions.map((entry) => entry.version).join(", ")}`);
 }
 
 export function nightlyFolder(version) {
@@ -272,6 +326,10 @@ async function uploadAll(plan, dir, { env, dryRun, log }) {
   }
 }
 
+async function refreshVersions(credentials, log) {
+  await writeVersionsIndex(credentials, { log }).catch((error) => log(`warning: ${VERSIONS} was not refreshed: ${error.message}`));
+}
+
 export async function publishFiles({ folder, dir, env = process.env, dryRun = false, log = console.log }) {
   const files = await readDist(dir);
   if (files.length === 0) throw new Error(`${dir} has no files`);
@@ -291,7 +349,9 @@ export async function publishNightly({ version, dir, env = process.env, dryRun =
   await uploadAll(plan, dir, { env, dryRun, log });
   log(`${version} is live at ${publicUrl(`${NIGHTLY}/${MANIFEST}`)}`);
   if (!dryRun) {
-    await pruneNightlies(credentialsFrom(env), { keep, log }).catch((error) => log(`warning: old nightlies were not removed: ${error.message}`));
+    const credentials = credentialsFrom(env);
+    await pruneNightlies(credentials, { keep, log }).catch((error) => log(`warning: old nightlies were not removed: ${error.message}`));
+    await refreshVersions(credentials, log);
   }
   return plan;
 }
@@ -309,6 +369,7 @@ export async function publish({ tag, dir, env = process.env, dryRun = false, log
   const plan = uploadPlan({ tag, files, publishedAt: new Date().toISOString() });
   await uploadAll(plan, dir, { env, dryRun, log });
   const { channel } = parseTag(tag);
+  if (!dryRun && channel === "stable") await refreshVersions(credentialsFrom(env), log);
   log(channel ? `${tag} is live at ${publicUrl(`${channel}/${INDEX}`)}` : `${tag} uploaded under ${publicUrl(`${tag}/`)} without moving a channel`);
   return plan;
 }

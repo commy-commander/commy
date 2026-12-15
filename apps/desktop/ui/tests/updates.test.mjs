@@ -82,9 +82,39 @@ test("a downloaded update offers a quiet restart instead of a warning", () => {
   assert.equal(readyNotice(null), null);
 });
 
-test("the channel note explains each choice and the way back from preview", () => {
+test("the channel note explains each choice and the way back from a nightly", () => {
   const { channelNote } = createRequire(import.meta.url)("../scripts/updates.js");
-  assert.match(channelNote({ current: "1.0.0" }, "preview"), /most nights/);
-  assert.match(channelNote({ current: "1.0.1-nightly.20261118.42" }, "stable"), /next stable version/);
-  assert.match(channelNote({ current: "1.0.0" }, "stable"), /^Stable gets tested releases/);
+  assert.match(channelNote({ current: "1.0.0" }, "nightly"), /most nights/);
+  assert.match(channelNote({ current: "1.0.1-nightly.20261118.42" }, "latest"), /next release/);
+  assert.match(channelNote({ current: "1.0.0" }, "latest"), /^Latest release gets each tested release/);
+  assert.match(channelNote({ current: "1.3.0" }, "lts"), /one release behind/);
+  assert.equal(channelNote({ current: "1.3.0" }, "pin:1.2.0"), "Commy stays on 1.2.0 until you pick something else here. Your servers, messages and settings stay as they are.");
+  assert.match(channelNote({ current: "1.3.0", phase: "downloading", version: "1.2.0", pauses_auto_update: true }, "pin:1.2.0"), /automatic updates turn off/);
+});
+
+test("the update policy reads from the saved settings and goes back as the backend expects", () => {
+  const { updatePolicyValue, updatePolicyFromValue } = createRequire(import.meta.url)("../scripts/updates.js");
+  assert.equal(updatePolicyValue({ update_channel: "stable" }), "latest");
+  assert.equal(updatePolicyValue({ update_channel: "preview", update_hold: null }), "nightly");
+  assert.equal(updatePolicyValue({ update_channel: "stable", update_hold: "lts" }), "lts");
+  assert.equal(updatePolicyValue({ update_channel: "stable", update_hold: { pin: "1.2.0" } }), "pin:1.2.0");
+  assert.equal(updatePolicyValue(null), "latest");
+  assert.deepEqual(updatePolicyFromValue("pin:1.2.0"), { pin: "1.2.0" });
+  assert.equal(updatePolicyFromValue("lts"), "lts");
+});
+
+test("the version picker offers the last three releases and keeps a pin that has aged out", () => {
+  const { pinChoices } = createRequire(import.meta.url)("../scripts/updates.js");
+  const status = { versions: ["1.3.0", "1.2.5", "1.2.0", "1.1.0"] };
+  assert.deepEqual(pinChoices(status, {}).map(c => c.value), ["pin:1.3.0", "pin:1.2.5", "pin:1.2.0"]);
+  assert.deepEqual(pinChoices(status, { update_hold: { pin: "1.1.0" } }).map(c => c.value), ["pin:1.3.0", "pin:1.2.5", "pin:1.2.0", "pin:1.1.0"]);
+  assert.equal(pinChoices(status, {})[0].label, "Commy 1.3.0");
+  assert.deepEqual(pinChoices({}, {}), []);
+});
+
+test("going back to an older version says so instead of calling it new", () => {
+  assert.equal(updateStatusText({ phase: "ready", version: "1.2.0", rollback: true }, now), "Commy 1.2.0 is ready. Restart to switch to it.");
+  assert.equal(readyNotice({ phase: "ready", version: "1.2.0", rollback: true }), "Commy 1.2.0 is ready. Restart to switch to it.");
+  assert.equal(updateStatusText({ phase: "available", version: "1.2.0", can_install: true, rollback: true }, now), "Commy 1.2.0 is the version you picked. Click Update Now to switch to it.");
+  assert.equal(outdatedNotice({ phase: "available", version: "1.2.0", rollback: true }), null);
 });

@@ -8,6 +8,7 @@ const DIRECT_AUDIO: [&str; 3] = ["aac", "mp3", "opus"];
 const HLS_CLIENT_PROFILE: &str = "Generic";
 const HLS_PROFILE: &str = "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)";
 const MAX_DIRECT_BIT_DEPTH: u32 = 8;
+const MAX_SESSION_ID_CHARS: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
@@ -172,6 +173,8 @@ struct PlayingContainer {
 
 #[derive(Deserialize)]
 struct PlayingItem {
+    #[serde(rename = "ratingKey")]
+    rating_key: Option<String>,
     #[serde(rename = "Player")]
     player: Option<Player>,
     #[serde(rename = "TranscodeSession")]
@@ -182,23 +185,60 @@ struct PlayingItem {
 struct Player {
     #[serde(rename = "machineIdentifier")]
     machine: Option<String>,
+    state: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct Transcode {
     key: Option<String>,
+    protocol: Option<String>,
+}
+
+impl PlayingItem {
+    fn machine(&self) -> Option<&str> {
+        self.player.as_ref().and_then(|p| p.machine.as_deref())
+    }
+
+    fn playing(&self) -> bool {
+        self.player.as_ref().and_then(|p| p.state.as_deref()) == Some("playing")
+    }
+
+    fn hls_session(&self) -> Option<String> {
+        let transcode = self.transcode.as_ref()?;
+        if transcode.protocol.as_deref().is_some_and(|protocol| protocol != "hls") {
+            return None;
+        }
+        let id = transcode.key.as_deref()?.rsplit('/').next()?;
+        let plain = !id.is_empty() && id.len() <= MAX_SESSION_ID_CHARS && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        plain.then(|| id.to_string())
+    }
+}
+
+fn playing_items(body: &str) -> Vec<PlayingItem> {
+    serde_json::from_str::<Playing>(body).map(|playing| playing.container.metadata).unwrap_or_default()
 }
 
 pub fn own_transcodes(body: &str, client_id: &str) -> Vec<String> {
-    let Ok(playing) = serde_json::from_str::<Playing>(body) else { return Vec::new() };
-    playing
-        .container
-        .metadata
+    playing_items(body)
         .into_iter()
-        .filter(|item| item.player.as_ref().and_then(|p| p.machine.as_deref()) == Some(client_id))
+        .filter(|item| item.machine() == Some(client_id))
         .filter_map(|item| item.transcode?.key)
         .filter_map(|key| key.rsplit('/').next().filter(|id| !id.is_empty()).map(str::to_string))
         .collect()
+}
+
+pub fn others_hls_session(body: &str, rating_key: &str, client_id: &str) -> Option<String> {
+    let mut found: Vec<PlayingItem> = playing_items(body)
+        .into_iter()
+        .filter(|item| item.rating_key.as_deref() == Some(rating_key) && item.machine().is_some_and(|machine| machine != client_id))
+        .filter(|item| item.hls_session().is_some())
+        .collect();
+    found.sort_by_key(|item| !item.playing());
+    found.first().and_then(PlayingItem::hls_session)
+}
+
+pub fn session_playlist_url(base: &str, token: &str, session: &str) -> String {
+    at(base, &format!("/video/:/transcode/universal/session/{session}/base/index.m3u8?{}", query(&[("X-Plex-Token", token)])))
 }
 
 pub fn timeline(device: &Device, base: &str, token: &str, item: &Item, state: PlayState, position_ms: u64, session: Option<&str>) -> Request {
@@ -364,5 +404,27 @@ mod tests {
         short.client_id = "abc".into();
         assert_eq!(device_session(&short), None);
         assert!(now_playing(&sample(), BASE, "t").url.starts_with("https://a.plex.direct:32400/status/sessions"));
+    }
+
+    #[test]
+    fn another_players_conversion_of_the_same_title_can_be_shared() {
+        let me = sample().client_id;
+        let body = format!(
+            r#"{{"MediaContainer":{{"size":5,"Metadata":[
+            {{"ratingKey":"7","Player":{{"machineIdentifier":"{me}","state":"playing"}},"TranscodeSession":{{"key":"/transcode/sessions/mine1","protocol":"hls"}}}},
+            {{"ratingKey":"8","Player":{{"machineIdentifier":"living-room","state":"playing"}},"TranscodeSession":{{"key":"/transcode/sessions/other-title","protocol":"hls"}}}},
+            {{"ratingKey":"7","Player":{{"machineIdentifier":"browser","state":"playing"}},"TranscodeSession":{{"key":"/transcode/sessions/dash1","protocol":"dash"}}}},
+            {{"ratingKey":"7","Player":{{"machineIdentifier":"bedroom","state":"paused"}},"TranscodeSession":{{"key":"/transcode/sessions/paused1","protocol":"hls"}}}},
+            {{"ratingKey":"7","Player":{{"machineIdentifier":"living-room","state":"playing"}},"TranscodeSession":{{"key":"/transcode/sessions/tv-Sess_1","protocol":"hls"}}}}]}}}}"#
+        );
+        assert_eq!(others_hls_session(&body, "7", &me).as_deref(), Some("tv-Sess_1"));
+        assert_eq!(others_hls_session(&body, "9", &me), None);
+        let odd = r#"{"MediaContainer":{"Metadata":[{"ratingKey":"7","Player":{"machineIdentifier":"tv"},"TranscodeSession":{"key":"/transcode/sessions/../x?y"}}]}}"#;
+        assert_eq!(others_hls_session(odd, "7", &me), None);
+        assert_eq!(others_hls_session("not json", "7", &me), None);
+        assert_eq!(
+            session_playlist_url(BASE, "t", "tv-Sess_1"),
+            "https://a.plex.direct:32400/video/:/transcode/universal/session/tv-Sess_1/base/index.m3u8?X-Plex-Token=t"
+        );
     }
 }

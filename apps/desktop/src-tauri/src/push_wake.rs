@@ -763,13 +763,19 @@ fn opened(handle: &AppHandle, target: Option<String>) -> Option<String> {
 
 fn tapped(handle: &AppHandle) -> bool {
     let Some(target) = opened(handle, phone::take_target()) else { return false };
-    if UI_TAKES_TARGETS.load(Ordering::SeqCst) {
+    if let Some(target) = for_open_page(target) {
         use tauri::Emitter;
         let _ = handle.emit("notification-clicked", target);
-    } else {
-        *TARGET.lock_or_recover() = Some(target);
     }
     true
+}
+
+fn for_open_page(target: String) -> Option<String> {
+    if UI_TAKES_TARGETS.load(Ordering::SeqCst) {
+        return Some(target);
+    }
+    *TARGET.lock_or_recover() = Some(target);
+    None
 }
 
 const IOS_TAP_LOOKS_MS: [u64; 5] = [0, 300, 700, 1500, 3000];
@@ -795,6 +801,10 @@ fn look_for_tap(handle: &AppHandle) {
 fn look_for_tap_soon(handle: &AppHandle) {
     let handle = handle.clone();
     let _ = std::thread::Builder::new().name("push-tap".into()).spawn(move || look_for_tap(&handle));
+}
+
+pub fn page_reloading() {
+    UI_TAKES_TARGETS.store(false, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -832,6 +842,16 @@ pub fn on_resumed(handle: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tap_while_the_page_reloads_waits_for_the_new_page() {
+        let target = "channel:11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222".to_string();
+        UI_TAKES_TARGETS.store(true, Ordering::SeqCst);
+        assert_eq!(for_open_page(target.clone()), Some(target.clone()), "a started page opens the tap itself");
+        page_reloading();
+        assert_eq!(for_open_page(target.clone()), None, "a reloading page has nobody listening yet");
+        assert_eq!(TARGET.lock_or_recover().take(), Some(target), "the tap is kept for the new page to take");
+    }
 
     #[test]
     fn your_own_ring_hushes_your_own_phones_beside_the_channel() {

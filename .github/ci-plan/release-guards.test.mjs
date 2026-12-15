@@ -51,3 +51,14 @@ test("release work has its own lane, and no pull request job can take it", () =>
     }
   }
 });
+
+test("every cosign install brings envsubst first, which the release lane lacks", () => {
+  const folder = new URL("../workflows/", import.meta.url);
+  for (const file of readdirSync(folder).filter(name => name.endsWith(".yml"))) {
+    const text = readFileSync(new URL(file, folder), "utf8").replace(/\r\n/g, "\n");
+    for (const at of [...text.matchAll(/- uses: sigstore\/cosign-installer@/g)].map(match => match.index)) {
+      const before = text.slice(text.lastIndexOf("\n      - ", text.lastIndexOf("\n", at - 1) - 1), at);
+      assert.match(before, /envsubst/, `${file}: install envsubst right before the cosign installer`);
+    }
+  }
+});

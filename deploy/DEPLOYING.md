@@ -798,9 +798,18 @@ To pause automatic updates, `docker compose stop agent`.
   its files under `nightly/<version>/`, moves `nightly/latest.json` last, and keeps the
   three newest nightlies. Nightlies use the production servers, skip the forge and
   GitHub releases and the download page, and reach only desktop apps whose Update
-  channel is Preview. "Run workflow" with "nightly" ticked builds one by hand. With the
+  channel is Nightly (Beta). "Run workflow" with "nightly" ticked builds one by hand. With the
   variable unset, the nightly schedule only rebuilds on Mondays and Thursdays to keep
   the build caches warm.
+- **Version list and rollback.** Every final release and every nightly rewrites
+  `stable/versions.json` with the three newest final releases that have a signed
+  `latest.json` in their `v<version>/` folder (the same three the weekly prune keeps).
+  The desktop Update channel offers Nightly (Beta), Latest release, LTS (the release
+  before the latest) or staying on one of those three versions. LTS and a chosen
+  version install that exact build through the signed updater, older or newer, and the
+  Windows installer allows downgrades for it. Going back to a version from before
+  1.2.6, which cannot follow the choice itself, turns automatic updates off so it stays
+  put. Store phone apps cannot go back and do not show the choice.
 - **GitHub copy.** GitHub keeps a light copy of each final release: after a release
   publishes, `deploy/releases/github-copy.mjs` pushes `main` and the new tag to
   github.com/commy-commander/commy and creates the GitHub release with the forge notes,

@@ -1,10 +1,13 @@
-use crate::sound_route::{add_headset, headset_arrived, steer, SoundChoice, SoundPlace, SoundPort, SoundRoute, Steer};
+use crate::sound_route::{
+    add_headset, car_media_mode, headset_arrived, steer, SoundChoice, SoundPlace, SoundPort, SoundRoute, Steer,
+};
 use anyhow::{anyhow, Result};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2_avf_audio::{
-    AVAudioSession, AVAudioSessionCategoryOptions, AVAudioSessionCategoryPlayAndRecord, AVAudioSessionModeDefault,
+    AVAudioSession, AVAudioSessionCategoryOptions, AVAudioSessionCategoryPlayAndRecord, AVAudioSessionMode,
+    AVAudioSessionModeDefault, AVAudioSessionModeVideoRecording,
     AVAudioSessionPort, AVAudioSessionPortBluetoothA2DP, AVAudioSessionPortBluetoothHFP, AVAudioSessionPortBluetoothLE,
     AVAudioSessionPortBuiltInMic, AVAudioSessionPortBuiltInReceiver, AVAudioSessionPortBuiltInSpeaker,
     AVAudioSessionPortCarAudio, AVAudioSessionPortDescription, AVAudioSessionPortHeadphones,
@@ -20,6 +23,7 @@ use tokio::sync::oneshot;
 type RouteHeard = Arc<dyn Fn() + Send + Sync>;
 
 static SPEAKER_WANTED: AtomicBool = AtomicBool::new(true);
+static WATCH_PLAYING: AtomicBool = AtomicBool::new(false);
 static HEADSETS_SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static ROUTE_HEARD: Mutex<Option<RouteHeard>> = Mutex::new(None);
 static ROUTE_WATCH: Once = Once::new();
@@ -40,15 +44,27 @@ fn session() -> Retained<AVAudioSession> {
     unsafe { AVAudioSession::sharedInstance() }
 }
 
+fn voice_mode(session: &AVAudioSession) -> Result<&'static AVAudioSessionMode> {
+    let car_media = car_media_mode(&route_of(session), WATCH_PLAYING.load(Ordering::Relaxed));
+    // SAFETY: the mode constants are provided by AVFAudio for the life of the process.
+    let mode = unsafe { if car_media { AVAudioSessionModeVideoRecording } else { AVAudioSessionModeDefault } };
+    mode.ok_or_else(|| anyhow!("audio mode missing"))
+}
+
 fn set_voice_category(session: &AVAudioSession, speaker: bool) -> Result<()> {
-    // SAFETY: the category and mode constants are provided by AVFAudio for the life of the process, and the setter only reads the values passed in.
+    let mode = voice_mode(session)?;
+    // SAFETY: the category constant is provided by AVFAudio for the life of the process, and the setter only reads the values passed in.
     unsafe {
         let category = AVAudioSessionCategoryPlayAndRecord.ok_or_else(|| anyhow!("play and record category missing"))?;
-        let mode = AVAudioSessionModeDefault.ok_or_else(|| anyhow!("default audio mode missing"))?;
         session
             .setCategory_mode_options_error(category, mode, voice_options(speaker))
             .map_err(|e| anyhow!("could not set the audio session for voice: {}", e.localizedDescription()))
     }
+}
+
+fn in_mode(session: &AVAudioSession, mode: &AVAudioSessionMode) -> bool {
+    // SAFETY: reading the mode of the shared session has no side effects.
+    unsafe { session.mode().isEqualToString(mode) }
 }
 
 fn in_voice_category(session: &AVAudioSession) -> bool {
@@ -59,10 +75,18 @@ fn in_voice_category(session: &AVAudioSession) -> bool {
 fn align_voice_category(session: &AVAudioSession, speaker: bool) -> Result<()> {
     // SAFETY: reading the options of the shared session has no side effects.
     let options = unsafe { session.categoryOptions() };
-    if in_voice_category(session) && options == voice_options(speaker) {
+    let mode = voice_mode(session)?;
+    if in_voice_category(session) && options == voice_options(speaker) && in_mode(session, mode) {
         return Ok(());
     }
     set_voice_category(session, speaker)
+}
+
+fn align_voice_mode(session: &AVAudioSession) -> Result<()> {
+    if !in_voice_category(session) || in_mode(session, voice_mode(session)?) {
+        return Ok(());
+    }
+    set_voice_category(session, SPEAKER_WANTED.load(Ordering::Relaxed))
 }
 
 fn override_output(session: &AVAudioSession, port: AVAudioSessionPortOverride) {
@@ -173,6 +197,9 @@ fn steer_output(session: &AVAudioSession) {
             override_output(session, AVAudioSessionPortOverride::None);
         }
     }
+    if let Err(e) = align_voice_mode(session) {
+        tracing::warn!("{e}");
+    }
 }
 
 fn route_changed() {
@@ -198,6 +225,17 @@ fn watch_routes() {
         };
         std::mem::forget(observer);
     });
+}
+
+pub fn watch_playing(playing: bool) -> Result<()> {
+    WATCH_PLAYING.store(playing, Ordering::Relaxed);
+    let session = session();
+    if !in_voice_category(&session) {
+        return Ok(());
+    }
+    align_voice_mode(&session)?;
+    tracing::info!("watch sound playing {playing}, voice sound on the {}", playing_now(&session).place.word());
+    Ok(())
 }
 
 pub fn want_speaker(speaker: bool) {

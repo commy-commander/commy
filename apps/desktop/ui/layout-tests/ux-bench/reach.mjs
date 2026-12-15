@@ -40,6 +40,7 @@ export function describe(step, names) {
   if (step.order) return `${step.order.map(name => `"${fill(name, names)}"`).join(" comes before ")}`;
   if (step.tap && step.file) return `tap "${fill(step.tap, names)}" and pick ${step.file === "song" ? "a song" : step.file === "gif" ? "a moving GIF" : "a picture"}`;
   if (step.tap && step.accept) return `tap "${fill(step.tap, names)}" and say yes`;
+  if (step.tap && step.or) return `tap "${fill(step.tap, names)}" or "${fill(step.or, names)}"`;
   if (step.tap) return `tap "${fill(step.tap, names)}"`;
   if (step.hold) return `press and hold "${fill(step.hold, names)}"`;
   if (step.type) return `type "${fill(step.type, names)}"`;
@@ -371,6 +372,7 @@ async function tapMarked(page, layout, label, step) {
 
 export async function walk(page, layout, steps, names, { answer = answerInMock, shots = [], problems = [], partners = {} } = {}) {
   for (const [index, step] of steps.entries()) {
+    if (step.device) continue;
     const what = describe(step, names);
     if (step.optional) {
       const { optional, ...rest } = step;
@@ -550,8 +552,12 @@ export async function walk(page, layout, steps, names, { answer = answerInMock, 
       await note(page, layout, what, problems);
       continue;
     }
-    const label = Array.isArray(step.see) ? step.see.map(text => fill(text, names)) : fill(step.tap || step.hold || step.see, names);
-    const mark = await findWithin(page, label, step);
+    let label = Array.isArray(step.see) ? step.see.map(text => fill(text, names)) : fill(step.tap || step.hold || step.see, names);
+    let mark = await findWithin(page, label, step);
+    if (!mark.found && step.or) {
+      label = fill(step.or, names);
+      mark = await findWithin(page, label, step);
+    }
     if (!mark.found) {
       return { ok: false, index, step: what, kind: step.see ? "not-shown" : "nothing-to-tap", onScreen: await shownNames(page), shot: await screenshotOf(page) };
     }

@@ -88,6 +88,8 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
     private var ended = false
 
     private val nowMs: Double get() = System.currentTimeMillis().toDouble()
+    private val clock = SharedClock()
+    private val sharedMs: Double get() = clock.now(nowMs)
 
     val playsPlex: Boolean get() = room?.run?.source is WatchSource.Plex
 
@@ -206,8 +208,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         model.refreshServer()
         val kept = room ?: return
         if (kept.run.id != current.run.id) return
-        val at = nowMs
-        sendInput(kept.syncWire(at))
+        sendInput(kept.syncWire(sharedMs))
         sendLineup()
     }
 
@@ -298,11 +299,19 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         load()
         if (ticker == null) {
             ticker = scope.launch {
+                launch { keepClock() }
                 while (isActive) {
                     tick()
                     delay(500)
                 }
             }
+        }
+    }
+
+    private suspend fun keepClock() {
+        while (true) {
+            runCatching { model.send("server_clock", emptyMap()) }.getOrNull()?.let { clock.heard(Json.parse(it)) }
+            delay(SharedClock.REFRESH_MS)
         }
     }
 
@@ -479,7 +488,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         val room = room ?: return
         val made = player ?: return
         if (stage != Stage.Ready || seeking) return
-        val target = room.playback.target(nowMs)
+        val target = room.playback.target(sharedMs)
         val total = length
         if (total != null && target >= total - 0.25) {
             if (made.playWhenReady) made.pause()
@@ -514,7 +523,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         val from = startAt ?: return
         if (!mine || from.first != room.run.id || room.playback.at != null || room.playback.playing) return
         startAt = null
-        say(Playback(true, from.second, nowMs))
+        say(Playback(true, from.second, sharedMs))
     }
 
     private fun finished() {
@@ -523,7 +532,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         endedRun = room.run.id
         when {
             !keeps -> sendQueue(mapOf("finished" to mapOf("run" to room.run.id)))
-            room.queue.isEmpty() -> say(Playback(false, time, nowMs))
+            room.queue.isEmpty() -> say(Playback(false, time, sharedMs))
             else -> advance()
         }
     }
@@ -654,7 +663,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
             model.refreshServer()
             val carried = this@Theater.room?.copy() ?: return@launch
             if (carried.run.id != id) return@launch
-            val at = nowMs
+            val at = sharedMs
             carried.playback = Playback(true, 0.0, at)
             this@Theater.room = carried
             sendInput(carried.syncWire(at))
@@ -668,7 +677,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
     fun togglePlay() {
         val room = room ?: return
         if (!canControl) return
-        say(Playback(!room.playback.playing, currentSeconds(), nowMs))
+        say(Playback(!room.playback.playing, currentSeconds(), sharedMs))
     }
 
     fun move(seconds: Double) {
@@ -676,11 +685,11 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         if (!canControl) return
         val from = currentSeconds()
         val to = min(max(0.0, from + seconds), max(0.0, (length ?: (from + seconds)) - 1))
-        say(Playback(room.playback.playing, to, nowMs))
+        say(Playback(room.playback.playing, to, sharedMs))
     }
 
     fun startOver() {
-        if (canControl) say(Playback(true, 0.0, nowMs))
+        if (canControl) say(Playback(true, 0.0, sharedMs))
     }
 
     fun skip() {
@@ -711,7 +720,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
 
     private fun say(playback: Playback) {
         changeRoom { it.playback = playback }
-        sendInput(mapOf("playback" to mapOf("playing" to playback.playing, "position" to playback.position, "at" to (playback.at ?: nowMs).toLong())))
+        sendInput(mapOf("playback" to mapOf("playing" to playback.playing, "position" to playback.position, "at" to (playback.at ?: sharedMs).toLong())))
         sync()
     }
 
@@ -768,13 +777,13 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
                 }
                 sync()
                 if (result == WatchRoom.Heard.LateJoiner && keeps) {
-                    sendInput(copy.syncWire(nowMs))
+                    sendInput(copy.syncWire(sharedMs))
                     if (copy.queue.isNotEmpty()) sendLineup()
                 }
             }
             WatchRoom.Heard.People, WatchRoom.Heard.Rejoined -> {
                 if (keeps && input.text == "join") {
-                    sendInput(copy.syncWire(nowMs))
+                    sendInput(copy.syncWire(sharedMs))
                     if (copy.queue.isNotEmpty()) sendLineup()
                 }
             }

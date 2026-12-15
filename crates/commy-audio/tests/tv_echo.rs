@@ -195,10 +195,14 @@ impl PhoneCopy<'_> {
 struct Heard {
     mic_movie: Vec<f32>,
     far_end: Vec<f32>,
+    dialogue_frames: u64,
+    dropped_frames: u64,
 }
 
 fn sit_by_the_tv(tv: Option<&TvRoom>, voice: &[f32], echo_cancel: bool) -> Heard {
     let mut phone = VoiceProcessor::new();
+    phone.set_noise_engine(engine_under_test());
+    assert_eq!(phone.noise_engine(), engine_under_test());
     phone.set_echo_cancellation(echo_cancel);
     let sink: FarEndSink = phone.far_end_sink();
     let feed = phone.program_feed();
@@ -207,7 +211,7 @@ fn sit_by_the_tv(tv: Option<&TvRoom>, voice: &[f32], echo_cancel: bool) -> Heard
     let mut copy = tv.map(|tv| PhoneCopy { feed, copy: &tv.copy, sent: 0 });
     let mut floor = Lcg(99);
     let silence = vec![0i16; FRAME_SIZE];
-    let mut heard = Heard { mic_movie: Vec::new(), far_end: Vec::new() };
+    let mut heard = Heard { mic_movie: Vec::new(), far_end: Vec::new(), dialogue_frames: 0, dropped_frames: 0 };
     for frame in 0..RUN_SECONDS * SECOND / FRAME_SIZE {
         let start = frame * FRAME_SIZE;
         if let Some(copy) = copy.as_mut() {
@@ -224,6 +228,9 @@ fn sit_by_the_tv(tv: Option<&TvRoom>, voice: &[f32], echo_cancel: bool) -> Heard
         heard.mic_movie.extend(movie);
         heard.far_end.extend(if sent.should_transmit { sent.samples } else { vec![0.0; FRAME_SIZE] });
     }
+    let count = phone.program_feed().count();
+    heard.dialogue_frames = count.dialogue;
+    heard.dropped_frames = count.dropped;
     heard
 }
 
@@ -273,7 +280,6 @@ fn engine_under_test() -> NoiseEngine {
 #[test]
 fn the_phone_takes_the_movie_from_a_tv_across_the_room_out_of_its_mic() {
     let movie = movie();
-    assert_eq!(VoiceProcessor::new().noise_engine(), engine_under_test());
     for tv_ms in [120, 500, 1300] {
         let tv = TvRoom::new(&movie, tv_ms, -30.0);
         let removed = movie_removed_db(&sit_by_the_tv(Some(&tv), &[], true));
@@ -303,5 +309,132 @@ fn a_voice_keeps_its_level_at_the_far_end_while_the_tv_plays() {
             (with_tv - alone).abs() <= allowed_db,
             "a {level_db} dBFS voice reached the far end at {with_tv:.1} dB with the TV and {alone:.1} dB without it"
         );
+    }
+}
+
+const DIALOGUE_AT: [usize; 2] = [13, 21];
+const TALK_ALONE_AT: usize = 19;
+const TALK_ALONE_SECONDS: f64 = 2.0;
+const TALK_OVER_AT: usize = 23;
+const DIALOGUE_OVER_MUSIC_DB: f32 = 6.0;
+const LEARNING_SECONDS: f64 = 1.0;
+const OVER_A_LINE_ALLOWED_DB: f64 = if cfg!(feature = "neural-noise") { 8.0 } else { 6.0 };
+
+fn with_dialogue(movie: &[f32]) -> Vec<f32> {
+    let length = (RUN_SECONDS + 4) * SECOND;
+    let mut mixed = looped(movie, length);
+    let speech = speech();
+    let gain = 10f32.powf((rms_db(movie) + DIALOGUE_OVER_MUSIC_DB - spoken_db(&speech)) / 20.0);
+    let lead = (STREAM_LEAD + STREAM_EARLY + COPY_AHEAD) as usize;
+    for second in DIALOGUE_AT {
+        let start = second * SECOND - lead;
+        for (i, s) in speech.iter().enumerate() {
+            mixed[start + i] += gain * s;
+        }
+    }
+    mixed
+}
+
+fn tv_dialogue_boost(movie: &[f32]) -> Vec<f32> {
+    let low = (-2.0 * std::f32::consts::PI * 1000.0 / SAMPLE_RATE as f32).exp();
+    let mut smooth = 0.0;
+    movie
+        .iter()
+        .map(|&x| {
+            smooth = low * smooth + (1.0 - low) * x;
+            x + 1.0 * (x - smooth)
+        })
+        .collect()
+}
+
+fn tv_loudness_squash(movie: &[f32]) -> Vec<f32> {
+    let attack = (-1.0 / (0.005 * SAMPLE_RATE as f32)).exp();
+    let release = (-1.0 / (0.15 * SAMPLE_RATE as f32)).exp();
+    let mut envelope = 0.0f32;
+    movie
+        .iter()
+        .map(|&x| {
+            let level = x.abs();
+            let keep = if level > envelope { attack } else { release };
+            envelope = keep * envelope + (1.0 - keep) * level;
+            let squash = if envelope > 0.05 { (0.05 / envelope).powf(0.6) } else { 1.0 };
+            (3.0 * x * squash).tanh() / 3.0
+        })
+        .collect()
+}
+
+struct HarshTv {
+    room: TvRoom,
+}
+
+impl HarshTv {
+    fn new(movie: &[f32], tv_ms: i64, tv_db: f32) -> Self {
+        let length = (RUN_SECONDS + 4) * SECOND;
+        let played = looped(movie, length);
+        let speaker = small_tv_speaker(&tv_loudness_squash(&tv_dialogue_boost(&played)));
+        let heard = wandering(&convolve(&speaker, &living_room()));
+        let gain = 10f32.powf((tv_db - rms_db(&heard)) / 20.0);
+        Self { room: TvRoom { heard, copy: copy_on_the_phone(&played), offset: STREAM_LEAD + STREAM_EARLY + COPY_AHEAD + tv_ms * MS, gain } }
+    }
+}
+
+const WANDER_MS: f64 = 3.0;
+const WANDER_HZ: f64 = 0.15;
+
+fn wandering(heard: &[f32]) -> Vec<f32> {
+    (0..heard.len())
+        .map(|n| {
+            let late = WANDER_MS * SAMPLE_RATE as f64 / 1000.0 * (1.0 + (2.0 * std::f64::consts::PI * WANDER_HZ * n as f64 / SAMPLE_RATE as f64).sin());
+            let place = n as f64 - late;
+            if place < 0.0 {
+                return 0.0;
+            }
+            let k = place as usize;
+            let frac = (place - k as f64) as f32;
+            let at = |i: usize| heard.get(i).copied().unwrap_or(0.0);
+            at(k) + (at(k + 1) - at(k)) * frac
+        })
+        .collect()
+}
+
+fn voice_at_seconds(level_db: f32, seconds: &[usize]) -> Vec<f32> {
+    let speech = speech();
+    let gain = 10f32.powf((level_db - spoken_db(&speech)) / 20.0);
+    let mut voice = vec![0.0f32; RUN_SECONDS * SECOND];
+    for &second in seconds {
+        for (i, s) in speech.iter().rev().enumerate() {
+            voice[second * SECOND + i] = gain * s;
+        }
+    }
+    voice
+}
+
+fn span(samples: &[f32], from: f64, to: f64) -> &[f32] {
+    &samples[(from * SECOND as f64) as usize..(to * SECOND as f64) as usize]
+}
+
+#[test]
+fn movie_dialogue_from_a_tv_that_reshapes_its_sound_is_dropped_but_a_voice_still_gets_through() {
+    let movie = with_dialogue(&movie());
+    for (tv_ms, tv_db) in [(120, -30.0), (500, -40.0), (1300, -30.0)] {
+        let tv = HarshTv::new(&movie, tv_ms, tv_db);
+        let only_tv = sit_by_the_tv(Some(&tv.room), &[], true);
+        let heard_at = DIALOGUE_AT[0] as f64 + tv_ms as f64 / 1000.0;
+        let line_after_learning = (heard_at + LEARNING_SECONDS, heard_at + 3.0);
+        let removed = rms_db(span(&only_tv.mic_movie, line_after_learning.0, line_after_learning.1))
+            - rms_db(span(&only_tv.far_end, line_after_learning.0, line_after_learning.1));
+        assert!(removed > 30.0, "only {removed:.1} dB of the movie's dialogue left the mic with the TV {tv_ms} ms late at {tv_db} dB");
+        assert!(only_tv.dropped_frames > 0 && only_tv.dropped_frames <= only_tv.dialogue_frames);
+
+        let voice = voice_at_seconds(tv_db + 6.0, &[TALK_ALONE_AT, TALK_OVER_AT]);
+        let alone = sit_by_the_tv(None, &voice, true);
+        let with_tv = sit_by_the_tv(Some(&tv.room), &voice, true);
+        let talk_alone = (TALK_ALONE_AT as f64, TALK_ALONE_AT as f64 + TALK_ALONE_SECONDS);
+        let talk_over = (TALK_OVER_AT as f64, TALK_OVER_AT as f64 + 2.0);
+        let level = |heard: &Heard, (from, to): (f64, f64)| rms_db(span(&heard.far_end, from, to)) as f64;
+        let between_lines = level(&with_tv, talk_alone) - level(&alone, talk_alone);
+        let over_a_line = level(&with_tv, talk_over) - level(&alone, talk_over);
+        assert!(between_lines > -3.0, "a voice between lines of dialogue lost {:.1} dB with the TV {tv_ms} ms late", -between_lines);
+        assert!(over_a_line > -OVER_A_LINE_ALLOWED_DB, "a voice talking over the movie's dialogue lost {:.1} dB with the TV {tv_ms} ms late", -over_a_line);
     }
 }

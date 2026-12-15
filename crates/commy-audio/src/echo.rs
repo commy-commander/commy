@@ -24,6 +24,7 @@ const FRAMES_PER_SECOND: u32 = SAMPLE_RATE / FRAME_SIZE as u32;
 const QUIET_RENDER: f32 = 1e-5;
 const HEARD_NEAR: f32 = 1e-4;
 const SWALLOWED: f32 = 1e-3;
+const PLAYED_KEEP: usize = 8 * FRAME_SIZE;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Watchdog {
@@ -65,6 +66,8 @@ pub struct ProgramCount {
     pub room: bool,
     pub found: i64,
     pub moved: i64,
+    pub dialogue: u64,
+    pub dropped: u64,
 }
 
 #[derive(Default)]
@@ -81,6 +84,7 @@ struct ProgramLine {
     guessed: bool,
     moved: i64,
     finder: DelayFinder,
+    played_out: VecDeque<f32>,
 }
 
 impl ProgramLine {
@@ -183,7 +187,14 @@ impl ProgramLine {
     fn played(&mut self, at: i64, movie: &[f32]) {
         if self.room {
             self.finder.movie(at, movie);
+            self.played_out.extend(movie.iter().copied());
+            let extra = self.played_out.len().saturating_sub(PLAYED_KEEP);
+            self.played_out.drain(..extra);
         }
+    }
+
+    fn take_played(&mut self) -> Vec<f32> {
+        self.played_out.drain(..).collect()
     }
 
     fn heard_mic(&mut self, mic: &[f32]) {
@@ -249,6 +260,21 @@ impl ProgramFeed {
 
     pub fn count(&self) -> ProgramCount {
         self.line.lock().unwrap_or_else(|e| e.into_inner()).count
+    }
+
+    pub(crate) fn in_room(&self) -> bool {
+        let line = self.line.lock().unwrap_or_else(|e| e.into_inner());
+        line.room && line.placed
+    }
+
+    pub(crate) fn note_gate(&self, gate: crate::dialogue_gate::GateCount) {
+        let mut line = self.line.lock().unwrap_or_else(|e| e.into_inner());
+        line.count.dialogue = gate.dialogue;
+        line.count.dropped = gate.dropped;
+    }
+
+    pub(crate) fn take_played(&self) -> Vec<f32> {
+        self.line.lock().unwrap_or_else(|e| e.into_inner()).take_played()
     }
 
     fn heard(&self, mic_power: f32, sent_power: f32) {

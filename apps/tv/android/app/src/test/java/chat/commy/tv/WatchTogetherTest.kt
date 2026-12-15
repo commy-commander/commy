@@ -20,6 +20,31 @@ class WatchTogetherTest {
     }
 
     @Test
+    fun aTvWhoseClockRunsFastPlaysInStepOnceItReadsTheServiceClock() {
+        val tvFastBy = 1_400.0
+        val resumed = Playback(true, 600.0, 1_000_000.0)
+        val phoneNow = 1_005_000.0
+        val tvOwnClock = phoneNow + tvFastBy
+        assertTrue(Playback.needsSeek(resumed.target(phoneNow), resumed.target(tvOwnClock)))
+        val clock = SharedClock()
+        clock.heard(json("""{"offset":-1400}"""))
+        assertEquals(resumed.target(phoneNow), resumed.target(clock.now(tvOwnClock)), 0.0001)
+    }
+
+    @Test
+    fun aMissingOrAbsurdServiceClockLeavesTheTvClockInCharge() {
+        val clock = SharedClock()
+        clock.heard(json("""{"offset":-900}"""))
+        assertEquals(9_100.0, clock.now(10_000.0), 0.0001)
+        for (answer in listOf("""{"offset":null}""", """{}""", """{"offset":660000}""", """{"offset":-660000}""")) {
+            clock.heard(json(answer))
+            assertEquals(10_000.0, clock.now(10_000.0), 0.0001)
+        }
+        clock.heard(null)
+        assertEquals(0.0, clock.offsetMs, 0.0)
+    }
+
+    @Test
     fun plexMediaWinsOverActivity() {
         val media = json("""{"id":"m1","starter":"u1","listen":false,"media":{"provider":"plex","library":"lib","item":"42","title":"Film"}}""")
         val found = WatchRun.of(null, media)!!

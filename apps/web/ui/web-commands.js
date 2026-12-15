@@ -6,6 +6,7 @@ const WEB_UPDATE_STATUS = {
 
 const WEB_DEFAULTS = {
   ui_ready: null,
+  ui_booted: null,
   get_overlay_settings: { enabled: false, corner: "top-left", opacity: 0.9, show_chat: false, show_everyone: false, pictures_only: false, stack_vertical: false, toggle_hotkey: "", chat_hotkey: "" },
   overlay_hotkey_problems: [],
   voice_hotkey_problems: [],
@@ -18,6 +19,7 @@ const WEB_DEFAULTS = {
   sound_output: false,
   sound_route: null,
   choose_sound: null,
+  watch_playing: null,
   speech_problem: null,
   get_awaited: 0,
   set_window_title: null,

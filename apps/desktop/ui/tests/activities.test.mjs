@@ -10,7 +10,7 @@ const {
   channelSharedVideos, rememberRecentVideo, MAX_RECENT_VIDEOS,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
   newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
-  watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
+  watchNow, setWatchClockOffset, watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
   WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityWelcome, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
   youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
@@ -256,6 +256,23 @@ test("playback inputs move every viewer to the same spot", () => {
   assert.equal(watchTargetPosition({ playing: true, position: 4, at: null }, NOW), 4);
   assert.ok(watchNeedsSeek(10, 11.2) && !watchNeedsSeek(10, 10.9) && !watchNeedsSeek(10, 9.5));
   assert.equal(WATCH_SYNC_TOLERANCE_SECS, 1);
+});
+
+test("a device whose clock runs fast plays in step once both read the sync service's clock", () => {
+  const tvFastBy = 1400;
+  const resumed = { playing: true, position: 600, at: NOW };
+  const tvOwnClock = watchTargetPosition(resumed, NOW + 5000 + tvFastBy);
+  assert.ok(watchNeedsSeek(watchTargetPosition(resumed, NOW + 5000), tvOwnClock), "by its own clock the TV jumps 1.4 s ahead");
+  assert.equal(setWatchClockOffset(-tvFastBy), -tvFastBy);
+  assert.equal(watchTargetPosition(resumed, watchNow(NOW + 5000 + tvFastBy)), watchTargetPosition(resumed, NOW + 5000));
+  setWatchClockOffset(0);
+});
+
+test("a missing or absurd service clock leaves the device's own clock in charge", () => {
+  assert.equal(setWatchClockOffset(-900), -900);
+  assert.equal(watchNow(NOW), NOW - 900);
+  for (const offset of [null, undefined, NaN, 11 * 60 * 1000, -11 * 60 * 1000]) assert.equal(setWatchClockOffset(offset), 0);
+  assert.equal(watchNow(NOW), NOW);
 });
 
 test("playback from someone whose join was missed counts them in", () => {

@@ -21,6 +21,14 @@ impl NoiseEngine {
             NoiseEngine::Neural => "neural",
         }
     }
+
+    pub fn from_label(label: &str) -> Option<Self> {
+        [NoiseEngine::Classic, NoiseEngine::Neural].into_iter().find(|engine| engine.label() == label)
+    }
+
+    pub fn neural_built_in() -> bool {
+        NeuralStage::available()
+    }
 }
 
 pub struct CleanFrame {
@@ -42,7 +50,7 @@ impl Default for NoiseSuppressor {
 
 impl NoiseSuppressor {
     pub fn new() -> Self {
-        Self::with_engine(preferred_engine())
+        Self::with_engine(NoiseEngine::Classic)
     }
 
     pub fn with_engine(engine: NoiseEngine) -> Self {
@@ -66,6 +74,16 @@ impl NoiseSuppressor {
 
     pub fn gave_up_on_neural(&self) -> bool {
         self.gave_up_on_neural
+    }
+
+    pub fn use_engine(&mut self, engine: NoiseEngine) {
+        let too_slow_here = engine == NoiseEngine::Neural && self.gave_up_on_neural;
+        if engine == self.engine() || too_slow_here {
+            return;
+        }
+        let gave_up = self.gave_up_on_neural;
+        *self = Self::with_engine(engine);
+        self.gave_up_on_neural = gave_up;
     }
 
     pub fn start_fresh(&mut self) {
@@ -116,14 +134,6 @@ impl NoiseSuppressor {
             .map(|s| (s / RNNOISE_I16_FULL_SCALE).clamp(-1.0, 1.0))
             .collect();
         (samples, vad.clamp(0.0, 1.0))
-    }
-}
-
-fn preferred_engine() -> NoiseEngine {
-    if NeuralStage::available() {
-        NoiseEngine::Neural
-    } else {
-        NoiseEngine::Classic
     }
 }
 
@@ -320,8 +330,20 @@ mod tests {
     #[cfg(not(feature = "neural-noise"))]
     #[test]
     fn without_the_neural_model_built_in_the_classic_engine_runs() {
+        assert!(!NoiseEngine::neural_built_in());
         assert_eq!(NoiseSuppressor::new().engine(), NoiseEngine::Classic);
         assert_eq!(NoiseSuppressor::with_engine(NoiseEngine::Neural).engine(), NoiseEngine::Classic);
+        let mut suppressor = NoiseSuppressor::new();
+        suppressor.use_engine(NoiseEngine::Neural);
+        assert_eq!(suppressor.engine(), NoiseEngine::Classic);
+    }
+
+    #[test]
+    fn engines_round_trip_through_their_labels() {
+        for engine in [NoiseEngine::Classic, NoiseEngine::Neural] {
+            assert_eq!(NoiseEngine::from_label(engine.label()), Some(engine));
+        }
+        assert_eq!(NoiseEngine::from_label("loud"), None);
     }
 
     #[cfg(feature = "neural-noise")]
@@ -348,8 +370,23 @@ mod tests {
         }
 
         #[test]
-        fn the_neural_engine_is_preferred_when_built_in() {
-            assert_eq!(NoiseSuppressor::new().engine(), NoiseEngine::Neural);
+        fn the_classic_engine_runs_until_the_neural_one_is_chosen() {
+            let mut suppressor = NoiseSuppressor::new();
+            assert_eq!(suppressor.engine(), NoiseEngine::Classic);
+            assert!(NoiseEngine::neural_built_in());
+            suppressor.use_engine(NoiseEngine::Neural);
+            assert_eq!(suppressor.engine(), NoiseEngine::Neural);
+            suppressor.use_engine(NoiseEngine::Classic);
+            assert_eq!(suppressor.engine(), NoiseEngine::Classic);
+        }
+
+        #[test]
+        fn a_device_too_slow_for_the_neural_engine_stays_classic_when_it_is_chosen_again() {
+            let mut suppressor = NoiseSuppressor::new();
+            suppressor.gave_up_on_neural = true;
+            suppressor.use_engine(NoiseEngine::Neural);
+            assert_eq!(suppressor.engine(), NoiseEngine::Classic);
+            assert!(suppressor.gave_up_on_neural());
         }
 
         #[test]

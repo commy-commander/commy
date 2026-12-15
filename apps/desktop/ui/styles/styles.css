@@ -5294,6 +5294,9 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .overlay-layout-chip.selected { background: var(--accent); }
 .overlay-layout-chip.selected button { color: var(--accent-ink); }
 .input-mode button { padding: 9px 8px; }
+.noise-engine { margin-top: 10px; }
+.noise-engine button { padding: 9px 8px; }
+.noise-engine button.active span { color: var(--text-normal); }
 .voice-filters { margin: 10px 0 8px; }
 .voice-filters button { padding: 8px 4px; }
 .voice-filter-note { min-height: 2.6em; }

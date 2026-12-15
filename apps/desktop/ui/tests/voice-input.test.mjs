@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { meterPercent, sensitivityLabel, meterState, inputModeCopy, talkKeyTitle, voiceInputState, TALK_RELEASE_OPTIONS } = require("../scripts/voice-input.js");
+const { meterPercent, sensitivityLabel, meterState, inputModeCopy, talkKeyTitle, voiceInputState, TALK_RELEASE_OPTIONS, noiseEngineOf, offersNoiseEngines } = require("../scripts/voice-input.js");
 
 test("the meter maps decibels full scale onto a bar", () => {
   assert.equal(meterPercent(-100), 0);
@@ -45,4 +45,17 @@ test("copy follows the mode and the talk key", () => {
   assert.equal(talkKeyTitle("push_to_talk", "Alt+Q", false), "Hold Alt+Q to talk");
   assert.equal(talkKeyTitle("push_to_talk", "Alt+Q", true), "Talking (Alt+Q)");
   assert.equal(talkKeyTitle("voice_activity", "Alt+Q", true), "");
+});
+
+test("the noise filter reads Classic unless New was picked", () => {
+  assert.equal(noiseEngineOf({}), "classic");
+  assert.equal(noiseEngineOf(null), "classic");
+  assert.equal(noiseEngineOf({ noise_engine: "neural" }), "neural");
+  assert.equal(noiseEngineOf({ noise_engine: "loud" }), "classic");
+});
+
+test("the noise filter choice shows only where the app reports one", () => {
+  assert.equal(offersNoiseEngines({ noise_engine: "classic" }), true);
+  assert.equal(offersNoiseEngines({ noise_cancellation: true }), false);
+  assert.equal(offersNoiseEngines(null), false);
 });

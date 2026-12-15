@@ -436,7 +436,7 @@ mod tests {
         assert!(!answers(&ServerFrame::Claimed { stream: b, mine: true }, a));
         assert!(answers(&ServerFrame::stream_error(ErrorCode::NotYours, a), a));
         assert!(answers(&ServerFrame::error(ErrorCode::BadFrame), a), "a frame the service could not read answers whatever was asked");
-        assert!(!answers(&ServerFrame::Pong, a));
+        assert!(!answers(&ServerFrame::Pong { at: None }, a));
     }
 
     #[test]

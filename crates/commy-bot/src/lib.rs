@@ -298,18 +298,30 @@ impl Bot {
         };
         let me = self.profile.id;
         let removes_me = matches!(&event, ServerEvent::MemberLeave { user, .. } | ServerEvent::MemberBan { user, .. } if *user == me);
+        let was_member = is_member(replica, me);
         let fresh = replica.apply(event, action, now);
         if removes_me && replica.state.as_ref().is_some_and(|state| !state.server.is_current_member(me)) {
             tracing::info!("removed from {}, so the bot forgets it", replica.name());
             self.left.insert(server);
         }
+        let let_in = !was_member && is_member(replica, me);
         let mut out = self.review(server, fresh, wall);
+        if let_in {
+            out.extend(self.arrive_after_let_in(server, wall));
+        }
         if banned {
             out.extend(self.tend_community_key(server, wall));
         }
         if let Some(moved) = moved {
             out.extend(self.follow_move(server, moved, wall));
         }
+        out
+    }
+
+    fn arrive_after_let_in(&mut self, server: ServerId, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        tracing::info!("let in to {}", self.replicas.get(&server).map_or("", |r| r.name()));
+        let mut out = self.introductions(server, wall.timestamp_millis());
+        out.extend(self.review(server, vec![BotEvent::Ready], wall));
         out
     }
 
@@ -531,6 +543,10 @@ impl Bot {
             state.roll_off_keeping(Some(floor), &kept);
         }
     }
+}
+
+fn is_member(replica: &Replica, me: UserId) -> bool {
+    replica.state.as_ref().is_some_and(|state| state.server.is_current_member(me))
 }
 
 fn arriving(event: &ServerEvent) -> Option<MessageId> {

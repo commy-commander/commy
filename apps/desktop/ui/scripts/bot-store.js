@@ -183,6 +183,15 @@ function storeServerChoices(servers, botUser) {
     .sort((a, b) => Number(b.can && !b.here) - Number(a.can && !a.here) || a.name.localeCompare(b.name));
 }
 
+function storeAddable(choice) {
+  return choice.can && !choice.here;
+}
+
+function storePreferredChoice(choices, currentId, usable = storeAddable) {
+  const open = choices.filter(usable);
+  return open.find(c => c.id === currentId) || open[0] || null;
+}
+
 function storeChoiceLabel(choice) {
   if (choice.here) return t("store.server-here", { name: choice.name });
   if (!choice.can) return t("store.server-cant", { name: choice.name });
@@ -371,6 +380,7 @@ if (typeof module !== "undefined" && module.exports) {
     storeRosterUser,
     storeRosterKey,
     storeServerChoices,
+    storePreferredChoice,
     storeChoiceLabel,
     storeSelfCommands,
   };

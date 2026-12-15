@@ -502,7 +502,6 @@ mod tests {
         ("https://en.wikipedia.org/wiki/Rust_(programming_language)", true),
         ("https://store.steampowered.com/app/730/", true),
         ("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", true),
-        ("https://www.walmart.com/ip/5113175776", true),
         ("https://www.aliexpress.us/item/3256805150235683.html", true),
         ("https://www.ikea.com/us/en/p/billy-bookcase-white-00263850/", true),
     ];

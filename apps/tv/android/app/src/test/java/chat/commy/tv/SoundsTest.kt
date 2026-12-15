@@ -52,4 +52,27 @@ class SoundsTest {
         assertFalse(rules.pressed())
         assertFalse(rules.moved())
     }
+
+    @Test
+    fun theOutputStaysAwakeWhileTheAppIsShownAndInUse() {
+        assertFalse(rules.keepsOutputAwake())
+        rules.shown = true
+        rules.keyed()
+        now += ClickRules.AWAKE_AFTER_KEY_MS - 1
+        assertTrue(rules.keepsOutputAwake())
+        now += 1
+        assertFalse(rules.keepsOutputAwake())
+        rules.keyed()
+        assertTrue(rules.keepsOutputAwake())
+        rules.shown = false
+        assertFalse(rules.keepsOutputAwake())
+    }
+
+    @Test
+    fun systemSoundsOffLetsTheOutputSleep() {
+        rules.shown = true
+        rules.keyed()
+        rules.systemOn = false
+        assertFalse(rules.keepsOutputAwake())
+    }
 }

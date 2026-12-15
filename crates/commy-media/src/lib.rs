@@ -33,7 +33,7 @@ pub use devices::{
 #[cfg(target_os = "android")]
 pub use android_audio::{choose_sound, on_sound_route_change, sound_route};
 #[cfg(target_os = "ios")]
-pub use ios_audio::{ask_for_microphone, choose_sound, on_sound_route_change, sound_route, want_speaker};
+pub use ios_audio::{ask_for_microphone, choose_sound, on_sound_route_change, sound_route, want_speaker, watch_playing};
 pub use jitter::JitterBuffer;
 pub use mixer::Mixer;
 

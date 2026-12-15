@@ -437,7 +437,7 @@ async function startPlexTitle(key, title, resumeMs = 0) {
   const activity = pickedActivity();
   await startActivity(activity);
   if (resumeMs && activityUi.run && activityUi.run.id === activity.id) {
-    sendActivityInput({ playback: { playing: true, position: resumeMs / 1000, at: Date.now() } });
+    sendActivityInput({ playback: { playing: true, position: resumeMs / 1000, at: watchNow() } });
   }
 }
 

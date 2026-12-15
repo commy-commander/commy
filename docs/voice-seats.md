@@ -226,8 +226,8 @@ never carries voice: the **screen device**. Today that is the Apple TV app.
   started ends with the seat everywhere, so the TV holds its player for up to
   10 seconds and sets the same run again once it sits, then sends the room
   the current position and lineup.
-- When another device of the account joins the room the Google TV sits in,
-  the TV becomes its screen and sets its own running Watch together again.
+- When another device of the account joins the room a TV app (Google TV or
+  Apple TV) sits in, the TV becomes its screen and sets its own running Watch together again.
   A run is a live signal, not part of the snapshot, so this is how the
   joining device learns what is playing. Becoming the screen is tried up to
   four times, a second apart, while the TV holds its player.
@@ -266,10 +266,20 @@ voice. The desktop and phone apps take that sound out of the mic:
   echo remover 40 ms before the TV's sound reaches the mic. A later finding
   within 80 ms of the current place leaves the copy where it is, because every
   move makes the echo remover learn the room again.
+- TVs boost dialogue and squash loudness, so some of the movie's dialogue
+  gets past the echo remover. A dialogue gate (`dialogue_gate.rs`) runs right
+  after it: a speech finder listens to the copy for dialogue, the gate learns
+  how loud the movie is in the mic band by band, and while the movie has
+  dialogue and nobody in the room is louder than the movie explains, the mic
+  is faded out. As soon as someone talks over the movie the gate opens and
+  stays open for 0.4 s, so a voice gets through even with a little dialogue
+  under it. The playback report says how many dialogue frames it dropped.
 - `crates/commy-audio/tests/tv_echo.rs` plays a real movie clip through a
   small TV speaker, a living room and a TV 120 ms to 1.3 s late into the
   phone's whole voice chain, and needs more than 25 dB of the movie gone from
-  12 seconds in.
+  12 seconds in. It also plays dialogue through a TV that boosts and squashes
+  its sound and drifts in time, and needs the dialogue cut by more than 30 dB
+  while a voice between lines keeps its level within 3 dB.
 - Only Plex gets a copy. YouTube and shared files keep playing on the device
   in voice, and link videos often refuse to share their sound. The browser
   app has no echo remover of its own, so it gets no copy.
