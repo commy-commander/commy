@@ -731,3 +731,77 @@ mod tests {
         }
     }
 }
+
+
+#[cfg(test)]
+mod speech_after_a_pause {
+    use super::*;
+
+    const RECORDED_SPEECH: &[u8] = include_bytes!("../../commy-dfn3/testdata/noisy-speech-48k-s16le.pcm");
+    const FRAMES_PER_SECOND: usize = SAMPLE_RATE as usize / FRAME_SIZE;
+
+    fn power_db(samples: &[f32]) -> f32 {
+        let mean = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / samples.len().max(1) as f64;
+        (10.0 * mean.max(1e-30).log10()) as f32
+    }
+
+    fn speech_at(level_db: f32) -> Vec<f32> {
+        let samples: Vec<f32> = RECORDED_SPEECH
+            .chunks_exact(2)
+            .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
+            .collect();
+        let gain = 10f32.powf((level_db - power_db(&samples)) / 20.0);
+        samples.iter().map(|s| s * gain).collect()
+    }
+
+    fn room_hiss(count: usize, level_db: f32) -> Vec<f32> {
+        let mut seed = 0x5eed_u64;
+        let amplitude = 10f32.powf(level_db / 20.0) * 3f32.sqrt();
+        (0..count)
+            .map(|_| {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (((seed >> 33) as f32 / (1u64 << 31) as f32) * 2.0 - 1.0) * amplitude
+            })
+            .collect()
+    }
+
+    fn talk_pause_talk(mic_db: f32) -> (Vec<f32>, usize, usize) {
+        let mut input = speech_at(mic_db);
+        let settled_words_start = input.len() / FRAME_SIZE;
+        input.extend(speech_at(mic_db));
+        let background_talk: Vec<f32> = speech_at(mic_db - 22.0).iter().zip(room_hiss(RECORDED_SPEECH.len() / 2, mic_db - 45.0)).map(|(talk, hiss)| talk + hiss).collect();
+        input.extend(&background_talk);
+        input.extend(&background_talk);
+        let words_after_the_pause = input.len() / FRAME_SIZE;
+        input.extend(speech_at(mic_db));
+        (input, settled_words_start, words_after_the_pause)
+    }
+
+    fn engines() -> Vec<NoiseEngine> {
+        let mut engines = vec![NoiseEngine::Classic];
+        if NoiseEngine::neural_built_in() {
+            engines.push(NoiseEngine::Neural);
+        }
+        engines
+    }
+
+    #[test]
+    fn the_first_words_after_a_pause_full_of_background_talk_are_not_turned_up() {
+        let first_words = 0..2 * FRAMES_PER_SECOND;
+        for engine in engines() {
+            for mic_db in [-25.0, -40.0] {
+                let mut p = VoiceProcessor::new();
+                p.set_noise_engine(engine);
+                let (input, settled, start) = talk_pause_talk(mic_db);
+                let sent: Vec<Vec<f32>> = input.chunks_exact(FRAME_SIZE).map(|frame| p.process(frame).unwrap().samples).collect();
+                let before = power_db(&sent[settled + first_words.start..settled + first_words.end].concat());
+                let after = power_db(&sent[start + first_words.start..start + first_words.end].concat());
+                assert!(
+                    after < before + 3.0,
+                    "{} filter, mic at {mic_db} dBFS: the same words came out at {after:.1} dB after the pause against {before:.1} dB before it",
+                    engine.label()
+                );
+            }
+        }
+    }
+}

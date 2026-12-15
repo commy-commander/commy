@@ -3,11 +3,14 @@ use crate::{level_db, FRAME_SIZE, SAMPLE_RATE};
 
 const MAX_BOOST_DB: f32 = 30.0;
 const STARTING_BOOST_DB: f32 = 10.0;
-const BOOST_CHANGE_DB_PER_SECOND: f32 = 10.0;
+const BOOST_RISE_DB_PER_SECOND: f32 = 10.0;
+const BOOST_FALL_DB_PER_SECOND: f32 = 30.0;
 const SPEECH_TARGET_DBFS: f32 = -20.0;
 const SPEECH_AT: f32 = 0.7;
 const SPEECH_LEVEL_SECONDS: f32 = 1.0;
 const FIRST_SPEECH_FRAMES: u32 = 40;
+const BACKGROUND_BELOW_SPEECH_DB: f32 = 12.0;
+const BACKGROUND_PULL: f32 = 0.1;
 const ABOVE_FLOOR_DB: f32 = 10.0;
 const FLOOR_RISE_DB_PER_SECOND: f32 = 1.0;
 const QUIETEST_DBFS: f32 = -90.0;
@@ -72,17 +75,27 @@ impl LevelControl {
         self.speech_frames = self.speech_frames.saturating_add(1);
         let weight = if self.speech_frames <= FIRST_SPEECH_FRAMES {
             1.0 / self.speech_frames as f32
+        } else if self.sounds_like_background(frame_db) {
+            BACKGROUND_PULL / (SPEECH_LEVEL_SECONDS * FRAMES_PER_SECOND)
         } else {
             1.0 / (SPEECH_LEVEL_SECONDS * FRAMES_PER_SECOND)
         };
         self.speech_power += (power - self.speech_power) * weight;
     }
 
+    fn speech_db(&self) -> f32 {
+        10.0 * self.speech_power.max(1e-12).log10()
+    }
+
+    fn sounds_like_background(&self, frame_db: f32) -> bool {
+        frame_db < self.speech_db() - BACKGROUND_BELOW_SPEECH_DB
+    }
+
     fn next_boost(&self) -> f32 {
-        let speech_db = 10.0 * self.speech_power.max(1e-12).log10();
-        let wanted = (SPEECH_TARGET_DBFS - speech_db).clamp(0.0, MAX_BOOST_DB);
-        let step = BOOST_CHANGE_DB_PER_SECOND / FRAMES_PER_SECOND;
-        self.boost_db + (wanted - self.boost_db).clamp(-step, step)
+        let wanted = (SPEECH_TARGET_DBFS - self.speech_db()).clamp(0.0, MAX_BOOST_DB);
+        let rise = BOOST_RISE_DB_PER_SECOND / FRAMES_PER_SECOND;
+        let fall = BOOST_FALL_DB_PER_SECOND / FRAMES_PER_SECOND;
+        self.boost_db + (wanted - self.boost_db).clamp(-fall, rise)
     }
 }
 
@@ -160,8 +173,46 @@ mod tests {
         assert!(peak <= 1.0);
     }
 
+    fn talk_for(level: &mut LevelControl, seconds: usize, amplitude: f32, start: usize) -> usize {
+        let frames = seconds * FRAMES_PER_SECOND as usize;
+        for frame in start..start + frames {
+            let mut samples = voice_frame(amplitude, frame);
+            level.process(&mut samples, Some(0.9));
+        }
+        start + frames
+    }
+
     #[test]
-    fn the_boost_moves_no_faster_than_ten_db_a_second() {
+    fn a_quieter_voice_in_the_background_during_a_pause_barely_moves_the_boost() {
+        let mut level = LevelControl::new();
+        let next = talk_for(&mut level, 3, 0.07, 0);
+        let settled = level.boost_db();
+        talk_for(&mut level, 6, 0.006, next);
+        let raised = level.boost_db() - settled;
+        assert!(raised < 3.0, "six seconds of a voice 21 dB quieter raised the boost {raised:.1} dB");
+    }
+
+    #[test]
+    fn a_voice_that_really_gets_quieter_is_still_followed() {
+        let mut level = LevelControl::new();
+        let next = talk_for(&mut level, 3, 0.07, 0);
+        talk_for(&mut level, 40, 0.006, next);
+        assert!(level.boost_db() > 15.0, "a voice that stayed 21 dB quieter for 40 s only got {:.1} dB", level.boost_db());
+    }
+
+    #[test]
+    fn a_loud_first_word_is_turned_down_within_half_a_second() {
+        let mut level = LevelControl::new();
+        let frames = FRAMES_PER_SECOND as usize / 2;
+        for frame in 0..frames {
+            let mut samples = voice_frame(0.4, frame);
+            level.process(&mut samples, Some(0.9));
+        }
+        assert!(level.boost_db() < 0.5, "half a second of a loud voice left {:.1} dB of boost", level.boost_db());
+    }
+
+    #[test]
+    fn the_boost_rises_no_faster_than_ten_db_a_second() {
         let boost = boost_after(1, 0.0005, Some(0.9));
         assert!((boost - (STARTING_BOOST_DB + 10.0)).abs() < 0.2, "one second moved the boost to {boost:.1} dB");
     }
