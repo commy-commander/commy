@@ -430,7 +430,7 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
       return null;
     },
     async tap(node, hold) {
-      if (process.env.REACH_DEBUG) console.log(`tap ${node.names[0] || "unnamed"} at ${Math.round((node.left + node.right) / 2)},${Math.round((node.top + node.bottom) / 2)}`);
+      if (process.env.REACH_DEBUG) console.log(`${new Date().toISOString()} tap ${node.names[0] || "unnamed"} at ${Math.round((node.left + node.right) / 2)},${Math.round((node.top + node.bottom) / 2)}`);
       if (process.env.REACH_DUMP_DIR) writeFileSync(join(process.env.REACH_DUMP_DIR, `before-tap-${String(++dumps).padStart(3, "0")}-${(node.names[0] || "unnamed").replace(/[^\w]+/g, "-").slice(0, 40)}.xml`), String(await call("GET", `/session/${id}/source`).catch(error => String(error.message || error))));
       if (hold) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: touchAndHold", args: [{ elementId: node.eid, duration: 0.9 }] });
       else {
@@ -596,7 +596,10 @@ async function stepOnDevice(driver, step, what, index, names, answerCommand, typ
   if (deviceCannot(step, driver)) return { ok: false, index, step: what, kind: "browser-only", onScreen: [] };
   if (step.unlessTyping && driver.keyboardUp && (await driver.keyboardUp())) return null;
   const [pauseName, pauseMs] = (process.env.REACH_PAUSE_BEFORE || "").split("=");
-  if (pauseName && step.tap === pauseName) await pause(Number(pauseMs) || 0);
+  if (pauseName && (step.tap === pauseName || step.see === pauseName)) {
+    if (process.env.REACH_DEBUG) console.log(`${new Date().toISOString()} waiting ${pauseMs} ms before ${pauseName}`);
+    await pause(Number(pauseMs) || 0);
+  }
   if (step.wait) {
     await pause(step.wait);
     return null;
