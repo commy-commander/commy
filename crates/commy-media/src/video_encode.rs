@@ -317,6 +317,7 @@ mod tests {
             pictures.iter().filter(|p| p.keyframe).count(),
             bytes as f64 * 8.0 / 4.0 / 1_000_000.0,
         );
+        assert!(240.0 / took.as_secs_f64() >= 55.0, "{} keeps up with 4K at 60 fps", encoder.name());
         assert!(first.keyframe, "the stream starts on a keyframe");
         assert!(h264_units(&first.data).iter().any(|unit| unit_type(unit) == Some(H264_SPS)), "the first keyframe carries its SPS");
         assert!(pictures.iter().skip(1).any(|p| p.keyframe), "asking for a keyframe gets one");

@@ -65,6 +65,7 @@ fn tune_for_screen_share(encoder: &gst::Element, settings: &EncoderSettings) {
     set_if_known(encoder, "b-frames", "0");
     set_if_known(encoder, "max-bframes", "0");
     set_if_known(encoder, "target-usage", "7");
+    set_if_known(encoder, "ref-frames", "1");
 }
 
 fn set_if_known(element: &gst::Element, property: &str, value: &str) {
