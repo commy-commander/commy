@@ -78,8 +78,8 @@ export function fieldBelowReach(node, screen) {
   return (node.top + node.bottom) / 2 > screen.height * 0.75;
 }
 
-export const ANDROID_CLEANUP_MS = 150000;
-export const IOS_CLEANUP_MS = 330000;
+export const ANDROID_CLEANUP_MS = 140000;
+export const IOS_CLEANUP_MS = 200000;
 
 export function outOfTime(now, deadline, madeCount, cleanupMs) {
   return now + (madeCount + 1) * cleanupMs > deadline;
@@ -221,11 +221,13 @@ function androidDriver(serial, pkg) {
     },
     async find(name, scrolls = 2) {
       for (let tries = 0; tries < scrolls + 2; tries++) {
-        const look = () => {
+        const look = (exact = false) => {
           const nodes = dump();
-          return keyFor(nodes, fieldFor(nodes, pickByName(nodes, name, screen))) || nodeWithId(nodes, fieldIdFor(UI_FIELDS, name), screen) || rowKeyFor(nodes, name, screen);
+          const picked = pickByName(nodes, name, screen);
+          const named = exact && picked && nameScore(picked, name) < 4 ? null : picked;
+          return keyFor(nodes, fieldFor(nodes, named)) || nodeWithId(nodes, fieldIdFor(UI_FIELDS, name), screen) || (exact && picked && !named ? null : rowKeyFor(nodes, name, screen));
         };
-        const node = look();
+        const node = look(tries === 0);
         const lowField = node && node.field && tries <= scrolls && fieldBelowReach(node, screen);
         if (node && !lowField && (tries < 2 || sameSpot(node, look()))) return node;
         if (node && !lowField) continue;

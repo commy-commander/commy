@@ -512,6 +512,6 @@ test("a run stops starting journeys early enough to delete every server it made 
   const minute = 60000;
   const deadline = 50 * minute;
   assert.equal(outOfTime(20 * minute, deadline, 2, IOS_CLEANUP_MS), false);
-  assert.equal(outOfTime(30 * minute, deadline, 3, IOS_CLEANUP_MS), true);
+  assert.equal(outOfTime(40 * minute, deadline, 3, IOS_CLEANUP_MS), true);
   assert.equal(outOfTime(0, Infinity, 40, IOS_CLEANUP_MS), false);
 });

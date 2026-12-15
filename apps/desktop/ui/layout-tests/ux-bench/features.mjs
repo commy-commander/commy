@@ -30,10 +30,11 @@ const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const WATCH_LINK_PHONE = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }];
 const IOS_OPEN_ROOM = { tap: "Open General", optional: true, device: "ios", scrolls: 0 };
+const OPEN_ROOM = [IOS_OPEN_ROOM, { tap: "Open the voice room", optional: true, device: "android", scrolls: 0 }];
 const ACTIVITIES_OFF = "Activities are off in this server's voice channels. Tap to turn them on.";
 const TURN_ON_FIRST = [{ tap: ACTIVITIES_OFF, or: "Activities are off" }, { see: "Watch together" }];
 const TURN_ON = [{ tap: ACTIVITIES_OFF, or: "Activities are off", optional: true }, { see: "Watch together" }];
-const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
+const PHONE_VOICE = [{ tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON];
 const WIDE_VOICE = [{ tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON];
 const PHONE_PROFILE = [{ tap: "You" }, { tap: "All settings" }, { tap: "Profile" }];
 const WIDE_PROFILE = [{ tap: "Settings" }, { tap: "Profile" }];
@@ -102,7 +103,7 @@ const WIDE_SERVER_MENU = [{ tapAny: "#server-list .server-icon.active", hold: tr
 const LANDING_ON = menu => [...menu, { tap: "Open When Commy Starts" }, { see: "Commy now opens {server} when it starts" }];
 const LANDING_OFF = menu => [...menu, { tap: "Open When Commy Starts" }, { see: "Commy now opens the server at the top of your list" }];
 const YOUTUBE_OK = { tap: "Load YouTube player", optional: true };
-const PHONE_WATCH = [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, YOUTUBE_OK];
+const PHONE_WATCH = [{ tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, YOUTUBE_OK];
 const WIDE_WATCH = [...WIDE_VOICE, ...WATCH_LINK, YOUTUBE_OK];
 const FRIEND_PAUSES = [{ on: "friend", tap: "{shared}", within: SYNC }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Open the room", optional: true }, { on: "friend", tap: "Join", within: 20000 }, { on: "friend", ...YOUTUBE_OK }, { on: "friend", tap: "Pause for everyone", within: 20000 }];
 
@@ -143,7 +144,7 @@ export const FEATURES = [
     prs: [583, 630],
     about: "As the owner of a new server, turn Activities on from a voice channel and start Watch together with a link",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK_PHONE],
+    phone: [{ tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK_PHONE],
     wide: [{ tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON_FIRST, ...WATCH_LINK],
   },
   {
@@ -209,7 +210,7 @@ export const FEATURES = [
     prs: [684],
     about: "Share a YouTube link in chat, then pick it from the Shared row on the YouTube tab of Watch together and start it",
     start: "new-server",
-    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube Big Buck Bunny", or: "YouTube video" }, { tap: "Start watching" }, { see: "Playback settings" }],
+    phone: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "Back" }, { tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube Big Buck Bunny", or: "YouTube video" }, { tap: "Start watching" }, { see: "Playback settings" }],
     wide: [{ tap: "general" }, { tap: "Message #general" }, { type: LINK }, { press: "Enter" }, { wait: 1500 }, { tap: "General" }, { tap: "Open the room", or: "General" }, { tap: "Activities" }, ...TURN_ON, { tap: "Watch together" }, { tap: "YouTube" }, { see: "Shared in #general" }, { tap: "YouTube video" }, { tap: "Start watching" }, { see: "End" }],
   },
   {
@@ -218,7 +219,7 @@ export const FEATURES = [
     about: "Watch together full screen with the phone turned sideways",
     start: "new-server",
     only: ["phone"],
-    phone: [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, { turn: "sideways" }, { see: "Playback settings" }, { turn: "upright" }, { see: "Playback settings" }],
+    phone: [{ tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Activities" }, ...TURN_ON, ...WATCH_LINK_PHONE, { turn: "sideways" }, { see: "Playback settings" }, { turn: "upright" }, { see: "Playback settings" }],
   },
   {
     id: "dm-call-video",
@@ -481,7 +482,7 @@ export const FEATURES = [
     prs: [694],
     about: "Turn the camera on in General, join the AFK room and the camera turns itself off and can't be turned back on there",
     start: "new-server",
-    phone: [{ tap: "General" }, { wait: 3500 }, IOS_OPEN_ROOM, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000, brief: true }, { wait: 2500 }, { tap: "More" }, { tap: "Camera", quick: true }, { see: "You're AFK. Join another voice room to turn your camera on." }],
+    phone: [{ tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Camera" }, { wait: 1500 }, { tap: "Back, and stay in the room" }, { tap: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000, brief: true }, { wait: 2500 }, { tap: "More" }, { tap: "Camera", quick: true }, { see: "You're AFK. Join another voice room to turn your camera on." }],
     wide: [{ tap: "General" }, { wait: 2500 }, { tap: "Turn On Camera" }, { see: "Turn Off Camera" }, { tap: AFK_ROOM, or: "AFK" }, { see: "Your camera turned off because you're AFK.", within: 8000 }, { see: "Camera is off while AFK" }, { tap: "Camera is off while AFK" }, { see: "You're AFK. Join another voice room to turn your camera on." }, { see: "Camera is off while AFK" }],
   },
   {
