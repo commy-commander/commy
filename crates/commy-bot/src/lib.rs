@@ -173,17 +173,19 @@ impl Bot {
         let commands = self.commands.get(&server).filter(|c| !c.is_empty()).cloned();
         let limited_at = replica.state.as_ref().and_then(|state| state.action_time(&commy_core::bot_keys::scope_subject(me.id)));
         let now_ms = limited_at.map_or(now_ms, |at| now_ms.max(at.saturating_add(1)));
+        let join = ServerEvent::MemberJoin { server, profile: me.clone() };
+        let join_ms = replica.state.as_ref().and_then(|state| rejoin_time(state, &join, limited_at)).unwrap_or(now_ms);
         let events = [
-            Some(ServerEvent::MemberJoin { server, profile: me.clone() }),
-            Some(ServerEvent::BotSet { server, user: me.id, bot: true }),
-            commands.map(|commands| ServerEvent::BotCommandsSet { server, bot: me.id, commands, by: me.id }),
-            Some(ServerEvent::PresenceUpdate { user: me.id, presence: Presence::Online }),
+            Some((join, join_ms)),
+            Some((ServerEvent::BotSet { server, user: me.id, bot: true }, now_ms)),
+            commands.map(|commands| (ServerEvent::BotCommandsSet { server, bot: me.id, commands, by: me.id }, now_ms)),
+            Some((ServerEvent::PresenceUpdate { user: me.id, presence: Presence::Online }, now_ms)),
         ];
         events
             .into_iter()
             .flatten()
-            .map(|event| {
-                let payload = replica.signed(&me, &self.identity, event, now_ms);
+            .map(|(event, at)| {
+                let payload = replica.signed(&me, &self.identity, event, at);
                 replica.apply_own(&payload);
                 payload
             })
@@ -543,6 +545,15 @@ impl Bot {
             state.roll_off_keeping(Some(floor), &kept);
         }
     }
+}
+
+fn rejoin_time(state: &ServerState, join: &ServerEvent, limited_at: Option<i64>) -> Option<i64> {
+    let ServerEvent::MemberJoin { profile, .. } = join else { return None };
+    if !state.server.is_current_member(profile.id) {
+        return None;
+    }
+    let joined_at = action::subject(join).and_then(|subject| state.action_time(&subject))?;
+    Some(joined_at.max(limited_at.unwrap_or(joined_at)).saturating_add(1))
 }
 
 fn is_member(replica: &Replica, me: UserId) -> bool {

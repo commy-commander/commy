@@ -4,8 +4,8 @@ use commy_bot::storage::DataDir;
 use commy_bot::webhook::{Webhook, Webhooks};
 use commy_bot::{Act, ActError, BotEvent, BotStore, Ctx, Outgoing, Policy};
 use commy_core::command::{BotCommand, CommandOption, CommandUse, OptionKind};
-use commy_core::test_support::{post, signed};
-use commy_core::{Message, Permissions, ServerEvent, UserId};
+use commy_core::test_support::{identity_for, post, signed};
+use commy_core::{Message, Permissions, ServerEvent, SignedEvent, UserId};
 use commy_net::WirePayload;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -136,6 +136,21 @@ fn a_bot_can_leave_and_then_forgets_the_server() {
     assert_eq!(world.bot.take_left(), vec![sid]);
     assert!(world.bot.replica(sid).is_none());
     assert!(world.bot.take_left().is_empty());
+}
+
+#[test]
+fn a_kick_signed_the_moment_the_bot_restarts_still_removes_it() {
+    let mut world = World::joined_with(Policy::default(), |bot| bot);
+    let sid = world.sid();
+    let at = Utc::now().timestamp_millis() + 1_000;
+    let kick = ServerEvent::MemberLeave { server: sid, user: world.bot_id };
+    let kick = SignedEvent::sign(sid, world.owner, at, kick, &identity_for(world.owner));
+    let restart = world.bot.announcements(sid, at);
+    world.deliver(restart);
+    world.owner_state.apply_signed(&kick).unwrap();
+    assert!(!world.owner_state.server.is_current_member(world.bot_id), "members accept the kick");
+    world.bot.on_event(sid, kick.event, Some(kick.action), Instant::now(), Utc::now());
+    assert_eq!(world.bot.take_left(), vec![sid], "the bot accepts the kick too");
 }
 
 #[test]

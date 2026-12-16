@@ -8,7 +8,7 @@ use commy_core::channel_key::{community_key_task, ChannelSecret, KeyId, KeyScope
 use commy_core::command::{BotCommand, CommandUse};
 use commy_core::day_keys::DayKeyring;
 use commy_core::test_support::{fixture, identity_for, join, keyed_profile, post, signed_event};
-use commy_core::{ChannelId, Message, ServerEvent, ServerState, UserId};
+use commy_core::{ChannelId, Message, ServerEvent, ServerId, ServerState, UserId};
 use commy_net::community_streams::{decode_entry, encode_entry, owner_key_records, stream_for, CommunityLanes, Lane, SNAPSHOT_BYTES};
 use commy_net::protocol::{build_sync_response_within, sign_sync_response};
 use commy_net::{ServerTicket, WirePayload};
@@ -218,7 +218,7 @@ async fn a_bot_joins_and_answers_through_the_sync_service_with_no_member_online(
     state.apply_signed(&kick).unwrap();
     assert!(!state.server.is_current_member(bot));
     online.write(&lasting, &WirePayload::Signed(kick)).await;
-    tokio::time::sleep(QUIET).await;
+    until_the_bot_forgets(&DataDir::new(&dir), sid).await;
     while online.next(Duration::from_millis(200)).await.is_some() {}
     let again = post(&state, channel, member, "ping");
     online.write(&texts, &WirePayload::Event(ServerEvent::MessageCreate { message: again.clone() })).await;
@@ -248,6 +248,15 @@ async fn a_bot_joins_and_answers_through_the_sync_service_with_no_member_online(
     result.unwrap();
     assert!(data.has_server(sid) && !data.sync_state().after.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+async fn until_the_bot_forgets(folder: &DataDir, server: ServerId) {
+    let forgotten = async {
+        while folder.has_server(server) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), forgotten).await.expect("a removed bot forgets the server");
 }
 
 #[tokio::test(flavor = "multi_thread")]
