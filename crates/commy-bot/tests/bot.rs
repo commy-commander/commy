@@ -496,3 +496,27 @@ fn a_server_the_bot_was_removed_from_leaves_nothing_in_its_data_folder() {
     data.remove_server(ticket.server_id).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_bot_forgets_a_server_once_its_owner_deletes_it() {
+    let mut world = World::joined(Policy::default());
+    let sid = world.sid();
+    assert!(world.bot.take_left().is_empty(), "a live server is kept");
+    world.by_owner(ServerEvent::ServerDelete { server: sid });
+    assert_eq!(world.bot.take_left(), vec![sid]);
+    assert!(world.bot.replica(sid).is_none());
+    assert!(world.bot.take_left().is_empty(), "forgotten once");
+}
+
+#[test]
+fn a_bot_forgets_a_saved_copy_of_a_deleted_server_on_start() {
+    let world = World::new(Policy::default());
+    let mut deleted = world.owner_state.clone();
+    deleted.apply(ServerEvent::ServerDelete { server: world.sid() }).unwrap();
+    let mut bot = commy_bot::Bot::new(world.bot.identity().clone(), world.bot.profile().clone(), commy_bot::Moderator::new(Policy::default()));
+    bot.add(commy_bot::Replica::new(ticket(&deleted, world.owner), Some(deleted.clone())));
+    let (live, _, live_owner) = fixture();
+    bot.add(commy_bot::Replica::new(ticket(&live, live_owner), Some(live.clone())));
+    assert_eq!(bot.take_left(), vec![world.sid()]);
+    assert!(bot.replica(live.server.id).is_some(), "the live server stays");
+}

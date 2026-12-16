@@ -505,6 +505,7 @@ impl Bot {
     }
 
     pub fn take_left(&mut self) -> Vec<ServerId> {
+        self.forget_deleted();
         let left = std::mem::take(&mut self.left);
         for server in &left {
             self.replicas.remove(server);
@@ -514,6 +515,13 @@ impl Bot {
             }
         }
         left.into_iter().collect()
+    }
+
+    fn forget_deleted(&mut self) {
+        for replica in self.replicas.values().filter(|r| r.state.as_ref().is_some_and(ServerState::is_deleted)) {
+            tracing::info!("{} was deleted, so the bot forgets it", replica.name());
+            self.left.insert(replica.server());
+        }
     }
 
     pub fn tick(&mut self, servers: &[ServerId], wall: DateTime<Utc>) -> Vec<(ServerId, WirePayload)> {

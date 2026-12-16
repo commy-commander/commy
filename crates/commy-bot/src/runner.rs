@@ -129,6 +129,9 @@ pub async fn run_with(
         let arrival = data.arrival(ticket.server_id);
         bot.add(Replica::new(ticket, state).arriving(arrival));
     }
+    for server in bot.take_left() {
+        forget(data, server);
+    }
 
     tokio::spawn(async move { while dms.recv().await.is_some() {} });
     let tickets: Vec<_> = bot.replicas().map(|r| r.ticket.clone()).collect();
@@ -193,10 +196,7 @@ pub async fn run_with(
                     dirty.remove(&server);
                     sync.mark_stale();
                     node.leave_server(server);
-                    match data.remove_server(server) {
-                        Ok(()) => tracing::info!("left {server}"),
-                        Err(e) => tracing::warn!("left {server} but {e:#}"),
-                    }
+                    forget(data, server);
                 }
                 let added = pick_up_new_servers(data, &store);
                 for ticket in added {
@@ -401,6 +401,13 @@ async fn hear(store: &Arc<BotStore>, node: &CommyNode, sync: &mut Syncer, heard:
         }
     }
     changed
+}
+
+fn forget(data: &DataDir, server: ServerId) {
+    match data.remove_server(server) {
+        Ok(()) => tracing::info!("left {server}"),
+        Err(e) => tracing::warn!("left {server} but {e:#}"),
+    }
 }
 
 fn save_sync(data: &DataDir, sync: &mut Syncer) {
