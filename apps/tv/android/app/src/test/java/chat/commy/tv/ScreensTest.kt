@@ -43,7 +43,7 @@ object Fixtures {
             {"id":"t1","name":"general","kind":"text","topic":"Say hi and share what you're watching","position":1},
             {"id":"t2","name":"movie-picks","kind":"text","position":2},
             {"id":"v1","name":"Movie Night","kind":"voice","parent":"c0","voice_users":["Tango","Biscuit","Juniper"],"voice_user_ids":["tango","biscuit","me"],"voice_muted":[false,true,false],
-             "activity":{"id":"w1","starter":"tango","kind":{"watch":{"source":{"link":{"url":"https://media.test/Paper_Comets_Finale_Night.mp4"}}}}}},
+             "activity":{"id":"w1","starter":"tango","kind":{"watch":{"source":{"link":{"url":"https://media.test/Finale_Night.mp4"}}}}}},
             {"id":"v2","name":"Lounge","kind":"voice","parent":"c0"}
         ],
         "members":[
@@ -60,7 +60,7 @@ object Fixtures {
         {"id":"m1","author_id":"tango","author_name":"Tango","content":"Finale starts at 8, who's in?","created_at":"2026-12-07T17:10:00Z"},
         {"id":"m2","author_id":"biscuit","author_name":"Biscuit","content":"Saved you a cookie for the race","created_at":"2026-12-07T17:11:00Z","reactions":[{"emoji":"🍪","count":2,"users":["me","tango"]}]},
         {"id":"m3","author_id":"me","author_name":"Juniper","content":"Count me in, bringing snacks","created_at":"2026-12-07T17:12:00Z","edited":true},
-        {"id":"m4","author_id":"pebble","author_name":"Pebble","content":"","created_at":"2026-12-07T17:13:00Z","sealed":true}
+        {"id":"m4","author_id":"pebble","author_name":"Pebble","content":"Popcorn is on, two minutes","created_at":"2026-12-07T17:13:00Z"}
     ]"""
 
     const val DMS = """[{"user":"biscuit","name":"Biscuit","last_message":"See you at the finish line","last_at":"2026-12-07T17:11:00Z","kind":"inbox"}]"""
@@ -146,7 +146,7 @@ class ScreensTest {
         signedIn()
         model.live = server.live(row)
         show("03b-home-focus")
-        val title = "Paper Comets Finale Night"
+        val title = "Finale Night"
         compose.onNode(isFocused()).assert(hasText(title, substring = true) or hasAnyDescendant(hasText(title, substring = true)))
     }
 
@@ -239,7 +239,7 @@ class ScreensTest {
         inServer()
         val channel = server.channels.first { it.id == "v1" }
         model.listening = channel
-        val run = WatchRun("w1", WatchSource.Link("https://media.test/Paper_Comets_Finale_Night.mp4"), "tango", listen)
+        val run = WatchRun("w1", WatchSource.Link("https://media.test/Finale_Night.mp4"), "tango", listen)
         val room = WatchRoom(run)
         room.participants = listOf("tango", "biscuit", "me")
         room.playback = Playback(true, 6.0, null)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -480,7 +481,7 @@ fun RoomMain(server: ServerInfo, channel: ChannelInfo, modifier: Modifier = Modi
 
 @Composable
 fun RoomCard(title: String, hint: String, art: @Composable () -> Unit) {
-    Column(Modifier.width(480.dp).height(348.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.width(480.dp).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.width(448.dp).height(226.dp).clip(RoundedCornerShape(20.dp))) { art() }
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Words(title, 34, weight = FontWeight.Bold, color = Tone.header, lines = 1)
@@ -518,14 +519,14 @@ fun RoomPeople(server: ServerInfo, channel: ChannelInfo, talking: List<String>, 
                 channel.voiceMuted.getOrElse(at) { false },
             )
             Row(
-                Modifier.fillMaxWidth().height(104.dp).background(if (speaks) Tone.raised else Color.Transparent, RoundedCornerShape(24.dp)).padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().heightIn(min = 104.dp).background(if (speaks) Tone.raised else Color.Transparent, RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 Face(user, name, 72, speaks)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Words(if (user == model.me) "$name (you)" else name, 32, weight = FontWeight.SemiBold, color = Tone.header, lines = 1)
-                    if (words.isNotEmpty()) Words(words, 26, color = if (speaks) Tone.live else Tone.muted, lines = 1)
+                    if (words.isNotEmpty()) Words(words, 26, color = if (speaks) Tone.live else Tone.muted, lines = 2)
                 }
             }
         }
