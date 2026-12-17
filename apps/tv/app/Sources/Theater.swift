@@ -129,6 +129,7 @@ final class Theater: ObservableObject {
     private var seatHold: Task<Void, Never>?
     private var heldRun: String?
     static let qualityKey = "watch.quality"
+    static let plexFailed = "Plex couldn't play this title. Some Dolby Vision movies only play in the Plex app."
     static let qualities: [(name: String, kbps: UInt32?, height: UInt32?)] = [("Original", nil, nil), ("1080p", 20_000, 1080), ("720p", 4_000, 720), ("480p", 1_500, 480)]
     @Published private(set) var quality = UserDefaults.standard.string(forKey: Theater.qualityKey) ?? "Original"
     var showsVideo: Bool {
@@ -408,7 +409,7 @@ final class Theater: ObservableObject {
                 return
             }
             guard let url = URL(string: stream.path) else {
-                stage = .problem("Plex couldn't play this title.")
+                stage = .problem(Theater.plexFailed)
                 return
             }
             plex = PlexPlay(server: server, item: item, session: stream.session)
@@ -419,7 +420,7 @@ final class Theater: ObservableObject {
         } catch TvError.Refused(let message) {
             if turn == loading, !retryPlex(server: server, item: item) { stage = .problem(message) }
         } catch {
-            if turn == loading, !retryPlex(server: server, item: item) { stage = .problem("Plex couldn't play this title.") }
+            if turn == loading, !retryPlex(server: server, item: item) { stage = .problem(Theater.plexFailed) }
         }
     }
 
@@ -489,7 +490,7 @@ final class Theater: ObservableObject {
             if plexItem == nil, let link {
                 explain(link, error: item.error)
             } else {
-                stage = .problem(plexItem == nil ? Theater.words(for: item.error) : "Plex couldn't play this title.")
+                stage = .problem(plexItem == nil ? Theater.words(for: item.error) : Theater.plexFailed)
             }
             return
         case .readyToPlay:
