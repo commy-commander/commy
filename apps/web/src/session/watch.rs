@@ -10,7 +10,9 @@ use tokio::sync::mpsc;
 use crate::rt::spawn_local;
 
 use super::{parse, Args, Session};
-use crate::watching::{frame_payload, newest_frame_with_all_audio, Feed, STREAM_SPEAKER};
+use crate::watching::{encoded_ready_payload, frame_payload, newest_frame_with_all_audio, screen_key, Feed, STREAM_SPEAKER};
+use commy_net::video_chunks::{codec_name, codecs_named, ChunkPush};
+use commy_net::{EncodedFrame, VideoCodec};
 
 impl Session {
     pub(super) async fn watch_command(self: &Rc<Self>, cmd: &str, args: Args) -> Result<Value, String> {
@@ -18,12 +20,27 @@ impl Session {
             "watch_screen" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 let user: UserId = parse(args.user_id.as_ref(), "user")?;
-                self.watch(Feed::Screen, server, user).await.map(|_| Value::Null)
+                let plain = args.plain_video == Some(true);
+                if plain {
+                    self.watching.borrow_mut().end(Feed::Screen, user, None);
+                }
+                let decoders = if plain { Vec::new() } else { self.video_decoders.borrow().clone() };
+                self.watch(Feed::Screen, server, user, decoders).await.map(|_| Value::Null)
             }
             "watch_camera" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 let user: UserId = parse(args.user_id.as_ref(), "user")?;
-                self.watch(Feed::Camera, server, user).await.map(|_| Value::Null)
+                self.watch(Feed::Camera, server, user, Vec::new()).await.map(|_| Value::Null)
+            }
+            "set_video_decoders" => {
+                let known = codecs_named(args.codecs.as_deref().unwrap_or_default());
+                let names: Vec<&str> = known.iter().map(|codec| codec_name(*codec)).collect();
+                *self.video_decoders.borrow_mut() = known;
+                Ok(json!(names))
+            }
+            "ask_keyframe" => {
+                let user: UserId = parse(args.user_id.as_ref(), "user")?;
+                self.watching.borrow().ask_keyframe(user).map(|_| Value::Null).map_err(str::to_string)
             }
             "stop_watching" => {
                 let user: UserId = parse(args.user_id.as_ref(), "user")?;
@@ -44,11 +61,27 @@ impl Session {
         }
     }
 
+    pub(super) fn take_video_chunks(&self, key: &str) -> Vec<u8> {
+        self.video_chunks.borrow_mut().get_mut(key).map(commy_net::video_chunks::ChunkQueue::take_bytes).unwrap_or_default()
+    }
+
+    fn queue_video_chunk(&self, user: UserId, frame: EncodedFrame, asks: &mpsc::UnboundedSender<MediaPacket>) {
+        let ready = encoded_ready_payload(user, &frame);
+        let pushed = self.video_chunks.borrow_mut().entry(screen_key(user)).or_default().push(frame);
+        match pushed {
+            ChunkPush::Queued => self.emit(Feed::Screen.event(), ready),
+            ChunkPush::Overflowed => {
+                let _ = asks.send(MediaPacket::KeyframeWanted);
+            }
+            ChunkPush::WaitingForKeyframe => {}
+        }
+    }
+
     pub(super) fn stop_all_watching(&self) {
         self.watching.borrow_mut().end_all();
     }
 
-    async fn watch(self: &Rc<Self>, feed: Feed, server: ServerId, user: UserId) -> Result<(), String> {
+    async fn watch(self: &Rc<Self>, feed: Feed, server: ServerId, user: UserId, decoders: Vec<VideoCodec>) -> Result<(), String> {
         let (me, _) = self.me_and_key().ok_or("sign in first")?;
         let (channel, theirs) = if server == CALL_SERVER {
             self.call_camera_peer(user).filter(|_| feed == Feed::Camera).ok_or(feed.off())?
@@ -72,7 +105,7 @@ impl Session {
             })
         };
         let dialed = match dialer {
-            Some(dialer) => dialer.connect(&theirs, feed.hello(me.id, channel)).await.map_err(|e| e.to_string()),
+            Some(dialer) => dialer.connect(&theirs, feed.hello(me.id, channel, decoders)).await.map_err(|e| e.to_string()),
             None => Err("network is not ready yet".to_string()),
         };
         let media = match dialed {
@@ -95,11 +128,14 @@ impl Session {
         spawn_local(async move {
             this.show_frames(feed, user, generation, incoming, outgoing).await;
             this.watching.borrow_mut().end(feed, user, Some(generation));
+            if feed == Feed::Screen && !this.watching.borrow().current(feed, user, generation) {
+                this.video_chunks.borrow_mut().remove(&screen_key(user));
+            }
         });
         Ok(())
     }
 
-    async fn show_frames(&self, feed: Feed, user: UserId, generation: u64, mut incoming: mpsc::UnboundedReceiver<MediaPacket>, _keep: mpsc::UnboundedSender<MediaPacket>) {
+    async fn show_frames(&self, feed: Feed, user: UserId, generation: u64, mut incoming: mpsc::UnboundedReceiver<MediaPacket>, asks: mpsc::UnboundedSender<MediaPacket>) {
         let mut last_seq: Option<u64> = None;
         let mut decoder = VoiceDecoder::new();
         let speaker = format!("{STREAM_SPEAKER}{user}");
@@ -121,6 +157,7 @@ impl Session {
                         let seq = (feed == Feed::Screen).then_some(seq);
                         self.emit(feed.event(), frame_payload(user, seq, width, height, &jpeg));
                     }
+                    MediaPacket::EncodedVideo(frame) if feed == Feed::Screen => self.queue_video_chunk(user, frame, &asks),
                     MediaPacket::StreamAudio { data, .. } if feed == Feed::Screen => {
                         let pcm = decoder.decode(&data);
                         if !self.voice_deafened() {

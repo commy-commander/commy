@@ -133,6 +133,8 @@ pub struct Session {
     moved: RefCell<moved::MoveWatch>,
     away: RefCell<away::Away>,
     watching: RefCell<crate::watching::Watching>,
+    video_decoders: RefCell<Vec<commy_net::VideoCodec>>,
+    video_chunks: RefCell<std::collections::HashMap<String, commy_net::video_chunks::ChunkQueue>>,
     mic: RefCell<crate::mic_gate::MicGate>,
     shares: RefCell<share::Shares>,
     share_gate: share::ShareGate,
@@ -143,6 +145,8 @@ pub struct Session {
 #[serde(rename_all = "camelCase")]
 struct Args {
     server_id: Option<String>,
+    codecs: Option<Vec<String>>,
+    plain_video: Option<bool>,
     bot: Option<String>,
     bot_user: Option<String>,
     bot_key: Option<String>,
@@ -364,6 +368,8 @@ impl Session {
             moved: RefCell::default(),
             away: RefCell::default(),
             watching: RefCell::default(),
+            video_decoders: RefCell::default(),
+            video_chunks: RefCell::default(),
             mic: RefCell::default(),
             shares: RefCell::default(),
             share_gate: share::ShareGate::default(),
@@ -707,7 +713,7 @@ impl Session {
             "set_profile_look" => self.profile_command(cmd, args).await,
             "set_status_expiry" => self.profile_command(cmd, args).await,
             "set_profile_privacy" => self.profile_command(cmd, args).await,
-            "watch_screen" | "watch_camera" | "stop_watching" | "stop_watching_camera" | "send_stream_ink" => self.watch_command(cmd, args).await,
+            "watch_screen" | "watch_camera" | "stop_watching" | "stop_watching_camera" | "send_stream_ink" | "set_video_decoders" | "ask_keyframe" => self.watch_command(cmd, args).await,
             "start_screen_share" | "stop_screen_share" | "own_share_frame" | "start_camera" | "stop_camera" | "push_camera_frame" => self.share_command(cmd, args).await,
             "web_keep_copy" => {
                 self.keep_copy();

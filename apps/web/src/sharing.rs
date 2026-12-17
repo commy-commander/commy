@@ -99,7 +99,7 @@ impl<K> Broadcast<K> {
 
 pub fn feed_of(hello: &commy_net::MediaHello) -> Option<(Feed, UserId, ChannelId)> {
     match *hello {
-        commy_net::MediaHello::ScreenSubscribe { user, channel } => Some((Feed::Screen, user, channel)),
+        commy_net::MediaHello::ScreenSubscribe { user, channel, .. } => Some((Feed::Screen, user, channel)),
         commy_net::MediaHello::CameraSubscribe { user, channel } => Some((Feed::Camera, user, channel)),
         commy_net::MediaHello::Voice { .. } => None,
     }

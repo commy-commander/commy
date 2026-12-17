@@ -152,6 +152,9 @@ impl Session {
         if cmd == "drive_download" {
             return self.drive_bytes(&args).await;
         }
+        if cmd == "take_video_chunks" {
+            return Ok(self.take_video_chunks(args.key.as_deref().unwrap_or_default()));
+        }
         let (max, refusal) = files::byte_limit(cmd).ok_or_else(|| format!("{cmd} is not available in the web app yet"))?;
         files::fits(args.size_bytes, max, refusal)?;
         self.fetch_blob(args.blob.as_deref(), args.provider.as_deref(), args.server_id.as_deref(), max).await

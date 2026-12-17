@@ -219,6 +219,7 @@ later_fields! {
     snapshot_bot_keys = 28,
     media_note = 29,
     device_screen = 30,
+    screen_video_codecs = 31,
 }
 
 pub fn last_key() -> u16 {

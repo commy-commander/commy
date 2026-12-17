@@ -1946,6 +1946,7 @@ html[data-look="studio"] .modal.dialog.serve .share-quality > .segmented {
   border-radius: 0;
   background: none;
 }
+html[data-look="studio"] .modal.dialog.serve .share-quality > .segmented.with-ultra { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 html[data-look="studio"] .modal.dialog.serve .share-quality > .segmented > .key.latch {
   flex-direction: column;
   gap: 4px;

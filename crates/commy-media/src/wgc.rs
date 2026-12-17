@@ -1,10 +1,10 @@
 use anyhow::{anyhow, bail, Context as _, Result};
 use image::RgbaImage;
-use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows_capture::capture::{CaptureControl, Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
-use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::graphics_capture_api::{GraphicsCaptureApi, InternalCaptureControl};
 use windows_capture::monitor::Monitor;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, GraphicsCaptureItemType,
@@ -14,6 +14,7 @@ use windows_capture::window::Window;
 
 use crate::display;
 use crate::hdr::ToneMap;
+use crate::newest::{Newest, Waited};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Target {
@@ -37,26 +38,34 @@ struct RawFrame {
     pixels: Vec<u8>,
 }
 
+type Frames = Arc<Newest<RawFrame>>;
+
 struct Handler {
-    frames: SyncSender<RawFrame>,
+    frames: Frames,
     scratch: Vec<u8>,
+    spare: Vec<u8>,
 }
 
 impl GraphicsCaptureApiHandler for Handler {
-    type Flags = SyncSender<RawFrame>;
+    type Flags = Frames;
     type Error = anyhow::Error;
 
     fn new(ctx: Context<Self::Flags>) -> Result<Self> {
-        Ok(Self { frames: ctx.flags, scratch: Vec::new() })
+        Ok(Self { frames: ctx.flags, scratch: Vec::new(), spare: Vec::new() })
     }
 
     fn on_frame_arrived(&mut self, frame: &mut Frame, control: InternalCaptureControl) -> Result<()> {
+        if self.frames.is_abandoned() {
+            control.stop();
+            return Ok(());
+        }
         let buffer = frame.buffer_without_title_bar().context("frame buffer")?;
         let (width, height) = (buffer.width(), buffer.height());
-        let pixels = buffer.as_nopadding_buffer(&mut self.scratch).to_vec();
-        let frame = RawFrame { width, height, pixels };
-        if let Err(std::sync::mpsc::TrySendError::Disconnected(_)) = self.frames.try_send(frame) {
-            control.stop();
+        let mut pixels = std::mem::take(&mut self.spare);
+        pixels.clear();
+        pixels.extend_from_slice(buffer.as_nopadding_buffer(&mut self.scratch));
+        if let Some(unread) = self.frames.put(RawFrame { width, height, pixels }) {
+            self.spare = unread.pixels;
         }
         Ok(())
     }
@@ -71,7 +80,7 @@ type Control = CaptureControl<Handler, anyhow::Error>;
 pub struct Capture {
     target: Target,
     control: Option<Control>,
-    frames: Receiver<RawFrame>,
+    frames: Frames,
     tone_map: Option<ToneMap>,
     hdr_checked: Instant,
     last: Option<RgbaImage>,
@@ -79,6 +88,7 @@ pub struct Capture {
 
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(2);
 const REPEAT_AFTER: Duration = Duration::from_millis(250);
+const MIN_FRAME_GAP: Duration = Duration::from_micros(8_000);
 const HDR_CHECK_EVERY: Duration = Duration::from_secs(2);
 
 impl Capture {
@@ -92,17 +102,21 @@ impl Capture {
     pub fn grab(&mut self) -> Result<RgbaImage> {
         self.follow_hdr_changes()?;
         let wait = if self.last.is_some() { REPEAT_AFTER } else { FIRST_FRAME_WAIT };
-        match self.frames.recv_timeout(wait) {
-            Ok(mut raw) => {
-                while let Ok(newer) = self.frames.try_recv() {
-                    raw = newer;
-                }
+        match self.frames.wait(wait) {
+            Waited::Fresh(raw) => {
                 let image = self.to_image(raw)?;
-                self.last = Some(image.clone());
+                self.remember(&image);
                 Ok(image)
             }
-            Err(RecvTimeoutError::Timeout) => self.last.clone().context("no frame arrived from graphics capture"),
-            Err(RecvTimeoutError::Disconnected) => bail!("graphics capture ended"),
+            Waited::TimedOut => self.last.clone().context("no frame arrived from graphics capture"),
+            Waited::Abandoned => bail!("graphics capture ended"),
+        }
+    }
+
+    fn remember(&mut self, image: &RgbaImage) {
+        match &mut self.last {
+            Some(last) if last.dimensions() == image.dimensions() => last.copy_from_slice(image),
+            _ => self.last = Some(image.clone()),
         }
     }
 
@@ -157,8 +171,9 @@ fn log_hdr(tone_map: Option<&ToneMap>) {
     }
 }
 
-fn open(target: Target, hdr: bool) -> Result<(Control, Receiver<RawFrame>)> {
-    let (tx, frames) = sync_channel(1);
+fn open(target: Target, hdr: bool) -> Result<(Control, Frames)> {
+    let frames = Newest::shared();
+    let tx = frames.clone();
     let format = if hdr { ColorFormat::Rgba16F } else { ColorFormat::Rgba8 };
     let control = match target {
         Target::Window(hwnd) => {
@@ -175,7 +190,14 @@ fn open(target: Target, hdr: bool) -> Result<(Control, Receiver<RawFrame>)> {
     Ok((control, frames))
 }
 
-fn run<T>(item: T, format: ColorFormat, frames: SyncSender<RawFrame>) -> Result<Control>
+fn frame_gap() -> MinimumUpdateIntervalSettings {
+    match GraphicsCaptureApi::is_minimum_update_interval_supported() {
+        Ok(true) => MinimumUpdateIntervalSettings::Custom(MIN_FRAME_GAP),
+        _ => MinimumUpdateIntervalSettings::Default,
+    }
+}
+
+fn run<T>(item: T, format: ColorFormat, frames: Frames) -> Result<Control>
 where
     T: TryInto<GraphicsCaptureItemType> + Send + 'static,
 {
@@ -184,7 +206,7 @@ where
         CursorCaptureSettings::Default,
         DrawBorderSettings::WithoutBorder,
         SecondaryWindowSettings::Default,
-        MinimumUpdateIntervalSettings::Default,
+        frame_gap(),
         DirtyRegionSettings::Default,
         format,
         frames,

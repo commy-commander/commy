@@ -12,8 +12,14 @@ pub mod jitter;
 #[cfg(windows)]
 mod loopback;
 pub mod mixer;
+#[cfg(any(windows, target_os = "macos", test))]
+mod newest;
+mod resample;
+#[cfg(target_os = "macos")]
+mod sck;
 pub mod screen;
 pub mod sound_route;
+pub mod video_encode;
 #[cfg(windows)]
 pub mod wgc;
 

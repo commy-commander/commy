@@ -3,6 +3,7 @@ use crate::catchup::{
     CATCHUP_ALPN, HANDSHAKE_TIMEOUT,
 };
 use crate::dm::{DmAck, DmEnvelope, LegacyDmEnvelope, DM_ALPN, LEGACY_DM_ALPN};
+use crate::encoded_backlog::EncodedBacklog;
 use crate::media::{read_frame, read_frame_bytes, write_frame, MediaError, MediaHello, MediaPacket, VoiceDatagram, MEDIA_ALPN};
 use crate::protocol::{Envelope, WirePayload};
 use crate::ticket::ServerTicket;
@@ -150,8 +151,10 @@ impl MediaChannel {
                     _ = datagrams => {}
                 }
             };
+            let keyframe_asks = in_tx.downgrade();
             let writer = async {
                 let mut pace = VideoPacer::default();
+                let mut encoded = EncodedBacklog::default();
                 let mut probe = n0_future::time::interval(VOICE_DATAGRAM_PROBE_INTERVAL);
                 loop {
                     let next = if carries_voice {
@@ -166,10 +169,15 @@ impl MediaChannel {
                         out_rx.recv().await
                     };
                     let Some(packet) = next else { break };
-                    let (packet, after) = skip_to_newest_queued_video(packet, &mut out_rx);
-                    let paced = matches!(packet, MediaPacket::Video { .. }) && !pace.allow(&path);
+                    let batch = if packet.is_encoded_video() {
+                        encoded.thin(packet, &mut out_rx, || ask_local_keyframe(&keyframe_asks))
+                    } else {
+                        let (packet, after) = skip_to_newest_queued_video(packet, &mut out_rx);
+                        let paced = packet.is_video() && !pace.allow(&path);
+                        (!paced).then_some(packet).into_iter().chain(after).collect()
+                    };
                     let mut failed = None;
-                    for frame in (!paced).then_some(packet).into_iter().chain(after) {
+                    for frame in batch {
                         if sent_unordered(&path, &unordered, &frame) {
                             continue;
                         }
@@ -220,6 +228,12 @@ fn send_voice_datagram(connection: &Connection, datagram: &VoiceDatagram) -> boo
 fn sent_unordered(connection: &Connection, unordered: &AtomicBool, packet: &MediaPacket) -> bool {
     let MediaPacket::Opus { seq, data } = packet else { return false };
     unordered.load(Ordering::Relaxed) && send_voice_datagram(connection, &VoiceDatagram::Opus { seq: *seq, data: data.clone() })
+}
+
+fn ask_local_keyframe(asks: &mpsc::WeakUnboundedSender<MediaPacket>) {
+    if let Some(asks) = asks.upgrade() {
+        let _ = asks.send(MediaPacket::KeyframeWanted);
+    }
 }
 
 fn skip_to_newest_queued_video(

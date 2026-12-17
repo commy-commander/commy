@@ -31,7 +31,7 @@ pub fn downscale(mut image: RgbaImage, max_width: u32) -> RgbaImage {
     }
     if image.width() > max_width {
         let height = ((image.height() as u64 * max_width as u64) / image.width() as u64).max(1) as u32;
-        image = image::imageops::resize(&image, max_width, height, image::imageops::FilterType::Triangle);
+        image = crate::resample::area_resize(&image, max_width, height);
     }
     image
 }
@@ -108,6 +108,9 @@ pub enum StreamQuality {
     #[default]
     Balanced,
     Smooth,
+    Hd60,
+    Qhd60,
+    Uhd60,
 }
 
 impl StreamQuality {
@@ -115,6 +118,9 @@ impl StreamQuality {
         match name.trim().to_ascii_lowercase().as_str() {
             "sharp" => Self::Sharp,
             "smooth" => Self::Smooth,
+            "1080p60" => Self::Hd60,
+            "1440p60" => Self::Qhd60,
+            "4k60" => Self::Uhd60,
             _ => Self::Balanced,
         }
     }
@@ -123,7 +129,7 @@ impl StreamQuality {
         match self {
             Self::Sharp => 15,
             Self::Balanced => 30,
-            Self::Smooth => 60,
+            Self::Smooth | Self::Hd60 | Self::Qhd60 | Self::Uhd60 => 60,
         }
     }
 
@@ -132,9 +138,35 @@ impl StreamQuality {
             Self::Sharp => 1920,
             Self::Balanced => 1600,
             Self::Smooth => 1280,
+            Self::Hd60 => 1920,
+            Self::Qhd60 => 2560,
+            Self::Uhd60 => 3840,
+        }
+    }
+
+    pub fn needs_video_codec(self) -> bool {
+        matches!(self, Self::Hd60 | Self::Qhd60 | Self::Uhd60)
+    }
+
+    pub fn jpeg_fps(self) -> u32 {
+        if self.needs_video_codec() {
+            JPEG_FALLBACK_FPS
+        } else {
+            self.fps()
+        }
+    }
+
+    pub fn jpeg_width(self) -> u32 {
+        if self.needs_video_codec() {
+            JPEG_FALLBACK_WIDTH
+        } else {
+            self.max_width()
         }
     }
 }
+
+pub const JPEG_FALLBACK_FPS: u32 = 30;
+pub const JPEG_FALLBACK_WIDTH: u32 = 1600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
@@ -241,6 +273,23 @@ mod tests {
         assert_eq!(StreamQuality::from_name("sharp"), StreamQuality::Sharp);
         assert_eq!(StreamQuality::from_name(" Smooth "), StreamQuality::Smooth);
         assert_eq!(StreamQuality::from_name("balanced"), StreamQuality::Balanced);
+    }
+
+    #[test]
+    fn compressed_presets_keep_a_light_jpeg_fallback() {
+        assert_eq!(StreamQuality::from_name("4K60"), StreamQuality::Uhd60);
+        assert_eq!(StreamQuality::from_name("1440p60"), StreamQuality::Qhd60);
+        assert_eq!(StreamQuality::from_name("1080p60"), StreamQuality::Hd60);
+        for preset in [StreamQuality::Hd60, StreamQuality::Qhd60, StreamQuality::Uhd60] {
+            assert!(preset.needs_video_codec());
+            assert_eq!(preset.fps(), 60);
+            assert_eq!((preset.jpeg_fps(), preset.jpeg_width()), (30, 1600));
+        }
+        assert_eq!(StreamQuality::Uhd60.max_width(), 3840);
+        for preset in [StreamQuality::Smooth, StreamQuality::Balanced, StreamQuality::Sharp] {
+            assert!(!preset.needs_video_codec());
+            assert_eq!((preset.jpeg_fps(), preset.jpeg_width()), (preset.fps(), preset.max_width()));
+        }
     }
 
     #[test]

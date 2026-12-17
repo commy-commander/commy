@@ -307,6 +307,7 @@ test("a server's settings, pins, activities and sharing follow the drawing", () 
   assert.match(rule(`${E} .share-tab.active`), /outline: var\(--ring-on\);/);
   assert.match(rule(`${E} .share-card.picked`), /box-shadow: inset 0 0 0 2px var\(--accent-lit\);/);
   assert.match(rule(`${E} .share-quality > .segmented`), /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(rule(`${E} .share-quality > .segmented.with-ultra`), /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
   assert.ok(glue.includes('studioIconMarkup("pin")'));
 });
 

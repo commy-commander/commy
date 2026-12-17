@@ -31,6 +31,7 @@ const state = {
   sharing: false,
   watchingUser: null,
   streamsWatched: new Set(),
+  plainVideoStreams: new Set(),
   view: "server",
   currentDm: null,
   micTesting: false,
@@ -2445,6 +2446,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     case "send_stream_ink": return null;
     case "share_audio_supported": return true;
+    case "video_encoder_ready": return new URLSearchParams(location.search).has("encoder");
     case "set_stream_volume": mock.voice.stream_volume = args.volume; return mock.voice;
     case "stop_screen_share": mock.share = null; return null;
     case "own_share_frame":
@@ -7512,7 +7514,21 @@ function paintCallTile(tile, callTile, focused) {
 }
 
 function frameData(frame) {
+  if (frame.codec) {
+    return encodedFrameSource(
+      () => invoke("take_video_chunks", { key: frame.key }),
+      () => invoke("ask_keyframe", { userId: frame.user }).catch(() => {}),
+      () => watchWithoutVideoCodecs(frame.user),
+    );
+  }
   return frame.jpeg || (() => invoke("take_video_frame", { key: frame.key }));
+}
+
+function watchWithoutVideoCodecs(userId) {
+  const serverId = state.currentServer ? state.currentServer.id : state.voiceServer && state.voiceServer.id;
+  if (!serverId || state.plainVideoStreams.has(userId) || !state.streamsWatched.has(userId)) return;
+  state.plainVideoStreams.add(userId);
+  invoke("watch_screen", { serverId, userId, plainVideo: true }).catch(() => {});
 }
 
 function onVideoFrame(frame) {
@@ -8510,7 +8526,7 @@ async function watchVoiceRoomTile(t) {
   state.streamsWatched.add(t.user);
   renderCamGrid();
   try {
-    await invoke("watch_screen", { serverId: server.id, userId: t.user });
+    await invoke("watch_screen", { serverId: server.id, userId: t.user, plainVideo: state.plainVideoStreams.has(t.user) });
   } catch (e) {
     state.streamsWatched.delete(t.user);
     renderCamGrid();
@@ -28219,9 +28235,10 @@ const SHARE_QUALITY_HINTS = {
   get smooth() { return t("ui.best-for-games-and-video-lower"); },
   get balanced() { return t("ui.a-good-default-for-most-screens"); },
   get sharp() { return t("ui.best-for-code-and-documents-crisp-text"); },
+  get "4k60"() { return t("ui.your-graphics-card-compresses-the-stream"); },
 };
 
-const sharePicker = { sources: [], kind: "monitor", picked: null, thumbs: new Map(), token: 0, audioSupported: null };
+const sharePicker = { sources: [], kind: "monitor", picked: null, thumbs: new Map(), token: 0, audioSupported: null, encoderReady: null };
 
 function shareAudioWanted(supported = true) {
   let saved = null;
@@ -28245,9 +28262,22 @@ function renderShareInkRow() {
 function shareQuality() {
   try {
     const saved = localStorage.getItem(SHARE_QUALITY_KEY);
-    if (saved in SHARE_QUALITY_HINTS) return saved;
+    if (shareQualityOffered(saved)) return saved;
   } catch {}
   return "balanced";
+}
+
+function shareQualityOffered(quality) {
+  if (quality === "4k60") return sharePicker.encoderReady === true;
+  return quality in SHARE_QUALITY_HINTS;
+}
+
+async function renderShareUltra() {
+  if (sharePicker.encoderReady === null) {
+    try { sharePicker.encoderReady = Boolean(await invoke("video_encoder_ready")); } catch { sharePicker.encoderReady = false; }
+  }
+  $("share-quality-ultra").classList.toggle("hidden", !sharePicker.encoderReady);
+  $("share-quality").classList.toggle("with-ultra", sharePicker.encoderReady);
 }
 
 function setShareQuality(quality) {
@@ -28265,6 +28295,8 @@ async function openSharePicker() {
   sharePicker.picked = null;
   sharePicker.thumbs.clear();
   sharePicker.kind = "monitor";
+  await renderShareUltra();
+  if (token !== sharePicker.token) return;
   setShareQuality(shareQuality());
   renderShareAudioRow();
   renderShareInkRow();
@@ -28376,9 +28408,8 @@ async function startShareWith(source, quality, audio = shareAudioWanted()) {
   sharePicker.token++;
   try {
     const wasSharing = state.sharing;
-    if (state.sharing) await invoke("stop_screen_share", { serverId: state.voiceServer.id });
     const allowInk = streamInkWanted();
-    await invoke("start_screen_share", {
+    const share = {
       serverId: state.voiceServer.id,
       sourceKind: source.kind,
       sourceId: source.id,
@@ -28386,7 +28417,11 @@ async function startShareWith(source, quality, audio = shareAudioWanted()) {
       audio,
       ink: allowInk,
       inkOnScreen: streamInkScreen(),
-    });
+    };
+    if (!(wasSharing && await switchShareInPlace(share))) {
+      if (wasSharing) await invoke("stop_screen_share", { serverId: state.voiceServer.id });
+      await invoke("start_screen_share", share);
+    }
     state.shareInk = allowInk;
     state.sharing = true;
     state.shareSource = source.name;
@@ -28397,6 +28432,15 @@ async function startShareWith(source, quality, audio = shareAudioWanted()) {
     startOwnPreview();
   } catch (e) {
     toast(String(e));
+  }
+}
+
+async function switchShareInPlace(share) {
+  if (inBrowserApp()) return false;
+  try {
+    return (await invoke("switch_screen_share", share)) === true;
+  } catch {
+    return false;
   }
 }
 
@@ -29009,7 +29053,7 @@ async function watchScreen(userId, name, { retry = false } = {}) {
     const dial = retry || !state.streamsWatched.has(userId);
     state.streamsWatched.add(userId);
     renderVoicePanel();
-    if (dial) await invoke("watch_screen", { serverId, userId });
+    if (dial) await invoke("watch_screen", { serverId, userId, plainVideo: state.plainVideoStreams.has(userId) });
     renderStageInkTools();
   } catch (e) {
     state.streamsWatched.delete(userId);
@@ -31113,7 +31157,13 @@ function wireEvents() {
     window.__TAURI__.event.listen("stream-ink", event => onStreamInk(event.payload));
     window.__TAURI__.event.listen("stream-ink-allowed", event => onStreamInkAllowed(event.payload));
     window.__TAURI__.event.listen("video-frame", event => onVideoFrame(event.payload));
+    offerVideoDecoders();
   }
+}
+
+async function offerVideoDecoders() {
+  const codecs = await supportedVideoDecoders();
+  invoke("set_video_decoders", { codecs }).catch(() => {});
 }
 
 async function stopMicTest() {

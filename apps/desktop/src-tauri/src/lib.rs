@@ -4,6 +4,7 @@ mod account_log;
 mod account_move;
 mod account_session;
 mod bot_store;
+mod compressed_lane;
 mod away_homes;
 #[cfg(desktop)]
 mod beta_handover;
@@ -137,7 +138,7 @@ use commy_core::{
 use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_media::screen::{SourceKind, StreamQuality};
 use commy_media::StreamGuards;
-use commy_net::media::MediaHello;
+use commy_net::media::{MediaHello, MediaPacket};
 use commy_net::node::blob_sources;
 use commy_net::{CommyNode, DmEnvelope, MediaChannel, NetEvent, ServerTicket, WirePayload};
 
@@ -2530,7 +2531,7 @@ fn media_gate(handle: &tauri::AppHandle) -> commy_net::node::MediaGate {
                 let session = app.voice_session.lock_or_recover();
                 (user, channel, true, session.as_ref().filter(|s| s.channel == channel).map(|s| s.server))
             }
-            MediaHello::ScreenSubscribe { user, channel } => {
+            MediaHello::ScreenSubscribe { user, channel, .. } => {
                 let share = app.screen_share.lock_or_recover();
                 (user, channel, false, share.as_ref().filter(|s| s.channel == channel).map(|s| s.server))
             }
@@ -2678,10 +2679,10 @@ async fn start_screen_share(
         let fps = quality.fps().min(screen_service::MAX_FPS);
         let width = quality.max_width().min(screen_service::MAX_WIDTH);
         tokio::task::spawn_blocking(move || screen_service::ask(width, fps)).await.map_err(err_to_string)??;
-        ScreenShareSession::start_with(sid, channel, fps, width, screen_service::opener(), None)
+        ScreenShareSession::start_with(sid, channel, media_engine::ShareShape::jpeg_only(fps, width), screen_service::opener(), None, None)
     };
     #[cfg(not(target_os = "android"))]
-    let session = ScreenShareSession::start(sid, channel, quality.fps(), quality.max_width(), source, share_audio);
+    let session = ScreenShareSession::start(sid, channel, media_engine::ShareShape::of(quality), source, share_audio);
     let session = session.with_ink(profile.id, ink);
     session.ink.set_local(ink_sink(&handle, profile.id, true));
     let blocked: Vec<UserId> = app.safety.lock_or_recover().blocked.iter().copied().collect();
@@ -2696,7 +2697,7 @@ async fn start_screen_share(
         let key = frames::screen_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("video-frame", frames::ready_payload(user, &key, Some(seq), width, height));
-    }, None);
+    }, None, None);
     *app.own_preview.lock_or_recover() = Some(preview);
     *app.screen_share.lock_or_recover() = Some(session);
     *app.share_source.lock_or_recover() = source;
@@ -2720,6 +2721,46 @@ async fn start_screen_share(
     broadcast_event(&app, sid, event).await;
     let _ = handle.emit("server-event", &sid.to_string());
     Ok(())
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn switch_screen_share(
+    app: tauri::State<'_, App>,
+    handle: tauri::AppHandle,
+    server_id: String,
+    source_kind: Option<String>,
+    source_id: Option<u32>,
+    quality: Option<String>,
+    audio: Option<bool>,
+    ink: Option<bool>,
+    ink_on_screen: Option<bool>,
+) -> CmdResult<bool> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    let source = parse_source(source_kind.as_deref(), source_id);
+    let shape = media_engine::ShareShape::of(StreamQuality::from_name(quality.as_deref().unwrap_or("")));
+    let share_audio = audio.unwrap_or(true) && commy_media::system_audio_supported();
+    let ink = ink.unwrap_or(false);
+    let channel = active_voice_channel(&app);
+    {
+        let mut share = app.screen_share.lock_or_recover();
+        let Some(session) = share.as_mut().filter(|s| switchable_in_place(s, sid, channel, share_audio)) else {
+            return Ok(false);
+        };
+        session.switch_source(shape, source);
+        session.ink.set_allowed(ink);
+    }
+    *app.share_source.lock_or_recover() = source;
+    if ink && ink_on_screen.unwrap_or(true) {
+        ink_window::show(&handle, source);
+    } else {
+        ink_window::hide(&handle);
+    }
+    Ok(true)
+}
+
+fn switchable_in_place(session: &ScreenShareSession, server: ServerId, channel: Option<ChannelId>, share_audio: bool) -> bool {
+    !cfg!(target_os = "android") && session.server == server && Some(session.channel) == channel && session.shares_audio() == share_audio
 }
 
 #[tauri::command]
@@ -2757,6 +2798,7 @@ async fn watch_screen(
     handle: tauri::AppHandle,
     server_id: String,
     user_id: String,
+    plain_video: Option<bool>,
 ) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
     let user: UserId = user_id.parse().map_err(err_to_string)?;
@@ -2773,26 +2815,64 @@ async fn watch_screen(
         (hex, channel)
     };
 
-    let media = dial_media(
-        &app,
-        &their_hex,
-        MediaHello::ScreenSubscribe {
-            user: profile.id,
-            channel,
-        },
-    )
-    .await?;
+    let decoders = match plain_video {
+        Some(true) => Vec::new(),
+        _ => app.video_decoders.lock_or_recover().clone(),
+    };
+    let media = dial_media(&app, &their_hex, MediaHello::screen(profile.id, channel, decoders)).await?;
 
     let emitter = handle.clone();
     let frames = app.frames.clone();
     let audio = stream_audio_sink(&app, user);
+    let encoded = encoded_frame_sink(&handle, app.frames.clone(), media.outgoing.clone());
     let watch = ScreenWatch::start(user, media, audio, move |user, seq, width, height, jpeg| {
         let key = frames::screen_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("video-frame", frames::ready_payload(user, &key, Some(seq), width, height));
-    }, Some(ink_sink(&handle, user, false)));
+    }, Some(ink_sink(&handle, user, false)), Some(encoded));
     app.watches.lock_or_recover().insert(user, watch);
     Ok(())
+}
+
+fn encoded_frame_sink(
+    handle: &tauri::AppHandle,
+    frames: std::sync::Arc<frames::FrameStore>,
+    asks: tokio::sync::mpsc::UnboundedSender<MediaPacket>,
+) -> media_engine::EncodedSink {
+    let emitter = handle.clone();
+    Box::new(move |user, frame| {
+        let key = frames::screen_key(user);
+        let ready = frames::encoded_ready_payload(user, &key, &frame);
+        match frames.push_chunk(key, frame) {
+            commy_net::video_chunks::ChunkPush::Queued => {
+                let _ = emitter.emit("video-frame", ready);
+            }
+            commy_net::video_chunks::ChunkPush::Overflowed => {
+                let _ = asks.send(MediaPacket::KeyframeWanted);
+            }
+            commy_net::video_chunks::ChunkPush::WaitingForKeyframe => {}
+        }
+    })
+}
+
+#[tauri::command]
+fn take_video_chunks(app: tauri::State<App>, key: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(app.frames.take_chunks(&key))
+}
+
+#[tauri::command]
+fn ask_keyframe(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
+    let user: UserId = user_id.parse().map_err(err_to_string)?;
+    let watches = app.watches.lock_or_recover();
+    watches.get(&user).ok_or("not watching")?.ask_keyframe().map_err(str::to_string)
+}
+
+#[tauri::command]
+fn set_video_decoders(app: tauri::State<App>, codecs: Vec<String>) -> Vec<String> {
+    let known = commy_net::video_chunks::codecs_named(&codecs);
+    let names = known.iter().map(|codec| commy_net::video_chunks::codec_name(*codec).to_string()).collect();
+    *app.video_decoders.lock_or_recover() = known;
+    names
 }
 
 fn stream_audio_sink(app: &App, sharer: UserId) -> Option<StreamAudioSink> {
@@ -2826,6 +2906,18 @@ fn apply_stream_volume(app: &App) {
 #[tauri::command]
 fn share_audio_supported() -> bool {
     commy_media::system_audio_supported()
+}
+
+static VIDEO_ENCODER_READY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+#[tauri::command]
+async fn video_encoder_ready() -> bool {
+    if let Some(ready) = VIDEO_ENCODER_READY.get() {
+        return *ready;
+    }
+    let probe = commy_media::video_encode::EncoderSettings::for_size(1280, 720, 60);
+    let ready = tokio::task::spawn_blocking(move || commy_media::video_encode::open_h264(probe).is_ok()).await.unwrap_or(false);
+    *VIDEO_ENCODER_READY.get_or_init(|| ready)
 }
 
 #[tauri::command]
@@ -2929,7 +3021,7 @@ async fn watch_camera(
         let key = frames::camera_key(user);
         frames.put(key.clone(), jpeg);
         let _ = emitter.emit("camera-frame", frames::ready_payload(user, &key, None, width, height));
-    }, None);
+    }, None, None);
     app.camera_watches.lock_or_recover().insert(user, watch);
     Ok(())
 }
@@ -2938,7 +3030,7 @@ async fn watch_camera(
 fn stop_watching_camera(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
     let user: UserId = user_id.parse().map_err(err_to_string)?;
     app.camera_watches.lock_or_recover().remove(&user);
-    app.frames.take(&frames::camera_key(user));
+    app.frames.forget(&frames::camera_key(user));
     Ok(())
 }
 
@@ -3021,7 +3113,7 @@ fn block_stream_ink(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
 fn stop_watching(app: tauri::State<App>, user_id: String) -> CmdResult<()> {
     let user: UserId = user_id.parse().map_err(err_to_string)?;
     app.watches.lock_or_recover().remove(&user);
-    app.frames.take(&frames::screen_key(user));
+    app.frames.forget(&frames::screen_key(user));
     Ok(())
 }
 
@@ -8958,12 +9050,14 @@ async fn run_media_loop(
                     _ => tracing::debug!("camera subscribe while camera is off"),
                 }
             }
-            MediaHello::ScreenSubscribe { user, channel } => {
+            MediaHello::ScreenSubscribe { user, channel, .. } => {
                 let share = app.screen_share.lock_or_recover();
                 match share.as_ref() {
                     Some(s) if s.channel == channel => {
-                        let MediaChannel { incoming, outgoing, .. } = media;
-                        s.add_viewer(user, outgoing, incoming);
+                        let codecs = media.hello.video_codecs().to_vec();
+                        let MediaChannel { incoming, outgoing, connection, .. } = media;
+                        let relayed: compressed_lane::RelayProbe = std::sync::Arc::new(move || commy_net::link_path(&connection).kind == "relay");
+                        s.add_viewer(user, outgoing, incoming, codecs, relayed);
                         tracing::info!("viewer {} subscribed to our screen", user);
                     }
                     _ => tracing::debug!("screen subscribe while not sharing"),
@@ -9444,6 +9538,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             take_video_frame,
+            take_video_chunks,
+            ask_keyframe,
+            set_video_decoders,
             server_clock::server_clock,
             doorbell::get_awaited,
             notify_anyway::notify_anyway,
@@ -9846,12 +9943,14 @@ pub fn run() {
             send_dm_voice_message,
             get_voice_message,
             start_screen_share,
+            switch_screen_share,
             stop_screen_share,
             send_stream_ink,
             set_stream_ink,
             clear_stream_ink,
             block_stream_ink,
             share_audio_supported,
+            video_encoder_ready,
             set_stream_volume,
             watch_screen,
             stop_watching,
