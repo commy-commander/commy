@@ -13,6 +13,8 @@ not_compared:
   - "Server images / Publish *"
   - "Server images / * image"
   - "Mobile builds / Phones at the Mac mini"
+  - "UI checks / Windows Edge"
+  - "UI checks / Flag-less emoji and every journey"
 
 bench_gates:
   plumbing:
