@@ -155,34 +155,38 @@ jobs:
           name: feature-journeys
           path: ${{ runner.temp }}/journeys
 
-  windows:
-    name: Windows Edge
+  flagless:
+    name: Flag-less emoji and every journey
     needs: changes
     if: needs.changes.outputs.layout == 'true'
-    runs-on: windows-latest
+    runs-on: commy-frigate
     timeout-minutes: 30
-    env:
-      UI_BROWSER_CHANNEL: msedge
     defaults:
       run:
-        shell: bash
         working-directory: apps/desktop/ui/layout-tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/node
       - name: Install Playwright
-        run: npm ci
-      - name: Flag emoji, Tall Screen Layout and paste in Edge
-        run: node --test flag-emoji.test.mjs tall-layout.test.mjs paste-waits.test.mjs
-      - name: Feature journeys in Edge
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Use an emoji font with no flags, as Windows has
+        run: |
+          conf="$(sh flagless-emoji.sh "$RUNNER_TEMP/flagless-emoji")"
+          echo "FONTCONFIG_FILE=$conf" >> "$GITHUB_ENV"
+          echo "COMMY_FLAGLESS_EMOJI=1" >> "$GITHUB_ENV"
+      - name: Flags draw from the bundled flag font
+        run: node --test flag-emoji.test.mjs
+      - name: Every journey on the desktop, narrow desktop and web layouts
         if: github.event_name != 'pull_request'
-        run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --workers 4 --out "$RUNNER_TEMP/reach-edge"
+        run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --workers 3 --out "$RUNNER_TEMP/reach-main"
       - name: Keep the journey report
         if: always() && github.event_name != 'pull_request'
         uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
         with:
-          name: reach-edge-windows
-          path: ${{ runner.temp }}/reach-edge
+          name: reach-main
+          path: ${{ runner.temp }}/reach-main
 
   installer:
     name: Installer data folder page

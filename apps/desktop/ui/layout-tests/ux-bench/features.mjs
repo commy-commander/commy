@@ -667,7 +667,7 @@ export const FEATURES = [
     only: ["ios"],
     phone: [{ tap: "Invite" }, { tap: "Share Invite Link" }, { see: "Copy" }, { wait: 3000 }, { see: "Copy" }],
   },
-  { id: "windows-flags", prs: [585], about: "Flag emoji on Windows", manual: "checked by the Windows Edge job in the UI checks (flag-emoji.test.mjs on the Windows runner)" },
+  { id: "windows-flags", prs: [585], about: "Flag emoji on Windows", manual: "flag-emoji.test.mjs checks the bundled flag font in Chromium on every UI change; a flag in the Windows app itself still needs a person" },
   { id: "linux-camera", prs: [629], about: "Camera preview in an unpacked Linux package", manual: "each release checks that the app run from the unpacked .deb loads the camera fix (check-deb-camera-fix.sh); a real camera picture still needs a person" },
   { id: "focus-ring", prs: [581], about: "Focus ring on a dialog opened from the keyboard", manual: "checked in Chromium and WebKit by focus-ring.test.mjs and the Mac WebKit focus ring job; the Mac app itself still needs a person" },
   { id: "stream-deck-titles", prs: [569], about: "Stream Deck keys with one short title line", manual: "the Stream Deck plugin workflow keeps a sheet of every key and its title (npm run key-sheet); a real Stream Deck still needs a person" },

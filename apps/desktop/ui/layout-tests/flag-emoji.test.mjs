@@ -103,7 +103,7 @@ test("on a device without flag emoji, the Italy flag in the emoji picker draws f
   });
 });
 
-test("on Windows, which has no flag emoji, the app notices by itself and draws a flag in a channel name from the bundled flag font", { skip: process.platform !== "win32" && "only Windows lacks flag emoji" }, async () => {
+test("on a device whose emoji font has no flags, like Windows, the app notices by itself and draws a flag in a channel name from the bundled flag font", { skip: process.platform !== "win32" && !process.env.COMMY_FLAGLESS_EMOJI && "needs Windows or the flag-less emoji font from flagless-emoji.sh" }, async () => {
   await withApp(async page => {
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("emoji-flag-font")), true);
     const fonts = await fontsOnceSettled(page, flag => {
