@@ -771,7 +771,7 @@ function canMoveAt(run, meId, cell) {
 
 function canEndActivity(run, meId, server) {
   if (!run) return false;
-  return run.starter === meId || Boolean(server && (server.can_move || server.can_mute));
+  return run.starter === meId || runPlaysMedia(run) || Boolean(server && (server.can_move || server.can_mute));
 }
 
 if (typeof module !== "undefined" && module.exports) {

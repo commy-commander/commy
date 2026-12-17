@@ -176,6 +176,12 @@ impl Client {
         Ok(Some(WirePayload::Signed(SignedEvent::sign(server, profile.id, now.timestamp_millis(), event, &identity))))
     }
 
+    pub fn hear_activity_step(&self, server: ServerId, event: &ServerEvent) {
+        if let Some(state) = self.servers.lock().unwrap().get_mut(&server) {
+            state.hear_activity_step(event);
+        }
+    }
+
     pub fn admits(&self, server: ServerId, event: &ServerEvent, action: Option<Action>) -> bool {
         let servers = self.servers.lock().unwrap();
         let Some(state) = servers.get(&server) else { return false };

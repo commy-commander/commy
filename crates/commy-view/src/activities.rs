@@ -320,7 +320,7 @@ mod tests {
         assert!(input(&state, member, voice, 2, ActivityInput::Move { cell: 1 }.into(), now).is_err());
         assert_eq!(set_media(&state, member, voice, Some(plex_film(member)), now), Err("another activity is already running in this channel".into()));
         assert!(set(&state, member, voice, Some(film(member)), now).is_err(), "a video cannot replace someone else's media watch");
-        assert_eq!(set_media(&state, member, voice, None, now), Err("only the person who started it or a moderator can end it".into()));
+        assert!(set_media(&state, member, voice, None, now).is_ok(), "anyone in the room can end a watch");
         assert!(set_media(&state, owner, voice, None, now).is_ok());
     }
 
@@ -369,6 +369,9 @@ mod tests {
         walk_in(&mut state, third, Some(voice), false);
         let now = Utc::now();
         state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
+        for watcher in [member, third] {
+            state.apply(input(&state, watcher, voice, 1, ActivityInput::Join.into(), now).unwrap()).unwrap();
+        }
         let mut older = state.clone();
         let (before, left) = walk_in(&mut state, owner, None, false);
         let heir = member.min(third);

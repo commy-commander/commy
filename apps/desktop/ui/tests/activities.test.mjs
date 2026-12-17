@@ -342,6 +342,12 @@ test("the starter or a voice moderator ends an activity", () => {
   assert.ok(!canEndActivity(null, "m1", { can_move: true }));
 });
 
+test("anyone in the room can end a watch so a stuck one never locks the room", () => {
+  const watch = newActivityRun(film("m1"));
+  assert.ok(canEndActivity(watch, "me", { can_move: false, can_mute: false }));
+  assert.ok(!canEndActivity(newActivityRun(game("m1")), "me", {}));
+});
+
 test("the board constants match the backend's cell marks", () => {
   assert.equal(BOARD_CELLS, 9);
   assert.deepEqual([MARK_NONE, MARK_X, MARK_O], [0, 1, 2]);

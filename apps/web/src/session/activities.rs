@@ -74,6 +74,7 @@ impl Session {
         if !self.client.borrow().admits(server, event, action) {
             return true;
         }
+        self.client.borrow().hear_activity_step(server, event);
         let heard = self.read_state(server, |state, _| Ok(activities::heard_input(state, channel, event))).ok().flatten();
         if let Some(view) = heard.and_then(|view| to_json(&view).ok()) {
             self.emit("activity-input", view);

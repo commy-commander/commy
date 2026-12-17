@@ -7277,9 +7277,11 @@ async fn send_activity_input(
     let me = current_profile(&app)?;
     let channel = my_voice_channel(&app, sid)?;
     let event = {
-        let servers = app.servers.lock_or_recover();
-        let state = servers.get(&sid).ok_or("unknown server")?;
-        view::activities::input(state, me.id, channel, seq, input, chrono::Utc::now())?
+        let mut servers = app.servers.lock_or_recover();
+        let state = servers.get_mut(&sid).ok_or("unknown server")?;
+        let event = view::activities::input(state, me.id, channel, seq, input, chrono::Utc::now())?;
+        state.hear_activity_step(&event);
+        event
     };
     broadcast_event(&app, sid, event).await;
     Ok(())
@@ -7311,8 +7313,11 @@ async fn send_activity_queue(
 fn on_remote_activity_step(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, sid: ServerId, event: &ServerEvent) {
     let Some(mine) = app.voice_session.lock_or_recover().as_ref().filter(|s| s.server == sid).map(|s| s.channel) else { return };
     let heard = {
-        let servers = app.servers.lock_or_recover();
-        servers.get(&sid).and_then(|state| view::activities::heard_input(state, mine, event))
+        let mut servers = app.servers.lock_or_recover();
+        servers.get_mut(&sid).and_then(|state| {
+            state.hear_activity_step(event);
+            view::activities::heard_input(state, mine, event)
+        })
     };
     if let Some(view) = heard {
         let _ = handle.emit("activity-input", view);

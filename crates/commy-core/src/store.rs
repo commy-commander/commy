@@ -119,6 +119,7 @@ pub struct ServerState {
     pub hands: HashMap<UserId, ChannelId>,
     pub activities: HashMap<ChannelId, crate::activity::Activity>,
     pub media_watches: HashMap<ChannelId, crate::activity::MediaWatch>,
+    run_watchers: HashMap<ChannelId, (String, BTreeSet<UserId>)>,
     devices: Devices,
     deleted_messages: HashSet<MessageId>,
     tombstones: HashMap<MessageId, Vec<StoredProof>>,
@@ -262,6 +263,7 @@ impl ServerState {
             hands: HashMap::new(),
             activities: HashMap::new(),
             media_watches: HashMap::new(),
+            run_watchers: HashMap::new(),
             devices: Devices::default(),
             deleted_messages: Default::default(),
             tombstones: HashMap::new(),
@@ -1630,10 +1632,11 @@ impl ServerState {
                 }
                 Ok(replace(&mut self.invite_background, background))
             }
-            ServerEvent::SoundboardPlay { .. }
-            | ServerEvent::SharedSoundPlay { .. }
-            | ServerEvent::ActivityInput { .. }
-            | ServerEvent::ActivityQueue { .. } => Ok(false),
+            ServerEvent::ActivityInput { channel, input, by, .. } => {
+                self.hear_activity_input(channel, &input, by);
+                Ok(false)
+            }
+            ServerEvent::SoundboardPlay { .. } | ServerEvent::SharedSoundPlay { .. } | ServerEvent::ActivityQueue { .. } => Ok(false),
             ServerEvent::ActivitySet { server, channel, activity, by } => {
                 self.same_server(server)?;
                 if !crate::activity::admits_set(self, by, channel, activity.as_ref()) {
@@ -3287,10 +3290,58 @@ impl ServerState {
     }
 
     pub fn run_heir(&self, room: ChannelId, leaving: UserId) -> Option<UserId> {
-        self.voice_members(room).into_iter().filter(|u| *u != leaving).min()
+        let watching = self.run_watchers(room);
+        self.voice_members(room).into_iter().filter(|u| *u != leaving && watching.contains(u)).min()
+    }
+
+    fn running_in(&self, channel: ChannelId) -> Option<(&str, UserId)> {
+        let activity = self.activities.get(&channel).map(|a| (a.id.as_str(), a.starter));
+        activity.or_else(|| self.media_watches.get(&channel).map(|m| (m.id.as_str(), m.starter)))
+    }
+
+    pub fn run_watchers(&self, channel: ChannelId) -> BTreeSet<UserId> {
+        let Some((run, starter)) = self.running_in(channel) else { return BTreeSet::new() };
+        let mut watching = self.run_watchers.get(&channel).filter(|(id, _)| id == run).map(|(_, who)| who.clone()).unwrap_or_default();
+        watching.insert(starter);
+        watching
+    }
+
+    pub fn hear_activity_step(&mut self, event: &ServerEvent) {
+        if let ServerEvent::ActivityInput { server, channel, input, by, .. } = event {
+            if *server == self.server.id {
+                self.hear_activity_input(*channel, input, *by);
+            }
+        }
+    }
+
+    fn hear_activity_input(&mut self, channel: ChannelId, input: &crate::activity::ActivityInput, by: UserId) {
+        use crate::activity::ActivityInput as Input;
+        if self.voice_states.get(&by) != Some(&channel) {
+            return;
+        }
+        let Some((run, starter)) = self.running_in(channel).map(|(id, s)| (id.to_owned(), s)) else { return };
+        let mut watching = self.run_watchers(channel);
+        match input {
+            Input::Join | Input::Playback { .. } => {
+                watching.insert(by);
+            }
+            Input::Leave if by != starter => {
+                watching.remove(&by);
+            }
+            Input::Sync { participants, .. } if by == starter => {
+                watching = participants.iter().copied().chain([starter]).collect();
+            }
+            _ => return,
+        }
+        self.run_watchers.insert(channel, (run, watching));
     }
 
     fn pass_runs_on(&mut self, starter: UserId, still_in: Option<ChannelId>) {
+        for (at, (_, watching)) in self.run_watchers.iter_mut() {
+            if still_in != Some(*at) {
+                watching.remove(&starter);
+            }
+        }
         let left_behind = |at: &ChannelId| still_in != Some(*at);
         let rooms: BTreeSet<ChannelId> = self
             .activities
