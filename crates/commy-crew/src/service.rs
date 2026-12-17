@@ -53,7 +53,7 @@ pub async fn serve(root: PathBuf, addr: SocketAddr, origins: Vec<String>) -> Res
         });
     }
     tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
+        _ = commy_bot::runner::stop_requested() => {}
         Some(ended) = crew.join_next() => {
             if let Ok((name, Err(e))) = ended {
                 tracing::error!("{name} stopped: {e:#}");

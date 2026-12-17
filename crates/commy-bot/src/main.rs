@@ -149,10 +149,7 @@ async fn main() -> Result<()> {
         ["run", flags @ ..] => {
             let flags: Vec<String> = flags.iter().map(|s| s.to_string()).collect();
             let setup = parse_setup(&flags)?;
-            let stop = async {
-                let _ = tokio::signal::ctrl_c().await;
-            };
-            run(&args.data, setup, None, stop).await?;
+            run(&args.data, setup, None, commy_bot::runner::stop_requested()).await?;
         }
         ["avatar", "--clear"] => {
             let mut profile = require_profile(&args.data)?;

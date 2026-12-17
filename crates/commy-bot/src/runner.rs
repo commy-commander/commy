@@ -67,10 +67,19 @@ pub fn data_folder() -> DataDir {
 
 pub async fn start(handler: impl crate::Handler + 'static) -> Result<()> {
     let setup = Setup { sync: crate::sync::socket_from_env(), ..Setup::default() };
-    let stop = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    run_with(&data_folder(), setup, None, stop, |bot| bot.with(handler)).await
+    run_with(&data_folder(), setup, None, stop_requested(), |bot| bot.with(handler)).await
+}
+
+pub async fn stop_requested() {
+    #[cfg(unix)]
+    if let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = terminate.recv() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 pub async fn run(data: &DataDir, setup: Setup, relays: Option<iroh::RelayMap>, stop: impl Future<Output = ()>) -> Result<()> {

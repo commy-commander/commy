@@ -86,13 +86,10 @@ async fn main() -> Result<()> {
         }
         ["run"] => {
             let bot = which_bot(&data)?;
-            let stop = async {
-                let _ = tokio::signal::ctrl_c().await;
-            };
             commy_crew::dress(&data, bot)?;
             let crewmate = hire(bot, Some(data.root()))?;
             let setup = Setup { sync: commy_bot::sync::socket_from_env(), ..Setup::default() };
-            run_with(&data, setup, None, stop, |b| b.with(crewmate)).await?;
+            run_with(&data, setup, None, commy_bot::runner::stop_requested(), |b| b.with(crewmate)).await?;
         }
         ["serve", flags @ ..] => {
             let (listen, origins) = serve_flags(flags)?;
