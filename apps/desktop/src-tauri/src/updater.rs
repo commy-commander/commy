@@ -23,7 +23,7 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const FIRST_WITH_HOLDS: (u64, u64, u64) = (1, 2, 6);
-const FIRST_BETA_WITH_HOLDS: &str = "1.3.0-rc.8";
+const FIRST_BETA_WITH_HOLDS: &str = "1.3.0-rc.7";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -845,9 +845,9 @@ mod tests {
     }
 
     #[test]
-    fn betas_from_before_rc_8_need_automatic_updates_off_to_stay_put() {
+    fn betas_from_before_rc_7_need_automatic_updates_off_to_stay_put() {
         assert!(!follows_holds(&parse_version("1.3.0-rc.6").unwrap()));
-        assert!(!follows_holds(&parse_version("1.3.0-rc.7").unwrap()));
+        assert!(follows_holds(&parse_version("1.3.0-rc.7").unwrap()));
         assert!(follows_holds(&parse_version("1.3.0-rc.8").unwrap()));
         assert!(follows_holds(&parse_version("1.3.0-rc.10").unwrap()));
         assert!(follows_holds(&parse_version("1.3.1-rc.1").unwrap()));

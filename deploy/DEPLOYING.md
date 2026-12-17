@@ -812,7 +812,7 @@ To pause automatic updates, `docker compose stop agent`.
   put. Store phone apps cannot go back and do not show the choice. Each rc likewise
   rewrites `rc/versions.json` with the three newest release candidates, and Commy Beta
   offers Newest Beta or staying on one of those; it never installs a final build.
-  Betas before 1.3.0-rc.8 cannot follow the choice, so going back to one turns
+  Betas before 1.3.0-rc.7 cannot follow the choice, so going back to one turns
   automatic updates off.
 - **GitHub copy.** GitHub keeps a light copy of each final release: after a release
   publishes, `deploy/releases/github-copy.mjs` pushes `main` and the new tag to
