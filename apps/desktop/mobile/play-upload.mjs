@@ -4,7 +4,8 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const PACKAGE = "chat.commy.mobile";
-export const TRACKS = { internal: "internal", closed: "alpha", open: "beta", "tv-internal": "tv:internal" };
+export const TRACKS = { internal: "internal", closed: "alpha", open: "beta", "tv-internal": "tv:internal", "tv-production": "tv:production" };
+export const PRODUCTION_TRACKS = new Set(["tv-production"]);
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const UPLOAD_API = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications";
@@ -48,8 +49,8 @@ export function pickTrack(listed, testing) {
   const wanted = TRACKS[testing];
   const names = (listed || []).map(entry => entry.track);
   if (!wanted.includes(":") || names.includes(wanted)) return wanted;
-  const [formFactor] = wanted.split(":");
-  const match = names.find(name => name.startsWith(`${formFactor}:`) && /internal/i.test(name));
+  const [formFactor, kind] = wanted.split(":");
+  const match = names.find(name => name.startsWith(`${formFactor}:`) && name.toLowerCase().includes(kind));
   if (match) return match;
   throw new Error(`Play has no ${testing} track for this app yet. Tracks Play lists: ${names.join(", ") || "none"}`);
 }
@@ -72,6 +73,7 @@ async function call(fetchImpl, url, init, what) {
 
 export async function uploadBundle({ account, bundle, versionCode, track: testing = "internal", name, notes, packageName = PACKAGE, fetch: fetchImpl = fetch, log = console.log }) {
   if (!Object.hasOwn(TRACKS, testing)) throw new Error(`the testing track must be one of ${Object.keys(TRACKS).join(", ")}`);
+  if (PRODUCTION_TRACKS.has(testing) && (packageName !== PACKAGE || /-/.test(name || ""))) throw new Error(`${testing} takes only a final release of ${PACKAGE}`);
   const token = await call(fetchImpl, account.tokenUri, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -97,7 +99,7 @@ export async function uploadBundle({ account, bundle, versionCode, track: testin
     method: "PUT",
     headers: { ...auth, "content-type": "application/json" },
     body: JSON.stringify(trackRelease({ track, name, versionCode: code, status, notes })),
-  }, `Adding it to ${testing} testing`);
+  }, `Adding it to the ${testing} track`);
   let status = "completed";
   try {
     await putTrack(status);
@@ -113,7 +115,7 @@ export async function uploadBundle({ account, bundle, versionCode, track: testin
 
 async function main() {
   const [file, track = "internal"] = process.argv.slice(2);
-  if (!file) throw new Error("usage: play-upload.mjs BUNDLE.aab [internal|closed|open|tv-internal]");
+  if (!file) throw new Error(`usage: play-upload.mjs BUNDLE.aab [${Object.keys(TRACKS).join("|")}]`);
   const account = readServiceAccount(process.env.PLAY_SERVICE_ACCOUNT_JSON || "");
   const name = process.env.PLAY_RELEASE_NAME || basename(file, ".aab");
   const result = await uploadBundle({
@@ -125,7 +127,7 @@ async function main() {
     notes: process.env.PLAY_RELEASE_NOTES || "",
     packageName: process.env.PLAY_PACKAGE || PACKAGE,
   });
-  console.log(`Version code ${result.versionCode} is in ${result.track} testing (${result.status})`);
+  console.log(`Version code ${result.versionCode} is on the ${result.track} track (${result.status})`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {

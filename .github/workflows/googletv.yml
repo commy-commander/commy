@@ -20,9 +20,9 @@ on:
         type: string
         default: ""
       play_testing:
-        description: "Send a Play bundle to the Android TV internal testing track, or none to only keep the files"
+        description: "Send a Play bundle to the Android TV internal testing track, the Android TV production track (final versions only, held for review), or none to only keep the files"
         type: choice
-        options: [tv-internal, none]
+        options: [tv-internal, tv-production, none]
         default: tv-internal
 
 permissions:
@@ -180,15 +180,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Send the bundle to Google Play TV testing
+      - name: Send the bundle to Google Play
         if: env.BUILD_MODE == 'play' && inputs.play_testing != 'none'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_RELEASE_NAME: ${{ inputs.version }}
+          PLAY_TRACK: ${{ inputs.play_testing }}
         run: |
           if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
             echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set, so the bundle stays in the run's files for a manual upload"
             exit 0
           fi
-          export PLAY_RELEASE_NOTES="Built from ${GITHUB_SHA::7}: $(git log -1 --format=%s)"
-          node apps/desktop/mobile/play-upload.mjs dist/*.aab tv-internal
+          if [ "$PLAY_TRACK" != tv-production ]; then
+            export PLAY_RELEASE_NOTES="Built from ${GITHUB_SHA::7}: $(git log -1 --format=%s)"
+          fi
+          node apps/desktop/mobile/play-upload.mjs dist/*.aab "$PLAY_TRACK"

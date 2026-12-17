@@ -101,3 +101,22 @@ test("production is never a choice and errors say what Play answered", async () 
   const denied = async () => ({ ok: false, status: 403, text: async () => JSON.stringify({ error: { message: "The caller does not have permission" } }) });
   await assert.rejects(uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from(""), versionCode: "1", name: "n", fetch: denied }), /Signing in to Google failed \(403\): The caller does not have permission/);
 });
+
+test("a final TV release goes to the Android TV production track", async () => {
+  const play = fakePlay({ tracks: ["internal", "production", "tv:internal", "tv:production"] });
+  const result = await uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from("aab"), versionCode: "9", track: "tv-production", name: "1.3.0", fetch: play.fetch, log: () => {} });
+  assert.equal(result.track, "tv-production");
+  assert.ok(play.calls.some(c => c.method === "PUT" && c.url.endsWith("/edits/e1/tracks/tv:production")));
+});
+
+test("the TV production track refuses an rc and the beta app", async () => {
+  const play = fakePlay({ tracks: ["internal", "production", "tv:internal", "tv:production"] });
+  const send = more => uploadBundle({ account: readServiceAccount(keyJson), bundle: Buffer.from("aab"), versionCode: "9", track: "tv-production", fetch: play.fetch, log: () => {}, ...more });
+  await assert.rejects(send({ name: "1.3.0-rc.7" }), /only a final release of chat\.commy\.mobile/);
+  await assert.rejects(send({ name: "1.3.0", packageName: "chat.commy.mobile.beta" }), /only a final release/);
+  assert.equal(play.calls.length, 0);
+});
+
+test("a TV track is found by its kind when Play names it differently", () => {
+  assert.equal(pickTrack([{ track: "tv:internal" }, { track: "tv:Production" }], "tv-production"), "tv:Production");
+});
