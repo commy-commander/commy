@@ -8375,7 +8375,7 @@ async fn run_net_loop(
                             let was_member = my_id.is_some_and(|me| state.server.is_member(me));
                             let (mut applied, new_message, pinned) = catchup::apply_live(state, event, action);
                             if let (Ok(_), Some(me), Some(before), Some((_, heard))) = (&applied, my_id, voice_before, &voice_heard) {
-                                runs_to_hand_over = view::activities::runs_for_newcomer(state, me, before, heard);
+                                runs_to_hand_over = view::activities::runs_to_hand_over(state, me, before, heard);
                             }
                             home_put_me_out = blocks_homes && was_member && my_id.is_some_and(|me| state.put_out_by_home(me));
                             if applied.is_ok() {

@@ -484,6 +484,15 @@ function newActivityRun(activity) {
   };
 }
 
+function handRunTo(run, activity) {
+  if (!run || !activity || run.id !== activity.id || run.starter === activity.starter) return null;
+  const left = run.starter;
+  run.starter = activity.starter;
+  run.activity = activity;
+  run.participants = [activity.starter, ...run.participants.filter(id => id !== activity.starter && id !== left)];
+  return left;
+}
+
 function ticTacToeWinner(board) {
   for (const line of BOARD_LINES) {
     const [a, b, c] = line;
@@ -776,7 +785,7 @@ if (typeof module !== "undefined" && module.exports) {
     YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl,
     YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
     youtubeCommand, youtubeListening, readYouTubeMessage, youtubePlaying, youtubeExpectedTime, youtubeUserSeeked, youtubeNeedsSeek, youtubeErrorText,
-    newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
+    newActivityRun, handRunTo, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
     WATCH_CLOCK_REFRESH_MS, watchNow, setWatchClockOffset, watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
     WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityWelcome, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   };

@@ -89,7 +89,7 @@ impl Session {
 
     pub(super) fn hand_over_runs(self: &Rc<Self>, server: ServerId, heard: Option<(VoiceSeen, ServerEvent)>) {
         let Some((before, heard)) = heard else { return };
-        let Ok(payloads) = self.client.borrow().act_all(server, |state, me| Ok(activities::runs_for_newcomer(state, me.user, before, &heard))) else { return };
+        let Ok(payloads) = self.client.borrow().act_all(server, |state, me| Ok(activities::runs_to_hand_over(state, me.user, before, &heard))) else { return };
         for payload in payloads {
             self.publish(server, &payload);
             let this = self.clone();

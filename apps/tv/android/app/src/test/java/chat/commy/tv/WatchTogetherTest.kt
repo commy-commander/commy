@@ -158,4 +158,21 @@ class WatchTogetherTest {
         assertTrue(carried.queue.isEmpty())
         assertEquals("starter", carried.playingBy)
     }
+
+    @Test
+    fun aRoomHandedToAnHeirKeepsItsPlaceQueueAndWatchers() {
+        val room = WatchRoom(run)
+        room.hear(json("\"join\""), "friend", 1.0)
+        room.hear(json("\"join\""), "heir", 1.0)
+        room.hear(json("""{"playback":{"playing":true,"position":310,"at":1000}}"""), "starter", 2.0)
+        room.keep(json("""{"add":{"source":{"link":{"url":"https://x.test/c.mp4"}}}}"""), "friend")
+        val handed = room.handedTo(run.copy(starter = "heir"))
+        assertEquals(listOf("heir", "friend"), handed.participants)
+        assertEquals(room.playback, handed.playback)
+        assertEquals(1, handed.queue.size)
+        assertTrue(handed.maySkip("heir"))
+        assertFalse(handed.maySkip("starter"))
+        assertEquals(WatchRoom.Heard.Ignored, handed.hear(json("""{"sync":{"participants":[],"playing":false,"position":0,"at":1}}"""), "starter", 3.0))
+        assertEquals(WatchRoom.Heard.Ignored, handed.hear(json("\"join\""), "friend", 1.0))
+    }
 }

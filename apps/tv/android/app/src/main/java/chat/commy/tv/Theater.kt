@@ -166,8 +166,21 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         }
         val arriving = channel != here.id || System.currentTimeMillis() - arrivedAt < ARRIVAL_WINDOW_MS
         channel = here.id
-        if (room?.run?.id == next.id) return
+        val current = room
+        if (current != null && current.run.id == next.id) {
+            if (current.run.starter != next.starter) takeOver(current, next)
+            return
+        }
         adopt(next, arriving)
+    }
+
+    private fun takeOver(current: WatchRoom, next: WatchRun) {
+        Log.i(LOG, "run ${next.id} now kept by ${nameOf(next.starter)}")
+        val handed = current.handedTo(next)
+        room = handed
+        if (!keeps) return
+        sendInput(handed.syncWire(sharedMs))
+        if (handed.queue.isNotEmpty()) sendLineup()
     }
 
     private fun holdsForHandOver(here: String): Boolean {

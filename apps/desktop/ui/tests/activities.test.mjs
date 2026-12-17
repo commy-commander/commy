@@ -9,7 +9,7 @@ const {
   activityKindKey, activityName, activityPillLabel, isVideoLink, isStreamLink, isVideoAttachment, channelVideoAttachments,
   channelSharedVideos, rememberRecentVideo, MAX_RECENT_VIDEOS,
   makeActivity, watchLinkSource, watchAttachmentSource, watchLinkUrl, watchAttachment, watchTitle,
-  newActivityRun, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
+  newActivityRun, handRunTo, ticTacToeWinner, boardFull, gameOver, turnMark, markOf, isParticipant, isPlayer, applyActivityInput, syncInput,
   watchNow, setWatchClockOffset, watchTargetPosition, watchNeedsSeek, watchCatchUp, WATCH_CATCH_UP_REST_MS, WATCH_JUMP_SECS,
   WATCH_STALL_HOLD_MS, WATCH_HOLD_MAX_MS, WATCH_STUCK_JUMP_MS, WATCH_SILENT_STALL_MS, WATCH_HOLE_WAIT_MS, WATCH_HOLE_SECS, WATCH_NUDGE_WAIT_MS, WATCH_NUDGE_TRIES, watchStallStep, watchUnstick, watchSilentStall, watchHoldStands, watchHoldInput, watchHeld, WATCH_HOLD_REST_MS, watchHoldRests, watchPickerStep, activityWelcome, activityParticipants, avatarRow, gameStatus, canMoveAt, canEndActivity,
   YOUTUBE_ORIGIN, YOUTUBE_STATE, youtubeVideoId, watchYouTubeSource, watchYouTubeId, watchSourceKind, youtubeEmbedUrl, youtubeWatchUrl, YOUTUBE_RELAY_PATH, youtubeRelayOrigin, youtubePlayer,
@@ -686,4 +686,20 @@ test("a Spotify share goes out as a media watch with its note and comes back the
   assert.equal(odd.spotify.join, null, "a link that isn't a Jam is dropped");
   assert.equal(odd.spotify.subtitle, "a b");
   assert.equal(mediaActivity({ ...watch, note: null }).kind.watch.source.spotify.join, null);
+});
+
+test("a run handed to an heir keeps its place and watchers but drops the one who left", () => {
+  const run = newActivityRun(film("m1"));
+  applyActivityInput(run, "join", "m2", 1);
+  applyActivityInput(run, "join", "me", 1);
+  applyActivityInput(run, { playback: { playing: true, position: 310, at: NOW } }, "m2", 2);
+  assert.equal(handRunTo(run, film("m1")), null, "same starter, nothing to hand on");
+  assert.equal(handRunTo(run, { ...film("me"), id: "run-9" }), null, "another run is not a hand-over");
+  assert.equal(handRunTo(run, film("me")), "m1");
+  assert.equal(run.starter, "me");
+  assert.deepEqual(run.participants, ["me", "m2"]);
+  assert.deepEqual(run.playback, { playing: true, position: 310, at: NOW });
+  assert.equal(applyActivityInput(run, { sync: { participants: [], playing: false, position: 0, at: NOW } }, "m1", 3).ok, false, "the one who left no longer syncs");
+  assert.equal(syncInput(run, NOW).sync.position, 310);
+  assert.equal(handRunTo(null, film("me")), null);
 });

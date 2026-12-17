@@ -3141,6 +3141,8 @@ const LOCALE_ES = {
   "accessibility.language.later": "Los ajustes ya han cambiado. El resto de Commy cambiará la próxima vez que lo abras, así tu llamada sigue.",
   "ui.dm-start": "Este es el comienzo de tu historial de mensajes directos con {name}.",
   "ui.ended-activity": "{name} terminó {activity}",
+  "ui.activity-handed-on": "{name} se fue, así que {heir} sigue con {activity}",
+  "ui.activity-handed-to-you": "{name} se fue, así que tú sigues con {activity}",
   "ui.ends-in-days.many": "termina en {count} días",
   "ui.ends-in-days.one": "termina en {count} día",
   "ui.ends-in-hours.many": "termina en {count} horas",

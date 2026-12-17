@@ -208,6 +208,17 @@ class WatchRoom(val run: WatchRun) {
         return room
     }
 
+    fun handedTo(next: WatchRun): WatchRoom {
+        val room = WatchRoom(next)
+        room.participants = listOf(next.starter) + participants.filter { it != next.starter && it != run.starter }
+        room.playback = playback
+        room.queue = queue
+        room.playingBy = playingBy
+        room.nextSlot = nextSlot
+        room.seqs.putAll(seqs)
+        return room
+    }
+
     fun watches(user: String?): Boolean = user != null && participants.contains(user)
 
     fun maySkip(user: String?): Boolean {

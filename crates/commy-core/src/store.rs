@@ -3165,8 +3165,7 @@ impl ServerState {
         let moved = previous != Some(room);
         if moved {
             self.hands.remove(&user);
-            self.activities.retain(|at, a| a.starter != user || *at == room);
-            self.media_watches.retain(|at, m| m.starter != user || *at == room);
+            self.pass_runs_on(user, Some(room));
         }
         if moved || !self.voice_since.contains_key(&user) {
             let now = Utc::now().timestamp();
@@ -3279,13 +3278,32 @@ impl ServerState {
         self.voice_since.remove(&user);
         self.voice_flags.remove(&user);
         self.hands.remove(&user);
-        self.activities.retain(|_, a| a.starter != user);
-        self.media_watches.retain(|_, m| m.starter != user);
         let left = self.voice_states.remove(&user);
+        self.pass_runs_on(user, None);
         if let Some(channel) = left {
             self.clear_empty_voice_status(channel);
         }
         left.is_some()
+    }
+
+    pub fn run_heir(&self, room: ChannelId, leaving: UserId) -> Option<UserId> {
+        self.voice_members(room).into_iter().filter(|u| *u != leaving).min()
+    }
+
+    fn pass_runs_on(&mut self, starter: UserId, still_in: Option<ChannelId>) {
+        let left_behind = |at: &ChannelId| still_in != Some(*at);
+        let rooms: BTreeSet<ChannelId> = self
+            .activities
+            .iter()
+            .filter(|(at, a)| a.starter == starter && left_behind(at))
+            .map(|(at, _)| *at)
+            .chain(self.media_watches.iter().filter(|(at, m)| m.starter == starter && left_behind(at)).map(|(at, _)| *at))
+            .collect();
+        for room in rooms {
+            let heir = self.run_heir(room, starter);
+            pass_run(&mut self.activities, room, starter, heir, |a| a.plays_media(), |a| &mut a.starter);
+            pass_run(&mut self.media_watches, room, starter, heir, |_| true, |m| &mut m.starter);
+        }
     }
 
     fn clear_empty_voice_status(&mut self, channel: ChannelId) -> bool {
@@ -3361,6 +3379,26 @@ fn replace<T: PartialEq>(slot: &mut T, value: T) -> bool {
     }
     *slot = value;
     true
+}
+
+fn pass_run<T>(
+    runs: &mut HashMap<ChannelId, T>,
+    room: ChannelId,
+    starter: UserId,
+    heir: Option<UserId>,
+    carries_on: impl Fn(&T) -> bool,
+    starter_of: impl Fn(&mut T) -> &mut UserId,
+) {
+    let Some(run) = runs.get_mut(&room) else { return };
+    if *starter_of(run) != starter {
+        return;
+    }
+    match heir.filter(|_| carries_on(run)) {
+        Some(heir) => *starter_of(run) = heir,
+        None => {
+            runs.remove(&room);
+        }
+    }
 }
 
 fn carry<T: Copy>(from: &HashMap<UserId, T>, to: &mut HashMap<UserId, T>, user: UserId) {

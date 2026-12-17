@@ -220,6 +220,17 @@ struct WatchRoom: Equatable {
         participants = [run.starter]
     }
 
+    func handed(to next: WatchRun) -> WatchRoom {
+        var room = WatchRoom(run: next)
+        room.participants = [next.starter] + participants.filter { $0 != next.starter && $0 != run.starter }
+        room.playback = playback
+        room.queue = queue
+        room.playingBy = playingBy
+        room.nextSlot = nextSlot
+        room.seqs = seqs
+        return room
+    }
+
     func watches(_ user: String?) -> Bool {
         user.map(participants.contains) ?? false
     }

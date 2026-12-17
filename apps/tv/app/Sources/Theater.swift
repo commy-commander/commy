@@ -208,8 +208,17 @@ final class Theater: ObservableObject {
         channel = here.id
         let arriving = Date().timeIntervalSince(arrivedAt) < Theater.arrivalWindow
         if next.starter == model?.me { ownRun = OwnRun(run: next.id, here: here) }
-        if room?.run.id == next.id { return }
+        if let current = room, current.run.id == next.id {
+            if current.run.starter != next.starter { takeOver(current, next) }
+            return
+        }
         adopt(next, arriving: arriving)
+    }
+
+    private func takeOver(_ current: WatchRoom, _ next: WatchRun) {
+        log.info("run \(next.id, privacy: .public) now kept by its next starter")
+        room = current.handed(to: next)
+        if keeps { welcome() }
     }
 
     private func holdsForSeat(in here: ChannelInfo?) -> Bool {

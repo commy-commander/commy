@@ -975,7 +975,79 @@ mod tests {
         assert!(state.activities.is_empty(), "the media watch replaced the game");
         let leave = ServerEvent::VoiceState { user: owner, channel: None, muted: false, deafened: false, since: None };
         assert_eq!(state.apply(leave), Ok(true));
-        assert!(state.media_watches.is_empty(), "the starter leaving voice ends it");
+        let heir = state.media_watches.get(&voice).map(|w| w.starter);
+        assert_eq!(heir, Some(user.min(other)), "the starter leaving voice hands it to someone still watching");
+    }
+
+    fn voice_room(state: &ServerState) -> ChannelId {
+        state.server.channels.iter().find(|c| c.kind == crate::server::ChannelKind::Voice).map(|c| c.id).unwrap()
+    }
+
+    fn leave_voice(state: &mut ServerState, user: UserId) {
+        let event = ServerEvent::VoiceState { user, channel: None, muted: false, deafened: false, since: None };
+        assert_eq!(state.apply(event), Ok(true));
+    }
+
+    fn watching_room() -> (ServerState, ChannelId, UserId, UserId, UserId) {
+        let (mut state, _, _) = fixture();
+        state.server.activities_enabled = true;
+        let voice = voice_room(&state);
+        let starter = join(&mut state, "starter");
+        let first = join(&mut state, "first");
+        let second = join(&mut state, "second");
+        for who in [starter, first, second] {
+            enter_voice(&mut state, who, voice);
+        }
+        (state, voice, starter, first.min(second), first.max(second))
+    }
+
+    #[test]
+    fn a_watch_carries_on_with_the_same_heir_on_every_device_when_its_starter_leaves() {
+        let (mut state, voice, starter, heir, other) = watching_room();
+        let sid = state.server.id;
+        let start = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(watch(starter, "https://example.org/film.mp4")), by: starter };
+        assert_eq!(state.apply(start), Ok(true));
+        let mut elsewhere = state.clone();
+        leave_voice(&mut state, starter);
+        leave_voice(&mut elsewhere, starter);
+        let run = state.activities.get(&voice).expect("the watch keeps going");
+        assert_eq!((run.id.as_str(), run.starter), ("run-2", heir));
+        assert_eq!(elsewhere.activities.get(&voice), Some(run), "every device picks the same heir");
+        let sync = ActivityInput::Sync { participants: vec![], players: vec![], board: vec![0; 9], playing: true, position: 42.0, at: 1 };
+        assert!(admits_input(&state, heir, voice, &sync), "the heir keeps everyone in step");
+        assert!(!admits_input(&state, other, voice, &sync));
+        assert!(admits_set(&state, heir, voice, None), "the heir can end it");
+        let again = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(run.clone()), by: heir };
+        assert_eq!(state.apply(again), Ok(false), "the heir saying it again changes nothing");
+        leave_voice(&mut state, heir);
+        assert_eq!(state.activities.get(&voice).map(|a| a.starter), Some(other));
+        leave_voice(&mut state, other);
+        assert!(state.activities.is_empty(), "it ends once nobody is left");
+    }
+
+    #[test]
+    fn moving_to_another_room_hands_the_watch_to_the_room_it_was_in() {
+        let (mut state, voice, starter, heir, _) = watching_room();
+        let sid = state.server.id;
+        let lounge = ChannelId::new();
+        state.server.channels.push(crate::server::Channel { id: lounge, ..state.server.channel(voice).unwrap().clone() });
+        let start = ServerEvent::MediaWatchSet { server: sid, channel: voice, watch: Some(plex(starter, "1")), by: starter };
+        assert_eq!(state.apply(start), Ok(true));
+        enter_voice(&mut state, starter, lounge);
+        assert_eq!(state.media_watches.get(&voice).map(|w| w.starter), Some(heir));
+        assert!(state.media_watches.get(&lounge).is_none());
+    }
+
+    #[test]
+    fn games_and_trivia_still_end_with_their_starter() {
+        for run in [|u| game(u), |u| quiz(u, 3)] as [fn(UserId) -> Activity; 2] {
+            let (mut state, voice, starter, _, _) = watching_room();
+            let sid = state.server.id;
+            let start = ServerEvent::ActivitySet { server: sid, channel: voice, activity: Some(run(starter)), by: starter };
+            assert_eq!(state.apply(start), Ok(true));
+            leave_voice(&mut state, starter);
+            assert!(state.activities.is_empty());
+        }
     }
 
     fn tune(video: &str) -> WatchSource {

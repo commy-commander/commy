@@ -154,10 +154,13 @@ pub struct VoiceSeen {
     channel: Option<ChannelId>,
     flags: (bool, bool),
     screen: Option<ChannelId>,
+    started_a_run: bool,
 }
 
 pub fn voice_seen(state: &ServerState, user: UserId) -> VoiceSeen {
-    VoiceSeen { channel: state.voice_states.get(&user).copied(), flags: state.voice_flags(user), screen: screen_shown(state, user) }
+    let channel = state.voice_states.get(&user).copied();
+    let started_a_run = channel.is_some_and(|room| !runs_started_by(state, user, room).is_empty());
+    VoiceSeen { channel, flags: state.voice_flags(user), screen: screen_shown(state, user), started_a_run }
 }
 
 fn screen_shown(state: &ServerState, user: UserId) -> Option<ChannelId> {
@@ -185,19 +188,37 @@ pub fn runs_for_newcomer(state: &ServerState, me: UserId, before: VoiceSeen, hea
     if (user == me && !new_screen) || !(moved_in || said_again || new_screen) || !present(state, me, room) {
         return Vec::new();
     }
-    let channel = &room;
+    runs_started_by(state, me, room)
+}
+
+pub fn runs_for_heir(state: &ServerState, me: UserId, before: VoiceSeen, heard: &ServerEvent) -> Vec<ServerEvent> {
+    let Some(user) = voice_subject(heard) else { return Vec::new() };
+    let Some(room) = before.channel.filter(|_| before.started_a_run) else { return Vec::new() };
+    if user == me || state.voice_states.get(&user) == Some(&room) || !present(state, me, room) {
+        return Vec::new();
+    }
+    runs_started_by(state, me, room)
+}
+
+pub fn runs_to_hand_over(state: &ServerState, me: UserId, before: VoiceSeen, heard: &ServerEvent) -> Vec<ServerEvent> {
+    let mut runs = runs_for_newcomer(state, me, before, heard);
+    runs.extend(runs_for_heir(state, me, before, heard));
+    runs
+}
+
+fn runs_started_by(state: &ServerState, starter: UserId, channel: ChannelId) -> Vec<ServerEvent> {
     let server = state.server.id;
-    let activity = state.activities.get(channel).filter(|a| a.starter == me).map(|a| ServerEvent::ActivitySet {
+    let activity = state.activities.get(&channel).filter(|a| a.starter == starter).map(|a| ServerEvent::ActivitySet {
         server,
-        channel: *channel,
+        channel,
         activity: Some(a.clone()),
-        by: me,
+        by: starter,
     });
-    let media = state.media_watches.get(channel).filter(|w| w.starter == me).map(|w| ServerEvent::MediaWatchSet {
+    let media = state.media_watches.get(&channel).filter(|w| w.starter == starter).map(|w| ServerEvent::MediaWatchSet {
         server,
-        channel: *channel,
+        channel,
         watch: Some(w.clone()),
-        by: me,
+        by: starter,
     });
     activity.into_iter().chain(media).collect()
 }
@@ -339,6 +360,40 @@ mod tests {
         walk_in(&mut theirs, late, Some(voice), false);
         theirs.apply(sent[0].clone()).unwrap();
         assert_eq!(theirs.activities.get(&voice), Some(&film(owner)), "the late device takes it as the running watch");
+    }
+
+    #[test]
+    fn the_heir_says_the_watch_again_when_its_starter_leaves_so_older_apps_keep_it() {
+        let (mut state, voice, owner, member) = room();
+        let third = UserId::new();
+        walk_in(&mut state, third, Some(voice), false);
+        let now = Utc::now();
+        state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
+        let mut older = state.clone();
+        let (before, left) = walk_in(&mut state, owner, None, false);
+        let heir = member.min(third);
+        let bystander = member.max(third);
+        let sent = runs_to_hand_over(&state, heir, before, &left);
+        let carried = Activity { starter: heir, ..film(owner) };
+        assert_eq!(sent, vec![ServerEvent::ActivitySet { server: state.server.id, channel: voice, activity: Some(carried.clone()), by: heir }]);
+        assert!(runs_to_hand_over(&state, bystander, before, &left).is_empty(), "only the heir says it");
+        assert!(runs_to_hand_over(&state, owner, before, &left).is_empty());
+        walk_in(&mut older, owner, None, false);
+        older.activities.remove(&voice);
+        assert_eq!(older.apply(sent[0].clone()), Ok(true), "an app that ended it takes the heir's watch");
+        assert_eq!(state.apply(sent[0].clone()), Ok(false), "an app that already handed it on changes nothing");
+        assert_eq!(older.activities.get(&voice), state.activities.get(&voice));
+    }
+
+    #[test]
+    fn nobody_says_it_again_when_someone_else_leaves() {
+        let (mut state, voice, owner, member) = room();
+        let now = Utc::now();
+        state.apply(set(&state, owner, voice, Some(film(owner)), now).unwrap()).unwrap();
+        let (before, left) = walk_in(&mut state, member, None, false);
+        assert!(runs_to_hand_over(&state, owner, before, &left).is_empty());
+        let (before, muted) = walk_in(&mut state, owner, Some(voice), true);
+        assert!(runs_to_hand_over(&state, member, before, &muted).is_empty());
     }
 
     #[test]

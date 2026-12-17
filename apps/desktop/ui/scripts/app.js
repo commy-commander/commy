@@ -21871,7 +21871,23 @@ function reconcileActivity() {
   const current = channel.activity || mediaActivity(channel.media_watch) || null;
   if (current && (!activityUi.run || activityUi.run.id !== current.id)) adoptActivity(current, null, arriving);
   else if (!current && activityUi.run) endActivityLocally(null);
-  else renderActivityUi();
+  else if (!followRunHeir(current)) renderActivityUi();
+}
+
+function followRunHeir(activity) {
+  const run = activityUi.run;
+  const left = handRunTo(run, activity);
+  if (!left) return false;
+  const me = activityMe();
+  const heir = activity.starter === me;
+  if (heir && (!watchElsewhere(run) || activityUi.knows === run.id)) {
+    sendActivityInput(syncInput(run, watchNow()), false);
+    if (activityUi.queue.items.length) sendActivityInput(queueLineupChange(activityUi.queue), false);
+  }
+  const words = { name: activityMemberName(left), heir: activityMemberName(activity.starter), activity: activityName(activity) };
+  toast(t(heir ? "ui.activity-handed-to-you" : "ui.activity-handed-on", words));
+  renderActivityUi();
+  return true;
 }
 
 function adoptActivity(activity, by, arriving = false) {
@@ -21958,7 +21974,10 @@ function onActivitySet(payload) {
   if (!activityPayloadHere(payload)) return;
   const run = activityUi.run;
   if (payload.activity) {
-    if (run && run.id === payload.activity.id) return;
+    if (run && run.id === payload.activity.id) {
+      followRunHeir(payload.activity);
+      return;
+    }
     adoptActivity(payload.activity, payload.by);
   } else if (run) {
     endActivityLocally(payload.by);
