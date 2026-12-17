@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use crate::media::{EncodedFrame, VideoCodec};
 
 pub const MAX_QUEUED_CHUNKS: usize = 180;
+pub const MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
 pub const CHUNK_HEADER_BYTES: usize = 1 + 8 + 4 + 4 + 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,29 +16,37 @@ pub enum ChunkPush {
 #[derive(Default)]
 pub struct ChunkQueue {
     chunks: VecDeque<EncodedFrame>,
+    queued_bytes: usize,
     awaiting_keyframe: bool,
 }
 
 impl ChunkQueue {
     pub fn push(&mut self, frame: EncodedFrame) -> ChunkPush {
         if frame.keyframe {
-            self.chunks.clear();
+            self.clear();
             self.awaiting_keyframe = false;
         } else if self.awaiting_keyframe {
             return ChunkPush::WaitingForKeyframe;
         }
+        self.queued_bytes += frame.data.len();
         self.chunks.push_back(frame);
-        if self.chunks.len() <= MAX_QUEUED_CHUNKS {
+        if self.chunks.len() <= MAX_QUEUED_CHUNKS && self.queued_bytes <= MAX_QUEUED_BYTES {
             return ChunkPush::Queued;
         }
-        self.chunks.clear();
+        self.clear();
         self.awaiting_keyframe = true;
         ChunkPush::Overflowed
     }
 
     pub fn take_bytes(&mut self) -> Vec<u8> {
         let taken: Vec<EncodedFrame> = self.chunks.drain(..).collect();
+        self.queued_bytes = 0;
         chunk_bytes(&taken)
+    }
+
+    fn clear(&mut self) {
+        self.chunks.clear();
+        self.queued_bytes = 0;
     }
 }
 
@@ -99,6 +108,19 @@ mod tests {
         assert_eq!(queue.push(chunk(2, false)), ChunkPush::Queued);
         assert_eq!(queue.take_bytes().len(), 2 * (CHUNK_HEADER_BYTES + 3));
         assert!(queue.take_bytes().is_empty());
+    }
+
+    #[test]
+    fn a_queue_that_holds_too_many_bytes_drops_everything_and_waits_for_a_keyframe() {
+        let mut queue = ChunkQueue::default();
+        let big = |seq, keyframe| EncodedFrame { data: vec![0; 4 * 1024 * 1024], ..chunk(seq, keyframe) };
+        assert_eq!(queue.push(big(1, true)), ChunkPush::Queued);
+        let pushes: Vec<ChunkPush> = (2..=9).map(|seq| queue.push(big(seq, false))).collect();
+        assert_eq!(pushes.last(), Some(&ChunkPush::Overflowed), "{pushes:?}");
+        assert!(queue.take_bytes().is_empty());
+        assert_eq!(queue.push(chunk(10, false)), ChunkPush::WaitingForKeyframe);
+        assert_eq!(queue.push(chunk(11, true)), ChunkPush::Queued);
+        assert_eq!(queue.take_bytes().len(), CHUNK_HEADER_BYTES + 3);
     }
 
     #[test]

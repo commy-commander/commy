@@ -545,6 +545,38 @@ pub struct ScreenShareSession {
 const ENCODERS: usize = 2;
 const JPEG_QUALITY: u8 = 60;
 const VIEWER_PLACEMENT_CHECK: std::time::Duration = std::time::Duration::from_secs(2);
+const KEYFRAME_ASK_GAP: std::time::Duration = std::time::Duration::from_millis(500);
+
+#[derive(Default)]
+struct KeyframePacer {
+    last: Option<std::time::Instant>,
+    pending: bool,
+}
+
+impl KeyframePacer {
+    fn ask(&mut self, now: std::time::Instant) -> bool {
+        if self.last.is_some_and(|last| now < last + KEYFRAME_ASK_GAP) {
+            self.pending = true;
+            return false;
+        }
+        self.sent(now);
+        true
+    }
+
+    fn sent(&mut self, now: std::time::Instant) {
+        self.last = Some(now);
+        self.pending = false;
+    }
+
+    fn is_pending(&self) -> bool {
+        self.pending
+    }
+
+    fn next_allowed(&self) -> tokio::time::Instant {
+        let at = self.last.map_or_else(std::time::Instant::now, |last| last + KEYFRAME_ASK_GAP);
+        tokio::time::Instant::from_std(at)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShareShape {
@@ -849,11 +881,17 @@ impl ScreenShareSession {
         tokio::spawn(async move {
             let mut bucket = Bucket::new(std::time::Instant::now());
             let mut joined = false;
+            let mut keyframes = KeyframePacer::default();
             let mut recheck = tokio::time::interval(VIEWER_PLACEMENT_CHECK);
             recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 let packet = tokio::select! {
                     packet = requests.recv() => packet,
+                    _ = tokio::time::sleep_until(keyframes.next_allowed()), if keyframes.is_pending() => {
+                        keyframes.sent(std::time::Instant::now());
+                        placement.ask_keyframe();
+                        continue;
+                    }
                     _ = recheck.tick() => {
                         if stop.load(Ordering::Relaxed) || tx.is_closed() {
                             break;
@@ -869,7 +907,11 @@ impl ScreenShareSession {
                             listeners.lock_or_recover().push(tx.clone());
                         }
                     }
-                    MediaPacket::KeyframeWanted => placement.ask_keyframe(),
+                    MediaPacket::KeyframeWanted => {
+                        if keyframes.ask(std::time::Instant::now()) {
+                            placement.ask_keyframe();
+                        }
+                    }
                     MediaPacket::InkReady if !joined => {
                         joined = true;
                         ink.join(user, tx.clone());
@@ -1794,6 +1836,42 @@ mod share_tests {
             }
         }
         (jpeg, encoded)
+    }
+
+    #[test]
+    fn keyframe_asks_closer_than_the_gap_wait_for_it_instead_of_being_lost() {
+        let start = std::time::Instant::now();
+        let mut pacer = KeyframePacer::default();
+        assert!(pacer.ask(start));
+        assert!(!pacer.ask(start + std::time::Duration::from_millis(10)));
+        assert!(!pacer.ask(start + std::time::Duration::from_millis(20)));
+        assert!(pacer.is_pending());
+        assert_eq!(pacer.next_allowed(), tokio::time::Instant::from_std(start + KEYFRAME_ASK_GAP));
+        pacer.sent(start + KEYFRAME_ASK_GAP);
+        assert!(!pacer.is_pending());
+        assert!(pacer.ask(start + KEYFRAME_ASK_GAP * 2));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_viewer_asking_for_keyframes_nonstop_gets_about_two_a_second() {
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, Some(keyframe_on_ask));
+        until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (req_tx, req_rx) = mpsc::unbounded_channel();
+        session.add_viewer(UserId::new(), tx, req_rx, vec![VideoCodec::H264], never_relayed());
+        let asking = tokio::spawn(async move {
+            for _ in 0..100 {
+                if req_tx.send(MediaPacket::KeyframeWanted).is_err() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        });
+        let got = receive_for(&mut rx, 1200).await;
+        asking.abort();
+        let keyframes = got.keyframes.iter().filter(|&&keyframe| keyframe).count();
+        assert!(got.keyframes.len() >= 20, "{got:?}");
+        assert!((2..=5).contains(&keyframes), "{keyframes} keyframes in {got:?}");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

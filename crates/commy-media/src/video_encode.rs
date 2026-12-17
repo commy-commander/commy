@@ -87,7 +87,21 @@ fn even(value: u32) -> u32 {
     (value & !1).max(2)
 }
 
+fn edge_extended_to_two(image: &RgbaImage) -> RgbaImage {
+    let (width, height) = (image.width().max(2), image.height().max(2));
+    let last = |value: u32, size: u32| value.min(size.saturating_sub(1));
+    RgbaImage::from_fn(width, height, |x, y| {
+        if image.width() == 0 || image.height() == 0 {
+            return image::Rgba([0, 0, 0, 255]);
+        }
+        *image.get_pixel(last(x, image.width()), last(y, image.height()))
+    })
+}
+
 pub fn rgba_to_nv12(image: &RgbaImage) -> Nv12 {
+    if image.width() < 2 || image.height() < 2 {
+        return rgba_to_nv12(&edge_extended_to_two(image));
+    }
     let (width, height) = (even(image.width()), even(image.height()));
     let (w, h) = (width as usize, height as usize);
     let stride = image.width() as usize * 4;
@@ -221,6 +235,15 @@ mod tests {
 
     fn joined(parts: &[&[u8]]) -> Vec<u8> {
         parts.concat()
+    }
+
+    #[test]
+    fn a_capture_one_pixel_wide_or_high_still_converts() {
+        for (width, height) in [(1, 1), (1, 40), (40, 1), (0, 0), (3, 1)] {
+            let frame = rgba_to_nv12(&RgbaImage::from_pixel(width, height, image::Rgba([128, 128, 128, 255])));
+            assert!(frame.width >= 2 && frame.height >= 2, "{width}x{height}");
+            assert_eq!(frame.bytes.len(), (frame.width * frame.height * 3 / 2) as usize, "{width}x{height}");
+        }
     }
 
     #[test]
