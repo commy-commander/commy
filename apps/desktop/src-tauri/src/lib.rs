@@ -8941,7 +8941,7 @@ fn set_auto_update(app: tauri::State<App>, handle: tauri::AppHandle, enabled: bo
 
 #[tauri::command]
 fn set_update_policy(app: tauri::State<App>, handle: tauri::AppHandle, policy: updater::UpdatePolicy) -> CmdResult<VoiceSettings> {
-    let (channel, hold) = policy.settings()?;
+    let (channel, hold) = policy.settings(instance::TEST_BUILD)?;
     let settings = app.update_voice(|voice| {
         voice.update_channel = channel;
         voice.update_hold = hold;

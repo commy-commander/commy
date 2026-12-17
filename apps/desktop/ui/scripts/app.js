@@ -13345,8 +13345,13 @@ function renderUpdateStatus() {
 function renderUpdateChannel(s) {
   const value = updatePolicyValue(state.voice);
   $("update-channel-card").classList.toggle("hidden", !s.can_choose_channel);
+  const choices = channelChoices(s);
+  const select = $("update-channel-select");
+  select.querySelector('option[value="nightly"]').hidden = !choices.showNightly;
+  select.querySelector('option[value="lts"]').hidden = !choices.showLts;
+  select.querySelector('option[value="latest"]').textContent = choices.latestLabel;
   const group = $("update-pin-group");
-  group.label = t("ui.update-channel-pin-group");
+  group.label = choices.pinGroupLabel;
   group.replaceChildren(...pinChoices(s, state.voice).map(choice => new Option(choice.label, choice.value)));
   group.hidden = !group.children.length;
   $("update-channel-select").value = value;

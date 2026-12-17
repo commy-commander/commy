@@ -19,6 +19,7 @@ import {
   publishFiles,
   publishNightly,
   finalFoldersIn,
+  releaseFoldersIn,
   versionsIndex,
   releaseIndex,
   signRequest,
@@ -250,4 +251,16 @@ test("the versions list keeps the newest three releases that carry a signed mani
   const index = await versionsIndex(Object.keys(manifests), { fetchJson });
   assert.deepEqual(index.versions.map((entry) => entry.version), ["1.3.0", "1.2.0", "1.0.2"]);
   assert.deepEqual(index.versions[0], { version: "1.3.0", pub_date: "2026-12-17T00:00:00Z", manifest: "https://releases.commy.chat/v1.3.0/latest.json" });
+});
+
+test("the Beta versions list names the newest release candidates first and skips finals", () => {
+  const listing = ["v1.3.0-rc.6/", "v1.3.0-rc.10/", "v1.3.0/", "v1.2.5-rc.3/", "v1.3.0-rc.7/", "v1.3.0-test.1/", "rc/"].map((prefix) => `<CommonPrefixes><Prefix>${prefix}</Prefix></CommonPrefixes>`).join("");
+  assert.deepEqual(releaseFoldersIn(listing, "rc"), ["v1.3.0-rc.10", "v1.3.0-rc.7", "v1.3.0-rc.6", "v1.2.5-rc.3"]);
+  assert.deepEqual(releaseFoldersIn(listing, "stable"), ["v1.3.0"]);
+});
+
+test("a Beta versions list entry points at the release candidate's own signed manifest", async () => {
+  const fetchJson = async (url) => ({ version: url.split("/").at(-2).slice(1), platforms: { "windows-x86_64": {} } });
+  const index = await versionsIndex(["v1.3.0-rc.8", "v1.3.0-rc.7"], { fetchJson });
+  assert.deepEqual(index.versions.map((entry) => entry.manifest), ["https://releases.commy.chat/v1.3.0-rc.8/latest.json", "https://releases.commy.chat/v1.3.0-rc.7/latest.json"]);
 });

@@ -809,7 +809,11 @@ To pause automatic updates, `docker compose stop agent`.
   version install that exact build through the signed updater, older or newer, and the
   Windows installer allows downgrades for it. Going back to a version from before
   1.2.6, which cannot follow the choice itself, turns automatic updates off so it stays
-  put. Store phone apps cannot go back and do not show the choice.
+  put. Store phone apps cannot go back and do not show the choice. Each rc likewise
+  rewrites `rc/versions.json` with the three newest release candidates, and Commy Beta
+  offers Newest Beta or staying on one of those; it never installs a final build.
+  Betas before 1.3.0-rc.8 cannot follow the choice, so going back to one turns
+  automatic updates off.
 - **GitHub copy.** GitHub keeps a light copy of each final release: after a release
   publishes, `deploy/releases/github-copy.mjs` pushes `main` and the new tag to
   github.com/commy-commander/commy and creates the GitHub release with the forge notes,

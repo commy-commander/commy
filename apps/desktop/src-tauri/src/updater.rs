@@ -23,6 +23,7 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const FIRST_WITH_HOLDS: (u64, u64, u64) = (1, 2, 6);
+const FIRST_BETA_WITH_HOLDS: &str = "1.3.0-rc.8";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -63,20 +64,32 @@ pub enum UpdatePolicy {
 }
 
 impl UpdatePolicy {
-    pub fn settings(self) -> Result<(UpdateChannel, Option<UpdateHold>), String> {
-        Ok(match self {
-            UpdatePolicy::Nightly => (UpdateChannel::Preview, None),
-            UpdatePolicy::Latest => (UpdateChannel::Stable, None),
-            UpdatePolicy::Lts => (UpdateChannel::Stable, Some(UpdateHold::Lts)),
-            UpdatePolicy::Pin(version) => match parse_version(&version) {
-                Some(found) if found.pre.is_empty() => (UpdateChannel::Stable, Some(UpdateHold::Pin(found.to_string()))),
-                _ => return Err(format!("{version} is not a released version.")),
+    pub fn settings(self, beta: bool) -> Result<(UpdateChannel, Option<UpdateHold>), String> {
+        Ok(match (self, beta) {
+            (UpdatePolicy::Latest, _) => (UpdateChannel::Stable, None),
+            (UpdatePolicy::Nightly, false) => (UpdateChannel::Preview, None),
+            (UpdatePolicy::Lts, false) => (UpdateChannel::Stable, Some(UpdateHold::Lts)),
+            (UpdatePolicy::Pin(version), beta) => match parse_version(&version) {
+                Some(found) if fits_build(&found, beta) => (UpdateChannel::Stable, Some(UpdateHold::Pin(found.to_string()))),
+                _ => return Err(format!("{version} is not a version this app can install.")),
             },
+            (_, true) => return Err("Commy Beta offers the newest Beta or one of the last Betas.".into()),
         })
     }
 }
 
+pub fn fits_build(version: &semver::Version, beta: bool) -> bool {
+    if beta {
+        version.pre.as_str().starts_with("rc.")
+    } else {
+        version.pre.is_empty()
+    }
+}
+
 pub fn follows_holds(version: &semver::Version) -> bool {
+    if fits_build(version, true) {
+        return parse_version(FIRST_BETA_WITH_HOLDS).is_some_and(|first| version >= &first);
+    }
     (version.major, version.minor, version.patch) >= FIRST_WITH_HOLDS
 }
 
@@ -167,6 +180,7 @@ pub struct UpdateStatus {
     pub current: String,
     pub can_install: bool,
     pub can_choose_channel: bool,
+    pub beta: bool,
     pub reason: Option<String>,
     pub phase: Phase,
     pub version: Option<String>,
@@ -266,7 +280,8 @@ pub fn init(handle: &AppHandle) {
     let mut status = updates.status.lock_or_recover();
     status.current = current_version();
     status.can_install = reason.is_none();
-    status.can_choose_channel = !crate::instance::TEST_BUILD && cfg!(desktop);
+    status.can_choose_channel = cfg!(desktop);
+    status.beta = crate::instance::TEST_BUILD;
     status.reason = reason.map(str::to_string);
 }
 
@@ -416,10 +431,11 @@ async fn run_check(handle: &AppHandle, mode: Mode) -> Result<(), String> {
     };
     let (channel, hold) = chosen(handle);
     let track = Track::pick(crate::instance::TEST_BUILD, channel);
-    let releases = if track == Track::Test { Vec::new() } else { fetch_releases().await };
+    let beta = track == Track::Test;
+    let releases = fetch_releases(beta).await;
     set(handle, |s| s.versions = releases.iter().map(|release| release.version.clone()).collect());
-    let offer = match hold.filter(|_| track != Track::Test) {
-        Some(hold) => held_offer(&hold, &releases, &current).await?,
+    let offer = match hold.filter(|hold| !beta || matches!(hold, UpdateHold::Pin(_))) {
+        Some(hold) => held_offer(&hold, &releases, &current, beta).await?,
         None => {
             let feeds = fetch_feeds(track).await?;
             best_offer(&feeds, &current, track, &platform_key()).map(|(manifest, version)| (manifest.to_string(), Wanted::Newer(track), version))
@@ -447,11 +463,11 @@ async fn run_check(handle: &AppHandle, mode: Mode) -> Result<(), String> {
     install(handle, &manifest, current, wanted, found, page, rollback).await
 }
 
-async fn held_offer(hold: &UpdateHold, releases: &[Release], current: &semver::Version) -> Result<Option<(String, Wanted, semver::Version)>, String> {
+async fn held_offer(hold: &UpdateHold, releases: &[Release], current: &semver::Version, beta: bool) -> Result<Option<(String, Wanted, semver::Version)>, String> {
     let Some(release) = held_release(hold, releases) else {
         return Ok(None);
     };
-    let Some(target) = parse_version(&release.version).filter(|target| target != current) else {
+    let Some(target) = parse_version(&release.version).filter(|target| target != current && fits_build(target, beta)) else {
         return Ok(None);
     };
     let manifest = fetch_manifest(&release.manifest).await?;
@@ -461,13 +477,22 @@ async fn held_offer(hold: &UpdateHold, releases: &[Release], current: &semver::V
     Ok(Some((release.manifest.clone(), Wanted::Exactly(target.clone()), target)))
 }
 
-async fn fetch_releases() -> Vec<Release> {
-    match fetch_json::<ReleaseList>(&manifest_url_for(RELEASES, STABLE_CHANNEL, VERSIONS)).await {
-        Ok(list) if !list.versions.is_empty() => return list.versions,
+pub fn release_feed(beta: bool) -> &'static str {
+    if beta {
+        TEST_CHANNEL
+    } else {
+        STABLE_CHANNEL
+    }
+}
+
+async fn fetch_releases(beta: bool) -> Vec<Release> {
+    let feed = release_feed(beta);
+    match fetch_json::<ReleaseList>(&manifest_url_for(RELEASES, feed, VERSIONS)).await {
+        Ok(list) if !list.versions.is_empty() => return list.versions.into_iter().filter(|release| parse_version(&release.version).is_some_and(|v| fits_build(&v, beta))).collect(),
         Ok(_) => {}
         Err(e) => tracing::info!("release list unavailable: {e}"),
     }
-    let latest = manifest_url(RELEASES, STABLE_CHANNEL);
+    let latest = manifest_url(RELEASES, feed);
     match fetch_manifest(&latest).await {
         Ok(manifest) => vec![Release { version: manifest.version, manifest: latest }],
         Err(_) => Vec::new(),
@@ -789,12 +814,12 @@ mod tests {
 
     #[test]
     fn each_policy_maps_to_settings_that_older_builds_still_read() {
-        assert_eq!(UpdatePolicy::Nightly.settings(), Ok((UpdateChannel::Preview, None)));
-        assert_eq!(UpdatePolicy::Latest.settings(), Ok((UpdateChannel::Stable, None)));
-        assert_eq!(UpdatePolicy::Lts.settings(), Ok((UpdateChannel::Stable, Some(UpdateHold::Lts))));
-        assert_eq!(UpdatePolicy::Pin("v1.2.0".into()).settings(), Ok((UpdateChannel::Stable, Some(UpdateHold::Pin("1.2.0".into())))));
-        assert!(UpdatePolicy::Pin("1.3.0-rc.1".into()).settings().is_err());
-        assert!(UpdatePolicy::Pin("latest".into()).settings().is_err());
+        assert_eq!(UpdatePolicy::Nightly.settings(false), Ok((UpdateChannel::Preview, None)));
+        assert_eq!(UpdatePolicy::Latest.settings(false), Ok((UpdateChannel::Stable, None)));
+        assert_eq!(UpdatePolicy::Lts.settings(false), Ok((UpdateChannel::Stable, Some(UpdateHold::Lts))));
+        assert_eq!(UpdatePolicy::Pin("v1.2.0".into()).settings(false), Ok((UpdateChannel::Stable, Some(UpdateHold::Pin("1.2.0".into())))));
+        assert!(UpdatePolicy::Pin("1.3.0-rc.1".into()).settings(false).is_err());
+        assert!(UpdatePolicy::Pin("latest".into()).settings(false).is_err());
     }
 
     #[test]
@@ -802,6 +827,30 @@ mod tests {
         assert_eq!(serde_json::from_str::<UpdatePolicy>(r#""lts""#).unwrap(), UpdatePolicy::Lts);
         assert_eq!(serde_json::from_str::<UpdatePolicy>(r#"{"pin":"1.2.0"}"#).unwrap(), UpdatePolicy::Pin("1.2.0".into()));
         assert_eq!(serde_json::to_string(&Some(UpdateHold::Pin("1.2.0".into()))).unwrap(), r#"{"pin":"1.2.0"}"#);
+    }
+
+    #[test]
+    fn commy_beta_picks_only_betas_and_never_a_production_build() {
+        assert_eq!(UpdatePolicy::Latest.settings(true), Ok((UpdateChannel::Stable, None)));
+        assert_eq!(UpdatePolicy::Pin("1.3.0-rc.6".into()).settings(true), Ok((UpdateChannel::Stable, Some(UpdateHold::Pin("1.3.0-rc.6".into())))));
+        assert!(UpdatePolicy::Pin("1.2.5".into()).settings(true).is_err());
+        assert!(UpdatePolicy::Pin("1.2.6-nightly.20261213.1".into()).settings(true).is_err());
+        assert!(UpdatePolicy::Nightly.settings(true).is_err());
+        assert!(UpdatePolicy::Lts.settings(true).is_err());
+        assert!(fits_build(&parse_version("1.3.0-rc.6").unwrap(), true));
+        assert!(!fits_build(&parse_version("1.3.0").unwrap(), true));
+        assert!(!fits_build(&parse_version("1.3.0-rc.6").unwrap(), false));
+        assert_eq!(release_feed(true), "rc");
+        assert_eq!(release_feed(false), "stable");
+    }
+
+    #[test]
+    fn betas_from_before_rc_8_need_automatic_updates_off_to_stay_put() {
+        assert!(!follows_holds(&parse_version("1.3.0-rc.6").unwrap()));
+        assert!(!follows_holds(&parse_version("1.3.0-rc.7").unwrap()));
+        assert!(follows_holds(&parse_version("1.3.0-rc.8").unwrap()));
+        assert!(follows_holds(&parse_version("1.3.0-rc.10").unwrap()));
+        assert!(follows_holds(&parse_version("1.3.1-rc.1").unwrap()));
     }
 
     #[test]

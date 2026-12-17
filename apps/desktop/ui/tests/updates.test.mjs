@@ -118,3 +118,11 @@ test("going back to an older version says so instead of calling it new", () => {
   assert.equal(updateStatusText({ phase: "available", version: "1.2.0", can_install: true, rollback: true }, now), "Commy 1.2.0 is the version you picked. Click Update Now to switch to it.");
   assert.equal(outdatedNotice({ phase: "available", version: "1.2.0", rollback: true }), null);
 });
+
+test("Commy Beta offers the newest Beta or an earlier Beta, never Nightly or LTS", () => {
+  const { channelChoices, channelNote, pinChoices } = createRequire(import.meta.url)("../scripts/updates.js");
+  assert.deepEqual(channelChoices({ beta: true }), { showNightly: false, showLts: false, latestLabel: "Newest Beta", pinGroupLabel: "Stay on one Beta" });
+  assert.deepEqual(channelChoices({ beta: false }), { showNightly: true, showLts: true, latestLabel: "Latest release", pinGroupLabel: "Stay on one version" });
+  assert.match(channelNote({ beta: true, current: "1.3.0-rc.8" }, "latest"), /^Commy Beta gets each new Beta/);
+  assert.deepEqual(pinChoices({ beta: true, versions: ["1.3.0-rc.8", "1.3.0-rc.7", "1.3.0-rc.6"] }, {}).map(c => c.value), ["pin:1.3.0-rc.8", "pin:1.3.0-rc.7", "pin:1.3.0-rc.6"]);
+});

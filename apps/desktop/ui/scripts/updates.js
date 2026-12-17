@@ -85,14 +85,25 @@ function pinChoices(status, voice) {
   return all.map(version => ({ value: PIN + version, label: t("ui.update-channel-pin-option", { version }) }));
 }
 
+function channelChoices(status) {
+  const beta = !!(status && status.beta);
+  return {
+    showNightly: !beta,
+    showLts: !beta,
+    latestLabel: t(beta ? "ui.update-channel-newest-beta" : "ui.update-channel-latest"),
+    pinGroupLabel: t(beta ? "ui.update-channel-pin-beta-group" : "ui.update-channel-pin-group"),
+  };
+}
+
 function channelNote(status, value) {
   const s = status || {};
   const pauses = s.pauses_auto_update && s.version && s.phase !== "up_to_date" ? ` ${t("ui.update-channel-pauses-auto-update", { version: s.version })}` : "";
   if (value === "nightly") return t("ui.update-channel-nightly-note");
   if (value === "lts") return t("ui.update-channel-lts-note") + pauses;
   if (String(value).startsWith(PIN)) return t("ui.update-channel-pin-note", { version: String(value).slice(PIN.length) }) + pauses;
+  if (s.beta) return t("ui.update-channel-newest-beta-note");
   if (NIGHTLY_BUILD.test(s.current || "")) return t("ui.update-channel-on-nightly-build");
   return t("ui.update-channel-latest-note");
 }
 
-if (typeof module !== "undefined") module.exports = { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, channelNote, updatePolicyValue, updatePolicyFromValue, pinChoices };
+if (typeof module !== "undefined") module.exports = { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, channelNote, channelChoices, updatePolicyValue, updatePolicyFromValue, pinChoices };

@@ -84,22 +84,30 @@ export function manifestProblemsAt(manifest, { version, folder, names }) {
   return problems;
 }
 
-const FINAL_FOLDER = /^v(\d+)\.(\d+)\.(\d+)$/;
+const RELEASE_FOLDERS = {
+  stable: /^v(\d+)\.(\d+)\.(\d+)$/,
+  rc: /^v(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$/,
+};
 
-function finalCore(name) {
-  const match = FINAL_FOLDER.exec(name);
-  return match ? match.slice(1, 4).map(Number) : null;
+function folderOrder(name, channel) {
+  const match = RELEASE_FOLDERS[channel].exec(name);
+  return match ? match.slice(1).map(Number) : null;
 }
 
-export function finalFoldersIn(listing) {
+export function releaseFoldersIn(listing, channel) {
   return xmlValues(listing, "Prefix")
     .filter((prefix) => prefix.endsWith("/"))
     .map((prefix) => prefix.slice(0, -1))
-    .filter((name) => finalCore(name))
+    .filter((name) => folderOrder(name, channel))
     .sort((a, b) => {
-      const [x, y] = [finalCore(a), finalCore(b)];
-      return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+      const [x, y] = [folderOrder(a, channel), folderOrder(b, channel)];
+      const step = x.findIndex((part, i) => part !== y[i]);
+      return step === -1 ? 0 : y[step] - x[step];
     });
+}
+
+export function finalFoldersIn(listing) {
+  return releaseFoldersIn(listing, "stable");
 }
 
 export function versionEntry(folder, manifest) {
@@ -127,13 +135,13 @@ async function fetchPublicJson(url) {
   }
 }
 
-async function writeVersionsIndex(credentials, { fetchJson = fetchPublicJson, log }) {
-  const folders = finalFoldersIn(await listBucket(credentials, { prefix: "v", delimiter: "/" }));
+async function writeVersionsIndex(credentials, { channel, fetchJson = fetchPublicJson, log }) {
+  const folders = releaseFoldersIn(await listBucket(credentials, { prefix: "v", delimiter: "/" }), channel);
   const index = await versionsIndex(folders, { fetchJson });
-  if (index.versions.length === 0) throw new Error("no final release with a manifest was found");
-  const step = { key: `stable/${VERSIONS}`, cacheControl: POINTER, contentType: contentType(VERSIONS) };
+  if (index.versions.length === 0) throw new Error(`no ${channel} release with a manifest was found`);
+  const step = { key: `${channel}/${VERSIONS}`, cacheControl: POINTER, contentType: contentType(VERSIONS) };
   await upload(credentials, step, JSON.stringify(index, null, 2));
-  log(`${VERSIONS} lists ${index.versions.map((entry) => entry.version).join(", ")}`);
+  log(`${channel}/${VERSIONS} lists ${index.versions.map((entry) => entry.version).join(", ")}`);
 }
 
 export function nightlyFolder(version) {
@@ -326,8 +334,10 @@ async function uploadAll(plan, dir, { env, dryRun, log }) {
   }
 }
 
-async function refreshVersions(credentials, log) {
-  await writeVersionsIndex(credentials, { log }).catch((error) => log(`warning: ${VERSIONS} was not refreshed: ${error.message}`));
+async function refreshVersions(credentials, log, channels = ["stable"]) {
+  for (const channel of channels) {
+    await writeVersionsIndex(credentials, { channel, log }).catch((error) => log(`warning: ${channel}/${VERSIONS} was not refreshed: ${error.message}`));
+  }
 }
 
 export async function publishFiles({ folder, dir, env = process.env, dryRun = false, log = console.log }) {
@@ -351,7 +361,7 @@ export async function publishNightly({ version, dir, env = process.env, dryRun =
   if (!dryRun) {
     const credentials = credentialsFrom(env);
     await pruneNightlies(credentials, { keep, log }).catch((error) => log(`warning: old nightlies were not removed: ${error.message}`));
-    await refreshVersions(credentials, log);
+    await refreshVersions(credentials, log, ["stable", "rc"]);
   }
   return plan;
 }
@@ -369,7 +379,7 @@ export async function publish({ tag, dir, env = process.env, dryRun = false, log
   const plan = uploadPlan({ tag, files, publishedAt: new Date().toISOString() });
   await uploadAll(plan, dir, { env, dryRun, log });
   const { channel } = parseTag(tag);
-  if (!dryRun && channel === "stable") await refreshVersions(credentialsFrom(env), log);
+  if (!dryRun && channel) await refreshVersions(credentialsFrom(env), log, [channel]);
   log(channel ? `${tag} is live at ${publicUrl(`${channel}/${INDEX}`)}` : `${tag} uploaded under ${publicUrl(`${tag}/`)} without moving a channel`);
   return plan;
 }
