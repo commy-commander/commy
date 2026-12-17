@@ -396,8 +396,18 @@ async fn check_decision(http: &reqwest::Client, device: &plex::Device, at: &Reac
     plex::turned_down(&body).map_or(Ok(()), Err)
 }
 
+fn out_of_reach(answer: &Result<String, String>) -> bool {
+    matches!(answer, Err(e) if e == SLOW || e == UNREACHABLE)
+}
+
+async fn answers(http: &reqwest::Client, device: &plex::Device, at: &Reached) -> Result<(), String> {
+    let answer = send(http, plex::identity(device, &at.base, &at.token), PROBE_TIMEOUT).await;
+    if out_of_reach(&answer) { Err(UNREACHABLE.to_string()) } else { Ok(()) }
+}
+
 async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str, choice: PlayChoice) -> Result<PlayView, String> {
     let at = reach(http, device, dir, server).await?;
+    answers(http, device, &at).await?;
     let session = plex::device_session(device).unwrap_or_else(|| data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>()));
     stop_strays(http, device, dir, &at, &session).await;
     let mut found = fetch_item(http, device, &at, item).await?;
@@ -576,6 +586,14 @@ pub fn stop_on_exit(handle: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_server_that_does_not_answer_counts_as_out_of_reach() {
+        assert!(out_of_reach(&Err(UNREACHABLE.to_string())));
+        assert!(out_of_reach(&Err(SLOW.to_string())));
+        assert!(!out_of_reach(&Err(view::failure(401))));
+        assert!(!out_of_reach(&Ok(String::new())));
+    }
 
     #[test]
     fn a_restart_waits_until_the_stops_for_its_session_have_landed() {
