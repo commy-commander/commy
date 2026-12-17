@@ -2,6 +2,10 @@ package chat.commy.tv
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -135,6 +139,15 @@ class ScreensTest {
         signedIn()
         model.live = server.live(row)
         show("03-home")
+    }
+
+    @Test
+    fun homeOpensOnWhatIsHappeningNow() {
+        signedIn()
+        model.live = server.live(row)
+        show("03b-home-focus")
+        val title = "Paper Comets Finale Night"
+        compose.onNode(isFocused()).assert(hasText(title, substring = true) or hasAnyDescendant(hasText(title, substring = true)))
     }
 
     @Test

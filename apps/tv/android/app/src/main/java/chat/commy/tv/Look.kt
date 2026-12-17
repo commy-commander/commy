@@ -2,6 +2,7 @@ package chat.commy.tv
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -84,8 +85,9 @@ object Tone {
     val pane = Color(0xFF161A2E)
     val section = Color(0xFF1A2042)
     val raised = Color(0xFF252C55)
-    val active = Color(0xFF343D70)
+    val active = Color(0xFF3D4886)
     val header = Color(0xFFF1F2FF)
+    val focusRing = Color(0xFFF1F2FF)
     val text = Color(0xFFD6D9F0)
     val muted = Color(0xFFA5ABCC)
     val dim = Color(0xFF5A6185)
@@ -290,7 +292,11 @@ fun Pressable(
             pressedContentColor = Color.White,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = scale),
-        border = ClickableSurfaceDefaults.border(focusedDisabledBorder = Border.None),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(BorderStroke(FOCUS_RING.dp, Tone.focusRing), inset = FOCUS_RING.dp / 2, shape = shape),
+            pressedBorder = Border(BorderStroke(FOCUS_RING.dp, Tone.focusRing), inset = FOCUS_RING.dp / 2, shape = shape),
+            focusedDisabledBorder = Border.None,
+        ),
         interactionSource = interaction,
     ) {
         if (gradient && focused) Box(Modifier.matchParentSize().background(Tone.mainKey, shape))
@@ -505,3 +511,5 @@ fun Dusk(modifier: Modifier = Modifier) {
 fun StarMark(size: Int) {
     Image(painterResource(R.drawable.commy_star), contentDescription = null, modifier = Modifier.size(size.dp))
 }
+
+private const val FOCUS_RING = 4

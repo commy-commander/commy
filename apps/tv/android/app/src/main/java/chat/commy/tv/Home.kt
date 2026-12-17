@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -26,11 +27,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -145,7 +150,19 @@ fun ServersView() {
         talking != null -> DmScreen(talking) { dm = null }
         else -> {
             LaunchedEffect(Unit) { model.refreshLive() }
-            Box(Modifier.fillMaxSize()) {
+            val opening = remember { FocusRequester() }
+            var settled by remember { mutableStateOf(false) }
+            val openOn = when {
+                model.live.isNotEmpty() -> HomeStart.Live
+                model.servers.isNotEmpty() -> HomeStart.Server
+                else -> HomeStart.Account
+            }
+            LaunchedEffect(openOn) {
+                if (settled) return@LaunchedEffect
+                withFrameNanos { }
+                runCatching { opening.requestFocus() }
+            }
+            Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) settled = true; false }) {
                 HomeSky()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 96.dp, vertical = 64.dp)) {
                     item {
@@ -153,7 +170,7 @@ fun ServersView() {
                             StarMark(68)
                             Words("Commy", 42, weight = FontWeight.Bold, color = Tone.header)
                             Spacer(Modifier.weight(1f))
-                            Pill(onClick = { account = true }) { _ ->
+                            Pill(onClick = { account = true }, modifier = Modifier.startsHere(openOn == HomeStart.Account, opening)) { _ ->
                                 Row(
                                     Modifier.height(72.dp).padding(start = 8.dp, end = 28.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -169,11 +186,11 @@ fun ServersView() {
                         item { Heading("Happening now", 44) }
                         item {
                             LazyRow(Modifier.bleed(96.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 96.dp, vertical = 24.dp)) {
-                                items(model.live, key = { it.id }) { live ->
+                                itemsIndexed(model.live, key = { _, it -> it.id }) { at, live ->
                                     Tile(onClick = {
                                         model.pendingChannel = live.channel.id
                                         server = live.server
-                                    }) { LiveCard(live, model.listening?.id == live.channel.id) }
+                                    }, modifier = Modifier.startsHere(at == 0 && openOn == HomeStart.Live, opening)) { LiveCard(live, model.listening?.id == live.channel.id) }
                                 }
                             }
                         }
@@ -184,8 +201,8 @@ fun ServersView() {
                     }
                     item {
                         LazyRow(Modifier.bleed(96.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 96.dp, vertical = 24.dp)) {
-                            items(model.servers, key = { it.id }) { row ->
-                                Tile(onClick = { server = row }) {
+                            itemsIndexed(model.servers, key = { _, it -> it.id }) { at, row ->
+                                Tile(onClick = { server = row }, modifier = Modifier.startsHere(at == 0 && openOn == HomeStart.Server, opening)) {
                                     Row(
                                         Modifier.width(HomeCard.WIDTH.dp).height(HomeCard.HEIGHT.dp).padding(28.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -228,6 +245,10 @@ fun ServersView() {
     model.watching?.let { StreamScreen(it) }
     if (model.theater.open) TheaterScreen()
 }
+
+private enum class HomeStart { Live, Server, Account }
+
+private fun Modifier.startsHere(here: Boolean, opening: FocusRequester): Modifier = if (here) focusRequester(opening) else this
 
 @Composable
 fun DmTile(thread: DmThread) {
