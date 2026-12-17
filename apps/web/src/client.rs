@@ -558,15 +558,26 @@ impl Client {
         if events.is_empty() && scope == KeyScope::Community {
             events = holder.bot_key_events(state, &streams::CommunityLanes(server));
         }
+        let mut applied = Vec::new();
         for event in events {
             let at = state.signing_time(&event, Utc::now().timestamp_millis());
-            let signed = SignedEvent::sign(server, profile.id, at, event, &identity);
+            let signed = SignedEvent::sign(server, profile.id, at, event.clone(), &identity);
             if state.apply_own(&signed).is_err() {
                 break;
             }
+            applied.push(event);
             out.push(WirePayload::Signed(signed));
         }
-        out
+        let mut records: Vec<WirePayload> = streams::records_for_grants(state, &applied).into_iter().filter(|record| !out.contains(record)).collect();
+        records.extend(out);
+        records
+    }
+
+    pub fn writes_behind(&self, server: ServerId, given: Option<(KeyId, ChannelSecret)>) -> bool {
+        let servers = self.servers.lock().unwrap();
+        let Some(state) = servers.get(&server) else { return false };
+        let Some(ring) = self.keys().community_ring(state, given) else { return false };
+        streams::writes_behind(state, &ring, Utc::now().timestamp_millis())
     }
 
     pub fn owner_copy(&self, server: ServerId) -> Vec<WirePayload> {
@@ -1162,6 +1173,38 @@ mod tests {
         assert!(friend.is_group(group));
         assert!(friend.servers.lock().unwrap()[&group].server.is_current_member(friend_profile.id));
         assert!(friend.owned_servers().is_empty());
+    }
+
+    #[test]
+    fn a_new_members_grant_goes_out_after_the_key_it_opens() {
+        let mine = Identity::generate();
+        let mut me = UserProfile::new("me");
+        me.identity = Some(mine.public());
+        let owner = Client::default();
+        *owner.me.lock().unwrap() = Some((me, mine));
+        let server = ServerId::new();
+        let first = owner.start(server, |id| commy_core::Server::new("Reach", id)).unwrap();
+        let new_keys = first.iter().filter(|payload| matches!(payload, WirePayload::Signed(s) if matches!(s.event, ServerEvent::CommunityKeyAdd { .. }))).count();
+        assert_eq!(new_keys, 1, "a brand new key goes out once");
+        let ben_identity = Identity::generate();
+        let mut ben = UserProfile::new("ben");
+        ben.identity = Some(ben_identity.public());
+        let joined = SignedEvent::sign(server, ben.id, Utc::now().timestamp_millis(), ServerEvent::MemberJoin { server, profile: ben.clone() }, &ben_identity);
+        assert_eq!(owner.apply_stored(server, joined.event, Some(joined.action), true), Applied::Changed);
+
+        let handed = owner.tend_scope(server, KeyScope::Community);
+        let kinds: Vec<&str> = handed
+            .iter()
+            .map(|payload| match payload {
+                WirePayload::Signed(signed) => match &signed.event {
+                    ServerEvent::CommunityKeyAdd { .. } => "key",
+                    ServerEvent::CommunityKeyGrant { user, .. } if *user == ben.id => "grant",
+                    _ => "other",
+                },
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(kinds, vec!["key", "grant"], "someone reading an older stream can open the grant");
     }
 
     #[test]

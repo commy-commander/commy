@@ -605,6 +605,10 @@ impl Book {
             .collect()
     }
 
+    pub fn state_streams(&self, server: ServerId) -> Vec<StreamId> {
+        self.routes.iter().filter(|(_, (sid, want))| *sid == server && want.lane == Lane::State).map(|(stream, _)| *stream).collect()
+    }
+
     pub fn writers(&self, server: ServerId, lane: Lane) -> Vec<StreamId> {
         self.routes
             .iter()

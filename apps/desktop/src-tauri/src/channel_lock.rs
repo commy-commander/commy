@@ -1,7 +1,7 @@
 use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
 use commy_core::channel_key::KeyScope;
-use commy_core::{ChannelId, ServerId, ServerState, UserId};
+use commy_core::{ChannelId, ServerEvent, ServerId, ServerState, UserId};
 use commy_net::community_streams::CommunityLanes;
 pub use commy_view::keys::KeyHolder;
 use std::collections::HashMap;
@@ -17,6 +17,13 @@ pub fn holder_of(app: &App) -> KeyHolder {
 
 pub async fn tend_channel(app: &App, handle: &tauri::AppHandle, sid: ServerId, channel: ChannelId) {
     tend_scope(app, handle, sid, KeyScope::Channel(channel)).await;
+}
+
+fn records_to_send_with(state: &commy_core::ServerState, events: &[ServerEvent]) -> Vec<commy_net::WirePayload> {
+    commy_net::community_streams::records_for_grants(state, events)
+        .into_iter()
+        .filter(|record| !matches!(record, commy_net::WirePayload::Signed(signed) if events.contains(&signed.event)))
+        .collect()
 }
 
 pub async fn tend_scope(app: &App, handle: &tauri::AppHandle, sid: ServerId, scope: KeyScope) {
@@ -48,12 +55,17 @@ pub async fn tend_scope(app: &App, handle: &tauri::AppHandle, sid: ServerId, sco
                 Err(e) => tracing::warn!("channel key event refused locally: {e}"),
             }
         }
-        applied
+        let records = records_to_send_with(state, &applied);
+        (applied, records)
     };
+    let (events, records) = events;
     if events.is_empty() {
         return;
     }
     crate::sync_eraser::claim_before_sharing(app, sid).await;
+    for record in &records {
+        crate::community_sync::publish(sid, record);
+    }
     for event in events {
         crate::outbox::broadcast_local(app, sid, event).await;
     }
@@ -155,6 +167,35 @@ mod tests {
             state.apply(ServerEvent::MemberJoin { server: state.server.id, profile }).unwrap();
         }
         (id, identity)
+    }
+
+    fn sign_all(state: &mut ServerState, by: UserId, identity: &Identity, events: &[ServerEvent]) {
+        for event in events {
+            let signed = commy_core::action::SignedEvent::sign(state.server.id, by, chrono::Utc::now().timestamp_millis(), event.clone(), identity);
+            state.apply_signed(&signed).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_grant_carries_the_key_it_opens_unless_that_key_is_new_in_the_same_batch() {
+        let owner_identity = Identity::generate();
+        let mut owner = UserProfile::new("owner");
+        owner.identity = Some(owner_identity.public());
+        let owner_id = owner.id;
+        let mut state = ServerState::new(Server::new("s", owner_id));
+        state.profiles.insert(owner_id, owner);
+        let holder = KeyHolder::as_user(owner_id, owner_identity.clone());
+        let first = holder.scope_events(&state, KeyScope::Community);
+        sign_all(&mut state, owner_id, &owner_identity, &first);
+        assert!(records_to_send_with(&state, &first).is_empty(), "a brand new key already goes out with its grants");
+
+        member(&mut state, "ben");
+        let grants = holder.scope_events(&state, KeyScope::Community);
+        assert!(grants.iter().all(|e| matches!(e, ServerEvent::CommunityKeyGrant { .. })));
+        sign_all(&mut state, owner_id, &owner_identity, &grants);
+        let records = records_to_send_with(&state, &grants);
+        let newest = state.community_keys().newest().unwrap().id;
+        assert!(matches!(records.as_slice(), [commy_net::WirePayload::Signed(signed)] if matches!(&signed.event, ServerEvent::CommunityKeyAdd { key, .. } if key.id == newest)));
     }
 
     #[test]

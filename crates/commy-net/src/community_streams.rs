@@ -15,6 +15,7 @@ const COMMUNITY_CHANNEL: &str = "commy-community-channel/v1";
 const LOCKED_CHANNEL: &str = "commy-locked-channel/v1";
 pub(crate) const DAY_CHANNEL: &str = "commy-community-day-channel/v1";
 pub const MAX_DAY_EPOCHS_READ: usize = 5;
+pub const MAX_INVITE_EPOCHS: usize = 4;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub const SERVICE_SENDER: [u8; 32] = [0; 32];
@@ -117,6 +118,40 @@ pub fn epochs(state: &ServerState, scope: KeyScope, ring: &Keyring, now_ms: i64)
     out
 }
 
+pub fn invite_epochs(state: &ServerState, ring: &Keyring, now_ms: i64) -> Vec<(KeyId, ChannelSecret)> {
+    let Some(oldest_invite) = state.tracked_invites(now_ms).iter().map(|invite| invite.created_at).min() else { return Vec::new() };
+    let read: Vec<KeyId> = epochs(state, KeyScope::Community, ring, now_ms).into_iter().map(|(key, _)| key).collect();
+    let records = &state.community_keys().keys;
+    let replaced_at = |key: &commy_core::channel_key::KeyRecord| records.iter().filter(|r| (r.at, r.id) > (key.at, key.id)).map(|r| r.at).min();
+    ring.held_records(state, KeyScope::Community)
+        .into_iter()
+        .filter(|(record, _)| !read.contains(&record.id) && replaced_at(record).is_none_or(|at| at > oldest_invite))
+        .take(MAX_INVITE_EPOCHS)
+        .map(|(record, secret)| (record.id, secret.clone()))
+        .collect()
+}
+
+pub fn writes_behind(state: &ServerState, ring: &Keyring, now_ms: i64) -> bool {
+    let Some(newest) = state.community_keys().newest().map(|record| record.id) else { return false };
+    epochs(state, KeyScope::Community, ring, now_ms).first().is_some_and(|(writes, _)| *writes != newest)
+}
+
+pub fn records_for_grants(state: &ServerState, events: &[ServerEvent]) -> Vec<WirePayload> {
+    let granted: HashSet<KeyId> = events
+        .iter()
+        .filter_map(|event| match event {
+            ServerEvent::CommunityKeyGrant { grant, .. } => Some(grant.key),
+            _ => None,
+        })
+        .collect();
+    state
+        .signed_actions()
+        .into_iter()
+        .filter(|signed| matches!(&signed.event, ServerEvent::CommunityKeyAdd { key, .. } if granted.contains(&key.id)))
+        .map(|signed| WirePayload::Signed(signed.clone()))
+        .collect()
+}
+
 fn wants_of(state: &ServerState, scope: KeyScope, lanes: &[Lane], ring: &Keyring, now_ms: i64) -> Vec<Want> {
     let server = state.server.id;
     let mut out = Vec::new();
@@ -164,6 +199,10 @@ pub fn wanted_with_days(state: &ServerState, me: UserId, community: &Keyring, da
     let open: Vec<ChannelId> = texts.clone().filter(|c| !c.is_private()).map(|c| c.id).collect();
     let lanes: Vec<Lane> = std::iter::once(Lane::State).chain(open.iter().map(|c| Lane::Channel(*c))).collect();
     let mut out = wants_of(state, KeyScope::Community, &lanes, community, now_ms);
+    for (key, secret) in invite_epochs(state, community, now_ms) {
+        let keys = stream_for(&secret, server.id, KeyScope::Community, Lane::State);
+        out.push(Want { lane: Lane::State, scope: KeyScope::Community, key, keys, writes: false, days: false });
+    }
     let epochs = day_epochs(state, days, now_ms);
     let days_on = commy_core::day_chain::is_on(server);
     for want in out.iter_mut().filter(|w| days_on && matches!(w.lane, Lane::Channel(_))) {
@@ -504,6 +543,145 @@ mod tests {
         let owners = wanted(&state, owner, &owner_ring, |_| Keyring::default(), now());
         let owners_state = owners.iter().find(|w| w.lane == Lane::State && w.writes).unwrap();
         assert_eq!(after_move.keys.id, owners_state.keys.id, "a fresh folder after a move opens the stream the owner's copy is on");
+    }
+
+    fn act_as(state: &mut ServerState, by: UserId, event: ServerEvent) {
+        let signed = commy_core::test_support::signed_event(state, by, chrono::Utc::now(), event);
+        state.apply_signed(&signed).unwrap();
+    }
+
+    fn settle_signed(state: &mut ServerState, me: UserId) -> Vec<ServerEvent> {
+        let mut sent = Vec::new();
+        loop {
+            let mut ring = Keyring::unlock_community(state, me, &identity_for(me));
+            let Some(task) = community_key_task(state, me, &ring) else { return sent };
+            for event in ring.task_events(state, KeyScope::Community, task, now()) {
+                act_as(state, me, event.clone());
+                sent.push(event);
+            }
+        }
+    }
+
+    fn new_key(state: &mut ServerState, owner: UserId) {
+        let mut ring = Keyring::unlock_community(state, owner, &identity_for(owner));
+        let held = vec![state.community_keys().newest().unwrap().id];
+        for event in ring.task_events(state, KeyScope::Community, KeyTask::Rotate { links: held }, now()) {
+            act_as(state, owner, event);
+        }
+        settle_signed(state, owner);
+    }
+
+    fn track_invite(state: &mut ServerState, owner: UserId, code: &str, expires_at: Option<i64>) {
+        let invite = commy_core::invites::TrackedInvite {
+            origin: "https://commy.chat".into(),
+            code: code.into(),
+            creator: owner,
+            created_at: now() - 1,
+            expires_at,
+            revoke_key: "k".repeat(commy_core::invites::REVOKE_KEY_CHARS),
+        };
+        act_as(state, owner, ServerEvent::InviteTrack { server: state.server.id, invite });
+    }
+
+    fn reads(state: &ServerState, user: UserId) -> Vec<StreamId> {
+        let ring = Keyring::unlock_community(state, user, &identity_for(user));
+        wanted(state, user, &ring, |_| Keyring::default(), now()).into_iter().map(|w| w.keys.id).collect()
+    }
+
+    struct OldInvite {
+        state: ServerState,
+        owner: UserId,
+        key: KeyId,
+        secret: ChannelSecret,
+    }
+
+    fn invite_then_new_keys(changes: usize) -> OldInvite {
+        let (mut state, _, owner) = fixture();
+        settle_signed(&mut state, owner);
+        let ring = Keyring::unlock_community(&state, owner, &identity_for(owner));
+        let (key, secret) = ring.newest_in(&state, KeyScope::Community).map(|(k, s)| (k, s.clone())).unwrap();
+        track_invite(&mut state, owner, "old", None);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        for _ in 0..changes {
+            new_key(&mut state, owner);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        OldInvite { state, owner, key, secret }
+    }
+
+    #[test]
+    fn members_still_hear_joins_through_an_invite_made_two_keys_ago() {
+        let old = invite_then_new_keys(2);
+        let server = old.state.server.id;
+        let joins_land_on = bootstrap(server, old.key, &old.secret).keys.id;
+        assert!(reads(&old.state, old.owner).contains(&joins_land_on));
+        let heard = wanted(&old.state, old.owner, &Keyring::unlock_community(&old.state, old.owner, &identity_for(old.owner)), |_| Keyring::default(), now());
+        let only_heard = heard.iter().find(|w| w.keys.id == joins_land_on).unwrap();
+        assert_eq!((only_heard.lane, only_heard.writes), (Lane::State, false), "the old key's settings stream is read, never written");
+        assert!(!heard.iter().any(|w| w.key == old.key && matches!(w.lane, Lane::Channel(_))), "its channels stay unread");
+
+        let mut revoked = old.state.clone();
+        act_as(&mut revoked, old.owner, ServerEvent::InviteRevoke { server, origin: "https://commy.chat".into(), code: "old".into(), creator: old.owner });
+        assert!(!reads(&revoked, old.owner).contains(&joins_land_on), "with the invite gone nobody can arrive that way");
+    }
+
+    #[test]
+    fn invites_keep_only_a_few_old_keys_heard() {
+        let old = invite_then_new_keys(MAX_INVITE_EPOCHS + 3);
+        let ring = Keyring::unlock_community(&old.state, old.owner, &identity_for(old.owner));
+        assert_eq!(invite_epochs(&old.state, &ring, now()).len(), MAX_INVITE_EPOCHS);
+        let expired = {
+            let (mut state, _, owner) = fixture();
+            settle_signed(&mut state, owner);
+            track_invite(&mut state, owner, "soon", Some(now() + 50));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            new_key(&mut state, owner);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            new_key(&mut state, owner);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            let ring = Keyring::unlock_community(&state, owner, &identity_for(owner));
+            invite_epochs(&state, &ring, now())
+        };
+        assert!(expired.is_empty(), "an expired invite brings nobody");
+    }
+
+    #[test]
+    fn someone_joining_with_an_old_invite_is_handed_the_newest_key_where_they_read() {
+        let mut old = invite_then_new_keys(2);
+        let server = old.state.server.id;
+        let mut theirs = old.state.clone();
+        let joiner = commy_core::test_support::keyed_profile("ben");
+        let ben = joiner.id;
+        let joined = ServerEvent::MemberJoin { server, profile: joiner };
+        act_as(&mut old.state, ben, joined.clone());
+        act_as(&mut theirs, ben, joined);
+        let mut bens_ring = Keyring::default();
+        bens_ring.admit(&theirs, KeyScope::Community, old.key, old.secret.clone());
+        assert!(writes_behind(&theirs, &bens_ring, now()), "the invite's key is not the one others write with");
+        let bens_writes = |state: &ServerState, ring: &Keyring| -> Vec<StreamId> {
+            wanted(state, ben, ring, |_| Keyring::default(), now()).into_iter().filter(|w| w.writes).map(|w| w.keys.id).collect()
+        };
+        let owners_reads = reads(&old.state, old.owner);
+        assert!(bens_writes(&theirs, &bens_ring).iter().any(|stream| !owners_reads.contains(stream)), "before the hand-over Ben writes where the others no longer read");
+
+        let handed = settle_signed(&mut old.state, old.owner);
+        assert!(handed.iter().any(|e| matches!(e, ServerEvent::CommunityKeyGrant { user, .. } if *user == ben)));
+        let mut old_stream: Vec<WirePayload> = records_for_grants(&old.state, &handed);
+        assert!(!old_stream.is_empty(), "the grant goes out with the key it opens");
+        for signed in old.state.signed_actions() {
+            if handed.contains(&signed.event) {
+                old_stream.push(WirePayload::Signed(signed.clone()));
+            }
+        }
+        for payload in old_stream {
+            let WirePayload::Signed(signed) = payload else { unreachable!() };
+            theirs.apply_signed(&signed).unwrap();
+        }
+        let bens_ring = Keyring::unlock_community(&theirs, ben, &identity_for(ben));
+        assert!(!writes_behind(&theirs, &bens_ring, now()));
+        let owners_reads = reads(&old.state, old.owner);
+        let writes = bens_writes(&theirs, &bens_ring);
+        assert!(!writes.is_empty() && writes.iter().all(|stream| owners_reads.contains(stream)), "now everything Ben writes is read");
     }
 
     #[test]

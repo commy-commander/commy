@@ -36,6 +36,7 @@ const MAX_INVITED: usize = 32;
 const MAX_BACKFILL_PER_STREAM: usize = 1_000;
 const MAX_PARKED: usize = 2_000;
 const MAX_UNSENT: usize = 500;
+const MAX_SENT_BEHIND: usize = 200;
 const UNSENT_WITHOUT_SERVICE_MS: i64 = 10 * 60 * 1000;
 const PUBLISH_WAIT: Duration = Duration::from_secs(8);
 const UNSENT_FOR_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -282,6 +283,7 @@ struct Live {
     parked: HashMap<ServerId, VecDeque<WirePayload>>,
     published: streams::CopyLog,
     retried: HashSet<MessageId>,
+    sent_behind: HashMap<ServerId, HashSet<MessageId>>,
     echoes: VecDeque<[u8; 32]>,
     fresh: HashSet<StreamId>,
     reading: Option<Reading>,
@@ -594,6 +596,7 @@ async fn tend(handle: &AppHandle) {
             parked: HashMap::new(),
             published: streams::CopyLog::default(),
             retried: HashSet::new(),
+            sent_behind: HashMap::new(),
             echoes: VecDeque::new(),
             fresh: HashSet::new(),
             reading: None,
@@ -737,8 +740,29 @@ fn apply_older(handle: &AppHandle, server: ServerId, older: Vec<WirePayload>) {
     }
 }
 
+fn writes_behind(app: &App, server: ServerId) -> bool {
+    let holder = crate::channel_lock::holder_of(app);
+    let given = given_key(app, server);
+    let servers = app.servers.lock_or_recover();
+    let Some(state) = servers.get(&server) else { return false };
+    holder.community_ring(state, given).is_some_and(|ring| streams::writes_behind(state, &ring, now_ms()))
+}
+
+fn retry_sent_behind(app: &App) {
+    let waiting: Vec<ServerId> = LIVE.lock_or_recover().as_ref().map(|live| live.sent_behind.keys().copied().collect()).unwrap_or_default();
+    let caught_up: Vec<ServerId> = waiting.into_iter().filter(|server| !writes_behind(app, *server)).collect();
+    let mut guard = LIVE.lock_or_recover();
+    let Some(live) = guard.as_mut() else { return };
+    for server in caught_up {
+        for message in live.sent_behind.remove(&server).unwrap_or_default() {
+            live.retried.remove(&message);
+        }
+    }
+}
+
 fn store_pending(handle: &AppHandle) {
     let app = handle.state::<App>();
+    retry_sent_behind(&app);
     let ready: Vec<ServerId> = {
         let guard = LIVE.lock_or_recover();
         let Some(live) = guard.as_ref() else { return };
@@ -761,6 +785,15 @@ fn store_pending(handle: &AppHandle) {
         };
         for message in messages {
             publish(server, &WirePayload::Event(ServerEvent::MessageCreate { message }));
+        }
+    }
+}
+
+fn note_sent_behind(server: ServerId, message: MessageId) {
+    if let Some(live) = LIVE.lock_or_recover().as_mut() {
+        let held = live.sent_behind.entry(server).or_default();
+        if held.len() < MAX_SENT_BEHIND {
+            held.insert(message);
         }
     }
 }
@@ -1323,13 +1356,14 @@ fn publish_held(held: Unsent) {
     };
     crate::account_session::spawn(async move {
         let mut retry = false;
+        let behind = message.is_some() && writes_behind(&handle.state::<App>(), server);
         for (stream, client, body) in sends {
             match sync_link::append(client, stream, body).await {
-                Ok(_) => {
-                    if let Some(message) = message {
-                        stored(&handle, server, message);
-                    }
-                }
+                Ok(_) => match message {
+                    Some(message) if behind => note_sent_behind(server, message),
+                    Some(message) => stored(&handle, server, message),
+                    None => {}
+                },
                 Err(e) => {
                     tracing::debug!("could not add a server change to the sync service: {e}");
                     retry |= worth_retrying(&e);

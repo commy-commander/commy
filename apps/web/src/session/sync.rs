@@ -46,6 +46,7 @@ const JOIN_SEND_WAIT: Duration = Duration::from_secs(120);
 const JOIN_SEND_POLL: Duration = Duration::from_millis(500);
 const UNSENT_CHECK: Duration = Duration::from_secs(1);
 const UNSENT_NOTICE_MS: i64 = 8_000;
+const MAX_SENT_BEHIND: usize = 200;
 
 type Answered = (u64, Result<u64, AppendError>);
 
@@ -774,6 +775,7 @@ impl Session {
         let applied = self.apply_stored(server, event, action, rings, now_live);
         if lanes_changed && now_live && applied != Applied::Nothing {
             self.refresh_sync();
+            self.resend_sent_behind();
         }
     }
 
@@ -860,6 +862,7 @@ impl Session {
         };
         if self.client.borrow().has(server) {
             self.release_parked(server);
+            self.resend_sent_behind();
             let greet = state_lane
                 && self.sync.borrow_mut().as_mut().is_some_and(|live| !live.gone && live.greeted.insert(server));
             if greet {
@@ -1254,6 +1257,37 @@ impl Session {
         live.book.writers(server, lane).into_iter().filter_map(|stream| Some((stream, live.pool.client_for(stream)?))).collect()
     }
 
+    fn state_streams(&self, server: ServerId) -> Vec<(StreamId, SyncClient)> {
+        let guard = self.sync.borrow();
+        let Some(live) = guard.as_ref() else { return Vec::new() };
+        live.book.state_streams(server).into_iter().filter_map(|stream| Some((stream, live.pool.client_for(stream)?))).collect()
+    }
+
+    fn writes_behind(&self, server: ServerId) -> bool {
+        let given = self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server));
+        self.client.borrow().writes_behind(server, given)
+    }
+
+    fn hold_sent_behind(&self, server: ServerId, message: Message) {
+        let mut held = self.sent_behind.borrow_mut();
+        held.retain(|(_, kept)| kept.id != message.id);
+        held.push((server, message));
+        let excess = held.len().saturating_sub(MAX_SENT_BEHIND);
+        held.drain(..excess);
+    }
+
+    pub(super) fn resend_sent_behind(self: &Rc<Self>) {
+        let due: Vec<(ServerId, Message)> = {
+            let mut held = self.sent_behind.borrow_mut();
+            let (due, waiting) = std::mem::take(&mut *held).into_iter().partition(|(server, _)| !self.writes_behind(*server));
+            *held = waiting;
+            due
+        };
+        for (server, message) in due {
+            self.send_to_service(server, &message);
+        }
+    }
+
     fn sealed_for(&self, server: ServerId, lane: Lane, writers: Vec<(StreamId, SyncClient)>, plain: &[u8]) -> Vec<(StreamId, SyncClient, Vec<u8>)> {
         let days: Vec<bool> = {
             let guard = self.sync.borrow();
@@ -1302,7 +1336,12 @@ impl Session {
     pub(super) fn publish(&self, server: ServerId, payload: &WirePayload) {
         if let Some(lane) = streams::lane_of_payload(payload) {
             let Some(plain) = streams::encode_entry(payload) else { return };
-            for (stream, client, body) in self.sealed_for(server, lane, self.store_writers(server, lane), &plain) {
+            let key_event = streams::event_of(payload).is_some_and(|(event, _)| streams::is_key_event(event));
+            let targets = match key_event {
+                true => self.state_streams(server),
+                false => self.store_writers(server, lane),
+            };
+            for (stream, client, body) in self.sealed_for(server, lane, targets, &plain) {
                 spawn_local(async move {
                     let _ = client.append(stream, body).await;
                 });
@@ -1329,14 +1368,17 @@ impl Session {
             return;
         }
         let (tags, preview) = self.server_wake_tags(server, message);
-        let (this, id) = (self.clone(), message.id);
+        let behind = self.writes_behind(server);
+        let (this, kept) = (self.clone(), message.clone());
         spawn_local(async move {
             let mut stored = false;
             for (stream, client, body) in writers {
                 stored |= client.append(stream, body).await.is_ok();
             }
-            if stored {
-                this.settle_delivered(server, &[id]);
+            if stored && behind {
+                this.hold_sent_behind(server, kept);
+            } else if stored {
+                this.settle_delivered(server, &[kept.id]);
                 this.ring_server_wake_everywhere(tags, preview);
             }
         });
