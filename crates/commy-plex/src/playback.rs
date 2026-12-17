@@ -83,7 +83,7 @@ pub fn direct_url(base: &str, token: &str, part_key: &str) -> String {
     at(base, &format!("{part_key}?{}", query(&[("X-Plex-Token", token)])))
 }
 
-pub fn hls_url(device: &Device, base: &str, token: &str, rating_key: &str, session: &str, fit: Fit) -> String {
+fn transcode_query(device: &Device, token: &str, rating_key: &str, session: &str, fit: Fit) -> String {
     let path = format!("/library/metadata/{rating_key}");
     let bitrate = fit.max_kbps.map(|kbps| kbps.to_string());
     let frame = fit.max_height.map(frame_for);
@@ -113,7 +113,78 @@ pub fn hls_url(device: &Device, base: &str, token: &str, rating_key: &str, sessi
         pairs.push(("videoResolution", frame));
     }
     pairs.push(("X-Plex-Token", token));
-    at(base, &format!("/video/:/transcode/universal/start.m3u8?{}", query(&pairs)))
+    query(&pairs)
+}
+
+pub fn hls_url(device: &Device, base: &str, token: &str, rating_key: &str, session: &str, fit: Fit) -> String {
+    at(base, &format!("/video/:/transcode/universal/start.m3u8?{}", transcode_query(device, token, rating_key, session, fit)))
+}
+
+pub fn decision(device: &Device, base: &str, token: &str, rating_key: &str, session: &str, fit: Fit) -> Request {
+    device.get(at(base, &format!("/video/:/transcode/universal/decision?{}", transcode_query(device, token, rating_key, session, fit))), Some(token))
+}
+
+const REFUSED_FROM: u64 = 2000;
+const TOO_LITTLE_BANDWIDTH: u64 = 2001;
+const AT_STREAM_LIMIT: u64 = 2002;
+const AT_TRANSCODE_LIMIT: u64 = 4010;
+
+#[derive(Deserialize)]
+struct Decision {
+    #[serde(rename = "MediaContainer")]
+    container: DecisionContainer,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct DecisionContainer {
+    general_decision_code: Option<serde_json::Value>,
+    general_decision_text: Option<String>,
+    transcode_decision_code: Option<serde_json::Value>,
+    transcode_decision_text: Option<String>,
+}
+
+fn decision_code(value: &Option<serde_json::Value>) -> Option<u64> {
+    match value.as_ref()? {
+        serde_json::Value::Number(number) => number.as_u64(),
+        serde_json::Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn names_dolby_vision(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    text.contains("dovi") || text.contains("dolby vision")
+}
+
+pub fn turned_down(body: &str) -> Option<String> {
+    let container = serde_json::from_str::<Decision>(body).ok()?.container;
+    let general = decision_code(&container.general_decision_code)?;
+    if general < REFUSED_FROM {
+        return None;
+    }
+    let transcode = decision_code(&container.transcode_decision_code);
+    let texts = [container.transcode_decision_text.as_deref(), container.general_decision_text.as_deref()];
+    let codes = [Some(general), transcode];
+    if texts.iter().flatten().any(|text| names_dolby_vision(text)) {
+        return Some(crate::view::DOLBY_VISION.into());
+    }
+    if codes.contains(&Some(AT_STREAM_LIMIT)) || codes.contains(&Some(AT_TRANSCODE_LIMIT)) {
+        return Some(crate::view::STREAM_LIMIT.into());
+    }
+    if codes.contains(&Some(TOO_LITTLE_BANDWIDTH)) {
+        return Some(crate::view::TOO_SLOW.into());
+    }
+    let reason = transcode
+        .filter(|code| *code >= REFUSED_FROM)
+        .and(container.transcode_decision_text.as_deref())
+        .or(container.general_decision_text.as_deref())
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    Some(match reason {
+        Some(text) => format!("Plex won't play this title right now. Plex says: \"{text}\""),
+        None => format!("Plex won't play this title right now (Plex code {general})."),
+    })
 }
 
 pub fn choose_stream(device: &Device, base: &str, token: &str, item: &Item, session: &str, fit: Fit) -> Stream {
@@ -363,6 +434,48 @@ mod tests {
         let fit = Fit { hevc: false, max_kbps: Some(4000), max_height: Some(720) };
         let Stream::Hls { url, .. } = choose_stream(&sample(), BASE, "t", &film("mp4", "h264", "aac", 2000), "s3", fit) else { panic!("expected hls") };
         assert!(url.contains("&maxVideoBitrate=4000&videoResolution=1280x720&"));
+    }
+
+    #[test]
+    fn the_decision_asks_the_same_question_as_the_stream() {
+        let request = decision(&sample(), BASE, "t", "4512", "s4", ANY);
+        let stream = hls_url(&sample(), BASE, "t", "4512", "s4", ANY);
+        assert!(request.url.starts_with("https://a.plex.direct:32400/video/:/transcode/universal/decision?"));
+        assert_eq!(request.url.split_once('?').map(|(_, q)| q), stream.split_once('?').map(|(_, q)| q));
+        assert!(request.headers.contains(&("Accept".into(), "application/json".into())));
+    }
+
+    fn decided(general: &str, transcode: &str, text: &str) -> String {
+        format!(r#"{{"MediaContainer":{{"generalDecisionCode":{general},"generalDecisionText":"Cannot direct play or convert.","directPlayDecisionCode":3000,"transcodeDecisionCode":{transcode},"transcodeDecisionText":"{text}"}}}}"#)
+    }
+
+    #[test]
+    fn a_dolby_vision_refusal_says_to_use_the_plex_app() {
+        let body = decided("2000", "2003", "File is unplayable. DoVi (Profile 5) color space is not supported.");
+        assert_eq!(turned_down(&body).as_deref(), Some(crate::view::DOLBY_VISION));
+    }
+
+    #[test]
+    fn a_full_server_and_a_slow_line_get_their_own_words() {
+        assert_eq!(turned_down(&decided("2002", "2002", "Number of allowed streams has been reached.")).as_deref(), Some(crate::view::STREAM_LIMIT));
+        assert_eq!(turned_down(&decided("2001", "4000", "Not enough bandwidth.")).as_deref(), Some(crate::view::TOO_SLOW));
+        let transcodes = decided("2000", "4010", "This item cannot be played at this time. The server has reached its configured limit for maximum simultaneous video transcodes.");
+        assert_eq!(turned_down(&transcodes).as_deref(), Some(crate::view::STREAM_LIMIT));
+    }
+
+    #[test]
+    fn any_other_refusal_passes_on_what_plex_said() {
+        let body = decided("\"2000\"", "\"2003\"", "File is unplayable. Unknown codec.");
+        assert_eq!(turned_down(&body).as_deref(), Some("Plex won't play this title right now. Plex says: \"File is unplayable. Unknown codec.\""));
+        let bare = r#"{"MediaContainer":{"generalDecisionCode":2006}}"#;
+        assert_eq!(turned_down(bare).as_deref(), Some("Plex won't play this title right now (Plex code 2006)."));
+    }
+
+    #[test]
+    fn a_yes_or_an_unreadable_answer_lets_playback_go_ahead() {
+        assert_eq!(turned_down(&decided("1001", "1001", "Conversion OK")), None);
+        assert_eq!(turned_down(r#"{"MediaContainer":{}}"#), None);
+        assert_eq!(turned_down("<html>"), None);
     }
 
     #[test]

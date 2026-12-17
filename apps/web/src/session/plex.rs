@@ -264,6 +264,11 @@ impl Session {
         }
     }
 
+    async fn plex_check_decision(&self, device: &plex::Device, at: &Reached, rating_key: &str, session: &str, fit: plex::Fit) -> Result<(), String> {
+        let Ok(body) = self.plex_send(plex::decision(device, &at.base, &at.token, rating_key, session, fit), REQUEST_WAIT_MS).await else { return Ok(()) };
+        plex::turned_down(&body).map_or(Ok(()), Err)
+    }
+
     async fn plex_play(&self, server: &str, item: &str, choice: view::PlayChoice) -> Result<PlayView, String> {
         let device = self.plex_device();
         let at = self.plex_reach(&device, server).await?;
@@ -275,10 +280,14 @@ impl Session {
             self.plex_send(tracks, REQUEST_WAIT_MS).await?;
             found = view::first_item(&self.plex_send(plex::item(&device, &at.base, &at.token, item), REQUEST_WAIT_MS).await?)?;
         }
-        let (path, session) = match plex::choose_stream(&device, &at.base, &at.token, &found, &session, choice.fit(false)) {
+        let fit = choice.fit(false);
+        let (path, session) = match plex::choose_stream(&device, &at.base, &at.token, &found, &session, fit) {
             plex::Stream::Direct { url } => (url, None),
             plex::Stream::Hls { url, session } => (url, Some(session)),
         };
+        if let Some(session) = &session {
+            self.plex_check_decision(&device, &at, &found.rating_key, session, fit).await?;
+        }
         if let Some(session) = &session {
             self.plex.borrow_mut().live.insert(session.clone(), server.to_string());
         }

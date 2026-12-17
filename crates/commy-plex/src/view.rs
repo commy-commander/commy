@@ -13,6 +13,9 @@ pub const SLOW: &str = "Plex is taking a long time to answer. Try again in a mom
 pub const NOT_SHARED: &str = "This Plex account can't see that server. Ask the host to share the library with you in Plex.";
 pub const GONE: &str = "That title is no longer on the server";
 pub const CANT_PLAY: &str = "Commy can't play that title";
+pub const DOLBY_VISION: &str = "This movie uses a Dolby Vision format that Plex can't convert for Commy yet. Play it in the Plex app for now.";
+pub const STREAM_LIMIT: &str = "The Plex server is at its stream limit. Stop another stream or wait a minute, then start this again.";
+pub const TOO_SLOW: &str = "Plex says the connection to the server is too slow for this title. Pick a lower quality and start it again.";
 pub const ART_WIDTH: u32 = 240;
 pub const ART_HEIGHT: u32 = 360;
 

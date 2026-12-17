@@ -391,6 +391,11 @@ async fn stop_strays(http: &reqwest::Client, device: &plex::Device, dir: &Path, 
     }
 }
 
+async fn check_decision(http: &reqwest::Client, device: &plex::Device, at: &Reached, rating_key: &str, session: &str, fit: plex::Fit) -> Result<(), String> {
+    let Ok(body) = send(http, plex::decision(device, &at.base, &at.token, rating_key, session, fit), REQUEST_TIMEOUT).await else { return Ok(()) };
+    plex::turned_down(&body).map_or(Ok(()), Err)
+}
+
 async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str, choice: PlayChoice) -> Result<PlayView, String> {
     let at = reach(http, device, dir, server).await?;
     let session = plex::device_session(device).unwrap_or_else(|| data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>()));
@@ -411,6 +416,9 @@ async fn play_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, se
         plex::Stream::Direct { url } => (url, None),
         plex::Stream::Hls { url, session } => (url, Some(session)),
     };
+    if let Some(session) = &session {
+        check_decision(http, device, &at, &found.rating_key, session, fit).await?;
+    }
     let path = proxied(server, &at, &url).ok_or_else(|| view::CANT_PLAY.to_string())?;
     if let Some(session) = &session {
         stops_landed(session).await;
