@@ -26,7 +26,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
         data object Idle : Stage()
         data object Loading : Stage()
         data object Ready : Stage()
-        data class Problem(val words: String) : Stage()
+        data class Problem(val words: String, val detail: String? = null, val lowerHelps: Boolean = false) : Stage()
         data class Youtube(val video: String) : Stage()
         data object PlexSignIn : Stage()
     }
@@ -102,6 +102,8 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
             }
             return out
         }
+
+    fun tryLowerQuality() = pickQuality(PlaybackWords.LOWER_QUALITY)
 
     fun pickQuality(name: String) {
         if (name == quality) return
@@ -370,7 +372,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
             }
             val path = stream?.get("path")?.text
             if (path == null) {
-                stage = Stage.Problem("Plex couldn't play this title.")
+                stage = Stage.Problem(PlaybackWords.PLEX_FAILED)
                 return
             }
             plex = PlexPlay(server, item, session)
@@ -380,7 +382,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
             start(path)
         } catch (problem: Exception) {
             if (turn == loading && !retryPlex(server, item)) {
-                stage = Stage.Problem(TvModel.refusal(problem) ?: "Plex couldn't play this title.")
+                stage = Stage.Problem(TvModel.refusal(problem) ?: PlaybackWords.PLEX_FAILED)
             }
         }
     }
@@ -480,7 +482,11 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
                 if (retryPlex(retrying.first, retrying.second)) return
             }
             Log.e(LOG, "the video failed: $failed")
-            stage = Stage.Problem(if (plexItem == null && retrying == null) words(failed) else "Plex couldn't play this title.")
+            stage = if (retrying == null) {
+                Stage.Problem(words(failed), PlaybackException.getErrorCodeName(failed.errorCode).removePrefix("ERROR_CODE_").let { "Code $it" })
+            } else {
+                PlaybackWords.plex(failed, quality).let { Stage.Problem(it.words, it.detail, it.lowerHelps) }
+            }
             return
         }
         if (made.playbackState != Player.STATE_READY && made.playbackState != Player.STATE_ENDED && stage != Stage.Ready) return

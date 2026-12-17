@@ -288,7 +288,11 @@ private fun Centre(theater: Theater, listening: Boolean, openPlex: () -> Unit, o
                 Words("Getting it ready", 30, color = Tone.muted)
             }
             Theater.Stage.Ready -> if (listening) Record()
-            is Theater.Stage.Problem -> Note("This one can't play here", stage.words)
+            is Theater.Stage.Problem -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                Note("This one can't play here", stage.words)
+                stage.detail?.let { Words(it, 26, color = Tone.muted, align = TextAlign.Center) }
+                if (stage.lowerHelps) Key("Try ${PlaybackWords.LOWER_QUALITY}", "play") { theater.tryLowerQuality() }
+            }
             Theater.Stage.PlexSignIn -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 Note("Plex isn't connected yet", "This one plays from Plex. Connect Plex once and it works on this Google TV from then on.")
                 Key("Connect Plex", "qr") { openPlex() }
