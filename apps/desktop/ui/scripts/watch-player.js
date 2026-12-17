@@ -217,6 +217,40 @@ function watchSoundRefused(sent, problem) {
   return { ...sent, refused: sent.refused + 1, problem: String(problem || "").slice(0, WATCH_SOUND_PROBLEM_CHARS) };
 }
 
+const PLEX_FORMAT_PROBLEMS = new Set(["manifestIncompatibleCodecsError", "bufferIncompatibleCodecsError", "bufferAddCodecError", "bufferAppendError", "fragParsingError"]);
+const MEDIA_ERR_NETWORK = 2;
+const MEDIA_ERR_DECODE = 3;
+const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
+
+function plexFormatProblem(format) {
+  return format ? t("ui.plex-cant-play-format-named", { format }) : t("ui.plex-cant-play-format");
+}
+
+function plexAnswerProblem(code) {
+  if (code === 401) return t("ui.plex-sign-in-expired");
+  if (code === 403) return t("ui.plex-no-access");
+  if (code === 404) return t("ui.plex-stream-ended");
+  if (code >= 500) return t("ui.plex-server-error", { code });
+  if (code >= 400) return t("ui.plex-server-turned-down-this-stream");
+  return null;
+}
+
+function plexStreamProblem(details, code, format) {
+  if (PLEX_FORMAT_PROBLEMS.has(details)) return plexFormatProblem(format);
+  const answered = plexAnswerProblem(code);
+  if (answered) return answered;
+  if (/TimeOut$/.test(details || "")) return t("ui.plex-is-taking-too-long");
+  if (/LoadError$/.test(details || "")) return t("ui.plex-lost-server");
+  return null;
+}
+
+function plexPlayerProblem(error, format, playlist) {
+  const code = error ? error.code : 0;
+  if (code === MEDIA_ERR_DECODE || (code === MEDIA_ERR_SRC_NOT_SUPPORTED && !playlist)) return plexFormatProblem(format);
+  if (code === MEDIA_ERR_NETWORK) return t("ui.plex-lost-server");
+  return null;
+}
+
 function watchStreamFormats(tracks) {
   return Object.values(tracks || {}).map(track => track && (track.codec || track.container)).filter(Boolean).join(", ") || null;
 }
@@ -280,6 +314,7 @@ if (typeof module !== "undefined" && module.exports) {
     WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
     WATCH_SOUND_LOUD, watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
     WATCH_INTERRUPT_CHECK_MS, WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchPlaysInCall, watchSoundRouteWord, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
+    plexStreamProblem, plexPlayerProblem,
     watchPickedTrack, watchSheetRows, watchMoreRows, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
   };
 }

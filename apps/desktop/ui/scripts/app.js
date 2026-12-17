@@ -23294,7 +23294,11 @@ function stopPlexSession(server, session) {
 
 function plexRefusal(data) {
   const code = data && data.response ? data.response.code : 0;
-  return code >= 400 ? t("ui.plex-server-turned-down-this-stream") : null;
+  return plexStreamProblem(data && data.details, code, activityUi.plex.codecs || activityUi.plex.video);
+}
+
+function plexPlayerFailed(video, load, playlist) {
+  failPlexStream(load, plexPlayerProblem(video.error, activityUi.plex.codecs || activityUi.plex.video, playlist));
 }
 
 function failPlexStream(load, message) {
@@ -23318,7 +23322,7 @@ async function attachPlexStream(video, stream, load) {
   const url = plexMediaUrl(stream.path);
   if (!stream.hls) {
     if (!inBrowserApp()) video.crossOrigin = "anonymous";
-    video.addEventListener("error", () => failPlexStream(load), { once: true });
+    video.addEventListener("error", () => plexPlayerFailed(video, load), { once: true });
     video.src = url;
     tapWatchSound(video);
     return true;
@@ -23326,7 +23330,7 @@ async function attachPlexStream(video, stream, load) {
   const Hls = await loadHlsLibrary();
   if (activityUi.plex.load !== load) return false;
   if (!inBrowserApp()) video.crossOrigin = "anonymous";
-  video.addEventListener("error", () => failPlexStream(load), { once: true });
+  video.addEventListener("error", () => plexPlayerFailed(video, load, true), { once: true });
   if (Hls && Hls.isSupported()) {
     const hls = new Hls({ enableWorker: !inBrowserApp(), maxBufferLength: PLEX_BUFFER_AHEAD_SECS, backBufferLength: PLEX_BUFFER_BEHIND_SECS });
     activityUi.plex.hls = hls;

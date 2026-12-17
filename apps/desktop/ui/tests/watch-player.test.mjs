@@ -10,6 +10,7 @@ const {
   WATCH_TRACE_ROWS, watchTraceAdd, watchTraceLine, watchTraceText, watchEventNote,
   watchSoundIsLoud, watchSoundSent, watchSoundRefused, watchSoundCopyWords, watchStreamFormats,
   WATCH_INTERRUPT_WINDOW_MS, WATCH_INTERRUPT_MAX, watchSoundInterrupted, watchPlaysInCall, watchSoundRouteWord, watchRecentInterrupts, WATCH_HOLD_GRACE_MS, watchHoldSecondsLeft, watchRoomStatus,
+  plexStreamProblem, plexPlayerProblem,
   WATCH_CHAT_ROWS, WATCH_SIDE_TABS, watchChatRows, watchHeardMessage, watchChatWithHeard, watchChatWords, watchNewWord, watchSideTabs, watchSideTab,
 } = require("../scripts/watch-player.js");
 
@@ -343,4 +344,27 @@ test("the playback report names the sound format even when the player gives it n
   assert.equal(watchStreamFormats({ video: { codec: "avc1.64081f" } }), "avc1.64081f");
   assert.equal(watchStreamFormats({ audio: null }), null);
   assert.equal(watchStreamFormats(undefined), null);
+});
+
+test("a Plex stream that fails says why: format, sign-in, access, server error, lost server", () => {
+  globalThis.t = (key, vars) => (vars ? `${key}:${Object.values(vars).join(",")}` : key);
+  try {
+    assert.equal(plexStreamProblem("bufferAddCodecError", 0, "hvc1.2.4.L153"), "ui.plex-cant-play-format-named:hvc1.2.4.L153");
+    assert.equal(plexStreamProblem("manifestIncompatibleCodecsError", 0, null), "ui.plex-cant-play-format");
+    assert.equal(plexStreamProblem("manifestLoadError", 401), "ui.plex-sign-in-expired");
+    assert.equal(plexStreamProblem("manifestLoadError", 403), "ui.plex-no-access");
+    assert.equal(plexStreamProblem("levelLoadError", 404), "ui.plex-stream-ended");
+    assert.equal(plexStreamProblem("fragLoadError", 503), "ui.plex-server-error:503");
+    assert.equal(plexStreamProblem("manifestLoadError", 400), "ui.plex-server-turned-down-this-stream");
+    assert.equal(plexStreamProblem("manifestLoadTimeOut", 0), "ui.plex-is-taking-too-long");
+    assert.equal(plexStreamProblem("fragLoadError", 0), "ui.plex-lost-server");
+    assert.equal(plexStreamProblem("internalException", 0), null, "unknown problems keep the general message");
+    assert.equal(plexPlayerProblem({ code: 3 }, "4K HEVC"), "ui.plex-cant-play-format-named:4K HEVC");
+    assert.equal(plexPlayerProblem({ code: 4 }, null), "ui.plex-cant-play-format", "a file the player can't open is its format");
+    assert.equal(plexPlayerProblem({ code: 4 }, null, true), null, "a playlist the player can't open may be a refusal, not a format");
+    assert.equal(plexPlayerProblem({ code: 2 }), "ui.plex-lost-server");
+    assert.equal(plexPlayerProblem(null), null);
+  } finally {
+    delete globalThis.t;
+  }
 });
