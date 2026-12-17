@@ -1276,6 +1276,7 @@ dependencies = [
  "nnnoiseless",
  "realfft",
  "rusty-opus",
+ "serde_json",
  "sonora",
  "thiserror 2.0.21",
  "web-time",

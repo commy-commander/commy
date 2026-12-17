@@ -16,3 +16,6 @@ commy-dfn3 = { path = "../commy-dfn3", optional = true }
 
 [features]
 neural-noise = ["dep:commy-dfn3"]
+
+[dev-dependencies]
+serde_json = { workspace = true }
