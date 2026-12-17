@@ -28175,10 +28175,15 @@ async function toggleVoice(channel, back = false) {
     else playJoinCue(state.currentServer, [state.user.id]);
     await turnCameraOffForAfk();
     renderShareButton();
-    await selectServer(state.currentServer.id);
+    await repaintServerKeepingChannel();
   } catch (e) {
     toast(String(e));
   }
+}
+
+async function repaintServerKeepingChannel() {
+  if (state.view === "server" && state.currentChannel && !isVoiceKind(state.currentChannel.kind)) return refreshCurrentServer();
+  return selectServer(state.currentServer.id);
 }
 
 let stoppingShare = false;
@@ -33858,12 +33863,17 @@ async function afterServerEvent(serverId) {
 }
 
 async function refreshCurrentServer() {
-  const keepChannel = state.currentChannel;
+  const serverId = state.currentServer.id;
+  const channelBefore = state.currentChannel;
+  let server;
   try {
-    state.currentServer = await invoke("get_server", { serverId: state.currentServer.id });
+    server = await invoke("get_server", { serverId });
   } catch {
     return;
   }
+  if (!state.currentServer || state.currentServer.id !== serverId) return;
+  const keepChannel = state.currentChannel || channelBefore;
+  state.currentServer = server;
   followVoiceServer(state.currentServer);
   syncGifButton();
   renderServerRail();
