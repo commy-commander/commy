@@ -139,9 +139,13 @@ impl Session {
         }
         let this = self.clone();
         spawn_local(async move {
-            this.publish_own_keys().await;
+            if private_dm::OFFERED {
+                this.publish_own_keys().await;
+            }
             this.refresh_own_list().await;
-            this.meet_own_devices().await;
+            if private_dm::OFFERED {
+                this.meet_own_devices().await;
+            }
             this.watch_history_mailbox();
             this.copy_history().await;
             this.back_up().await;
@@ -155,18 +159,24 @@ impl Session {
         if !self.with_keeper(|keeper| keeper.publish_due(now)).unwrap_or(false) {
             return;
         }
-        let me = identity.public();
-        let fetched = match key_directory::claim(&url, &[KeyAsk { account: me.0, devices: Vec::new() }]).await {
-            Ok(answers) => answers.into_iter().find(|answer| answer.account == me.0).and_then(|answer| answer.found),
-            Err(_) => return,
-        };
-        let Some(Ok(pending)) = self.with_keeper(|keeper| keeper.upload(&identity, fetched.as_deref(), now)) else { return };
-        self.save_keeper();
-        let Ok(bytes) = pending.upload.to_bytes() else { return };
-        if let Ok(left) = key_directory::publish(&url, bytes).await {
-            self.with_keeper(|keeper| keeper.published(pending, left, now));
-            self.save_keeper();
+        if !self.publish_keys_now(&url, &identity, now).await {
+            self.with_keeper(|keeper| keeper.publish_failed(now));
         }
+    }
+
+    async fn publish_keys_now(&self, url: &str, identity: &Identity, now: i64) -> bool {
+        let me = identity.public();
+        let fetched = match key_directory::claim(url, &[KeyAsk { account: me.0, devices: Vec::new() }]).await {
+            Ok(answers) => answers.into_iter().find(|answer| answer.account == me.0).and_then(|answer| answer.found),
+            Err(_) => return false,
+        };
+        let Some(Ok(pending)) = self.with_keeper(|keeper| keeper.upload(identity, fetched.as_deref(), now)) else { return false };
+        self.save_keeper();
+        let Ok(bytes) = pending.upload.to_bytes() else { return false };
+        let Ok(left) = key_directory::publish(url, bytes).await else { return false };
+        self.with_keeper(|keeper| keeper.published(pending, left, now));
+        self.save_keeper();
+        true
     }
 
     pub(super) async fn meet_own_devices(&self) {

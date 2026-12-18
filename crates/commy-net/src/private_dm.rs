@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use commy_core::{DmAction, DmMessage, Identity, IdentityKey, ServerId};
 use commy_privacy::{
     ClaimedKeys, DeviceKey, DeviceList, Envelope, InboundSenderKeys, KeyUpload, LocalDevice, OneTimeKey, OutboundSenderKey,
-    PrivacyError, Recipient, SignedDeviceList, ONE_TIME_KEYS_TO_PUBLISH,
+    PrivacyError, Recipient, SignedDeviceList, MAX_DEVICES_PER_ACCOUNT, ONE_TIME_KEYS_TO_PUBLISH,
 };
 use serde::{Deserialize, Serialize};
 
@@ -109,6 +109,12 @@ pub const REFILL_BELOW: u32 = 20;
 pub const REPUBLISH_EVERY_MS: i64 = 6 * 60 * 60 * 1000;
 pub const FALLBACK_EVERY_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 pub const PARTNER_FRESH_MS: i64 = 60 * 60 * 1000;
+pub const PUBLISH_RETRY_FIRST_MS: i64 = 60 * 1000;
+pub const PUBLISH_RETRY_LONGEST_MS: i64 = 60 * 60 * 1000;
+
+pub fn publish_retry_wait_ms(failures_before: u32) -> i64 {
+    PUBLISH_RETRY_FIRST_MS.saturating_mul(1_i64 << failures_before.min(20)).min(PUBLISH_RETRY_LONGEST_MS)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Opened {
@@ -145,6 +151,8 @@ pub struct Keeper {
     pub(crate) group_out: HashMap<ServerId, OutboundSenderKey>,
     pub(crate) group_in: InboundSenderKeys,
     own_checked: bool,
+    publish_failures: u32,
+    publish_retry_at_ms: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -181,6 +189,8 @@ impl Keeper {
             group_out: HashMap::new(),
             group_in: InboundSenderKeys::new(),
             own_checked: false,
+            publish_failures: 0,
+            publish_retry_at_ms: None,
         }
     }
 
@@ -216,9 +226,13 @@ impl Keeper {
 
     pub fn set_private(&mut self, on: bool) {
         self.wanted = Some(on);
+        self.publish_retry_at_ms = None;
     }
 
     pub fn publish_due(&self, now_ms: i64) -> bool {
+        if self.publish_retry_at_ms.is_some_and(|at| now_ms < at) {
+            return false;
+        }
         self.wanted.is_some_and(|on| self.own.as_ref().is_none_or(|own| own.list.private_dms != on))
             || self.own.as_ref().is_none_or(|own| own.list.device(&self.device_key()).is_none())
             || self.left.is_none_or(|left| left < REFILL_BELOW)
@@ -236,9 +250,10 @@ impl Keeper {
             .map(|(list, _)| list);
         let newest = newest(self.own.clone(), on_service.clone());
         let record = self.device.record(&self.me, now_ms);
+        let mine = record.key;
         let mut next = match &newest {
-            Some(held) if held.list.device(&record.key).is_some() => held.list.clone(),
-            Some(held) => held.list.with_device(record),
+            Some(held) if held.list.device(&mine).is_some() => held.list.clone(),
+            Some(held) => held.list.with_device(record).trimmed_to(MAX_DEVICES_PER_ACCOUNT, &mine),
             None => DeviceList::first(self.me, record),
         };
         if let Some(on) = self.wanted.filter(|on| *on != next.private_dms) {
@@ -272,9 +287,18 @@ impl Keeper {
         self.own_checked = true;
         self.left = Some(left);
         self.published_ms = Some(now_ms);
+        self.publish_failures = 0;
+        self.publish_retry_at_ms = None;
         if pending.with_fallback {
             self.fallback_ms = Some(now_ms);
         }
+    }
+
+    pub fn publish_failed(&mut self, now_ms: i64) -> i64 {
+        let wait = publish_retry_wait_ms(self.publish_failures);
+        self.publish_failures = self.publish_failures.saturating_add(1);
+        self.publish_retry_at_ms = Some(now_ms.saturating_add(wait));
+        wait
     }
 
     fn fallback_due(&self, now_ms: i64) -> bool {
@@ -466,13 +490,15 @@ impl Keeper {
                 .collect(),
             group_in: if saved.group_in.is_empty() { InboundSenderKeys::new() } else { InboundSenderKeys::load(&saved.group_in, base_key)? },
             own_checked: false,
+            publish_failures: 0,
+            publish_retry_at_ms: None,
         })
     }
 }
 
 fn newest(a: Option<SignedDeviceList>, b: Option<SignedDeviceList>) -> Option<SignedDeviceList> {
     match (a, b) {
-        (Some(a), Some(b)) => Some(if b.list.version > a.list.version { b } else { a }),
+        (Some(a), Some(b)) => Some(if b.list.version >= a.list.version { b } else { a }),
         (a, b) => a.or(b),
     }
 }
@@ -749,6 +775,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_refused_publish_waits_longer_each_time_up_to_an_hour() {
+        let mut alice = Side::new("alice");
+        let mut now = 1_000;
+        let mut waits = Vec::new();
+        for _ in 0..9 {
+            assert!(alice.keeper.publish_due(now));
+            let wait = alice.keeper.publish_failed(now);
+            assert!(!alice.keeper.publish_due(now + wait - 1));
+            waits.push(wait / PUBLISH_RETRY_FIRST_MS);
+            now += wait;
+        }
+        assert_eq!(waits, vec![1, 2, 4, 8, 16, 32, 60, 60, 60]);
+    }
+
+    #[test]
+    fn a_publish_that_lands_after_refusals_starts_the_wait_over() {
+        let mut directory = Directory::new();
+        let mut alice = Side::new("alice");
+        alice.keeper.publish_failed(1_000);
+        alice.keeper.publish_failed(1_000);
+        assert!(!alice.keeper.publish_due(2_000));
+        alice.tend(&mut directory, 1_000 + 3 * PUBLISH_RETRY_FIRST_MS);
+        assert!(alice.keeper.own_list().is_some());
+        assert_eq!(alice.keeper.publish_failed(10_000_000), PUBLISH_RETRY_FIRST_MS);
+    }
+
+    #[test]
+    fn changing_the_setting_retries_without_waiting() {
+        let mut alice = Side::new("alice");
+        alice.keeper.publish_failed(1_000);
+        alice.keeper.publish_failed(1_000);
+        assert!(!alice.keeper.publish_due(2_000));
+        alice.keeper.set_private(true);
+        assert!(alice.keeper.publish_due(2_000));
+    }
+
+    #[test]
     fn turning_private_on_signs_a_new_list() {
         let mut directory = Directory::new();
         let mut alice = Side::new("alice");
@@ -848,6 +911,53 @@ pub(crate) mod tests {
         let outer = alice.keeper.seal(&alice.identity, NODE, &bob_key, &plain).unwrap();
         assert_eq!(Envelope::from_bytes(&outer.message.private_copy).unwrap().copies.len(), 2);
         assert_eq!(alice_laptop.keeper.open(&outer), Opened::Private(plain));
+    }
+
+    fn try_tend(side: &mut Side, directory: &mut Directory, now: i64) -> Result<u32, PrivacyError> {
+        let me = side.identity.public();
+        let fetched = directory.list_of(&me);
+        let pending = side.keeper.upload(&side.identity, fetched.as_deref(), now)?;
+        let left = directory.publish(&pending.upload, now)?;
+        side.keeper.published(pending, left, now);
+        Ok(left)
+    }
+
+    #[test]
+    fn a_new_device_on_a_full_list_takes_the_oldest_devices_place() {
+        let mut directory = Directory::new();
+        let first = Side::new("alice");
+        let mut devices: Vec<Side> = (0..MAX_DEVICES_PER_ACCOUNT).map(|_| first.linked()).collect();
+        for (at, device) in devices.iter_mut().enumerate() {
+            try_tend(device, &mut directory, 1_000 + at as i64).unwrap();
+        }
+        let me = first.identity.public();
+        let oldest = devices[0].keeper.device_key();
+        assert_eq!(directory.lists[&me].list.devices.len(), MAX_DEVICES_PER_ACCOUNT);
+
+        let mut newcomer = first.linked();
+        try_tend(&mut newcomer, &mut directory, 5_000).unwrap();
+        let list = &directory.lists[&me].list;
+        assert_eq!(list.devices.len(), MAX_DEVICES_PER_ACCOUNT);
+        assert!(list.device(&newcomer.keeper.device_key()).is_some());
+        assert!(list.device(&oldest).is_none());
+    }
+
+    #[test]
+    fn a_list_rebuilt_on_the_service_at_the_same_version_is_taken_over_ours() {
+        let mut old_service = Directory::new();
+        let mut alice = Side::new("alice");
+        try_tend(&mut alice, &mut old_service, 1_000).unwrap();
+
+        let mut new_service = Directory::new();
+        let mut laptop = alice.linked();
+        try_tend(&mut laptop, &mut new_service, 2_000).unwrap();
+        let me = alice.identity.public();
+        assert_eq!(new_service.lists[&me].list.version, alice.keeper.own_list().unwrap().list.version);
+
+        try_tend(&mut alice, &mut new_service, 3_000).unwrap();
+        let list = &new_service.lists[&me].list;
+        assert!(list.device(&alice.keeper.device_key()).is_some());
+        assert!(list.device(&laptop.keeper.device_key()).is_some());
     }
 
     #[test]

@@ -52,6 +52,15 @@ impl DeviceList {
         next
     }
 
+    pub fn trimmed_to(mut self, most: usize, keep: &DeviceKey) -> Self {
+        while self.devices.len() > most {
+            let oldest = self.devices.iter().enumerate().filter(|(_, device)| device.key != *keep).min_by_key(|(_, device)| device.added_ms);
+            let Some((at, _)) = oldest else { break };
+            self.devices.remove(at);
+        }
+        self
+    }
+
     pub fn without_device(&self, key: &DeviceKey) -> Self {
         let mut next = self.next_version();
         next.devices.retain(|known| known.key != *key);

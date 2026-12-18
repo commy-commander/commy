@@ -202,9 +202,13 @@ pub fn tend(handle: &AppHandle) {
             save(&app);
         }
         let before = private_on(&app);
-        publish_own(&app).await;
+        if private_dm::OFFERED {
+            publish_own(&app).await;
+        }
         refresh_own_list(&app).await;
-        meet_own_devices(&app).await;
+        if private_dm::OFFERED {
+            meet_own_devices(&app).await;
+        }
         watch_mailbox(&handle);
         copy_history(&app).await;
         back_up(&app).await;
@@ -220,43 +224,34 @@ async fn publish_own(app: &App) {
     if !with_keeper(app, |keeper| keeper.publish_due(now)).unwrap_or(false) {
         return;
     }
+    match publish_now(app, &url, &identity, now).await {
+        Ok(left) => tracing::info!(left, "published this device's keys for private conversations"),
+        Err(why) => {
+            let wait_ms = with_keeper(app, |keeper| keeper.publish_failed(now)).unwrap_or(private_dm::PUBLISH_RETRY_FIRST_MS);
+            tracing::info!("{why}; trying again in {} min", wait_ms / 60_000);
+        }
+    }
+}
+
+async fn publish_now(app: &App, url: &str, identity: &Identity, now: i64) -> Result<u32, String> {
     let me = identity.public();
     let ask = KeyAsk { account: me.0, devices: Vec::new() };
-    let fetched = match key_directory::claim(&url, &[ask]).await {
+    let fetched = match key_directory::claim(url, &[ask]).await {
         Ok(answers) => answers.into_iter().find(|answer| answer.account == me.0).and_then(|answer| answer.found),
-        Err(KeyDirectoryError::TooOld) => {
-            tracing::debug!("the sync service does not keep device keys yet");
-            return;
-        }
-        Err(e) => {
-            tracing::debug!("could not fetch our own device list: {e:?}");
-            return;
-        }
+        Err(KeyDirectoryError::TooOld) => return Err("the sync service does not keep device keys yet".into()),
+        Err(e) => return Err(format!("could not fetch our own device list: {e:?}")),
     };
-    let pending = match with_keeper(app, |keeper| keeper.upload(&identity, fetched.as_deref(), now)) {
+    let pending = match with_keeper(app, |keeper| keeper.upload(identity, fetched.as_deref(), now)) {
         Some(Ok(pending)) => pending,
-        Some(Err(e)) => {
-            tracing::warn!("could not prepare our device keys: {e}");
-            return;
-        }
-        None => return,
+        Some(Err(e)) => return Err(format!("could not prepare our device keys: {e}")),
+        None => return Err("signed out before our device keys were ready".into()),
     };
     save(app);
-    let bytes = match pending.upload.to_bytes() {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            tracing::warn!("could not encode our device keys: {e}");
-            return;
-        }
-    };
-    match key_directory::publish(&url, bytes).await {
-        Ok(left) => {
-            with_keeper(app, |keeper| keeper.published(pending, left, now));
-            save(app);
-            tracing::info!(left, "published this device's keys for private conversations");
-        }
-        Err(e) => tracing::info!("the sync service did not take this device's keys: {e:?}"),
-    }
+    let bytes = pending.upload.to_bytes().map_err(|e| format!("could not encode our device keys: {e}"))?;
+    let left = key_directory::publish(url, bytes).await.map_err(|e| format!("the sync service did not take this device's keys: {e:?}"))?;
+    with_keeper(app, |keeper| keeper.published(pending, left, now));
+    save(app);
+    Ok(left)
 }
 
 pub(crate) async fn meet_own_devices(app: &App) {
