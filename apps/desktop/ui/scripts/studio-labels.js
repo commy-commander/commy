@@ -180,7 +180,7 @@ function labelsArm(node, wait) {
 }
 
 function labelsOver(e) {
-  if (e.pointerType === "touch" || labelsSlim()) return;
+  if (e.pointerType === "touch" || labelsSlim() || e.buttons) return;
   const node = labelsFind(e.target);
   if (node) labelsArm(node, LABELS_TIMING.restMs);
   else if (labelsAnchor && !labelsAnchor.contains(e.target)) labelsHide();

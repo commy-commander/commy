@@ -172,7 +172,7 @@ html[data-look="studio"][data-fit="compact"] {
 html[data-look="studio"]:not([data-fit="slim"])[data-fit="roomy"] .app { --sidebar-w: var(--st-side); }
 
 html[data-look="studio"]:not([data-fit="slim"]) .app {
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) calc(var(--st-wing) + var(--st-gap));
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) calc(var(--people-w, var(--st-wing)) + var(--st-gap));
   grid-template-rows: 50px minmax(0, 1fr);
   gap: calc(var(--st-mt) + 2px) 0;
   padding: var(--st-mt) var(--st-mr) var(--st-mb) var(--st-ml);
@@ -206,9 +206,9 @@ html[data-look="studio"]:not([data-fit="slim"]) .app::after {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .sidebar { grid-column: 1; }
 html[data-look="studio"]:not([data-fit="slim"]) .main { grid-column: 2; }
-html[data-look="studio"]:not([data-fit="slim"]) .members,
 html[data-look="studio"]:not([data-fit="slim"]) .thread-panel,
 html[data-look="studio"]:not([data-fit="slim"]) .dm-profile { grid-column: 3; width: var(--st-wing); }
+html[data-look="studio"]:not([data-fit="slim"]) .members { grid-column: 3; width: var(--people-w, var(--st-wing)); position: relative; }
 
 html[data-look="studio"]:not([data-fit="slim"]) .rail {
   gap: 0;

@@ -10310,7 +10310,7 @@ function renderMembers() {
   const pane = $("member-list");
   const kept = pane.querySelector(":scope > .member-scroll");
   const scrolled = kept ? kept.scrollTop : 0;
-  pane.innerHTML = "";
+  pane.replaceChildren(...pane.querySelectorAll(":scope > .people-grip"));
   if (!state.currentServer) return;
   rememberAvatars(state.currentServer.members);
   askHomeStatus(state.currentServer.members);
@@ -25514,6 +25514,89 @@ function setupSidebarResize() {
   });
 }
 
+const PEOPLE_WIDTH_KEY = "commy.people.width";
+
+function readPeopleWidth() {
+  try {
+    const raw = Number(localStorage.getItem(PEOPLE_WIDTH_KEY));
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePeopleWidth(width) {
+  try {
+    if (width == null) localStorage.removeItem(PEOPLE_WIDTH_KEY);
+    else localStorage.setItem(PEOPLE_WIDTH_KEY, String(width));
+  } catch {}
+}
+
+function peopleRoom() {
+  const main = $("app").querySelector(".main").getBoundingClientRect().width;
+  return main + $("member-list").getBoundingClientRect().width;
+}
+
+function paintPeopleWidth(saved) {
+  const app = $("app");
+  const list = $("member-list");
+  if (!list.offsetParent) return;
+  app.style.removeProperty("--people-w");
+  const width = peopleWidthShown(saved, list.getBoundingClientRect().width, peopleRoom());
+  if (width != null) app.style.setProperty("--people-w", `${width}px`);
+  const grip = $("people-grip");
+  grip.setAttribute("aria-valuemin", String(PEOPLE_MIN_PX));
+  grip.setAttribute("aria-valuemax", String(PEOPLE_MAX_PX));
+  grip.setAttribute("aria-valuenow", String(Math.round(list.getBoundingClientRect().width)));
+}
+
+function peopleWidthNow() {
+  return Math.round($("member-list").getBoundingClientRect().width);
+}
+
+function setPeopleWidth(width) {
+  savePeopleWidth(width);
+  paintPeopleWidth(width);
+}
+
+function setupPeopleGrip() {
+  const grip = $("people-grip");
+  paintPeopleWidth(readPeopleWidth());
+  window.addEventListener("resize", () => paintPeopleWidth(readPeopleWidth()));
+  new ResizeObserver(() => paintPeopleWidth(readPeopleWidth())).observe($("member-list"));
+  grip.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add("dragging");
+    document.body.classList.add("people-resizing");
+    const right = $("member-list").getBoundingClientRect().right;
+    const room = peopleRoom();
+    let width = null;
+    const move = ev => {
+      width = clampPeopleWidth(right - ev.clientX, room);
+      setPeopleWidth(width);
+    };
+    const done = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", done);
+      grip.removeEventListener("pointercancel", done);
+      grip.classList.remove("dragging");
+      document.body.classList.remove("people-resizing");
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", done);
+    grip.addEventListener("pointercancel", done);
+  });
+  grip.addEventListener("dblclick", () => setPeopleWidth(null));
+  grip.addEventListener("keydown", e => {
+    const width = peopleWidthKeyStep(e.key, peopleWidthNow(), peopleRoom());
+    if (width == null) return;
+    e.preventDefault();
+    setPeopleWidth(width);
+  });
+}
+
 function membersNarrowPx() {
   return studioLook() ? LOOK_FIT.roomyWidth : NARROW_WINDOW_PX;
 }
@@ -30771,6 +30854,7 @@ function wireEvents() {
   window.addEventListener("resize", applyMembersLayout);
   if (studioLook()) studioDiscover();
   applyMembersLayout();
+  setupPeopleGrip();
   setupSidebarResize();
   if (studioLook()) studioSettingsShell(closeSettingsLayers);
   if (studioLook()) studioAccountsWindow();

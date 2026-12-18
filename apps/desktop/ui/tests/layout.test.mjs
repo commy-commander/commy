@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { membersCollapsed, clampSidebarWidth, pickConnLink } = require("../scripts/layout.js");
+const { membersCollapsed, clampSidebarWidth, pickConnLink, PEOPLE_MIN_PX, PEOPLE_MAX_PX, clampPeopleWidth, peopleWidthShown, peopleWidthKeyStep } = require("../scripts/layout.js");
 
 test("the people panel starts collapsed on narrow windows and open on wide ones", () => {
   assert.equal(membersCollapsed(null, 1000), true);
@@ -49,4 +49,31 @@ test("voice rings fold everyone past the fourth into one more-people ring", () =
   assert.deepEqual(voiceRingSplit(4), { shown: 4, more: 0 });
   assert.deepEqual(voiceRingSplit(5), { shown: 3, more: 2 });
   assert.deepEqual(voiceRingSplit(9), { shown: 3, more: 6 });
+});
+
+test("the people list stays between its narrowest and widest and always leaves the chat 480 px", () => {
+  assert.equal(PEOPLE_MIN_PX, 200);
+  assert.equal(PEOPLE_MAX_PX, 360);
+  assert.equal(clampPeopleWidth(120, 1200), 200);
+  assert.equal(clampPeopleWidth(500, 1200), 360);
+  assert.equal(clampPeopleWidth(300, 1200), 300);
+  assert.equal(clampPeopleWidth(340, 780), 300);
+  assert.equal(clampPeopleWidth(340, 600), 200);
+});
+
+test("the people list keeps its own width until the window gets too small, then gives way first", () => {
+  assert.equal(peopleWidthShown(null, 280, 1200), null);
+  assert.equal(peopleWidthShown(null, 280, 700), 220);
+  assert.equal(peopleWidthShown(320, 280, 1200), 320);
+  assert.equal(peopleWidthShown(320, 280, 760), 280);
+});
+
+test("arrow keys move the people list edge 16 px and Home and End jump to the ends", () => {
+  assert.equal(peopleWidthKeyStep("ArrowLeft", 260, 1200), 276);
+  assert.equal(peopleWidthKeyStep("ArrowRight", 260, 1200), 244);
+  assert.equal(peopleWidthKeyStep("Home", 260, 1200), 200);
+  assert.equal(peopleWidthKeyStep("End", 260, 1200), 360);
+  assert.equal(peopleWidthKeyStep("End", 260, 800), 320);
+  assert.equal(peopleWidthKeyStep("ArrowRight", 204, 1200), 200);
+  assert.equal(peopleWidthKeyStep("Enter", 260, 1200), null);
 });

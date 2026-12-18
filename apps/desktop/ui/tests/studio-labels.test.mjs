@@ -60,7 +60,7 @@ test("labels wait a moment on hover, then show at once while moving between cont
   assert.ok(LABELS_TIMING.restMs >= 250 && LABELS_TIMING.restMs <= 500);
   assert.ok(LABELS_TIMING.warmMs > 0);
   assert.match(glue, /if \(warm \|\| wait === 0\) labelsShow\(node\);/);
-  assert.match(glue, /if \(e\.pointerType === "touch" \|\| labelsSlim\(\)\) return;/);
+  assert.match(glue, /if \(e\.pointerType === "touch" \|\| labelsSlim\(\) \|\| e\.buttons\) return;/);
   assert.match(glue, /node\.matches\(":focus-visible"\)/);
 });
 
