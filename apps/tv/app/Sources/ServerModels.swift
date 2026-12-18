@@ -74,6 +74,7 @@ struct ServerInfo: Decodable, Equatable {
     let emojis: [EmojiInfo]?
     let channels: [ChannelInfo]
     let members: [MemberInfo]
+    let afk_channel: String?
 
     var online: Int { members.filter(\.online).count }
 
@@ -82,7 +83,7 @@ struct ServerInfo: Decodable, Equatable {
     }
 
     func live(for row: ServerRow) -> [LiveItem] {
-        channels.filter { $0.isVoice && $0.can_view && !$0.voice_users.isEmpty }.map { channel in
+        channels.filter { $0.isVoice && $0.can_view && !$0.voice_users.isEmpty && !isAfk($0) }.map { channel in
             if let run = WatchRun(activity: channel.activity, media: channel.media_watch) {
                 return LiveItem(server: row, channel: channel, kind: .watch(title: run.title, listen: run.listen))
             }
@@ -111,8 +112,12 @@ struct ServerInfo: Decodable, Equatable {
         let channels: [ChannelInfo]
     }
 
+    func isAfk(_ channel: ChannelInfo) -> Bool {
+        channel.id == afk_channel
+    }
+
     var groups: [Group] {
-        let shown = channels.filter { $0.can_view && ($0.holdsMessages || $0.isVoice) }
+        let shown = channels.filter { $0.can_view && ($0.holdsMessages || $0.isVoice) && !isAfk($0) }
         let categories = channels.filter { $0.kind == "category" }.sorted { $0.position < $1.position }
         let loose = shown.filter { $0.parent == nil }.sorted { $0.position < $1.position }
         var groups = loose.isEmpty ? [] : [Group(id: "", name: "", channels: loose)]

@@ -135,13 +135,16 @@ data class ServerInfo(
     val members: List<MemberInfo>,
     val screenShares: List<ScreenShareInfo>,
     val cameras: List<String>,
+    val afkChannel: String? = null,
 ) {
     val online: Int get() = members.count { it.online }
+
+    fun isAfk(channel: ChannelInfo): Boolean = channel.id == afkChannel
 
     fun nameOf(user: String): String? = members.firstOrNull { it.id == user }?.name
 
     fun live(row: ServerRow): List<LiveItem> =
-        channels.filter { it.isVoice && it.canView && it.voiceUsers.isNotEmpty() }.map { channel ->
+        channels.filter { it.isVoice && it.canView && it.voiceUsers.isNotEmpty() && !isAfk(it) }.map { channel ->
             val run = WatchRun.of(channel.activity, channel.mediaWatch)
             val share = screenShares.firstOrNull { it.channel == channel.id }
             when {
@@ -159,7 +162,7 @@ data class ServerInfo(
 
     val groups: List<ChannelGroup>
         get() {
-            val shown = channels.filter { it.canView && (it.holdsMessages || it.isVoice) }
+            val shown = channels.filter { it.canView && (it.holdsMessages || it.isVoice) && !isAfk(it) }
             val categories = channels.filter { it.kind == "category" }.sortedBy { it.position }
             val loose = shown.filter { it.parent == null }.sortedBy { it.position }
             val groups = mutableListOf<ChannelGroup>()
@@ -186,6 +189,7 @@ data class ServerInfo(
                     ScreenShareInfo(user, s["name"]?.text ?: "", s["channel"]?.text ?: "")
                 } ?: emptyList(),
                 cameras = json.strings("cameras"),
+                afkChannel = json["afk_channel"]?.text,
             )
         }
 
