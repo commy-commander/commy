@@ -37,7 +37,7 @@ jobs:
       matrix:
         include:
           - name: Windows x64
-            os: windows-latest
+            os: commy-windows
             artifact: commy-bot-windows-x64
             targets: x86_64-pc-windows-msvc
           - name: Linux x64
