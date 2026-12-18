@@ -303,7 +303,7 @@ final class PlexLibrary: ObservableObject {
         case .plex(let library, let item, _):
             let key = "\(library)/\(item)"
             if let known = arts[key] { return known }
-            guard let model, link == .linked,
+            guard let model, await reachesPlex(),
                   let found: PlexBrowse = try? await model.fetch("plex_browse", ["server": library, "place": ["at": "item", "key": item]]),
                   let first = found.items.first,
                   let url = (first.still ?? first.art).flatMap(URL.init(string:)) else { return nil }
@@ -312,6 +312,12 @@ final class PlexLibrary: ObservableObject {
         default:
             return nil
         }
+    }
+
+    private func reachesPlex() async -> Bool {
+        if link != .checking { return link == .linked }
+        guard let model else { return false }
+        return (try? await model.send("plex_status", [:])) == "true"
     }
 
     func open() async {

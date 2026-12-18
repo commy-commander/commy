@@ -310,13 +310,16 @@ class PlexLibrary(context: Context, private val scope: CoroutineScope) {
         }
         is WatchSource.Plex -> {
             val key = "${source.library}/${source.item}"
-            arts[key] ?: if (link != Link.Linked) null else {
+            arts[key] ?: if (!reachesPlex()) null else {
                 val first = browse(source.library, mapOf("at" to "item", "key" to source.item))?.items?.firstOrNull()
                 (first?.still ?: first?.art)?.also { arts[key] = it }
             }
         }
         else -> null
     }
+
+    private suspend fun reachesPlex(): Boolean =
+        if (link == Link.Checking) runCatching { model.send("plex_status", emptyMap()) }.getOrNull() == "true" else link == Link.Linked
 
     suspend fun open() {
         val linked = runCatching { model.send("plex_status", emptyMap()) }.getOrNull() == "true"
