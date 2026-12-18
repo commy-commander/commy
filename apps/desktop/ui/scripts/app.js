@@ -20050,7 +20050,7 @@ function mentionCandidates() {
   if (state.view === "dm" || !state.currentServer || !state.user) return people;
   const server = state.currentServer;
   const roles = mentionableRoles(server, state.user.id)
-    .map(r => ({ id: r.id, name: r.name, color: r.color, role: true, special: t("ui.notify-members-with", { name: r.name }), rank: 1 }));
+    .map(r => ({ id: r.id, name: r.name, color: r.color, role: true, special: t("ui.notify-everyone-with-this-role"), rank: 1 }));
   const everyone = memberCanMentionEveryone(server, state.user.id) ? EVERYONE_CANDIDATES : [];
   return [...people, ...roles, ...everyone];
 }
@@ -20217,7 +20217,10 @@ function suggestionRow(item) {
     if (item.args) row.appendChild(el("span", "suggest-args", item.args));
     row.appendChild(el("span", "mention-hint", commandHint(item)));
   } else if (item.role) {
-    row.append(el("span", "mention-at", "@"), roleMentionPill(item, false), el("span", "mention-hint", item.special));
+    const pill = roleMentionPill(item, false);
+    pill.title = `@${item.name}`;
+    row.classList.add("role-row");
+    row.append(el("span", "mention-at", "@"), pill, el("span", "mention-hint", item.special));
   } else if (item.special) {
     row.append(el("span", "mention-at", "@"), el("span", "mention-name", `@${item.name}`), el("span", "mention-hint", item.special));
   } else {

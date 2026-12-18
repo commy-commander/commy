@@ -2951,7 +2951,7 @@ const LOCALE_EN = {
   "ui.notify-everyone-here-or-any-role-at-once": "Notify everyone, here, or any role at once.",
   "ui.notify-everyone-in-this-server": "Notify everyone in this server",
   "ui.notify-everyone-online": "Notify everyone online",
-  "ui.notify-members-with": "Notify members with {name}",
+  "ui.notify-everyone-with-this-role": "Notify everyone with this role",
   "ui.official": "Official",
   "ui.offline-opening-what-is-saved-on-this": "Offline. Opening what is saved on this device.",
   "ui.on": "On",

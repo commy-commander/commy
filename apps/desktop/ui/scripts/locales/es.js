@@ -2951,7 +2951,7 @@ const LOCALE_ES = {
   "ui.notify-everyone-here-or-any-role-at-once": "Avisar a todos, a los presentes o a cualquier rol a la vez.",
   "ui.notify-everyone-in-this-server": "Avisar a todos en este servidor",
   "ui.notify-everyone-online": "Avisar a todos los conectados",
-  "ui.notify-members-with": "Avisar a los miembros con {name}",
+  "ui.notify-everyone-with-this-role": "Avisar a todos con este rol",
   "ui.official": "Oficial",
   "ui.offline-opening-what-is-saved-on-this": "Sin conexión. Abriendo lo guardado en este dispositivo.",
   "ui.on": "Activado",

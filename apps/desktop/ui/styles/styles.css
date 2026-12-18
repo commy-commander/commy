@@ -4234,6 +4234,8 @@ body.rail-dragging { user-select: none; -webkit-user-select: none; }
 .mention.me { background: rgba(255, 200, 61, .22); color: var(--mention-me-ink); }
 .msg:has(.mention.me) { background: rgba(255, 200, 61, .07); box-shadow: inset 2px 0 0 #ffc83d; }
 .mention-row .mention.role { font-size: 13px; line-height: 20px; }
+.role-row .mention.role { flex: 0 1 auto; min-width: 0; max-width: 60%; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-row .mention-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 
 .mention-pop {
   position: fixed;
