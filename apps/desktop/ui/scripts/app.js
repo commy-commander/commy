@@ -1471,6 +1471,9 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       mock.plexPlays = (mock.plexPlays || 0) + 1;
       if (mock.plexStream) return mock.plexStream;
       throw "Plex playback needs the desktop app";
+    case "plex_check":
+      if (mock.plexCheckProblem) throw mock.plexCheckProblem;
+      return null;
     case "plex_screen_stream":
       mock.screenStreamAsks = (mock.screenStreamAsks || 0) + 1;
       return mock.plexScreenStream || null;

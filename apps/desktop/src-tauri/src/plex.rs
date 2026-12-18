@@ -520,6 +520,29 @@ pub async fn plex_play(
     first
 }
 
+async fn check_once(http: &reqwest::Client, device: &plex::Device, dir: &Path, server: &str, item: &str) -> Result<(), String> {
+    let at = reach(http, device, dir, server).await?;
+    answers(http, device, &at).await?;
+    let found = fetch_item(http, device, &at, item).await?;
+    let session = data_encoding::HEXLOWER.encode(&rand::random::<[u8; 12]>());
+    let fit = PlayChoice::default().fit(plays_hevc());
+    match plex::choose_stream(device, &at.base, &at.token, &found, &session, fit) {
+        plex::Stream::Direct { .. } => Ok(()),
+        plex::Stream::Hls { session, .. } => check_decision(http, device, &at, &found.rating_key, &session, fit).await,
+    }
+}
+
+#[tauri::command]
+pub async fn plex_check(app: tauri::State<'_, App>, handle: tauri::AppHandle, server: String, item: String) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    let device = device(&handle, &dir);
+    let first = check_once(&app.http, &device, &dir, &server, &item).await.map_err(|e| if e == SLOW { UNREACHABLE.to_string() } else { e });
+    if worth_retrying(&first, &server) {
+        return check_once(&app.http, &device, &dir, &server, &item).await.map_err(|e| if e == SLOW { UNREACHABLE.to_string() } else { e });
+    }
+    first
+}
+
 #[tauri::command]
 pub async fn plex_screen_stream(app: tauri::State<'_, App>, handle: tauri::AppHandle, server: String, item: String) -> Result<Option<PlayView>, String> {
     let dir = data_dir(&app)?;

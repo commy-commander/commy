@@ -1,8 +1,9 @@
-const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null, side: false, sideTab: "chat", heard: null, awayTimer: 0, awayNoted: 0 };
+const watchUi = { pointer: "", toolsTimer: 0, scrub: null, sheet: null, sheetAnchor: null, adding: false, turned: false, wasFull: false, sheetRun: null, side: false, sideTab: "chat", heard: null, awayTimer: 0, awayNoted: 0, tvCheck: null };
 const WATCH_AWAY_TICK_MS = 1000;
 const WATCH_AWAY_ACTIVE_MS = 60e3;
 const WATCH_AWAY_ASKS = 3;
 const WATCH_AWAY_ASK_MS = 3000;
+const WATCH_AWAY_CHECK_MS = 20e3;
 
 StudioIcons.paint(document.getElementById("activity-watch"));
 
@@ -44,6 +45,7 @@ function paintWatchAway() {
   const run = activityUi.run;
   if (!watchElsewhere(run)) return stopWatchAway();
   askWhereTheTvIs(run);
+  checkTvPlex(run);
   paintWatchEchoHush(run);
   const playing = Boolean(run.playback.playing);
   const word = watchPlayWord(playing);
@@ -63,9 +65,55 @@ function paintWatchAway() {
   else watchUi.awayTimer = setInterval(paintWatchAway, WATCH_AWAY_TICK_MS);
 }
 
+function tvPlexKey(run) {
+  if (inBrowserApp() || watchSourceKind(run.activity) !== "plex" || !isParticipant(run, activityMe())) return null;
+  const plex = watchPlex(run.activity);
+  return plex ? `${run.id}:${plex.library}:${plex.item}` : null;
+}
+
+function checkTvPlex(run) {
+  const key = tvPlexKey(run);
+  const check = watchUi.tvCheck;
+  if (!key) return check && dropTvPlexCheck();
+  if (check && check.key === key && (check.busy || !check.problem || Date.now() - check.at < WATCH_AWAY_CHECK_MS)) return;
+  const plex = watchPlex(run.activity);
+  const next = { key, at: Date.now(), busy: true, problem: check && check.key === key ? check.problem : null };
+  watchUi.tvCheck = next;
+  invoke("plex_check", { server: plex.library, item: plex.item })
+    .then(() => null, e => (e && e.message) || String(e))
+    .then(problem => {
+      if (watchUi.tvCheck !== next) return;
+      Object.assign(next, { busy: false, problem, at: Date.now() });
+      paintTvPlexProblem();
+    });
+}
+
+function dropTvPlexCheck() {
+  watchUi.tvCheck = null;
+  paintTvPlexProblem();
+}
+
+function paintTvPlexProblem() {
+  const words = (watchUi.tvCheck && watchUi.tvCheck.problem) || "";
+  const line = $("watch-away-problem");
+  if (line.textContent === words) return;
+  line.textContent = words;
+  line.removeAttribute("aria-expanded");
+  line.classList.toggle("hidden", !words);
+  if (words && line.scrollHeight > line.clientHeight + 1) line.setAttribute("aria-expanded", "false");
+}
+
+function toggleTvPlexProblem(event) {
+  event.stopPropagation();
+  const line = event.currentTarget;
+  if (!line.hasAttribute("aria-expanded")) return;
+  line.setAttribute("aria-expanded", String(line.getAttribute("aria-expanded") !== "true"));
+}
+
 function stopWatchAway() {
   clearInterval(watchUi.awayTimer);
   watchUi.awayTimer = 0;
+  dropTvPlexCheck();
   dropWatchEcho("left the tv screen");
 }
 
@@ -739,6 +787,7 @@ function wireWatchRoom() {
   $("watch-away-play").onclick = toggleWatchAwayPlay;
   $("watch-away-next").onclick = showWatchAwayQueue;
   $("watch-away-here").onclick = watchHereAgain;
+  $("watch-away-problem").onclick = toggleTvPlexProblem;
   $("watch-side-key").onclick = () => toggleWatchSide();
   $("watch-side-close").onclick = () => toggleWatchSide(false);
   $("watch-side-chat").onclick = () => pickWatchSideTab("chat");
