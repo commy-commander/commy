@@ -51,6 +51,7 @@ pub struct VoiceSession {
     answered: HashMap<UserId, i64>,
     sibling_answers: HashMap<String, std::time::Instant>,
     devices: StreamGuards,
+    need: commy_view::calls::DeviceNeed,
     on_speaking: SpeakingSink,
     mic_tx: mpsc::UnboundedSender<Vec<i16>>,
     _seq_task: JoinHandle<()>,
@@ -165,6 +166,22 @@ fn credit_silence(detector: &mut commy_media::SpeakingDetector) -> Option<bool> 
     change
 }
 
+fn open_mic(
+    processor: Arc<Mutex<commy_audio::VoiceProcessor>>,
+    tx: mpsc::UnboundedSender<Vec<i16>>,
+    input: Option<String>,
+) -> Option<InputHandle> {
+    commy_media::start_microphone(processor, tx, input)
+        .inspect_err(|e| tracing::warn!("microphone unavailable, staying listen-only: {e}"))
+        .ok()
+}
+
+fn open_speaker(mixer: Arc<Mutex<Mixer>>, output: Option<String>, far_end: commy_audio::echo::FarEndSink) -> Option<OutputHandle> {
+    commy_media::start_playback(mixer, output, Some(far_end))
+        .inspect_err(|e| tracing::warn!("speaker unavailable: {e}"))
+        .ok()
+}
+
 impl VoiceSession {
     pub fn start(
         server: ServerId,
@@ -258,6 +275,7 @@ impl VoiceSession {
             answered: HashMap::new(),
             sibling_answers: HashMap::new(),
             devices,
+            need: commy_view::calls::DeviceNeed::default(),
             on_speaking,
             mic_tx,
             _seq_task: seq_task,
@@ -265,12 +283,33 @@ impl VoiceSession {
         }
     }
 
-    pub fn set_speaker(&mut self, speaker: Option<OutputHandle>) {
-        self.devices.speaker = speaker;
-    }
-
     pub fn me(&self) -> UserId {
         self.me
+    }
+
+    pub fn mic_open(&self) -> bool {
+        self.devices.mic.is_some()
+    }
+
+    pub fn hold_devices(
+        &mut self,
+        need: commy_view::calls::DeviceNeed,
+        processor: Arc<Mutex<commy_audio::VoiceProcessor>>,
+        input: Option<String>,
+        output: Option<String>,
+    ) {
+        if need.mic != self.need.mic {
+            self.devices.mic = None;
+            self.devices.mic = need.mic.then(|| open_mic(processor.clone(), self.mic_tx.clone(), input)).flatten();
+            tracing::info!("call microphone {}", if need.mic { "opened" } else { "closed" });
+        }
+        if need.speaker != self.need.speaker {
+            self.devices.speaker = None;
+            let far_end = processor.lock_or_recover().far_end_sink();
+            self.devices.speaker = need.speaker.then(|| open_speaker(self.mixer.clone(), output, far_end)).flatten();
+            tracing::info!("call speaker {}", if need.speaker { "opened" } else { "closed" });
+        }
+        self.need = need;
     }
 
     pub fn switch_devices(
@@ -279,23 +318,9 @@ impl VoiceSession {
         input: Option<String>,
         output: Option<String>,
     ) {
-        let far_end = processor.lock_or_recover().far_end_sink();
-        self.devices.mic = None;
-        self.devices.mic = match commy_media::start_microphone(processor, self.mic_tx.clone(), input) {
-            Ok(mic) => Some(mic),
-            Err(e) => {
-                tracing::warn!("microphone switch failed: {e}");
-                None
-            }
-        };
-        self.devices.speaker = None;
-        self.devices.speaker = match commy_media::start_playback(self.mixer.clone(), output, Some(far_end)) {
-            Ok(speaker) => Some(speaker),
-            Err(e) => {
-                tracing::warn!("speaker switch failed: {e}");
-                None
-            }
-        };
+        let need = std::mem::take(&mut self.need);
+        self.hold_devices(commy_view::calls::DeviceNeed::default(), processor.clone(), None, None);
+        self.hold_devices(need, processor, input, output);
     }
 
     pub fn has_peer(&self, user: UserId) -> bool {

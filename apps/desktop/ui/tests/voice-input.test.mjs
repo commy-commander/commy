@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { meterPercent, sensitivityLabel, meterState, inputModeCopy, talkKeyTitle, voiceInputState, TALK_RELEASE_OPTIONS, noiseEngineOf, offersNoiseEngines } = require("../scripts/voice-input.js");
+const { meterPercent, sensitivityLabel, meterState, meterView, inputModeCopy, talkKeyTitle, voiceInputState, TALK_RELEASE_OPTIONS, noiseEngineOf, offersNoiseEngines } = require("../scripts/voice-input.js");
 
 test("the meter maps decibels full scale onto a bar", () => {
   assert.equal(meterPercent(-100), 0);
@@ -26,6 +26,20 @@ test("the meter colours by the gate that is in force", () => {
   assert.equal(meterState(-30, true, -40, true), "open");
   assert.equal(meterState(-70, true, -40, true), "quiet");
   assert.equal(meterState(-30, false, -40, false), "idle");
+});
+
+test("a muted mic shows an empty, dimmed meter and says why, unless a mic test runs", () => {
+  const base = { db: -30, auto: true, thresholdDb: -45 };
+  assert.deepEqual(meterView({ ...base, inVoice: false, testing: false, muted: false }), { state: "idle", percent: 0, note: "Start a mic test or join a voice channel to see your level." });
+  assert.deepEqual(meterView({ ...base, inVoice: true, testing: false, muted: false }), { state: "open", percent: 70, note: null });
+  const muted = meterView({ ...base, inVoice: true, testing: false, muted: true });
+  assert.equal(muted.state, "muted");
+  assert.equal(muted.percent, 0);
+  assert.match(muted.note, /muted, so your mic is off/);
+  const testing = meterView({ ...base, inVoice: true, testing: true, muted: true });
+  assert.equal(testing.percent, 70);
+  assert.match(testing.note, /nobody hears you/);
+  assert.equal(meterView({ ...base, inVoice: false, testing: true, muted: true }).state, "open");
 });
 
 test("settings read with defaults for older saves", () => {

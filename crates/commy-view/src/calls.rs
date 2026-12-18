@@ -358,9 +358,35 @@ impl VoiceGates {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DeviceNeed {
+    pub mic: bool,
+    pub speaker: bool,
+}
+
+impl DeviceNeed {
+    pub fn in_call(quiet: bool, parked_in_afk: bool, mic_test: bool) -> Self {
+        Self { mic: mic_test || !(quiet || parked_in_afk), speaker: mic_test || !parked_in_afk }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quiet_seat_keeps_the_mic_closed_unless_a_mic_test_runs() {
+        assert_eq!(DeviceNeed::in_call(false, false, false), DeviceNeed { mic: true, speaker: true });
+        assert_eq!(DeviceNeed::in_call(true, false, false), DeviceNeed { mic: false, speaker: true });
+        assert_eq!(DeviceNeed::in_call(true, false, true), DeviceNeed { mic: true, speaker: true });
+    }
+
+    #[test]
+    fn the_afk_room_lets_go_of_both_devices_so_headsets_can_sleep() {
+        assert_eq!(DeviceNeed::in_call(false, true, false), DeviceNeed { mic: false, speaker: false });
+        assert_eq!(DeviceNeed::in_call(true, true, false), DeviceNeed::default());
+        assert_eq!(DeviceNeed::in_call(true, true, true), DeviceNeed { mic: true, speaker: true });
+    }
 
     const THEIRS: &str = "bb";
     const OTHER: &str = "cc";

@@ -794,6 +794,8 @@ const LOCALE_EN = {
   "ui.automatic-sensitivity": "Automatic sensitivity",
   "ui.sensitivity-threshold": "Sensitivity threshold",
   "ui.start-a-mic-test-or-join-a-voice-channel": "Start a mic test or join a voice channel to see your level.",
+  "ui.you-re-muted-so-your-mic-is-off": "You're muted, so your mic is off and nobody hears you. Start a mic test to see your level.",
+  "ui.you-re-muted-the-meter-shows-your-mic": "You're muted. The meter shows your mic, but nobody hears you.",
   "ui.voice-filter": "Voice Filter",
   "ui.change-how-you-sound-in-voice-channels": "Change how you sound in voice channels and calls. A server can switch filters off for some roles or everyone.",
   "ui.voice-filter-2": "Voice filter",

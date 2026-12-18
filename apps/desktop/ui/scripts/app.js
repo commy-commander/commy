@@ -13810,12 +13810,14 @@ function startMicMeter() {
     try {
       db = await invoke("mic_level");
     } catch {}
-    const listening = state.micTesting || Boolean(state.voiceChannelId);
     const v = voiceInputState(state.voice);
-    $("mic-meter-fill").style.width = `${listening ? meterPercent(db) : 0}%`;
-    $("mic-meter").dataset.state = meterState(db, v.auto, v.thresholdDb, listening);
-    $("mic-meter-note").classList.toggle("hidden", listening);
-    if (studioLook()) studioSettingsMeter(listening ? meterPercent(db) : 0);
+    const muted = myVoice().muted || document.body.classList.contains("server-muted");
+    const shown = meterView({ db, auto: v.auto, thresholdDb: v.thresholdDb, inVoice: Boolean(state.voiceChannelId), testing: state.micTesting, muted });
+    $("mic-meter-fill").style.width = `${shown.percent}%`;
+    $("mic-meter").dataset.state = shown.state;
+    $("mic-meter-note").textContent = shown.note || "";
+    $("mic-meter-note").classList.toggle("hidden", !shown.note);
+    if (studioLook()) studioSettingsMeter(shown.percent);
   }, MIC_METER_INTERVAL_MS);
 }
 

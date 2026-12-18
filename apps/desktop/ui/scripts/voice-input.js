@@ -25,6 +25,13 @@ function meterState(db, auto, thresholdDb, listening) {
   return db >= thresholdDb ? "open" : "quiet";
 }
 
+function meterView({ db, auto, thresholdDb, inVoice, testing, muted }) {
+  if (!inVoice && !testing) return { state: "idle", percent: 0, note: t("ui.start-a-mic-test-or-join-a-voice-channel") };
+  if (muted && !testing) return { state: "muted", percent: 0, note: t("ui.you-re-muted-so-your-mic-is-off") };
+  const shown = { state: meterState(db, auto, thresholdDb, true), percent: meterPercent(db), note: null };
+  return muted ? { ...shown, note: t("ui.you-re-muted-the-meter-shows-your-mic") } : shown;
+}
+
 function inputModeCopy(mode, onPhone = false, inBrowser = false) {
   if (mode === "push_to_talk") {
     const text = onPhone ? t("ui.your-mic-sends-only-while-you-hold-the") : inBrowser ? t("ui.your-mic-sends-only-while-the-talk-key") : t("ui.your-mic-sends-only-while-the-talk-key-2");
@@ -60,5 +67,5 @@ function offersNoiseEngines(voice) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { SILENCE_DB, TALK_RELEASE_OPTIONS, DEFAULT_TALK_RELEASE_MS, DEFAULT_SENSITIVITY_DB, meterPercent, sensitivityLabel, meterState, inputModeCopy, talkKeyTitle, voiceInputState, noiseEngineOf, offersNoiseEngines };
+  module.exports = { SILENCE_DB, TALK_RELEASE_OPTIONS, DEFAULT_TALK_RELEASE_MS, DEFAULT_SENSITIVITY_DB, meterPercent, sensitivityLabel, meterState, meterView, inputModeCopy, talkKeyTitle, voiceInputState, noiseEngineOf, offersNoiseEngines };
 }

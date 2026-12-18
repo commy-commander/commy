@@ -502,12 +502,7 @@ pub fn start_microphone(
             assembler.push(data);
             let mut processor = processor.lock().unwrap();
             while let Some(frame) = assembler.next_frame() {
-                let processed = processor.process(&frame);
-                if let Ok(processed) = processed {
-                    if processed.should_transmit {
-                        let _ = tx.send(pcm16(&processed.samples));
-                    }
-                }
+                forward_frame(&mut processor, &frame, &tx);
             }
             if processor.noise_engine() != engine_now {
                 engine_now = processor.noise_engine();
@@ -523,6 +518,14 @@ pub fn start_microphone(
     run_stream_thread("microphone thread died", build, move || {
         route_moved(true).unwrap_or_else(|| device_moved(true, wanted.as_deref(), &watched))
     })
+}
+
+fn forward_frame(processor: &mut VoiceProcessor, frame: &[f32], tx: &UnboundedSender<Vec<i16>>) {
+    if let Ok(processed) = processor.process(frame) {
+        if processed.should_transmit {
+            let _ = tx.send(pcm16(&processed.samples));
+        }
+    }
 }
 
 pub fn pcm16(samples: &[f32]) -> Vec<i16> {
@@ -673,6 +676,24 @@ pub fn start_playback<S: FrameSource>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn loud_frame() -> Vec<f32> {
+        (0..FRAME_SIZE).map(|i| (i as f32 * 0.06).sin() * 0.5).collect()
+    }
+
+    #[test]
+    fn a_muted_mic_hands_nothing_to_the_call() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut processor = VoiceProcessor::new();
+        processor.set_muted(true);
+        for _ in 0..200 {
+            forward_frame(&mut processor, &loud_frame(), &tx);
+        }
+        assert!(rx.try_recv().is_err());
+        processor.set_muted(false);
+        forward_frame(&mut processor, &loud_frame(), &tx);
+        assert!(rx.try_recv().is_ok());
+    }
 
     #[test]
     fn phones_where_the_system_picks_the_route_offer_only_the_default() {

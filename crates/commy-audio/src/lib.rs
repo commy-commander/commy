@@ -205,6 +205,10 @@ impl VoiceProcessor {
         self.muted = muted;
     }
 
+    pub fn muted(&self) -> bool {
+        self.muted
+    }
+
     pub fn set_input_gain(&mut self, gain: f32) {
         self.input_gain = gain.clamp(0.0, 4.0);
     }

@@ -794,6 +794,8 @@ const LOCALE_ES = {
   "ui.automatic-sensitivity": "Sensibilidad automática",
   "ui.sensitivity-threshold": "Umbral de sensibilidad",
   "ui.start-a-mic-test-or-join-a-voice-channel": "Empieza una prueba de micrófono o únete a un canal de voz para ver tu nivel.",
+  "ui.you-re-muted-so-your-mic-is-off": "Estás silenciado, así que tu micrófono está apagado y nadie te oye. Empieza una prueba de micrófono para ver tu nivel.",
+  "ui.you-re-muted-the-meter-shows-your-mic": "Estás silenciado. El medidor muestra tu micrófono, pero nadie te oye.",
   "ui.voice-filter": "Filtro de voz",
   "ui.change-how-you-sound-in-voice-channels": "Cambia cómo suenas en los canales de voz y las llamadas. Un servidor puede desactivar los filtros para algunos roles o para todos.",
   "ui.voice-filter-2": "Filtro de voz",

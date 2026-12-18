@@ -5353,6 +5353,7 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 }
 .mic-meter[data-state="open"] .mic-meter-fill { background: var(--green); }
 .mic-meter[data-state="quiet"] .mic-meter-fill { background: var(--yellow); }
+.mic-meter[data-state="muted"] { opacity: .45; }
 .mic-meter-mark {
   position: absolute;
   top: 0;

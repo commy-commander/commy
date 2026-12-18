@@ -1936,40 +1936,38 @@ fn start_voice_session(
     });
     sound_route::prepare(handle, voice);
     let (mic_tx, mic_rx) = tokio::sync::mpsc::unbounded_channel();
-    let mic = match commy_media::start_microphone(app.processor.clone(), mic_tx.clone(), voice.input_device.clone()) {
-        Ok(handle) => Some(handle),
-        Err(e) => {
-            tracing::warn!("microphone unavailable, joining listen-only: {e}");
-            None
-        }
-    };
     let mut session = VoiceSession::start(
         sid,
         channel,
-        StreamGuards { mic, speaker: None },
+        StreamGuards { mic: None, speaker: None },
         mic_rx,
         mic_tx,
         voice.deafened,
         me,
         on_speaking,
     );
-    let far_end = app.processor.lock_or_recover().far_end_sink();
-    let speaker = match commy_media::start_playback(session.mixer.clone(), voice.output_device.clone(), Some(far_end)) {
-        Ok(handle) => Some(handle),
-        Err(e) => {
-            tracing::warn!("speaker unavailable: {e}");
-            None
-        }
-    };
     let now_ms = chrono::Utc::now().timestamp_millis();
     let joined_ms = app.servers.lock_or_recover().get(&sid).map_or(now_ms, |s| s.voice_join_stamp(me, now_ms));
-    let mut slot = app.voice_session.lock_or_recover();
-    session.set_speaker(speaker);
     session.mixer.lock_or_recover().set_master(voice.output_volume);
     session.joined_ms = joined_ms;
-    *slot = Some(session);
-    drop(slot);
+    *app.voice_session.lock_or_recover() = Some(session);
     resume_mic_test(app, testing);
+    tend_voice_devices(app);
+}
+
+fn tend_voice_devices(app: &App) {
+    let need = view::calls::DeviceNeed::in_call(
+        app.processor.lock_or_recover().muted(),
+        app.afk_parked.load(std::sync::atomic::Ordering::Relaxed),
+        app.mic_test.lock_or_recover().is_some(),
+    );
+    let (input, output) = {
+        let voice = app.voice.lock_or_recover();
+        (voice.input_device.clone(), voice.output_device.clone())
+    };
+    if let Some(session) = app.voice_session.lock_or_recover().as_mut() {
+        session.hold_devices(need, app.processor.clone(), input, output);
+    }
 }
 
 fn open_mic_test(app: &App) -> anyhow::Result<MicTest> {
@@ -1992,6 +1990,7 @@ fn resume_mic_test(app: &App, was_running: bool) {
         Ok(test) => *app.mic_test.lock_or_recover() = Some(test),
         Err(e) => tracing::warn!("mic test stopped: {e}"),
     }
+    tend_voice_devices(app);
 }
 
 fn afk_env_override() -> Option<i64> {
@@ -5441,7 +5440,8 @@ fn set_sensitivity(app: tauri::State<'_, App>, auto: bool, threshold_db: f32) ->
 
 #[tauri::command]
 fn mic_level(app: tauri::State<'_, App>) -> f32 {
-    let listening = app.mic_test.lock_or_recover().is_some() || app.voice_session.lock_or_recover().is_some();
+    let call_mic = app.voice_session.lock_or_recover().as_ref().map(VoiceSession::mic_open);
+    let listening = call_mic.unwrap_or_else(|| app.mic_test.lock_or_recover().is_some());
     if listening {
         app.processor.lock_or_recover().last_level_db()
     } else {
@@ -7899,6 +7899,7 @@ async fn start_mic_test(app: tauri::State<'_, App>) -> CmdResult<()> {
     }
     let test = open_mic_test(&app).map_err(err_to_string)?;
     *app.mic_test.lock_or_recover() = Some(test);
+    tend_voice_devices(&app);
     Ok(())
 }
 
@@ -7910,6 +7911,7 @@ async fn ask_for_microphone() -> Option<bool> {
 #[tauri::command]
 async fn stop_mic_test(app: tauri::State<'_, App>) -> CmdResult<()> {
     *app.mic_test.lock_or_recover() = None;
+    tend_voice_devices(&app);
     Ok(())
 }
 
@@ -8176,6 +8178,7 @@ fn apply_voice_gates(app: &App) {
         session.deafened.store(deaf, std::sync::atomic::Ordering::Relaxed);
     }
     apply_stream_volume(app);
+    tend_voice_devices(app);
 }
 
 fn announce_new_owner(app: &App, handle: &tauri::AppHandle, sid: ServerId, user: UserId) {

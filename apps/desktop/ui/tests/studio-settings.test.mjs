@@ -163,7 +163,7 @@ test("the Voice page: no extra lines, a 40-bar meter whose gate is the threshold
   for (const line of ["display: flex;", "gap: 3px;", "height: 30px;", "padding: 7px 13px;", "border-radius: var(--radius-pill);", "box-shadow: var(--slot);"]) assert.ok(meter.includes(line), line);
   assert.match(rule(`${STUDIO} .settings-layer #sensitivity-db`), /margin: -38px 11\.5px 0;/);
   assert.match(rule(`${STUDIO} .settings-layer #sensitivity-db::-webkit-slider-thumb`), /width: 3px;\n  height: 24px;/);
-  assert.match(app, /if \(studioLook\(\)\) studioSettingsMeter\(listening \? meterPercent\(db\) : 0\);/);
+  assert.match(app, /if \(studioLook\(\)\) studioSettingsMeter\(shown\.percent\);/);
   for (const filter of VOICE_FILTERS) assert.ok(STUDIO_ICON_PATHS[SETTINGS_FILTER_ICONS[filter.key]], filter.key);
   assert.match(rule(`${STUDIO} .settings-layer .segmented.voice-filters`), /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);\n  gap: 9px 8px;/);
   assert.match(rule(`${STUDIO} .settings-layer .segmented.voice-filters > .key`), /height: 40px;/);
