@@ -60,6 +60,8 @@ final class TvModel: ObservableObject {
     private var signIn: Task<Void, Never>?
     private var frames: FrameDecoder!
     private var keepActive: Task<Void, Never>?
+    private var keepWithCompany: Task<Void, Never>?
+    private var roomBeforeAfk: (left: ChannelInfo, afk: String)?
     private var lastActivity = Date.distantPast
     private var liveSoon: Task<Void, Never>?
 
@@ -147,6 +149,7 @@ final class TvModel: ObservableObject {
         Keychain.remove(CoreHost.sessionTokenKey)
         host.stopVoice()
         keepActive?.cancel()
+        keepWithCompany?.cancel()
         liveSoon?.cancel()
         plex.forget()
         servers = []
@@ -212,6 +215,7 @@ final class TvModel: ObservableObject {
             screenOnly = false
             listening = channel
             noteActivity()
+            keepActiveWithCompany()
             await refreshServer()
             return true
         } catch TvError.Refused(let message) {
@@ -408,9 +412,34 @@ final class TvModel: ObservableObject {
         }
     }
 
+    var hasCompany: Bool {
+        guard let here = listeningNow, let me else { return false }
+        return here.voice_user_ids.contains { $0 != me }
+    }
+
+    private func keepActiveWithCompany() {
+        keepWithCompany?.cancel()
+        keepWithCompany = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.listening != nil, !self.screenOnly else { return }
+                if self.hasCompany { self.noteActivity() }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    func backFromAfk() async {
+        guard let before = roomBeforeAfk else { return }
+        roomBeforeAfk = nil
+        guard listening?.id == before.afk, let room = openServer?.channels.first(where: { $0.id == before.left.id }) else { return }
+        voiceProblem = nil
+        await listen(to: room)
+    }
+
     private func movedAway(_ payload: String) {
         let moved = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any]
         guard let server = openServer, moved?["server"] as? String == server.id, let to = moved?["channel"] as? String else { return }
+        roomBeforeAfk = listening.map { (left: $0, afk: to) }
         listening = server.channels.first { $0.id == to }
         theater.reconcile(listeningNow)
         let name = moved?["name"] as? String ?? "the AFK room"

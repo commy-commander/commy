@@ -576,6 +576,7 @@ final class Theater: ObservableObject {
     }
 
     func play(plex library: String, item: String, title: String, from seconds: Double) async -> String? {
+        await model?.backFromAfk()
         guard let model, let me = model.me, let server = model.openServer?.id, model.listening != nil else { return "Join a voice room first." }
         let id = UUID().uuidString.lowercased()
         started.insert(id)
