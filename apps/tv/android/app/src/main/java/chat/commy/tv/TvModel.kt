@@ -99,6 +99,8 @@ class TvModel(
     private lateinit var core: TvClient
     private var signIn: Job? = null
     private var keepActive: Job? = null
+    private var keepWithCompany: Job? = null
+    private var roomBeforeAfk: Pair<ChannelInfo, String>? = null
     private var lastActivity = 0L
     private var liveSoon: Job? = null
     private val frames = FrameDecoder { feed, user, image -> scope.launch { show(feed, user, image) } }
@@ -176,6 +178,8 @@ class TvModel(
         store.remove(CoreHost.SESSION_TOKEN_KEY)
         host.stopVoice()
         keepActive?.cancel()
+        keepWithCompany?.cancel()
+        roomBeforeAfk = null
         liveSoon?.cancel()
         plex.forget()
         faces.forget()
@@ -198,6 +202,7 @@ class TvModel(
     fun shutDown() {
         signIn?.cancel()
         keepActive?.cancel()
+        keepWithCompany?.cancel()
         liveSoon?.cancel()
         theater.shutDown()
         host.stopVoice()
@@ -240,6 +245,7 @@ class TvModel(
             screenOnly = false
             listening = channel
             noteActivity()
+            keepActiveWithCompany()
             refreshServer()
             return true
         } catch (problem: Exception) {
@@ -404,11 +410,38 @@ class TvModel(
         }
     }
 
+    val hasCompany: Boolean
+        get() {
+            val here = listeningNow ?: return false
+            val mine = me ?: return false
+            return here.voiceUserIds.any { it != mine }
+        }
+
+    private fun keepActiveWithCompany() {
+        keepWithCompany?.cancel()
+        keepWithCompany = scope.launch {
+            while (isActive && listening != null && !screenOnly) {
+                if (hasCompany) noteActivity()
+                delay(60_000)
+            }
+        }
+    }
+
+    suspend fun backFromAfk() {
+        val (left, afk) = roomBeforeAfk ?: return
+        roomBeforeAfk = null
+        if (listening?.id != afk) return
+        val room = openServer?.channels?.firstOrNull { it.id == left.id } ?: return
+        voiceProblem = null
+        listen(room)
+    }
+
     private fun movedAway(payload: String) {
         val moved = Json.parse(payload)
         val current = openServer ?: return
         val to = moved?.get("channel")?.text ?: return
         if (moved["server"]?.text != current.id) return
+        roomBeforeAfk = listening?.let { it to to }
         listening = current.channels.firstOrNull { it.id == to }
         theater.reconcile(listeningNow)
         val name = moved["name"]?.text ?: "the AFK room"

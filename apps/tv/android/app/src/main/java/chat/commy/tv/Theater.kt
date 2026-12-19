@@ -564,6 +564,7 @@ class Theater(private val context: Context, private val scope: CoroutineScope) {
     )
 
     suspend fun playPlex(library: String, item: String, title: String, from: Double): String? {
+        model.backFromAfk()
         val me = model.me
         val server = model.openServer?.id
         if (me == null || server == null || model.listening == null) return "Join a voice room first."
