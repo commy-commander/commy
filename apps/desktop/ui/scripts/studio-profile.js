@@ -39,9 +39,12 @@ function profileMenuRows({ me = false, bot = false, friend = false, reportable =
   return rows;
 }
 
-function roleInk(color, studio) {
+const READABLE_ROLE_INK = typeof CSS !== "undefined" && CSS.supports("color", "oklch(from red l c h)");
+
+function roleInk(color, studio, readable = READABLE_ROLE_INK) {
   if (!color) return "";
   if (!studio) return `#${color}`;
+  if (readable) return `oklch(from #${color} clamp(var(--role-ink-lo), l, var(--role-ink-hi)) min(c, .2) h)`;
   return `color-mix(in oklab, #${color} var(--role-ink-mix, 100%), var(--header-primary))`;
 }
 

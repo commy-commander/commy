@@ -478,6 +478,9 @@ html[data-look="studio"] form.bar:not(.has-text) .send {
 }
 html[data-look="studio"][data-theme="light"] { --role-ink-mix: 55%; }
 html[data-look="studio"][data-theme="light"] .theme-dark { --role-ink-mix: 100%; }
+html[data-look="studio"],
+html[data-look="studio"][data-theme="light"] .theme-dark { --role-ink-lo: .72; --role-ink-hi: 1; --role-pill-lo: .78; --role-pill-hi: 1; --role-tint-lo: .5; }
+html[data-look="studio"][data-theme="light"] { --role-ink-lo: 0; --role-ink-hi: .5; --role-pill-lo: 0; --role-pill-hi: .44; --role-tint-lo: 0; }
 html[data-look="studio"] .attachment.filecard {
   gap: 12px;
   width: 340px;

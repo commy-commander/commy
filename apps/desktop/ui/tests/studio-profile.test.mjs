@@ -251,11 +251,12 @@ test("the card lists mutual servers after Roles in the new look", () => {
   assert.match(app, /\$\("mc-servers"\)\.replaceChildren\(\.\.\.mutualServerRows\(mutual, closeFloating\)\);/);
 });
 
-test("role coloured words keep the raw colour at Night and a deeper mix in Day", () => {
+test("role coloured words keep their hue but clamp their lightness so they stay readable at Night and in Day", () => {
   const { roleInk } = require("../scripts/studio-profile.js");
   assert.equal(roleInk("", true), "");
   assert.equal(roleInk("6f9fe6", false), "#6f9fe6");
-  assert.equal(roleInk("6f9fe6", true), "color-mix(in oklab, #6f9fe6 var(--role-ink-mix, 100%), var(--header-primary))");
+  assert.equal(roleInk("6f9fe6", true, false), "color-mix(in oklab, #6f9fe6 var(--role-ink-mix, 100%), var(--header-primary))");
+  assert.equal(roleInk("6f9fe6", true, true), "oklch(from #6f9fe6 clamp(var(--role-ink-lo), l, var(--role-ink-hi)) min(c, .2) h)");
   const parts = read("../styles/studio-parts.css");
   assert.match(parts, /html\[data-look="studio"\]\[data-theme="light"\] \{ --role-ink-mix: 55%; \}/);
   assert.match(parts, /html\[data-look="studio"\]\[data-theme="light"\] \.theme-dark \{ --role-ink-mix: 100%; \}/);
