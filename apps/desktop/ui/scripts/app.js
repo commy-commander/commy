@@ -35497,15 +35497,13 @@ function discoverCard(entry) {
     card.classList.add("official");
     meta.append(officialServerMark(), el("span", "discover-dot"));
   }
-  meta.appendChild(el("span", null, directoryCategoryLabel(entry.category)));
-  meta.appendChild(el("span", "discover-dot"));
-  meta.appendChild(el("span", null, listingMembersLabel(entry)));
+  meta.appendChild(el("span", "discover-card-category", directoryCategoryLabel(entry.category)));
   card.appendChild(meta);
   card.appendChild(el("div", "discover-card-text", directoryExcerpt(entry.description, 300)));
   const foot = el("div", "discover-card-foot");
   const join = el("button", "btn-primary btn-small", t("ui.join"));
   join.onclick = () => openInviteLink(entry.link);
-  foot.appendChild(join);
+  foot.append(el("span", "discover-card-members", listingMembersLabel(entry)), join);
   card.appendChild(foot);
   showOpenWhenJoined(join, entry);
   return card;
@@ -35667,14 +35665,36 @@ async function removeDiscoveryListing() {
   }
 }
 
+function showDiscoverSearchClear() {
+  $("discover-search-clear").classList.toggle("hidden", !$("discover-search").value);
+}
+
 function wireDiscover() {
   $("discover-btn").onclick = openDiscover;
   $("discover-search-icon").replaceChildren(svgIcon("search", 16));
+  $("discover-search-clear").replaceChildren(svgIcon("close", 16));
   let timer = null;
-  $("discover-search").addEventListener("input", e => {
-    discoverState.q = e.target.value;
+  const search = $("discover-search");
+  search.addEventListener("input", () => {
+    discoverState.q = search.value;
+    showDiscoverSearchClear();
     clearTimeout(timer);
     timer = setTimeout(() => loadDiscover(true), 250);
+  });
+  const clearSearch = () => {
+    clearTimeout(timer);
+    search.value = "";
+    discoverState.q = "";
+    showDiscoverSearchClear();
+    search.focus();
+    loadDiscover(true);
+  };
+  $("discover-search-clear").onclick = clearSearch;
+  search.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !search.value) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearSearch();
   });
   $("discover-more").onclick = () => loadDiscover(false);
   $("discover-retry").onclick = () => loadDiscover(true);

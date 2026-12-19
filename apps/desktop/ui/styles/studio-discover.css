@@ -48,6 +48,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .discover-search:focus-within {
   color: var(--header-primary);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-search-icon > svg { scale: 1.125; }
+html[data-look="studio"]:not([data-fit="slim"]) .discover-search-clear { margin-right: -10px; color: var(--text-muted); }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-search input {
   height: 100%;
   color: var(--header-primary);
@@ -106,7 +107,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .discover-chip[aria-pressed="tru
 }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-body { padding: 18px 22px 22px; }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 12px;
 }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-card {
@@ -131,7 +132,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .discover-card-name {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-card-meta {
   gap: 7px;
-  height: 20px;
+  min-height: 20px;
   color: var(--text-muted);
   font: 500 12.5px/1.2 var(--font);
 }

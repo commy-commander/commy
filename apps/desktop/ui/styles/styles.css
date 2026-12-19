@@ -7541,6 +7541,10 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
   font-size: 14px;
 }
 .discover-search input::placeholder { color: var(--text-faint); }
+.discover-search-clear { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
+.discover-search-clear:hover { background: var(--bg-hover); color: var(--header-primary); }
+.discover-search-clear:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.discover-search-clear.hidden { display: none; }
 .discover-chips {
   display: flex;
   flex-wrap: nowrap;
@@ -7599,11 +7603,15 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
   font-size: 17px;
   letter-spacing: -.01em;
   color: var(--header-primary);
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.discover-card-meta { font-size: 12px; color: var(--text-muted); display: flex; gap: 6px; align-items: center; height: 18px; }
+.discover-card-meta { font-size: 12px; color: var(--text-muted); display: flex; gap: 6px; align-items: center; min-width: 0; white-space: nowrap; }
+.discover-card-meta > * { flex: none; }
+.discover-card-meta > .discover-card-category { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .discover-card-meta .discover-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--text-faint); }
 .discover-card-text {
   color: var(--text-normal);
@@ -7616,7 +7624,8 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
   -webkit-box-orient: vertical;
   user-select: text;
 }
-.discover-card-foot { margin-top: auto; display: flex; justify-content: flex-end; }
+.discover-card-foot { margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.discover-card-members { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
 .discover-card-foot .btn-primary { min-width: 72px; }
 .discover-empty { padding: 48px 0; }
 .discover-empty-art { color: var(--text-faint); margin-bottom: 12px; display: flex; justify-content: center; }

@@ -108,10 +108,11 @@ html[data-look="studio"][data-fit="slim"] #discover .discover-search {
   border-radius: 999px;
   background: var(--input-bg);
   box-shadow: var(--slot);
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 html[data-look="studio"][data-fit="slim"] #discover .discover-search:focus-within { box-shadow: var(--slot), 0 0 0 2px var(--accent); }
 html[data-look="studio"][data-fit="slim"] #discover-search-icon svg { width: 18px !important; height: 18px !important; }
+html[data-look="studio"][data-fit="slim"] #discover-search-clear { width: 44px; height: 44px; margin-right: -12px; }
 html[data-look="studio"][data-fit="slim"] #discover-search {
   height: 100%;
   font: 400 16px/1 var(--font);

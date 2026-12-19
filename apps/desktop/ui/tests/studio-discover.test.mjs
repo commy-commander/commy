@@ -55,8 +55,8 @@ test("category chips are ringed when picked and sit over a hairline", () => {
   assert.match(css, /\.discover-chip\[aria-pressed="true"\]:hover \{\n  background: var\(--bg-active\);\n  box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
 });
 
-test("cards go three across with a glass Join key", () => {
-  assert.match(rule(`${R} .discover-grid`), /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+test("cards fill the row at 250 px or wider with a glass Join key", () => {
+  assert.match(rule(`${R} .discover-grid`), /grid-template-columns: repeat\(auto-fill, minmax\(250px, 1fr\)\);/);
   assert.match(rule(`${R} .discover-grid`), /gap: 12px;/);
   assert.match(rule(`${R} .discover-card`), /min-height: 196px;/);
   assert.match(rule(`${R} .discover-card`), /border-radius: 20px;/);
@@ -87,6 +87,18 @@ test("official servers lead with the Official seal and come first in the preview
   assert.ok(app.includes("Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.members - a.members"));
 });
 
+test("the meta row stays one line with the member count beside Join, and names get two lines", () => {
+  assert.ok(app.includes('  foot.append(el("span", "discover-card-members", listingMembersLabel(entry)), join);'));
+  assert.ok(!app.includes('meta.appendChild(el("span", null, listingMembersLabel(entry)));'));
+  const base = read("../styles/styles.css");
+  assert.match(base, /\.discover-card-meta \{[^}]*white-space: nowrap;/);
+  assert.doesNotMatch(base, /\.discover-card-meta \{[^}]*height: 18px;/);
+  assert.match(base, /\.discover-card-meta > \.discover-card-category \{[^}]*text-overflow: ellipsis;/);
+  assert.match(base, /\.discover-card-name \{[^}]*-webkit-line-clamp: 2;/);
+  assert.match(base, /\.discover-card-members \{[^}]*font-size: 12\.5px;/);
+  assert.doesNotMatch(rule(`${R} .discover-card-meta`), /^  height: 20px;/m);
+});
+
 test("a server the viewer is already in says Open, checked against the invite's server and not the name alone", () => {
   assert.ok(app.includes("  showOpenWhenJoined(join, entry);\n  return card;"));
   assert.ok(app.includes("  if (!joinedServerNamed(entry.name)) return;\n  const joined = joinedServerWithId(await discoverServerId(entry));\n  if (!joined || !button.isConnected) return;\n  button.textContent = t(\"ui.open-3\");"));
@@ -98,4 +110,13 @@ test("a listed server's picture leads its Discover card, and listings follow the
   assert.ok(app.includes("    if (!server.group && !server.host_removed) syncListingPicture(server);"));
   assert.ok(app.includes('    await invoke("set_listing_picture", { serverId: server.id, pictureOf: picture ? want : null, picture });'));
   assert.ok(app.includes("  followLateLanding();\n  keepListingPicturesCurrent();\n}"));
+});
+
+test("the search field has a clear key while it holds text, and Escape clears it too", () => {
+  assert.ok(html.includes('<button type="button" class="discover-search-clear hidden" id="discover-search-clear" aria-label="Clear Search" data-i18n-aria-label="ui.clear-search"></button>'));
+  assert.ok(app.includes('  $("discover-search-clear").classList.toggle("hidden", !$("discover-search").value);'));
+  assert.ok(app.includes('    if (e.key !== "Escape" || !search.value) return;'));
+  assert.ok(app.includes("    search.focus();\n    loadDiscover(true);"));
+  assert.match(read("../styles/phone-discover.css"), /#discover-search-clear \{ width: 44px; height: 44px;/);
+  assert.match(read("../styles/styles.css"), /\.discover-search-clear \{[^}]*width: 28px; height: 28px;/);
 });
