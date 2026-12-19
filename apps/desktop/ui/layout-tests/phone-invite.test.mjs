@@ -48,7 +48,7 @@ test("on an iPhone the channel list has an Invite button that opens the invite s
   }
 });
 
-test("the desktop invite dialog keeps its layout and the channel list has no Invite button", async () => {
+test("the desktop invite dialog lines up with its title, keeps the code closed and the channel list has no Invite button", async () => {
   const ui = await serveUi();
   const browser = await chromium.launch();
   try {
@@ -56,11 +56,28 @@ test("the desktop invite dialog keeps its layout and the channel list has no Inv
     assert.equal(await page.isVisible(".sidebar-invite"), false);
     await page.click("#invite-btn");
     await page.waitForSelector("#modal-invite:not(.hidden) #invite-link-copy");
-    assert.equal(await page.isVisible("#invite-text"), true);
     assert.equal(await page.isVisible("#invite-copy"), true);
-    for (const id of ["invite-link-plain", "invite-code-toggle", "invite-code-copy", "invite-expiry-pick"]) {
+    assert.equal(await page.isVisible("#invite-code-toggle"), true);
+    assert.equal(await page.isVisible("#invite-text"), false);
+    for (const id of ["invite-link-plain", "invite-code-copy", "invite-expiry-pick"]) {
       assert.equal(await page.isVisible(`#${id}`), false, id);
     }
+    const left = selector => page.$eval(selector, node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Math.round(range.getBoundingClientRect().left);
+    });
+    const title = await left("#modal-invite > h2");
+    for (const selector of ["#invite-expiry-label", "#invite-expiry-note"]) {
+      const off = Math.abs(await left(selector) - title);
+      assert.ok(off <= 2, `${selector} starts ${off}px from the title`);
+    }
+    const chips = await page.$$eval("#invite-expiry button:not(.hidden)", nodes => nodes.map(node => node.getBoundingClientRect()).map(box => ({ top: Math.round(box.top), height: Math.round(box.height) })));
+    assert.ok(chips.every(chip => chip.height === 44));
+    assert.equal(chips.filter(chip => chip.top === chips[0].top).length, 4);
+    await page.click("#invite-code-toggle");
+    assert.equal(await page.isVisible("#invite-text"), true);
+    assert.equal(await page.$eval("#invite-text", node => node.scrollHeight <= node.clientHeight + 1), true, "the open code shows whole");
   } finally {
     await browser.close();
     await ui.close();
