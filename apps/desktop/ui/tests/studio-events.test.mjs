@@ -55,7 +55,7 @@ test("the calendar has 78 tiles, a filled today and a ringed picked day", () => 
   assert.match(rule(`${R} .cal-dow`), /font: 600 12px\/1 var\(--font\);/);
   assert.match(rule(`${R} .cal-day`), /height: 78px;/);
   assert.match(rule(`${R} .cal-day`), /border-radius: 12px;/);
-  assert.match(rule(`${R} .cal-day.today .cal-num`), /background: var\(--accent\);/);
+  assert.match(rule(`${R} .cal-day.today .cal-num`), /background: var\(--accent-strong\);/);
   assert.match(rule(`${R} .cal-day.selected,\n${R} .cal-day.selected:hover`), /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
   assert.match(rule(`${R} .cal-event`), /background: color-mix\(in oklab, var\(--accent\) 34%, transparent\);/);
   assert.match(rule(`${R} .cal-day.other`), /background: none;/);

@@ -106,7 +106,7 @@ html[data-look="studio"][data-fit="slim"] #forum-new {
   padding: 0 16px 0 13px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   box-shadow: var(--pillow);
   color: var(--accent-ink);
   font: 600 14.5px/1 var(--font);
@@ -426,7 +426,7 @@ html[data-look="studio"][data-fit="slim"] #forum-post-cancel {
   color: var(--header-primary);
 }
 html[data-look="studio"][data-fit="slim"] #forum-post-save {
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   box-shadow: var(--pillow);
   color: var(--accent-ink);
 }

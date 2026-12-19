@@ -231,7 +231,7 @@ html[data-look="studio"][data-fit="slim"] #events-body .cal-day.today .cal-num {
   height: 24px;
   margin: -2px calc(50% - 12px) 0;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--accent-ink);
 }
 html[data-look="studio"][data-fit="slim"] #events-body .cal-day.selected {
@@ -481,7 +481,7 @@ html[data-look="studio"][data-fit="slim"] #modal-event > .modal-actions > #event
   color: var(--header-primary);
 }
 html[data-look="studio"][data-fit="slim"] #modal-event > .modal-actions > #event-save {
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   box-shadow: var(--pillow);
   color: var(--accent-ink);
 }

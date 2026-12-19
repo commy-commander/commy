@@ -39,9 +39,9 @@ html[data-look="studio"]:root .theme-light {
   --bar-field: var(--input-bg);
   --bar-field-shadow: 0 0 0 0 transparent;
   --bar-field-fx: none;
-  --on-top: #7686ff;
-  --on-bot: #5466f0;
-  --on-flat: #6273f8;
+  --on-top: #5565ef;
+  --on-bot: #4a59d6;
+  --on-flat: var(--accent-strong);
   --on-ink: #ffffff;
   --on-fill: linear-gradient(180deg, var(--on-top), var(--on-bot));
   --on-lift: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .16), 0 1px 2px var(--on-drop), 0 6px 14px -6px var(--on-glow);
@@ -74,6 +74,8 @@ html[data-look="studio"]:root .theme-dark {
   --accent-hover: #7686ff;
   --accent-deep: #4a59d6;
   --accent-lit: #8f9cff;
+  --accent-strong: #5262ec;
+  --accent-strong-hover: #4a59d6;
   --focus: #8f9cff;
   --link: #a9b4ff;
   --mention-ink: #c9d3ff;
@@ -81,10 +83,10 @@ html[data-look="studio"]:root .theme-dark {
   --cream-ink: #10132a;
   --a-ground: #20253f;
   --tabbar-bg: #1a2042;
-  --tab-active-bg: #6273f8;
+  --tab-active-bg: #5262ec;
   --sheet-bg: #20253f;
   --scrim: rgba(6, 8, 22, .64);
-  --swipe-done: #6273f8;
+  --swipe-done: #5262ec;
   --swipe-neutral: #343d70;
   --horizon-ground: #1a2042;
   --horizon-fade: #1a2042;
@@ -142,6 +144,8 @@ html[data-look="studio"]:root .theme-light {
   --accent-hover: #4a5ae0;
   --accent-deep: #3a48c4;
   --accent-lit: #5466f0;
+  --accent-strong: #5466f0;
+  --accent-strong-hover: #4a5ae0;
   --focus: #5466f0;
   --link: #3a48c4;
   --cream: #dfe5ff;
@@ -522,9 +526,9 @@ html[data-look="studio"]:root[data-theme="light"] {
 html[data-look="studio"]:root body { background: var(--sky-glow), var(--sky-stars), var(--sky-ground); }
 html[data-look="studio"]:not([data-fit="slim"]):root .app::before,
 html[data-look="studio"]:not([data-fit="slim"]):root :is(.members, .thread-panel, .dm-profile) { background: var(--sky-pane); }
-html[data-look="studio"]:root :is(.count-badge, .server-icon.active + .count-badge, .pin-count, .studio-more-badge) { background: var(--accent); color: #ffffff; }
+html[data-look="studio"]:root :is(.count-badge, .server-icon.active + .count-badge, .pin-count, .studio-more-badge) { background: var(--accent-strong); color: #ffffff; }
 html[data-look="studio"]:not([data-fit="slim"]):root .header-actions > #studio-more-btn[data-dot]::after { background: var(--accent); }
-html[data-look="studio"][data-fit="slim"][data-stack="on"]:root .app[data-pane] .rail-btn.strip-tile .strip-badge { background: var(--accent); color: #ffffff; }
+html[data-look="studio"][data-fit="slim"][data-stack="on"]:root .app[data-pane] .rail-btn.strip-tile .strip-badge { background: var(--accent-strong); color: #ffffff; }
 html[data-look="studio"]:root,
 html[data-look="studio"]:root .theme-dark { --accent-2: #b48cff; --accent-2-top: #cdb2ff; --accent-2-ink: #1c0d3f; --accent-2-deep: #7a52d6; --mention-me-ink: #1c0d3f; }
 html[data-look="studio"]:root[data-theme="light"],

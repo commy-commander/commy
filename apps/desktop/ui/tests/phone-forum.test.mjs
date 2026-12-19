@@ -45,7 +45,7 @@ test("the forum is one slab under the head, with New post as the primary capsule
   const add = rule("#forum-new");
   assert.match(add, /height: 44px/);
   assert.match(add, /padding: 0 16px 0 13px/);
-  assert.match(add, /background: var\(--pillow-top\), var\(--accent\)/);
+  assert.match(add, /background: var\(--pillow-top\), var\(--accent-strong\)/);
   assert.match(add, /top: -58px/);
 });
 
@@ -90,7 +90,7 @@ test("New post is a tall sheet with a grab, capsule slots and two 52 capsules", 
   assert.match(rule("#forum-post-tags .access-chip.picked"), /var\(--bg-active\)/);
   assert.match(css, /#forum-post-save \{\n  height: 52px/);
   assert.match(css, /#forum-post-cancel \{\n  background: var\(--k-plain\);/);
-  assert.match(css, /#forum-post-save \{\n  background: var\(--pillow-top\), var\(--accent\);/);
+  assert.match(css, /#forum-post-save \{\n  background: var\(--pillow-top\), var\(--accent-strong\);/);
 });
 
 test("the dressing only touches the forum keys in the phone layout", () => {

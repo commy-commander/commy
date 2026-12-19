@@ -147,7 +147,7 @@ test("hero, warning slot, rules slot and steps follow the joining drawing", () =
   assert.ok(glue.includes('warning.insertAdjacentHTML("afterbegin", studioIconMarkup("triangle-alert"))'));
   assert.ok(css.includes(`${J} .join-wait-rules-text,\n${J} #si-rules { max-height: 132px; }`));
   assert.match(rule(`${J} #sw-steps > .sw-step.active`), /outline: var\(--ring-on\);/);
-  assert.match(rule(`${J} #sw-steps > .sw-step.active > b`), /background: var\(--accent\);/);
+  assert.match(rule(`${J} #sw-steps > .sw-step.active > b`), /background: var\(--accent-strong\);/);
   assert.match(rule(`${J} #sw-steps > .sw-step.done > .i`), /display: block;/);
   assert.match(rule(`${J} #ob-steps > .sw-step.active`), /width: 20px;/);
   assert.match(rule(`${J} #ob-steps`), /order: 1;/);
@@ -262,7 +262,7 @@ test("making things: kinds and starting points light like pick rows", () => {
   const M = `${P} .modal.dialog.make`;
   assert.match(rule(`${M} .kind-option`), /border-radius: 22px;/);
   assert.match(rule(`${M} .kind-option.active`), /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
-  assert.match(rule(`${M} .kind-option.active .kind-icon`), /background: var\(--accent\);/);
+  assert.match(rule(`${M} .kind-option.active .kind-icon`), /background: var\(--accent-strong\);/);
   assert.match(rule(`${M} .kind-radio`), /display: none;/);
   assert.match(rule(`${M} .template-tile`), /border-radius: 20px;/);
   assert.match(rule(`${M} .template-tile[aria-checked="true"]`), /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
@@ -282,7 +282,7 @@ test("making things: bot steps, the trim bar and the catalog follow the drawing"
 
 test("making things: wave bars run edge to edge, selected text is ultramarine, observers start once", () => {
   assert.match(rule(`${P} .modal.dialog.make .sound-wave`), /inset: 12px 0;/);
-  assert.ok(parts.includes('html[data-look="studio"] ::selection { background: var(--accent); color: var(--accent-ink); }'));
+  assert.ok(parts.includes('html[data-look="studio"] ::selection { background: var(--accent-strong); color: var(--accent-ink); }'));
   const invite = glue.slice(glue.indexOf("function studioInviteParts()"), glue.indexOf("function studioLeavingTitle("));
   assert.equal(invite.includes("MutationObserver"), false);
   assert.equal(invite.includes("studioMakingParts"), false);
@@ -302,7 +302,7 @@ test("a server's settings, pins, activities and sharing follow the drawing", () 
   assert.match(rule(`${E} .notify-level`), /border-radius: 22px;/);
   assert.match(rule(`${E} .notify-level.picked`), /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
   assert.match(rule(`${E} .notify-level > .notify-mark`), /display: none;/);
-  assert.match(rule(`${E} .activity-card[aria-checked="true"] .activity-card-icon`), /background: var\(--accent\);/);
+  assert.match(rule(`${E} .activity-card[aria-checked="true"] .activity-card-icon`), /background: var\(--accent-strong\);/);
   assert.match(rule(`${E} .pin-row`), /border-radius: 18px;/);
   assert.match(rule(`${E} .share-tab.active`), /outline: var\(--ring-on\);/);
   assert.match(rule(`${E} .share-card.picked`), /box-shadow: inset 0 0 0 2px var\(--accent-lit\);/);

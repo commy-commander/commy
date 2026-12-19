@@ -93,14 +93,15 @@ object Tone {
     val dim = Color(0xFF5A6185)
     val accent = Color(0xFF6273F8)
     val accentLit = Color(0xFF8F9CFF)
+    val accentStrong = Color(0xFF5262EC)
     val orchid = Color(0xFFB48CFF)
     val live = Color(0xFF62D6A0)
     val danger = Color(0xFFFFB3B3)
-    val mainKey = Brush.verticalGradient(listOf(Color(0xFF7686FF), Color(0xFF5466F0)))
+    val mainKey = Brush.verticalGradient(listOf(Color(0xFF5565EF), Color(0xFF4A59D6)))
     val record = Brush.linearGradient(listOf(orchid, accent, Color(0xFF5EC8F2)))
     val faces = listOf(
         Color(0xFF5EC8F2) to Color(0xFF0D2A3A),
-        Color(0xFF6273F8) to Color.White,
+        Color(0xFF5262EC) to Color.White,
         Color(0xFFFF8F7A) to Color(0xFF40160E),
         Color(0xFFB48CFF) to Color(0xFF1B1440),
         Color(0xFF62D6A0) to Color(0xFF0E3323),

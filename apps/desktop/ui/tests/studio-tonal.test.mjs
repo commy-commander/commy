@@ -23,12 +23,40 @@ test("the tonal sheet loads last before the contrast sheet and brings Geist with
 });
 
 test("keys that are on wear the periwinkle fill, and Cancel beside a red key goes plain", () => {
-  assert.match(css, /--on-top: #7686ff;/);
-  assert.match(css, /--on-bot: #5466f0;/);
-  assert.match(css, /--on-flat: #6273f8;/);
+  assert.match(css, /--on-top: #5565ef;/);
+  assert.match(css, /--on-bot: #4a59d6;/);
+  assert.match(css, /--on-flat: var\(--accent-strong\);/);
   assert.match(css, /--accent: #6273f8;/);
   assert.match(css, /--accent: #5466f0;/);
   assert.match(css, /:has\(> \.key\.danger\) > \.key\.key\.primary:not\(\.danger\)/);
+});
+
+const WHITE_TEXT_MINIMUM = 4.5;
+const channel = value => {
+  const share = value / 255;
+  return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+};
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(at => channel(parseInt(hex.slice(at, at + 2), 16)));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const againstWhite = hex => 1.05 / (luminance(hex) + 0.05);
+const tokenValues = name => [...css.matchAll(new RegExp(`--${name}: (#[0-9a-f]{6});`, "g"))].map(match => match[1]);
+
+test("white text on an accent fill reaches 4.5 to 1 in Night and Day, resting and hovered", () => {
+  const fills = ["accent-strong", "accent-strong-hover", "on-top", "on-bot"].flatMap(tokenValues);
+  assert.equal(fills.length, 6);
+  for (const fill of fills) assert.ok(againstWhite(fill) >= WHITE_TEXT_MINIMUM, `${fill} reaches ${againstWhite(fill).toFixed(2)}`);
+});
+
+test("chips, primary keys and count badges sit on accent-strong, not the brighter accent", () => {
+  assert.match(line(`${T} :is(.count-badge, .server-icon.active + .count-badge, .pin-count, .studio-more-badge)`), /background: var\(--accent-strong\);/);
+  const base = read("../styles/styles.css");
+  for (const rule of [".btn-primary {", ".discover-chip[aria-pressed=\"true\"], .discover-chip[aria-pressed=\"true\"]:hover {", ".catalog-chip.active {", ".btn-primary:hover {"]) {
+    const start = base.indexOf(rule);
+    assert.ok(start >= 0, rule);
+    assert.match(base.slice(start, base.indexOf("}", start)), /background: var\(--accent-strong(-hover)?\);/, rule);
+  }
 });
 
 test("glass, grain and the horizon are gone from every pane", () => {
@@ -88,9 +116,9 @@ test("the app sits on the website's sky: a deep navy with stars and two periwink
 });
 
 test("unread and pin counts wear periwinkle with white ink on desktop and web, like the phone", () => {
-  assert.match(css, /:root :is\(\.count-badge, \.server-icon\.active \+ \.count-badge, \.pin-count, \.studio-more-badge\) \{ background: var\(--accent\); color: #ffffff; \}/);
+  assert.match(css, /:root :is\(\.count-badge, \.server-icon\.active \+ \.count-badge, \.pin-count, \.studio-more-badge\) \{ background: var\(--accent-strong\); color: #ffffff; \}/);
   assert.match(css, /:root \.header-actions > #studio-more-btn\[data-dot\]::after \{ background: var\(--accent\); \}/);
-  assert.match(css, /:root \.app\[data-pane\] \.rail-btn\.strip-tile \.strip-badge \{ background: var\(--accent\); color: #ffffff; \}/);
+  assert.match(css, /:root \.app\[data-pane\] \.rail-btn\.strip-tile \.strip-badge \{ background: var\(--accent-strong\); color: #ffffff; \}/);
 });
 
 test("mentions of you and other waiting things are orchid, with a clean wash behind the row and no yellow left", () => {

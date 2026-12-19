@@ -78,7 +78,7 @@ test("the text style popover is a small glass popover above the field, not a she
 test("the recording bar takes the field's place with Cancel as glass and Send as primary", () => {
   assert.match(rule(".main > .composer > .voice-rec"), /position: absolute;\n  inset: 1px 0;[\s\S]*border-radius: 24px;\n  background: var\(--bar-field\);/);
   assert.match(rule(".voice-rec :is(#voice-rec-cancel, #voice-rec-send)"), /height: 32px;[\s\S]*background: var\(--k-plain\);/);
-  assert.match(rule(".voice-rec #voice-rec-send"), /--k-ink: var\(--accent-ink\);\n  background: var\(--pillow-top\), var\(--accent\);/);
+  assert.match(rule(".voice-rec #voice-rec-send"), /--k-ink: var\(--accent-ink\);\n  background: var\(--pillow-top\), var\(--accent-strong\);/);
 });
 
 test("the recording dot is live red and still under reduced motion, the hint hides when cramped, and the field's placeholder ends in dots", () => {

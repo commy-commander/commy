@@ -41,7 +41,7 @@ test("the title holds two lines at most and Join is the ultramarine key, 40 high
   const start = css.indexOf(`${DESK} .voice-invite-join:hover {\n  display: inline-flex;`);
   assert.ok(start > 0);
   const key = css.slice(start, css.indexOf("}", start));
-  for (const line of ["min-width: 84px;", "height: 40px;", "background: var(--pillow-top), var(--accent);", "color: var(--accent-ink);"]) assert.ok(key.includes(line), line);
+  for (const line of ["min-width: 84px;", "height: 40px;", "background: var(--pillow-top), var(--accent-strong);", "color: var(--accent-ink);"]) assert.ok(key.includes(line), line);
   assert.ok(css.includes(`${DESK} .voice-invite-faces .avatar { width: 22px; height: 22px;`));
   assert.ok(css.includes(`${DESK} .voice-invite-kicker { color: var(--accent-lit); font: 600 12px/1 var(--font);`));
 });

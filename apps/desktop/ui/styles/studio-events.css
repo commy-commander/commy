@@ -136,7 +136,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .cal-day.today .cal-num {
   height: 22px;
   margin: -3px 0 0 -3px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--accent-ink);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .cal-event {

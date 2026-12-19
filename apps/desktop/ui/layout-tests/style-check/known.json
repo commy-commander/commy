@@ -2,15 +2,6 @@
   "guide": "Commy design guide 2.1 Tonal sky (version 62)",
   "findings": [
     {
-      "key": "contrast|android|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|android|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word"
-    },
-    {
-      "key": "contrast|android|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word|day"
-    },
-    {
       "key": "contrast|android|div.hzn-tabs > button.tab > span.lb|day",
       "count": 3
     },
@@ -23,37 +14,13 @@
       "count": 4
     },
     {
-      "key": "contrast|android|div.msg-content > div.invite-card > button.btn-primary.btn-small"
-    },
-    {
       "key": "contrast|android|div.msg-content > div.md-para > span.edited|day"
     },
     {
       "key": "contrast|android|div.msg-content > pre.md-code > span.md-code-lang|day"
     },
     {
-      "key": "contrast|android|div.picks > button.srow.pick > span.l"
-    },
-    {
-      "key": "contrast|android|div.picks > button.srow.pick > span.l|day"
-    },
-    {
-      "key": "contrast|android|div.seg > button.key.tap > span"
-    },
-    {
-      "key": "contrast|android|div.seg > button.key.tap > span|day"
-    },
-    {
       "key": "contrast|android|div#banner-preview.banner-preview.empty > span|day"
-    },
-    {
-      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.has-band > span.pt-count"
-    },
-    {
-      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word"
-    },
-    {
-      "key": "contrast|android|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word|day"
     },
     {
       "key": "contrast|android|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
@@ -62,31 +29,10 @@
       "key": "contrast|android|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
     },
     {
-      "key": "contrast|android|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|android|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|android|pre.md-code > code > span.tok-comment|day"
     },
     {
       "key": "contrast|android|span#pt-chat-sub.pt-chat-sub|day"
-    },
-    {
-      "key": "contrast|androidTablet|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|androidTablet|button#server-tag-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|androidTablet|button#tip-jar-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|androidTablet|button#vr-activities.vr-tool > span.vr-tool-word"
-    },
-    {
-      "key": "contrast|androidTablet|button#vr-activities.vr-tool > span.vr-tool-word|day"
     },
     {
       "key": "contrast|androidTablet|div.msg-body > div.msg-content > div.md-para|day",
@@ -95,9 +41,6 @@
     {
       "key": "contrast|androidTablet|div.msg-body > div.msg-head > span.msg-time|day",
       "count": 6
-    },
-    {
-      "key": "contrast|androidTablet|div.msg-content > div.invite-card > button.btn-primary.btn-small"
     },
     {
       "key": "contrast|androidTablet|div.msg-content > div.md-para > span.edited|day"
@@ -127,31 +70,7 @@
       "count": 2
     },
     {
-      "key": "contrast|androidTablet|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|androidTablet|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
-      "key": "contrast|androidTablet|div#server-list.server-list > div.rail-item > span.count-badge"
-    },
-    {
-      "key": "contrast|androidTablet|footer.user-panel > div.user-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|androidTablet|footer.user-panel > div.user-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|androidTablet|pre.md-code > code > span.tok-comment|day"
-    },
-    {
-      "key": "contrast|desktop|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|desktop|button#vr-activities.vr-tool > span.vr-tool-word"
-    },
-    {
-      "key": "contrast|desktop|button#vr-activities.vr-tool > span.vr-tool-word|day"
     },
     {
       "key": "contrast|desktop|div > div.member-name > span.member-name-text",
@@ -171,9 +90,6 @@
     {
       "key": "contrast|desktop|div.msg-body > div.msg-head > span.msg-time|day",
       "count": 5
-    },
-    {
-      "key": "contrast|desktop|div.msg-content > div.invite-card > button.btn-primary.btn-small"
     },
     {
       "key": "contrast|desktop|div.msg-content > div.md-para > span.edited|day"
@@ -203,31 +119,7 @@
       "count": 2
     },
     {
-      "key": "contrast|desktop|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|desktop|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
-      "key": "contrast|desktop|div#server-list.server-list > div.rail-item > span.count-badge"
-    },
-    {
-      "key": "contrast|desktop|footer.user-panel > div.user-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|desktop|footer.user-panel > div.user-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|desktop|pre.md-code > code > span.tok-comment|day"
-    },
-    {
-      "key": "contrast|desktopNarrow|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|desktopNarrow|button#vr-activities.vr-tool > span.vr-tool-word"
-    },
-    {
-      "key": "contrast|desktopNarrow|button#vr-activities.vr-tool > span.vr-tool-word|day"
     },
     {
       "key": "contrast|desktopNarrow|div.msg-body > div.msg-content > div.md-para"
@@ -239,9 +131,6 @@
     {
       "key": "contrast|desktopNarrow|div.msg-body > div.msg-head > span.msg-time|day",
       "count": 3
-    },
-    {
-      "key": "contrast|desktopNarrow|div.msg-content > div.invite-card > button.btn-primary.btn-small"
     },
     {
       "key": "contrast|desktopNarrow|div.msg-content > div.md-para > span.edited|day"
@@ -265,31 +154,7 @@
       "key": "contrast|desktopNarrow|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day"
     },
     {
-      "key": "contrast|desktopNarrow|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|desktopNarrow|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
-      "key": "contrast|desktopNarrow|div#server-list.server-list > div.rail-item > span.count-badge"
-    },
-    {
-      "key": "contrast|desktopNarrow|footer.user-panel > div.user-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|desktopNarrow|footer.user-panel > div.user-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|desktopNarrow|pre.md-code > code > span.tok-comment|day"
-    },
-    {
-      "key": "contrast|duo|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|duo|button#vr-activities.vr-tool > span.vr-tool-word"
-    },
-    {
-      "key": "contrast|duo|button#vr-activities.vr-tool > span.vr-tool-word|day"
     },
     {
       "key": "contrast|duo|div.msg-body > div.msg-content > div.md-para"
@@ -301,9 +166,6 @@
     {
       "key": "contrast|duo|div.msg-body > div.msg-head > span.msg-time|day",
       "count": 4
-    },
-    {
-      "key": "contrast|duo|div.msg-content > div.invite-card > button.btn-primary.btn-small"
     },
     {
       "key": "contrast|duo|div.msg-content > div.md-para > span.edited|day"
@@ -321,37 +183,7 @@
       "key": "contrast|duo|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
     },
     {
-      "key": "contrast|duo|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|duo|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
-      "key": "contrast|duo|div#server-list.server-list > div.rail-item > span.count-badge"
-    },
-    {
-      "key": "contrast|duo|footer.user-panel > div.user-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|duo|footer.user-panel > div.user-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|duo|pre.md-code > code > span.tok-comment|day"
-    },
-    {
-      "key": "contrast|ipad|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|ipad|button#server-tag-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|ipad|button#tip-jar-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|ipad|button#vr-activities.vr-tool > span.vr-tool-word"
-    },
-    {
-      "key": "contrast|ipad|button#vr-activities.vr-tool > span.vr-tool-word|day"
     },
     {
       "key": "contrast|ipad|div.msg-body > div.msg-content > div.md-para|day",
@@ -360,9 +192,6 @@
     {
       "key": "contrast|ipad|div.msg-body > div.msg-head > span.msg-time|day",
       "count": 6
-    },
-    {
-      "key": "contrast|ipad|div.msg-content > div.invite-card > button.btn-primary.btn-small"
     },
     {
       "key": "contrast|ipad|div.msg-content > div.md-para > span.edited|day"
@@ -392,31 +221,7 @@
       "count": 2
     },
     {
-      "key": "contrast|ipad|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|ipad|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
-      "key": "contrast|ipad|div#server-list.server-list > div.rail-item > span.count-badge"
-    },
-    {
-      "key": "contrast|ipad|footer.user-panel > div.user-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|ipad|footer.user-panel > div.user-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|ipad|pre.md-code > code > span.tok-comment|day"
-    },
-    {
-      "key": "contrast|iphone|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|iphone|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word"
-    },
-    {
-      "key": "contrast|iphone|div.channel.dm-thread > button.icon-btn.friend-yes > span.pt-yes-word|day"
     },
     {
       "key": "contrast|iphone|div.hzn-tabs > button.tab > span.lb|day",
@@ -431,37 +236,13 @@
       "count": 3
     },
     {
-      "key": "contrast|iphone|div.msg-content > div.invite-card > button.btn-primary.btn-small"
-    },
-    {
       "key": "contrast|iphone|div.msg-content > div.md-para > span.edited|day"
     },
     {
       "key": "contrast|iphone|div.msg-content > pre.md-code > span.md-code-lang|day"
     },
     {
-      "key": "contrast|iphone|div.picks > button.srow.pick > span.l"
-    },
-    {
-      "key": "contrast|iphone|div.picks > button.srow.pick > span.l|day"
-    },
-    {
-      "key": "contrast|iphone|div.seg > button.key.tap > span"
-    },
-    {
-      "key": "contrast|iphone|div.seg > button.key.tap > span|day"
-    },
-    {
       "key": "contrast|iphone|div#banner-preview.banner-preview.empty > span|day"
-    },
-    {
-      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.has-band > span.pt-count"
-    },
-    {
-      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word"
-    },
-    {
-      "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.sidebar-link > span.sidebar-invite-word|day"
     },
     {
       "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label"
@@ -470,25 +251,10 @@
       "key": "contrast|iphone|div#channel-list.channel-scroll > div.channel.unreadable > span.channel-label|day"
     },
     {
-      "key": "contrast|iphone|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|iphone|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
       "key": "contrast|iphone|pre.md-code > code > span.tok-comment|day"
     },
     {
       "key": "contrast|iphone|span#pt-chat-sub.pt-chat-sub|day"
-    },
-    {
-      "key": "contrast|web|button#rename-save.btn-primary.btn-small"
-    },
-    {
-      "key": "contrast|web|button#vr-activities.vr-tool > span.vr-tool-word"
-    },
-    {
-      "key": "contrast|web|button#vr-activities.vr-tool > span.vr-tool-word|day"
     },
     {
       "key": "contrast|web|div > div.member-name > span.member-name-text",
@@ -508,9 +274,6 @@
     {
       "key": "contrast|web|div.msg-body > div.msg-head > span.msg-time|day",
       "count": 4
-    },
-    {
-      "key": "contrast|web|div.msg-content > div.invite-card > button.btn-primary.btn-small"
     },
     {
       "key": "contrast|web|div.msg-content > div.md-para > span.edited|day"
@@ -534,21 +297,6 @@
     {
       "key": "contrast|web|div#channel-list.channel-scroll > div.stage-group > span.stage-group-title|day",
       "count": 2
-    },
-    {
-      "key": "contrast|web|div#mc-actions.mc-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|web|div#mc-actions.mc-actions > button.key.sm|day"
-    },
-    {
-      "key": "contrast|web|div#server-list.server-list > div.rail-item > span.count-badge"
-    },
-    {
-      "key": "contrast|web|footer.user-panel > div.user-actions > button.key.sm"
-    },
-    {
-      "key": "contrast|web|footer.user-panel > div.user-actions > button.key.sm|day"
     },
     {
       "key": "contrast|web|pre.md-code > code > span.tok-comment|day"

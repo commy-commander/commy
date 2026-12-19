@@ -58,7 +58,7 @@ html[data-look="studio"][data-fit="slim"]:root .pt-you-bubble > .avatar > .prese
 html[data-look="studio"][data-fit="slim"]:root .app[data-pane="list"] .rail-item .count-badge,
 html[data-look="studio"][data-fit="slim"]:root .app[data-pane="list"] .rail-folder > .count-badge,
 html[data-look="studio"][data-fit="slim"]:root .pt-count,
-html[data-look="studio"][data-fit="slim"]:root .hzn .tab .badge { background: var(--accent); color: #ffffff; }
+html[data-look="studio"][data-fit="slim"]:root .hzn .tab .badge { background: var(--accent-strong); color: #ffffff; }
 
 html[data-look="studio"][data-fit="slim"]:root .sidebar-header > .pt-news:not([hidden]) { height: 32px; margin: 4px auto 0 -2px; padding: 0; background: none; box-shadow: none; }
 html[data-look="studio"][data-fit="slim"]:root .pt-news > .pt-news-face { display: none; }

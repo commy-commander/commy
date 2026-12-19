@@ -298,7 +298,7 @@ test("the chat screen keeps the design guide's measures", () => {
   assert.match(rule('.app[data-pane="chat"] .msg-author'), /font: 600 15\.5px\/1 var\(--font\);/);
   assert.match(rule('.app[data-pane="chat"] .msg-time'), /font: 400 13px\/1 var\(--font\);/);
   assert.match(rule('.msg .reaction'), /height: 32px;[\s\S]*padding: 0 13px 0 10px;[\s\S]*background: var\(--pillow-top\), var\(--bg-active\);/);
-  assert.match(rule('.msg .reaction.mine'), /background: var\(--pillow-top\), var\(--accent\); color: var\(--accent-ink\);/);
+  assert.match(rule('.msg .reaction.mine'), /background: var\(--pillow-top\), var\(--accent-strong\); color: var\(--accent-ink\);/);
   assert.match(rule('.app[data-pane="chat"] .msg.pt-railed'), /margin-inline: -4px;\s+padding-inline: 12px;\s+border-radius: 22px;/);
   assert.match(rule('.app[data-pane="chat"] .composer'), /margin: 0 16px calc\(var\(--hz-line\) \+ 7px\);/);
   assert.match(rule('.app[data-pane="chat"] .typing-strip'), /left: 32px;\s+bottom: calc\(var\(--hz-line\) \+ 78px\);/);

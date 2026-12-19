@@ -71,7 +71,7 @@ test("outside a call the bar keeps four tabs, and during a call You moves to a b
 });
 
 test("counts, the news capsule and the friend request card use the Tonal colours instead of orange", () => {
-  assert.ok(css.includes(`${P} .hzn .tab .badge { background: var(--accent); color: #ffffff; }`));
+  assert.ok(css.includes(`${P} .hzn .tab .badge { background: var(--accent-strong); color: #ffffff; }`));
   assert.ok(css.includes(`${P} .pt-count,`));
   assert.ok(css.includes(`${P} .sidebar-header > .pt-news:not([hidden]) { height: 32px; margin: 4px auto 0 -2px; padding: 0; background: none; box-shadow: none; }`));
   assert.ok(css.includes(`${P} .app[data-pane="list"] .dm-thread.pt-wait { background: var(--tonal); box-shadow: none; color: var(--tonal-ink); }`));

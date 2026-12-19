@@ -73,7 +73,7 @@ test("Upcoming and Calendar sit in a slot, 40 tall, the open one ringed", () => 
 test("the calendar has 46 tall day tiles, today in a filled dot, the picked day ringed", () => {
   assert.match(rule(`${SLIM} #events-body .cal-day`), /height: 46px/);
   assert.match(rule(`${SLIM} #events-body .cal-day.today .cal-num`), /width: 24px|flex: 0 0 24px/);
-  assert.match(rule(`${SLIM} #events-body .cal-day.today .cal-num`), /background: var\(--accent\)/);
+  assert.match(rule(`${SLIM} #events-body .cal-day.today .cal-num`), /background: var\(--accent-strong\)/);
   assert.match(rule(`${SLIM} #events-body .cal-day.selected`), /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\)/);
   assert.match(rule(`${SLIM} #events-body .pe-dots i`), /width: 5px;\n {2}height: 5px;[\s\S]*background: var\(--accent-lit\)/);
   assert.match(glue, /charAt\(0\)/);
@@ -112,7 +112,7 @@ test("Create Event is a 640 tall sheet with a grab, capsule slots and two 52 key
   assert.match(rule(`${SLIM} #modal-event .field-label > :is(.dfind, .dsel)`), /height: 48px/);
   assert.match(rule(`${SLIM} #modal-event #event-description`), /height: 96px/);
   assert.match(rule(`${SLIM} #modal-event > .modal-actions > button`), /height: 52px;[\s\S]*border-radius: 999px/);
-  assert.match(rule(`${SLIM} #modal-event > .modal-actions > #event-save`), /var\(--accent\)/);
+  assert.match(rule(`${SLIM} #modal-event > .modal-actions > #event-save`), /var\(--accent-strong\)/);
 });
 
 test("Starts and Ends show the date in words and open the phone's own picker", () => {

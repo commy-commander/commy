@@ -191,7 +191,7 @@ html[data-look="studio"][data-fit="slim"] .voice-rec :is(#voice-rec-cancel, #voi
 }
 html[data-look="studio"][data-fit="slim"] .voice-rec #voice-rec-send {
   --k-ink: var(--accent-ink);
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: var(--pillow);

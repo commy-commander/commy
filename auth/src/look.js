@@ -9,9 +9,9 @@ export const COLOR = {
   muted: "#a5abcc",
   faint: "#8e94b8",
   link: "#8f9cff",
-  key: "#6273f8",
-  keyTop: "#7686ff",
-  keyBottom: "#5466f0",
+  key: "#5262ec",
+  keyTop: "#5565ef",
+  keyBottom: "#4a59d6",
   keyInk: "#ffffff",
 };
 

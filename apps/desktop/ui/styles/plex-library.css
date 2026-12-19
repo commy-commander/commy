@@ -29,7 +29,7 @@
 .plex-sheet-done { justify-content: center; width: 100%; height: 46px; }
 
 .plex-key { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: var(--radius-pill, 999px); border: 1px solid var(--line-strong, var(--line)); background: var(--bg-raised); color: var(--header-primary); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.plex-key.primary { border-color: transparent; background: linear-gradient(180deg, var(--accent-lit, var(--accent)), var(--accent)); color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent); }
+.plex-key.primary { border-color: transparent; background: linear-gradient(180deg, var(--on-top, var(--accent-strong)), var(--on-bot, var(--accent-strong))); color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent); }
 .plex-key.icon { width: 38px; padding: 0; }
 .plex-key:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
 .plex-keys { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -152,7 +152,7 @@ html[data-fit="slim"] #modal-activities .activity-plex-strip.wide { grid-auto-co
 #modal-activities.plex-wide .activity-plex-strip.wide { grid-auto-columns: 260px; }
 .activity-plex-art.seen::after, .activity-plex-still.seen::after, .plex-list-thumb.seen::after { content: ""; position: absolute; inset: 0; background: rgba(12, 15, 36, .38); pointer-events: none; }
 .activity-plex-still, .plex-list-thumb { position: relative; }
-.plex-seen { position: absolute; top: 7px; right: 7px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 4px 10px rgba(0, 0, 0, .4); }
+.plex-seen { position: absolute; top: 7px; right: 7px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-strong); color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 4px 10px rgba(0, 0, 0, .4); }
 .plex-list-thumb .plex-seen, .activity-plex-still .plex-seen { top: 5px; right: 5px; width: 20px; height: 20px; }
 .plex-list-thumb .plex-seen svg, .activity-plex-still .plex-seen svg { width: 12px; height: 12px; }
 .activity-plex-progress { z-index: 1; }
@@ -164,7 +164,7 @@ html[data-fit="slim"] #modal-activities .activity-plex-strip.wide { grid-auto-co
 .plex-mosaic > svg { grid-area: 1 / 1 / 3 / 3; place-self: center; }
 .plex-mosaic[data-count="1"] img { grid-area: 1 / 1 / 3 / 3; }
 #modal-activities .activity-plex-item.plex-group:hover .activity-plex-art img { transform: none; }
-.plex-ring.done { background: var(--accent); color: #fff; }
+.plex-ring.done { background: var(--accent-strong); color: #fff; }
 .plex-ring.done::after { display: none; }
 .plex-list-rows { display: flex; flex-direction: column; gap: 2px; }
 .plex-list-row { display: grid; grid-template-columns: 22px 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px; border: 0; border-radius: 14px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

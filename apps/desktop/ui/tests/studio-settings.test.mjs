@@ -101,7 +101,7 @@ test("the window keeps the chat window's place, list and lit pill", () => {
   assert.match(rule(`${ROOMY} .settings-tab`), /min-height: 26px;\n  padding: 0 10px;/);
   assert.match(rule(`${ROOMY} .settings-tab > .i`), /width: 17px;\n  height: 17px;/);
   const lit = rule(`${ROOMY} .settings-tab.active,\n${ROOMY} .settings-tab.active:hover`);
-  assert.match(lit, /background: var\(--pillow-top\), var\(--accent\);/);
+  assert.match(lit, /background: var\(--pillow-top\), var\(--accent-strong\);/);
   assert.match(lit, /margin: -2px -10px -2px -2px;\n  padding: 0 14px 0 12px;/);
   assert.match(css, /body:has\(\.settings-layer:not\(\.hidden\)\) \.app > :not\(\.rail\),/);
 });

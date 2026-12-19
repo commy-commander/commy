@@ -40,6 +40,8 @@
   --accent: #3355ff;
   --accent-hover: #4767ff;
   --accent-ink: #ffffff;
+  --accent-strong: var(--accent);
+  --accent-strong-hover: var(--accent-hover);
   --accent-deep: #1b2fb0;
   --accent-lit: #6e86ff;
   --focus: #8fa2ff;
@@ -180,6 +182,8 @@ html[data-theme="light"], .theme-light {
   --accent: #2c4cf5;
   --accent-hover: #2442e0;
   --accent-ink: #ffffff;
+  --accent-strong: var(--accent);
+  --accent-strong-hover: var(--accent-hover);
   --accent-deep: #1b2fb0;
   --accent-lit: #2c4cf5;
   --focus: #2c4cf5;

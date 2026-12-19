@@ -121,7 +121,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .settings-tab.active:hover {
   margin: -2px -10px -2px -2px;
   padding: 0 14px 0 12px;
   border-radius: var(--radius-pill) 0 0 var(--radius-pill);
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   box-shadow: none;
   color: var(--accent-ink);
   font-weight: 600;
@@ -787,7 +787,7 @@ html[data-look="studio"] .settings-layer :is(.btn-primary, .btn-secondary, .btn-
 html[data-look="studio"] .settings-layer .btn-primary,
 html[data-look="studio"] .settings-layer .btn-primary:hover {
   --k-ink: var(--accent-ink);
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: var(--pillow);

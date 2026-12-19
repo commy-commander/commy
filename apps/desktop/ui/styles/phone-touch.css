@@ -120,7 +120,7 @@ html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .server-icon::b
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .server-icon::after { display: none; }
 html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] .server-icon.active {
   color: var(--white);
-  background: var(--pillow-top), var(--server-tint, var(--accent));
+  background: var(--pillow-top), var(--server-tint, var(--accent-strong));
   box-shadow: none;
   outline: var(--ring-on);
   outline-offset: 2px;
@@ -2244,7 +2244,7 @@ html[data-look="studio"][data-fit="slim"] .msg .reaction {
   font: 600 14px/1 var(--font);
   letter-spacing: normal;
 }
-html[data-look="studio"][data-fit="slim"] .msg .reaction.mine { background: var(--pillow-top), var(--accent); color: var(--accent-ink); }
+html[data-look="studio"][data-fit="slim"] .msg .reaction.mine { background: var(--pillow-top), var(--accent-strong); color: var(--accent-ink); }
 html[data-look="studio"][data-fit="slim"] .msg .reaction:active { scale: .95 .92; box-shadow: var(--pillow-down); }
 html[data-look="studio"][data-fit="slim"] .msg .reaction::after { content: ""; position: absolute; inset: -6px -4px; }
 html[data-look="studio"][data-fit="slim"] .msg .reaction .reaction-emoji { font: inherit; }
@@ -2623,7 +2623,7 @@ html[data-look="studio"][data-fit="slim"] .pt-hold .rx-key {
   backdrop-filter: none;
   box-shadow: var(--pillow-sm);
 }
-html[data-look="studio"][data-fit="slim"] .pt-hold .rx-key.is-down { background: var(--pillow-top), var(--accent); box-shadow: var(--pillow-sm); }
+html[data-look="studio"][data-fit="slim"] .pt-hold .rx-key.is-down { background: var(--pillow-top), var(--accent-strong); box-shadow: var(--pillow-sm); }
 html[data-look="studio"][data-fit="slim"] .pt-hold .rx-key .i .i-rest { display: inline; }
 html[data-look="studio"][data-fit="slim"] .pt-hold .rx-key .i .i-on { display: none; }
 html[data-look="studio"][data-fit="slim"] .pt-hold .rx-key .i { width: 23px; height: 23px; }
@@ -3062,7 +3062,7 @@ html[data-look="studio"][data-fit="slim"] .voice-invite-join:hover {
   padding: 0 20px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--pillow-top), var(--accent);
+  background: var(--pillow-top), var(--accent-strong);
   box-shadow: var(--pillow);
   color: var(--accent-ink);
   font: 600 14px/1 var(--font);
