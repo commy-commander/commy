@@ -257,6 +257,10 @@ if (IS_TAURI) {
     console.warn(`Commy: the sync service refused an account change: ${(e.payload && e.payload.code) || "unknown"}`);
     toast(t("ui.change-refused-by-sync"));
   });
+  window.__TAURI__.event.listen("invite-shut", e => {
+    console.warn(`Commy: the invite to ${(e.payload && e.payload.server) || "a server"} carries a key nobody reads any more`);
+    toast(`${(e.payload && e.payload.name) || t("ui.a-server")}: ${t("ui.invite-shut")}`);
+  });
   window.__TAURI__.event.listen("web-join-unsent", e => {
     const { server } = e.payload || {};
     console.warn(`Commy: could not tell the sync service about joining ${server} within two minutes`);

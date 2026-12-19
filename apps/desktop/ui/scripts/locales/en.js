@@ -3278,6 +3278,7 @@ const LOCALE_EN = {
   "ui.opening-earlier-copies": "Opening earlier copies…",
   "ui.no-earlier-copies-yet": "No earlier copies yet. They are kept from now on, each time your list changes.",
   "ui.servers-taking-longer": "Your servers are taking longer than usual to load.",
+  "ui.invite-shut": "your invite is out of date. Ask for a new link so others see your posts.",
   "ui.servers-stalled-reload": "Reload the page. If servers are still missing, open Settings, Commy Account and choose Bring back earlier servers.",
   "ui.changes-waiting-to-sync": "Saved here, but it hasn't reached your other devices yet. Commy keeps trying while it's open.",
   "ui.changes-synced": "Your changes reached your other devices.",

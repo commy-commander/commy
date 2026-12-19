@@ -586,6 +586,12 @@ impl Client {
         streams::writes_behind(state, &ring, Utc::now().timestamp_millis())
     }
 
+    pub fn shut_invite_server_name(&self, server: ServerId, given: KeyId) -> Option<String> {
+        let servers = self.servers.lock().unwrap();
+        let state = servers.get(&server)?;
+        streams::invite_shut(state, given, Utc::now().timestamp_millis()).then(|| state.server.name.clone())
+    }
+
     pub fn owner_copy(&self, server: ServerId) -> Vec<WirePayload> {
         let Some((profile, identity)) = self.me.lock().unwrap().clone() else { return Vec::new() };
         let servers = self.servers.lock().unwrap();

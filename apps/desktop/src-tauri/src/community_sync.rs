@@ -284,6 +284,7 @@ struct Live {
     published: streams::CopyLog,
     retried: HashSet<MessageId>,
     sent_behind: HashMap<ServerId, HashSet<MessageId>>,
+    told_invite_shut: HashSet<ServerId>,
     echoes: VecDeque<[u8; 32]>,
     fresh: HashSet<StreamId>,
     reading: Option<Reading>,
@@ -597,6 +598,7 @@ async fn tend(handle: &AppHandle) {
             published: streams::CopyLog::default(),
             retried: HashSet::new(),
             sent_behind: HashMap::new(),
+            told_invite_shut: HashSet::new(),
             echoes: VecDeque::new(),
             fresh: HashSet::new(),
             reading: None,
@@ -795,6 +797,16 @@ fn note_sent_behind(server: ServerId, message: MessageId) {
         if held.len() < MAX_SENT_BEHIND {
             held.insert(message);
         }
+    }
+}
+
+fn tell_if_invite_shut(handle: &AppHandle, server: ServerId) {
+    let app = handle.state::<App>();
+    let Some((given, _)) = given_key(&app, server) else { return };
+    let shut = app.servers.lock_or_recover().get(&server).filter(|state| streams::invite_shut(state, given, now_ms())).map(|state| state.server.name.clone());
+    let Some(name) = shut else { return };
+    if LIVE.lock_or_recover().as_mut().is_some_and(|live| live.told_invite_shut.insert(server)) {
+        let _ = handle.emit("invite-shut", serde_json::json!({ "server": server.to_string(), "name": name }));
     }
 }
 
@@ -1360,7 +1372,10 @@ fn publish_held(held: Unsent) {
         for (stream, client, body) in sends {
             match sync_link::append(client, stream, body).await {
                 Ok(_) => match message {
-                    Some(message) if behind => note_sent_behind(server, message),
+                    Some(message) if behind => {
+                        note_sent_behind(server, message);
+                        tell_if_invite_shut(&handle, server);
+                    }
                     Some(message) => stored(&handle, server, message),
                     None => {}
                 },

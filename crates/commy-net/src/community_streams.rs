@@ -123,12 +123,40 @@ pub fn invite_epochs(state: &ServerState, ring: &Keyring, now_ms: i64) -> Vec<(K
     let read: Vec<KeyId> = epochs(state, KeyScope::Community, ring, now_ms).into_iter().map(|(key, _)| key).collect();
     let records = &state.community_keys().keys;
     let replaced_at = |key: &commy_core::channel_key::KeyRecord| records.iter().filter(|r| (r.at, r.id) > (key.at, key.id)).map(|r| r.at).min();
+    let removed = last_removal_at(state);
     ring.held_records(state, KeyScope::Community)
         .into_iter()
+        .filter(|(record, _)| removed.is_none_or(|at| record.at > at))
         .filter(|(record, _)| !read.contains(&record.id) && replaced_at(record).is_none_or(|at| at > oldest_invite))
         .take(MAX_INVITE_EPOCHS)
         .map(|(record, secret)| (record.id, secret.clone()))
         .collect()
+}
+
+pub fn last_removal_at(state: &ServerState) -> Option<i64> {
+    let server = &state.server;
+    let removal = |signed: &&commy_core::action::SignedEvent| match &signed.event {
+        ServerEvent::MemberLeave { user, .. } => {
+            !server.is_current_member(*user) && (signed.action.by != *user || commy_core::channel_key::community_closed_to(server, *user))
+        }
+        ServerEvent::MemberBan { .. } | ServerEvent::MemberBanUntil { .. } => true,
+        _ => false,
+    };
+    state.signed_actions().into_iter().filter(removal).map(|signed| signed.action.at).max()
+}
+
+fn read_by_members(state: &ServerState, now_ms: i64) -> Vec<KeyId> {
+    let keys = state.community_keys();
+    let Some(newest) = keys.newest() else { return Vec::new() };
+    let older = keys.keys.iter().filter(|r| (r.at, r.id) < (newest.at, newest.id)).max_by_key(|r| (r.at, r.id));
+    let fresh = now_ms - newest.at < OLDER_EPOCH_MS;
+    std::iter::once(newest.id).chain(older.filter(|_| fresh).map(|r| r.id)).collect()
+}
+
+pub fn invite_shut(state: &ServerState, given: KeyId, now_ms: i64) -> bool {
+    let Some(removed) = last_removal_at(state) else { return false };
+    let Some(record) = state.community_keys().record(given) else { return false };
+    record.at <= removed && !read_by_members(state, now_ms).contains(&given)
 }
 
 pub fn writes_behind(state: &ServerState, ring: &Keyring, now_ms: i64) -> bool {
@@ -682,6 +710,53 @@ mod tests {
         let owners_reads = reads(&old.state, old.owner);
         let writes = bens_writes(&theirs, &bens_ring);
         assert!(!writes.is_empty() && writes.iter().all(|stream| owners_reads.contains(stream)), "now everything Ben writes is read");
+    }
+
+    fn invite_removal_then_new_keys(removed_by_owner: bool) -> (OldInvite, UserId) {
+        let (mut state, _, owner) = fixture();
+        let server = state.server.id;
+        if !removed_by_owner {
+            act_as(&mut state, owner, ServerEvent::PublicSet { server, public: true });
+        }
+        let member = commy_core::test_support::keyed_profile("member");
+        let gone = member.id;
+        act_as(&mut state, gone, ServerEvent::MemberJoin { server, profile: member });
+        settle_signed(&mut state, owner);
+        let ring = Keyring::unlock_community(&state, owner, &identity_for(owner));
+        let (key, secret) = ring.newest_in(&state, KeyScope::Community).map(|(k, s)| (k, s.clone())).unwrap();
+        track_invite(&mut state, owner, "old", None);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let by = if removed_by_owner { owner } else { gone };
+        act_as(&mut state, by, ServerEvent::MemberLeave { server, user: gone });
+        for _ in 0..2 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            new_key(&mut state, owner);
+        }
+        (OldInvite { state, owner, key, secret }, gone)
+    }
+
+    #[test]
+    fn after_a_removal_and_a_key_change_nobody_reads_an_older_invites_stream() {
+        let (old, _) = invite_removal_then_new_keys(true);
+        let server = old.state.server.id;
+        let ring = Keyring::unlock_community(&old.state, old.owner, &identity_for(old.owner));
+        assert!(invite_epochs(&old.state, &ring, now()).is_empty());
+        assert!(!reads(&old.state, old.owner).contains(&bootstrap(server, old.key, &old.secret).keys.id), "the removed member's key hears nothing more");
+        assert!(invite_shut(&old.state, old.key, now()), "someone arriving with that invite is told to ask for a new one");
+        let newest = old.state.community_keys().newest().unwrap().id;
+        assert!(!invite_shut(&old.state, newest, now()), "an invite made after the change still works");
+
+        let no_removal = invite_then_new_keys(2);
+        assert!(!invite_shut(&no_removal.state, no_removal.key, now()), "key changes for other reasons keep old invites working");
+    }
+
+    #[test]
+    fn someone_leaving_an_open_server_on_their_own_keeps_older_invites_heard() {
+        let (old, gone) = invite_removal_then_new_keys(false);
+        assert!(old.state.server.public, "anyone may come back to an open server");
+        assert!(last_removal_at(&old.state).is_none(), "{gone} left on their own");
+        assert!(reads(&old.state, old.owner).contains(&bootstrap(old.state.server.id, old.key, &old.secret).keys.id));
+        assert!(!invite_shut(&old.state, old.key, now()));
     }
 
     #[test]

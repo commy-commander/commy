@@ -863,6 +863,9 @@ impl Session {
         if self.client.borrow().has(server) {
             self.release_parked(server);
             self.resend_sent_behind();
+            if self.writes_behind(server) {
+                self.tell_if_invite_shut(server);
+            }
             let greet = state_lane
                 && self.sync.borrow_mut().as_mut().is_some_and(|live| !live.gone && live.greeted.insert(server));
             if greet {
@@ -1268,7 +1271,16 @@ impl Session {
         self.client.borrow().writes_behind(server, given)
     }
 
+    fn tell_if_invite_shut(&self, server: ServerId) {
+        let given = self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server)).map(|(key, _)| key);
+        let Some(name) = given.and_then(|key| self.client.borrow().shut_invite_server_name(server, key)) else { return };
+        if self.told_invite_shut.borrow_mut().insert(server) {
+            self.emit("invite-shut", json!({ "server": server.to_string(), "name": name }));
+        }
+    }
+
     fn hold_sent_behind(&self, server: ServerId, message: Message) {
+        self.tell_if_invite_shut(server);
         let mut held = self.sent_behind.borrow_mut();
         held.retain(|(_, kept)| kept.id != message.id);
         held.push((server, message));

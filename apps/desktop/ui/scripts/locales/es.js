@@ -3278,6 +3278,7 @@ const LOCALE_ES = {
   "ui.opening-earlier-copies": "Abriendo copias anteriores…",
   "ui.no-earlier-copies-yet": "Aún no hay copias anteriores. A partir de ahora se guardan cada vez que cambia tu lista.",
   "ui.servers-taking-longer": "Tus servidores están tardando más de lo normal en cargar.",
+  "ui.invite-shut": "tu invitación está desactualizada. Pide un enlace nuevo para que los demás vean lo que publicas.",
   "ui.servers-stalled-reload": "Recarga la página. Si siguen faltando servidores, abre Ajustes, Cuenta de Commy y elige Recuperar servidores anteriores.",
   "ui.changes-waiting-to-sync": "Guardado aquí, pero aún no ha llegado a tus otros dispositivos. Commy lo sigue intentando mientras esté abierto.",
   "ui.changes-synced": "Tus cambios llegaron a tus otros dispositivos.",
