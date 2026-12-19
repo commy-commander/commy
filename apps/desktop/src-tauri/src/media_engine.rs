@@ -891,6 +891,7 @@ impl ScreenShareSession {
         relayed: RelayProbe,
     ) {
         let placement = ViewerPlacement {
+            user,
             tx: tx.clone(),
             jpeg: self.subscribers.clone(),
             latest: self.latest.clone(),
@@ -971,6 +972,7 @@ impl ScreenShareSession {
 }
 
 struct ViewerPlacement {
+    user: UserId,
     tx: mpsc::UnboundedSender<MediaPacket>,
     jpeg: Arc<Mutex<Vec<mpsc::UnboundedSender<MediaPacket>>>>,
     latest: Arc<Mutex<Option<commy_media::screen::ScreenFrame>>>,
@@ -985,35 +987,39 @@ impl ViewerPlacement {
         [&self.lane, &self.light].into_iter().flatten()
     }
 
-    fn fitting_lane(&self) -> Option<&CompressedLane> {
-        let lane = if (self.relayed)() { &self.light } else { &self.lane };
-        lane.as_ref().filter(|lane| wants_compressed(&self.codecs, lane.is_ready()))
+    fn fitting_lane(&self) -> Option<(&CompressedLane, &'static str)> {
+        let (lane, copy) = if (self.relayed)() { (&self.light, "the light copy") } else { (&self.lane, "full quality") };
+        lane.as_ref().filter(|lane| wants_compressed(&self.codecs, lane.is_ready())).map(|lane| (lane, copy))
     }
 
     fn place(&self) {
         match self.fitting_lane() {
-            Some(lane) if !lane.holds(&self.tx) => {
+            Some((lane, copy)) if !lane.holds(&self.tx) => {
                 self.leave();
                 self.leave_jpeg();
                 lane.join(self.tx.clone());
+                tracing::info!("screen viewer {} gets H.264, {copy}", self.user);
             }
             Some(_) => {}
             None => {
                 self.leave();
-                self.join_jpeg();
+                if self.join_jpeg() {
+                    tracing::info!("screen viewer {} gets JPEG", self.user);
+                }
             }
         }
     }
 
-    fn join_jpeg(&self) {
+    fn join_jpeg(&self) -> bool {
         let mut jpeg = self.jpeg.lock_or_recover();
         if jpeg.iter().any(|viewer| viewer.same_channel(&self.tx)) {
-            return;
+            return false;
         }
         if let Some(frame) = self.latest.lock_or_recover().clone() {
             let _ = self.tx.send(MediaPacket::Video { seq: 0, width: frame.width, height: frame.height, jpeg: frame.jpeg });
         }
         jpeg.push(self.tx.clone());
+        true
     }
 
     fn leave_jpeg(&self) {
@@ -1030,6 +1036,25 @@ impl ViewerPlacement {
         for lane in self.lanes() {
             lane.leave(&self.tx);
         }
+    }
+}
+
+struct FirstPictures {
+    since: std::time::Instant,
+    seen: Vec<&'static str>,
+}
+
+impl FirstPictures {
+    fn new() -> Self {
+        Self { since: std::time::Instant::now(), seen: Vec::new() }
+    }
+
+    fn note(&mut self, user: UserId, kind: &'static str, width: u32, height: u32) {
+        if self.seen.contains(&kind) {
+            return;
+        }
+        self.seen.push(kind);
+        tracing::info!("watching {user}: first {kind} picture, {width}x{height}, after {} ms", self.since.elapsed().as_millis());
     }
 }
 
@@ -1153,6 +1178,7 @@ impl ScreenWatch {
         let task = tokio::spawn(async move {
             let mut last_seq: Option<u64> = None;
             let mut decoder = commy_audio::codec::VoiceDecoder::new();
+            let mut first_seen = FirstPictures::new();
             while let Some(first) = incoming.recv().await {
                 let mut batch = vec![first];
                 while let Ok(next) = incoming.try_recv() {
@@ -1165,9 +1191,11 @@ impl ScreenWatch {
                                 continue;
                             }
                             last_seq = Some(seq);
+                            first_seen.note(user, "JPEG", width, height);
                             emit(user, seq, width, height, jpeg);
                         }
                         MediaPacket::EncodedVideo(frame) => {
+                            first_seen.note(user, "H.264", frame.width, frame.height);
                             if let Some(encoded) = &encoded {
                                 encoded(user, frame);
                             }

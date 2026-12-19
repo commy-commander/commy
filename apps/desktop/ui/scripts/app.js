@@ -7536,7 +7536,7 @@ function watchWithoutVideoCodecs(userId) {
 
 function onVideoFrame(frame) {
   if (state.streamsWatched.has(frame.user)) {
-    if (frame.user === state.watchingUser && state.stageMode === "watch") showStageFrame(frameData(frame), frame.width, frame.height);
+    if (frame.user === state.watchingUser && state.stageMode === "watch") showStageFrame(frameData(frame), frame.width, frame.height, streamCodecLabel(frame));
     else {
       const tile = callStreamTile(frame.user);
       if (tile) showCallStreamFrame(tile, frameData(frame));
@@ -28608,7 +28608,7 @@ function startOwnPreview() {
   ownPreviewTimer = setInterval(tick, 1000);
 }
 
-const stageStats = { times: [], width: 0, height: 0, watchSince: 0, retried: false };
+const stageStats = { times: [], width: 0, height: 0, watchSince: 0, retried: false, connectMs: null };
 const frameUrls = createFrameUrls();
 let stagePainter = null;
 
@@ -28688,7 +28688,18 @@ function closeStage({ keepFocus = false } = {}) {
   renderCamGrid();
 }
 
-function showStageFrame(jpeg, width, height) {
+function streamCodecLabel(frame) {
+  return frame.codec === "h264" ? "H.264" : frame.codec ? String(frame.codec).toUpperCase() : "JPEG";
+}
+
+function noteFirstStageFrame(codec, width, height) {
+  if (!stageStats.watchSince || stageStats.lastAt) return;
+  const firstFrameMs = Math.round(performance.now() - stageStats.watchSince);
+  console.info("stream first picture", { user: state.watchingUser, codec, width, height, connectMs: stageStats.connectMs, firstFrameMs, retried: stageStats.retried });
+}
+
+function showStageFrame(jpeg, width, height, codec = "") {
+  if (codec) noteFirstStageFrame(codec, width, height);
   stageStats.lastAt = performance.now();
   stageFrames().paint(jpeg);
   $("stage-wait").classList.add("hidden");
@@ -28698,7 +28709,7 @@ function showStageFrame(jpeg, width, height) {
   const span = (now - stageStats.times[0]) / 1000;
   const fps = span > 0 ? Math.round((stageStats.times.length - 1) / span) : 0;
   const res = width && height ? `${width}x${height}` : "";
-  $("stage-stats").textContent = [res, fps ? `${fps} fps` : ""].filter(Boolean).join(" \u00b7 ");
+  $("stage-stats").textContent = [res, fps ? `${fps} fps` : "", codec].filter(Boolean).join(" \u00b7 ");
   paintVoiceRoomReadout();
 }
 
@@ -29233,7 +29244,11 @@ async function watchScreen(userId, name, { retry = false } = {}) {
     const dial = retry || !state.streamsWatched.has(userId);
     state.streamsWatched.add(userId);
     renderVoicePanel();
-    if (dial) await invoke("watch_screen", { serverId, userId, plainVideo: state.plainVideoStreams.has(userId) });
+    stageStats.connectMs = null;
+    if (dial) {
+      await invoke("watch_screen", { serverId, userId, plainVideo: state.plainVideoStreams.has(userId) });
+      stageStats.connectMs = Math.round(performance.now() - stageStats.watchSince);
+    }
     renderStageInkTools();
   } catch (e) {
     state.streamsWatched.delete(userId);
