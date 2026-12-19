@@ -24,10 +24,10 @@ async function handToTheTv(browser, url, problem) {
 
 test("when the TV plays a Plex film the phone can't reach, the phone says why under Playing on your TV", async () => {
   await withBrowser(async (browser, url) => {
-    const page = await handToTheTv(browser, url, "Commy couldn't reach that Plex server");
+    const page = await handToTheTv(browser, url, "Commy couldn't reach that Plex server. Check that it's on and online, then try again.");
     const line = page.locator("#watch-away-problem");
     await line.waitFor({ state: "visible", timeout: 10000 });
-    assert.equal(await line.textContent(), "Commy couldn't reach that Plex server");
+    assert.equal(await line.textContent(), "Commy couldn't reach that Plex server. Check that it's on and online, then try again.");
     await page.evaluate(() => { mock.plexCheckProblem = null; watchUi.tvCheck.at = 0; });
     await line.waitFor({ state: "hidden", timeout: 10000 });
   });
