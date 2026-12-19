@@ -277,11 +277,14 @@ html[data-look="studio"]:not([data-fit="slim"]) .settings-layer :where(input[typ
   font: 400 15px/1 var(--font);
   transition: box-shadow var(--t-hover) var(--ease-out);
 }
-html[data-look="studio"] .settings-layer textarea {
+html[data-look="studio"] .settings-layer textarea,
+html[data-look="studio"]:not([data-fit="slim"]) .settings-layer textarea {
   height: auto;
+  min-height: 112px;
   padding: 13px 18px;
   border-radius: var(--radius-lg);
   line-height: 1.45;
+  resize: vertical;
 }
 html[data-look="studio"] .settings-layer :where(input[type="text"], input[type="password"], input[type="search"], input[type="number"], input[type="email"], input[type="url"], textarea)::placeholder { color: var(--text-muted); opacity: 1; }
 html[data-look="studio"]:not([data-fit="slim"]) .settings-layer :where(input[type="text"], input[type="password"], input[type="search"]:not(.settings-search), input[type="number"], input[type="email"], input[type="url"], select, textarea):hover { box-shadow: var(--slot), 0 0 0 1px var(--line-strong); }
@@ -292,6 +295,7 @@ html[data-look="studio"] .settings-layer :where(input[type="text"], input[type="
   color: var(--text-faint);
   opacity: 1;
 }
+html[data-look="studio"] .settings-layer .discovery-card :is(textarea, select):disabled { color: var(--text-muted); }
 html[data-look="studio"] .settings-layer select {
   width: 100%;
   min-width: 0;
