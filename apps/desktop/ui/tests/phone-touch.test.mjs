@@ -1131,7 +1131,9 @@ test("the chevron over a stream goes back to the room, and the stream tools wait
   assert.match(glue, /showStreamTools\(streamToolsStay\(\$\("stage-ink"\)\.dataset\.tool\)\);/);
   assert.match(css, rule(" \\.app\\.pt-stream-full \\.stage-controls", "left: 14px;[^}]*justify-content: flex-start;[^}]*opacity: 0;[^}]*pointer-events: none;"));
   assert.match(css, rule(" \\.app\\.pt-stream-full\\.pt-stream-tools \\.stage-controls", "opacity: 1; visibility: visible; pointer-events: auto;"));
-  assert.match(css, rule(" \\.app\\.pt-stream-full :is\\(#stage-focus, #stage-fullscreen, #stage-grid, #video-close\\)", "display: none;"));
+  assert.match(css, rule(" \\.app\\.pt-stream-full :is\\(#stage-focus, #stage-grid, #video-close\\)", "display: none;"));
+  assert.match(css, rule(' \\.app\\.pt-stream-full\\.pt-stream-turned\\[data-pane="chat"\\] \\.stage:not\\(\\.hidden\\)', "transform-origin: 0 0;[^}]*transform: rotate\\(90deg\\);"));
+  assert.match(css, rule(" \\.app\\.pt-stream-turned:not\\(\\.pt-stream-tools\\) \\.pt-watch", "opacity: 0; visibility: hidden;"));
   assert.match(css, rule(' \\.app\\.pt-stream-full\\[data-pane="chat"\\] \\.stage:not\\(\\.hidden\\)', "background: var\\(--bg-darkest\\);"));
 });
 

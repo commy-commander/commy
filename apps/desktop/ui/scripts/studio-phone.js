@@ -2876,6 +2876,7 @@ function syncPhoneWatching() {
   if (root.classList.contains("phone-watching") !== on) root.classList.toggle("phone-watching", on);
   syncPhoneWatchSide(on && phoneSideways() && phoneWatchingTogether());
   syncPhoneWatchTurned(on && !phoneSideways() && phoneWatchingTogether() && watchUi.turned);
+  if (phoneSideways() && $("app").classList.contains("pt-stream-turned")) turnStream(false);
   syncPhoneWatchRoom();
   if (on && phoneSideways() && studioSlim() && phoneWatchingStream() && phonePane() === "chat" && !$("app").classList.contains("pt-stream-full")) {
     $("app").classList.add("pt-stream-full");
@@ -2924,6 +2925,17 @@ function phoneSideways() {
   return window.innerWidth > window.innerHeight;
 }
 
+function turnStream(on) {
+  const app = $("app");
+  const turned = on && app.classList.contains("pt-stream-full") && !phoneSideways();
+  app.classList.toggle("pt-stream-turned", turned);
+  const key = $("stage-fullscreen");
+  key.classList.toggle("active", turned);
+  key.setAttribute("aria-pressed", String(turned));
+  key.title = turned ? t("ui.leave-full-screen") : t("ui.fullscreen");
+  if (on) showStreamTools(true);
+}
+
 function syncStreamFull() {
   const app = $("app");
   const showing = !$("video-pane").classList.contains("hidden");
@@ -2933,6 +2945,7 @@ function syncStreamFull() {
   const full = app.classList.contains("pt-stream-full");
   if ($("video-pane").classList.contains("theme-dark") !== full) $("video-pane").classList.toggle("theme-dark", full);
   if (!full && app.classList.contains("pt-stream-tools")) showStreamTools(false);
+  if (app.classList.contains("pt-stream-turned") && (!full || phoneSideways())) turnStream(false);
   syncRoomKeys();
   if (full) paintWatch();
 }
@@ -3149,6 +3162,7 @@ function wireRoom() {
     if (!studioSlim() || !e.target.closest("#stage-fullscreen")) return;
     e.preventDefault();
     e.stopPropagation();
+    if ($("app").classList.contains("pt-stream-full")) return turnStream(!$("app").classList.contains("pt-stream-turned"));
     $("app").classList.add("pt-stream-full");
     syncStreamFull();
   }, true);

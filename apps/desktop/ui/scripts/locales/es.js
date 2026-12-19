@@ -289,6 +289,8 @@ const LOCALE_ES = {
   "ui.back-to-the-grid": "Volver a la cuadrícula",
   "ui.focus-mode": "Modo concentración",
   "ui.fullscreen": "Pantalla completa",
+  "ui.resize-the-stream": "Cambiar el tamaño de la transmisión",
+  "ui.drag-to-resize-double-click-for-focus": "Arrastra para cambiar el tamaño, doble clic para el modo concentración",
   "ui.people-streaming-and-on-camera": "Personas transmitiendo y con cámara",
   "ui.hide-chat": "Ocultar chat",
   "ui.activity": "Actividad",

@@ -28708,6 +28708,86 @@ function toggleStageFocus() {
   renderCamGrid();
 }
 
+function stageMainHeight() {
+  return $("video-pane").parentElement.clientHeight;
+}
+
+function readStageSize() {
+  try {
+    return Number(localStorage.getItem(STAGE_SIZE.key)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStageSize(percent) {
+  try {
+    if (percent == null) localStorage.removeItem(STAGE_SIZE.key);
+    else localStorage.setItem(STAGE_SIZE.key, String(percent));
+  } catch {}
+}
+
+function paintStageSize(percent) {
+  const pane = $("video-pane");
+  const grip = $("stage-grip");
+  if (percent == null) pane.style.removeProperty("--stage-h");
+  else pane.style.setProperty("--stage-h", `${percent}%`);
+  const range = stageSizeRange(stageMainHeight());
+  grip.setAttribute("aria-valuemin", String(range.min));
+  grip.setAttribute("aria-valuemax", String(range.max));
+  grip.setAttribute("aria-valuenow", String(percent ?? Math.round((pane.offsetHeight / Math.max(1, stageMainHeight())) * 100)));
+}
+
+function setStageSize(percent) {
+  paintStageSize(percent);
+  saveStageSize(percent);
+}
+
+function stageSizeNow() {
+  return readStageSize() ?? Math.round(($("video-pane").offsetHeight / Math.max(1, stageMainHeight())) * 100);
+}
+
+function setupStageGrip() {
+  const grip = $("stage-grip");
+  paintStageSize(stageSizePercent(readStageSize(), stageMainHeight()));
+  grip.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add("dragging");
+    document.body.classList.add("stage-resizing");
+    const top = $("video-pane").parentElement.getBoundingClientRect().top;
+    let percent = null;
+    const move = ev => {
+      percent = stageSizeFromPointer(ev.clientY, top, stageMainHeight());
+      if (percent != null) paintStageSize(percent);
+    };
+    const done = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", done);
+      grip.removeEventListener("pointercancel", done);
+      grip.classList.remove("dragging");
+      document.body.classList.remove("stage-resizing");
+      if (percent != null) saveStageSize(percent);
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", done);
+    grip.addEventListener("pointercancel", done);
+  });
+  grip.addEventListener("dblclick", toggleStageFocus);
+  grip.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      toggleStageFocus();
+      return;
+    }
+    const next = stageSizeKeyStep(e.key, stageSizeNow(), stageMainHeight());
+    if (next == null) return;
+    e.preventDefault();
+    setStageSize(next);
+  });
+  window.addEventListener("resize", () => paintStageSize(stageSizePercent(readStageSize(), stageMainHeight())));
+}
+
 function paintFocusButtons() {
   const focused = document.querySelector(".main").classList.contains("stage-focus");
   $("stage-focus").title = focused ? t("ui.exit-focus-mode") : t("ui.focus-mode");
@@ -29920,6 +30000,7 @@ function wireEvents() {
   $("cam-grid-pop").onclick = toggleCallPop;
   wireStageInk();
   $("stage-fullscreen").onclick = toggleStageFullscreen;
+  setupStageGrip();
   $("stage-view").ondblclick = () => {
     if (stageFullOn()) return leaveStageFull();
     if (!voiceRoom.open) return toggleStageFullscreen();

@@ -289,6 +289,8 @@ const LOCALE_EN = {
   "ui.back-to-the-grid": "Back to the grid",
   "ui.focus-mode": "Focus Mode",
   "ui.fullscreen": "Fullscreen",
+  "ui.resize-the-stream": "Resize the stream",
+  "ui.drag-to-resize-double-click-for-focus": "Drag to resize, double-click for Focus Mode",
   "ui.people-streaming-and-on-camera": "People streaming and on camera",
   "ui.hide-chat": "Hide Chat",
   "ui.activity": "Activity",
