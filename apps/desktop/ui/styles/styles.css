@@ -7633,8 +7633,10 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .discover-foot { display: flex; justify-content: center; padding-top: 16px; height: 56px; }
 .discover-more { padding: 9px 22px; font-size: 14px; }
 
+.discovery-card.readonly { opacity: 1; }
 .discovery-card.readonly textarea, .discovery-card.readonly select { cursor: not-allowed; }
-.discovery-card #discovery-hint { color: var(--text-muted); }
+.discovery-card #discovery-hint { display: flex; align-items: flex-start; gap: 6px; color: var(--text-muted); }
+.discovery-card #discovery-hint > svg { flex: none; margin-top: 1px; }
 .discovery-count { align-self: flex-end; margin-top: -6px; font-size: 12px; color: var(--text-muted); }
 .discovery-card .field-label { display: flex; flex-direction: column; gap: 6px; }
 .discovery-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }

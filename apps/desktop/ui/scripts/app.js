@@ -35622,7 +35622,7 @@ async function paintDiscoverySettings(server) {
   discoveryState.listing = listing;
   const view = discoverySettingsState({ server, listing });
   $("discovery-card").classList.toggle("readonly", !view.enabled);
-  $("discovery-hint").textContent = view.hint;
+  paintDiscoveryHint(view);
   const description = $("discovery-description");
   const category = $("discovery-category");
   description.disabled = !view.enabled;
@@ -35678,6 +35678,13 @@ async function removeDiscoveryListing() {
     toast(String(e));
     $("discovery-unlist").disabled = false;
   }
+}
+
+function paintDiscoveryHint(view) {
+  const hint = $("discovery-hint");
+  hint.replaceChildren(document.createTextNode(view.hint));
+  const icon = !view.enabled && studioLook() ? studioIconNode("info", 16) : null;
+  if (icon) hint.prepend(icon);
 }
 
 function showDiscoverSearchClear() {

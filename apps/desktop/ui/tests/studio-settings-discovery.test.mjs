@@ -21,7 +21,18 @@ test("the Discovery counter sits under the description it counts", () => {
 });
 
 test("an off listing still reads clearly", () => {
+  assert.match(base, /\.discovery-card\.readonly \{ opacity: 1; \}/);
   assert.doesNotMatch(base, /\.discovery-card\.readonly textarea, \.discovery-card\.readonly select \{ opacity/);
-  assert.match(base, /\.discovery-card #discovery-hint \{ color: var\(--text-muted\); \}/);
+  assert.match(base, /\.discovery-card\.readonly \{ opacity: 1; \}/);
+  assert.match(base, /\.discovery-card #discovery-hint \{[^}]*color: var\(--text-muted\); \}/);
   assert.ok(settings.includes('html[data-look="studio"] .settings-layer .discovery-card :is(textarea, select):disabled { color: var(--text-muted); }'));
+});
+
+const app = read("../scripts/app.js");
+
+test("an off listing leads with an info icon, and off switches and keys keep a visible edge", () => {
+  assert.ok(app.includes('  const icon = !view.enabled && studioLook() ? studioIconNode("info", 16) : null;'));
+  assert.ok(settings.includes('html[data-look="studio"] .settings-layer input.switch:not(:checked, :disabled, :indeterminate) { box-shadow: inset 0 0 0 1.5px var(--text-faint); }'));
+  assert.ok(settings.includes('html[data-look="studio"][data-theme="light"] .settings-layer input.switch:not(:checked, :disabled) {\n  background: var(--bg-active);\n  box-shadow: inset 0 0 0 1.5px var(--text-faint);'));
+  assert.ok(settings.includes('  --k-ink: var(--text-muted);\n  opacity: 1;\n  background: var(--input-bg);\n  box-shadow: inset 0 0 0 1px var(--line-strong);'));
 });
