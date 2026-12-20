@@ -54,21 +54,40 @@ export function reviewed(body) {
   return REVIEWED.test(String(body || ""));
 }
 
-function prBody() {
-  const path = process.env.GITHUB_EVENT_PATH;
-  if (!path || !existsSync(path)) return "";
-  const event = JSON.parse(readFileSync(path, "utf8"));
-  return event.pull_request ? event.pull_request.body || "" : "";
+export async function prBody(env = process.env, fetcher = fetch) {
+  const pull = eventOf(env)?.pull_request;
+  if (!pull) return "";
+  return (await liveBody(env, pull.number, fetcher)) ?? (pull.body || "");
 }
 
-function main() {
+function eventOf(env) {
+  const path = env.GITHUB_EVENT_PATH;
+  if (!path || !existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+async function liveBody(env, number, fetcher) {
+  if (!env.GITHUB_API_URL || !env.GITHUB_REPOSITORY || !env.GITHUB_TOKEN || !number) return null;
+  try {
+    const answer = await fetcher(`${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/pulls/${number}`, {
+      headers: { Authorization: `token ${env.GITHUB_TOKEN}`, Accept: "application/json" },
+    });
+    if (!answer.ok) return null;
+    const pull = await answer.json();
+    return typeof pull.body === "string" ? pull.body : null;
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
   const [folder, ...flags] = process.argv.slice(2);
   if (!folder) throw new Error("usage: node ux-bench/sheet.mjs <journeys out folder> [--require-review]");
   const { rows } = JSON.parse(readFileSync(join(folder, "results.json"), "utf8"));
   writeFileSync(join(folder, "sheet.html"), sheetHtml(rows));
   console.log(`design sheet: ${join(folder, "sheet.html")}`);
   if (!flags.includes("--require-review")) return;
-  const done = reviewed(prBody());
+  const done = reviewed(await prBody());
   const message = done
     ? "The design sheet was reviewed."
     : "This PR adds a screen, so its design sheet (artifact feature-journeys, sheet.html) needs a review by someone who did not build it. When the review finds nothing, add the line \"Design review: passed\" to the PR body and run this job again.";
@@ -77,4 +96,4 @@ function main() {
   if (!done) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

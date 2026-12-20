@@ -147,6 +147,8 @@ jobs:
       - name: Design sheet for the new screens, reviewed by someone who did not build them
         if: always() && steps.touched.outputs.run == 'true' && steps.size.outputs.sheet == 'true'
         working-directory: apps/desktop/ui/layout-tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node ux-bench/sheet.mjs "$RUNNER_TEMP/journeys" --require-review
       - name: Keep the journey report
         if: always() && steps.touched.outputs.run == 'true'
