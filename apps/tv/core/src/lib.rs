@@ -131,6 +131,8 @@ impl Platform for Bridge {
         self.0.stop_voice()
     }
 
+    fn hold_devices(&self, _mic: bool, _speaker: bool) {}
+
     fn play_voice(&self, peer: &str, pcm: &[i16]) {
         self.0.play_voice(peer.into(), pcm.to_vec())
     }

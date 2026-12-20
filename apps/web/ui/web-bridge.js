@@ -133,6 +133,9 @@
   let started = null;
   host.startVoice = () => voice.start(frame => started && started.voice_frame(frame));
   host.stopVoice = () => voice.stop();
+  host.holdDevices = (mic, speaker) => {
+    voice.hold({ mic, speaker }).catch(() => {});
+  };
   host.playVoice = (peer, pcm) => voice.play(peer, pcm.slice());
   const voicePack = webVoicePack(window, emit);
 

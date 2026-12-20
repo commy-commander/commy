@@ -85,7 +85,7 @@ test("the mic level is read in decibels, with silence at the floor", () => {
   assert.ok(Math.abs(webLevelDb(new Float32Array(128).fill(0.5)) + 6.02) < 0.01);
 });
 
-function fakeWindow(devices = []) {
+function fakeWindow(devices = [], micPermission = null) {
   const node = () => ({ port: {}, connect(next) { return next; }, disconnect() {} });
   const win = {
     asked: [],
@@ -94,7 +94,9 @@ function fakeWindow(devices = []) {
     sinks: [],
     setTimeout(callback) { win.timers.push(callback); },
     AudioContext: class {
-      constructor() { this.state = "running"; this.audioWorklet = { addModule: async () => {} }; this.destination = node(); }
+      constructor() { this.state = "running"; this.audioWorklet = { addModule: async () => {} }; this.destination = node(); win.context = this; }
+      async suspend() { this.state = "suspended"; }
+      async resume() { this.state = "running"; }
       createMediaStreamSource() { return node(); }
       createGain() { return { ...node(), gain: { value: 1 } }; }
       createAnalyser() { return { ...node(), fftSize: 64, getFloatTimeDomainData(out) { out.fill(0.5); } }; }
@@ -102,11 +104,12 @@ function fakeWindow(devices = []) {
     },
     AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: {
+      permissions: micPermission && { async query({ name }) { return { state: name === "microphone" ? micPermission : "prompt" }; } },
       mediaDevices: {
         async enumerateDevices() { return devices; },
         async getUserMedia(constraints) {
           win.asked.push(constraints.audio);
-          const track = { stopped: false, stop() { this.stopped = true; } };
+          const track = { stopped: false, enabled: true, stop() { this.stopped = true; } };
           win.tracks.push(track);
           return { getTracks: () => [track], getAudioTracks: () => [track] };
         },
@@ -146,6 +149,63 @@ test("a mic test opens the mic outside a call and closes it after, but leaves a 
   assert.equal(win.tracks[1].stopped, false);
   voice.stop();
   assert.equal(win.tracks[1].stopped, true);
+});
+
+test("muting lets go of the mic for good once the site may reopen it without asking", async () => {
+  const win = fakeWindow([], "granted");
+  const voice = webVoice(win);
+  const sent = [];
+  await voice.start(frame => sent.push(frame));
+  await voice.hold({ mic: false, speaker: true });
+  assert.equal(win.tracks[0].stopped, true);
+  assert.equal(voice.level(), WEB_SILENCE_DB);
+  assert.equal(win.context.state, "running");
+  await voice.hold({ mic: true, speaker: true });
+  assert.equal(win.asked.length, 2);
+  assert.equal(win.tracks[1].stopped, false);
+});
+
+test("muting only switches the mic track off where reopening would ask again", async () => {
+  const win = fakeWindow();
+  const voice = webVoice(win);
+  await voice.start(() => {});
+  await voice.hold({ mic: false, speaker: true });
+  assert.equal(win.tracks[0].stopped, false);
+  assert.equal(win.tracks[0].enabled, false);
+  assert.equal(voice.level(), WEB_SILENCE_DB);
+  await voice.hold({ mic: true, speaker: true });
+  assert.equal(win.tracks[0].enabled, true);
+  assert.equal(win.asked.length, 1);
+});
+
+test("the AFK room suspends the speakers and closes the mic, and both come back on the way out", async () => {
+  const win = fakeWindow([], "granted");
+  const voice = webVoice(win);
+  await voice.start(() => {});
+  await voice.hold({ mic: false, speaker: false });
+  assert.equal(win.context.state, "suspended");
+  assert.equal(win.tracks[0].stopped, true);
+  await voice.hold({ mic: true, speaker: true });
+  assert.equal(win.context.state, "running");
+  assert.equal(win.asked.length, 2);
+  await voice.hold({ mic: false, speaker: false });
+  voice.stop();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(win.context.state, "running");
+});
+
+test("a mic test opens a muted call's mic and closes it again after", async () => {
+  const win = fakeWindow([], "granted");
+  const voice = webVoice(win);
+  await voice.start(() => {});
+  await voice.hold({ mic: false, speaker: false });
+  assert.equal(await voice.startTest(), true);
+  assert.equal(win.asked.length, 2);
+  assert.equal(win.context.state, "running");
+  assert.ok(voice.level() > -7);
+  await voice.stopTest();
+  assert.equal(win.tracks[1].stopped, true);
+  assert.equal(win.context.state, "suspended");
 });
 
 test("the speakers follow the chosen output where the browser can switch it", async () => {

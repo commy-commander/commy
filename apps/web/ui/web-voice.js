@@ -191,12 +191,16 @@ function webVoice(win, hooks = {}) {
   let generation = 0;
   let sendFrame = null;
   let testing = false;
+  let need = { mic: true, speaker: true };
   let prefs = webVoiceDefaults();
   const speakers = new Map();
   const speech = new Set();
   let speechEnds = 0;
 
   const mediaDevices = () => win.navigator.mediaDevices;
+  const inCall = () => Boolean(sendFrame);
+  const micWanted = () => testing || !inCall() || need.mic;
+  const speakerWanted = () => testing || !inCall() || need.speaker;
   const canPickOutput = () => typeof win.AudioContext === "function" && typeof win.AudioContext.prototype.setSinkId === "function";
 
   async function listDevices() {
@@ -227,7 +231,7 @@ function webVoice(win, hooks = {}) {
       throw e;
     });
     await opening;
-    if (context.state === "suspended") await context.resume().catch(() => {});
+    if (context.state === "suspended" && speakerWanted()) await context.resume().catch(() => {});
     return context;
   }
 
@@ -303,6 +307,7 @@ function webVoice(win, hooks = {}) {
     if (analyser) gain.connect(analyser);
     gain.connect(mic).connect(hush).connect(ctx.destination);
     parts = { stream, source, gain, analyser, mic, hush, monitor: null, shape: webMicShape(prefs) };
+    if (!micWanted()) setMicTracks(false);
     if (testing) monitorOn();
     for (const track of stream.getAudioTracks()) track.onended = () => reopenMic(mine);
     return true;
@@ -322,6 +327,56 @@ function webVoice(win, hooks = {}) {
     return openMic(generation);
   }
 
+  function setMicTracks(enabled) {
+    if (!parts) return;
+    for (const track of parts.stream.getAudioTracks()) track.enabled = enabled;
+  }
+
+  async function micKeptAllowed() {
+    try {
+      const status = await win.navigator.permissions.query({ name: "microphone" });
+      return status.state === "granted";
+    } catch {
+      return false;
+    }
+  }
+
+  async function holdMic() {
+    if (!parts) return;
+    const closeForGood = await micKeptAllowed();
+    if (micWanted() || !parts) return;
+    if (closeForGood) {
+      generation += 1;
+      release();
+    } else {
+      setMicTracks(false);
+    }
+  }
+
+  async function letMicIn() {
+    if (!parts) return restartMic();
+    setMicTracks(true);
+    return true;
+  }
+
+  async function applySpeakers() {
+    if (!context) return;
+    if (speakerWanted() && context.state === "suspended") await context.resume().catch(() => {});
+    if (!speakerWanted() && context.state === "running") await context.suspend().catch(() => {});
+  }
+
+  async function applyNeed() {
+    if (!inCall()) return;
+    if (micWanted()) await letMicIn();
+    else await holdMic();
+    await applySpeakers();
+  }
+
+  function hold(next) {
+    need = { mic: Boolean(next && next.mic), speaker: Boolean(next && next.speaker) };
+    return applyNeed();
+  }
+
   function stopSpeakers() {
     for (const speaker of speakers.values()) {
       speaker.node.disconnect();
@@ -332,7 +387,9 @@ function webVoice(win, hooks = {}) {
 
   function stop() {
     sendFrame = null;
+    need = { mic: true, speaker: true };
     stopSpeakers();
+    applySpeakers();
     if (testing) return;
     generation += 1;
     release();
@@ -347,7 +404,9 @@ function webVoice(win, hooks = {}) {
 
   async function startTest() {
     testing = true;
+    await applySpeakers();
     if (parts) {
+      setMicTracks(true);
       monitorOn();
       return true;
     }
@@ -359,13 +418,13 @@ function webVoice(win, hooks = {}) {
   function stopTest() {
     testing = false;
     monitorOff();
-    if (sendFrame) return;
+    if (sendFrame) return applyNeed();
     generation += 1;
     release();
   }
 
   function level() {
-    if (!parts || !parts.analyser) return WEB_SILENCE_DB;
+    if (!parts || !parts.analyser || !micWanted()) return WEB_SILENCE_DB;
     const samples = new Float32Array(parts.analyser.fftSize);
     parts.analyser.getFloatTimeDomainData(samples);
     return webLevelDb(samples);
@@ -434,7 +493,7 @@ function webVoice(win, hooks = {}) {
     speechEnds = 0;
   }
 
-  return { start, stop, play, speak, hush, startTest, stopTest, level, configure, devices };
+  return { start, stop, hold, play, speak, hush, startTest, stopTest, level, configure, devices };
 }
 
 if (typeof module !== "undefined" && module.exports) {

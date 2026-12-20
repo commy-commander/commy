@@ -11,7 +11,7 @@ use commy_core::{ChannelId, ServerEvent, ServerId, UserId};
 use commy_net::node::{MediaChannel, MediaGate};
 use commy_net::{DmEnvelope, MediaHello, MediaPacket, WirePayload};
 use commy_view::afk::{self, IdleVoice};
-use commy_view::calls::{self, CallBook, CallStep, DmCall, DmCallView, VoiceGates};
+use commy_view::calls::{self, CallBook, CallStep, DeviceNeed, DmCall, DmCallView, VoiceGates};
 use commy_view::liveness::BEAT;
 use commy_view::sync_host::{RoomRelay, ROOM_RELAY_DOWN};
 use commy_view::voice_links;
@@ -159,6 +159,11 @@ impl Link {
     }
 }
 
+fn devices_for(voice: &Voice, gates: &VoiceGates) -> DeviceNeed {
+    let quiet = voice.muted || voice.deafened || gates.mutes() || gates.deafens() || gates.audience;
+    DeviceNeed::in_call(quiet, gates.afk, voice.recorder.is_some())
+}
+
 fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
@@ -262,6 +267,15 @@ impl Session {
 
     pub(super) fn voice_link_open(&self) -> bool {
         self.voice.borrow().link.is_some()
+    }
+
+    pub(super) fn tend_devices(&self) {
+        let need = {
+            let voice = self.voice.borrow();
+            let Some(link) = voice.link.as_ref() else { return };
+            devices_for(&voice, &link.gates)
+        };
+        self.host.hold_devices(need);
     }
 
     pub(super) fn set_recorder(&self, recorder: Option<Recorder>) -> Option<Recorder> {
@@ -384,6 +398,7 @@ impl Session {
             "set_muted" => {
                 self.voice.borrow_mut().muted = args.muted.unwrap_or(false);
                 self.quiet_down(true);
+                self.tend_devices();
                 self.say_voice_flags();
                 Ok(self.voice_settings())
             }
@@ -394,6 +409,7 @@ impl Session {
                     voice.muted |= voice.deafened;
                 }
                 self.quiet_down(true);
+                self.tend_devices();
                 self.say_voice_flags();
                 Ok(self.voice_settings())
             }
@@ -714,6 +730,7 @@ impl Session {
             link.peer(call.partner, node);
         }
         self.voice.borrow_mut().link = Some(link);
+        self.tend_devices();
         *self.admit.lock().unwrap() = call.node.clone().map(|node| Gate::Call(call.partner, call.channel, node));
         self.announce(&call, "active", None);
         spawn_local(self.clone().keep_voice(call.channel));
@@ -1079,6 +1096,7 @@ impl Session {
         if gates.keeps_me_quiet(me, now_ms()) {
             self.quiet_down(true);
         }
+        self.tend_devices();
     }
 
     pub(super) fn my_timeout(&self, event: &ServerEvent) -> Option<Option<i64>> {
@@ -1162,3 +1180,31 @@ impl Session {
     }
 }
 
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    #[test]
+    fn muting_closes_the_browser_mic_and_keeps_the_speakers() {
+        let mut voice = Voice::default();
+        let gates = VoiceGates::default();
+        assert_eq!(devices_for(&voice, &gates), DeviceNeed { mic: true, speaker: true });
+        voice.muted = true;
+        assert_eq!(devices_for(&voice, &gates), DeviceNeed { mic: false, speaker: true });
+        voice.muted = false;
+        voice.deafened = true;
+        assert!(!devices_for(&voice, &gates).mic);
+        let server_muted = VoiceGates { muted: true, ..VoiceGates::default() };
+        assert!(!devices_for(&Voice::default(), &server_muted).mic);
+    }
+
+    #[test]
+    fn the_afk_room_lets_go_of_mic_and_speakers_unless_a_voice_message_is_recording() {
+        let afk = VoiceGates { afk: true, ..VoiceGates::default() };
+        let mut voice = Voice::default();
+        assert_eq!(devices_for(&voice, &afk), DeviceNeed::default());
+        voice.recorder = Some(Recorder::new(1));
+        assert_eq!(devices_for(&voice, &afk), DeviceNeed { mic: true, speaker: true });
+    }
+}

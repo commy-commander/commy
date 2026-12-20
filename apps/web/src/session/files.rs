@@ -119,6 +119,7 @@ impl Session {
         let mic_running = self.voice_link_open();
         self.set_recorder(Some(Recorder::new(serial)));
         if mic_running {
+            self.tend_devices();
             return Ok(());
         }
         let started = self.host.start_voice().await.unwrap_or(false);
@@ -131,7 +132,9 @@ impl Session {
 
     fn stop_recording(&self) -> Option<Recorder> {
         let recorder = self.set_recorder(None);
-        if !self.voice_link_open() {
+        if self.voice_link_open() {
+            self.tend_devices();
+        } else {
             self.host.stop_voice();
         }
         recorder

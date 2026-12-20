@@ -37,6 +37,7 @@ pub trait Platform {
     fn copy_clear(&self) -> Pending<'_, Result<(), Unreachable>>;
     fn start_voice(&self) -> Pending<'_, Result<bool, Unreachable>>;
     fn stop_voice(&self);
+    fn hold_devices(&self, mic: bool, speaker: bool);
     fn play_voice(&self, peer: &str, pcm: &[i16]);
 }
 
@@ -113,6 +114,10 @@ impl Host {
 
     pub fn stop_voice(&self) {
         self.0.stop_voice()
+    }
+
+    pub fn hold_devices(&self, need: commy_view::calls::DeviceNeed) {
+        self.0.hold_devices(need.mic, need.speaker)
     }
 
     pub fn play_voice(&self, peer: &str, pcm: &[i16]) {

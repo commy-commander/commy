@@ -51,6 +51,9 @@ extern "C" {
     #[wasm_bindgen(method, js_name = stopVoice)]
     fn stop_voice(this: &JsHost);
 
+    #[wasm_bindgen(method, js_name = holdDevices)]
+    fn hold_devices(this: &JsHost, mic: bool, speaker: bool);
+
     #[wasm_bindgen(method, js_name = playVoice)]
     fn play_voice(this: &JsHost, peer: &str, pcm: &[i16]);
 }
@@ -149,6 +152,10 @@ impl Platform for JsHost {
 
     fn stop_voice(&self) {
         JsHost::stop_voice(self)
+    }
+
+    fn hold_devices(&self, mic: bool, speaker: bool) {
+        JsHost::hold_devices(self, mic, speaker)
     }
 
     fn play_voice(&self, peer: &str, pcm: &[i16]) {
