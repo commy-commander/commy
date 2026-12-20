@@ -124,8 +124,8 @@ html[data-look="studio"][data-fit="slim"] #discover-chips {
   grid-column: 1 / -1;
   grid-row: 4;
   height: auto;
-  margin: 20px 20px 0;
-  padding: 0;
+  margin: 18px 20px -2px;
+  padding: 2px 0;
   gap: 6px;
   box-shadow: none;
   -webkit-mask-image: linear-gradient(90deg, var(--white) 84%, transparent);
@@ -258,47 +258,7 @@ html[data-look="studio"][data-fit="slim"] #discover-empty-text {
 }
 html[data-look="studio"][data-fit="slim"] #discover-empty[data-pt-tone="error"] #discover-empty-text { color: var(--danger-text); }
 html[data-look="studio"][data-fit="slim"] #discover .discover-retry { margin-top: 8px; }
-html[data-look="studio"][data-fit="slim"] #store-chips {
-  height: auto;
-  margin: 0 -20px 4px;
-  padding: 2px 20px 12px;
-  gap: 6px;
-  box-shadow: none;
-  -webkit-mask-image: linear-gradient(90deg, var(--white) 84%, transparent);
-  mask-image: linear-gradient(90deg, var(--white) 84%, transparent);
-}
-html[data-look="studio"][data-fit="slim"] #store-chips::after {
-  content: "";
-  flex: none;
-  width: 14%;
-}
-html[data-look="studio"][data-fit="slim"] #store-chips .discover-chip {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(var(--lamp) / .03);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font: 500 14.5px/1 var(--font);
-  color: var(--text-normal);
-}
-html[data-look="studio"][data-fit="slim"] #store-chips .discover-chip::before { content: ""; position: absolute; inset: -2px 0; }
-html[data-look="studio"][data-fit="slim"] #store-chips .discover-chip[aria-pressed="true"],
-html[data-look="studio"][data-fit="slim"] #store-chips .discover-chip[aria-pressed="true"]:hover {
-  background: var(--bg-active);
-  box-shadow: inset 0 0 0 1.5px var(--accent-lit);
-  color: var(--header-primary);
-}
-html[data-look="studio"][data-fit="slim"] #store-chips .discover-chip[aria-pressed="false"]:hover { background: rgb(var(--lamp) / .03); color: var(--text-normal); }
-html[data-look="studio"][data-fit="slim"] .store-card-foot { min-height: 44px; }
-html[data-look="studio"][data-fit="slim"] .store-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 20px;
-  font: 600 14.5px/1 var(--font);
-}
+html[data-look="studio"][data-fit="slim"] #discover-count { margin: 0 2px 12px; font: 500 13px/1.3 var(--font); color: var(--text-muted); }
+html[data-look="studio"][data-fit="slim"] #store-own { flex-direction: column; align-items: stretch; gap: 14px; margin-top: 12px; padding: 16px; border-radius: 20px; }
+html[data-look="studio"][data-fit="slim"] #store-own .store-own-actions { gap: 8px; }
+html[data-look="studio"][data-fit="slim"] #store-own .store-own-actions > button { flex: 1; min-height: 44px; }

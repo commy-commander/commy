@@ -3,7 +3,7 @@
 const IS_TAURI = Boolean(window.__TAURI__);
 const invoke = IS_TAURI ? window.__TAURI__.core.invoke : mockInvoke;
 const invokeWithBytes = (command, bytes, options) => invoke(command, bytesForInvoke(bytes, IS_TAURI && !inBrowserApp(), navigator.userAgent), options);
-const discoverState = { open: false, q: "", category: null, cursor: null, entries: [], busy: false, request: 0, host: "" };
+const discoverState = { open: false, page: "discover", q: "", category: null, cursor: null, entries: [], busy: false, request: 0, host: "" };
 const discoveryState = { listing: null, dirty: false };
 
 const HARMLESS_UI_ERRORS = /^ResizeObserver loop/;
@@ -5154,6 +5154,7 @@ function textChannelRow(channel, canCreate, pinned = false) {
   if (state.currentChannel && channel.id === state.currentChannel.id) row.classList.add("active");
   if (shownUnread(state.currentServer.id, channel.id)) row.classList.add("unread");
   row.onclick = () => {
+    closeDiscover();
     state.historyAnchor = null;
     closeVoiceRoom();
     selectChannel(channel);
@@ -7611,6 +7612,7 @@ async function showCallGrid() {
   if (!state.currentServer || state.currentServer.id !== vs.id) await selectServer(vs.id);
   if (state.stageMode === "watch") backToCallGrid();
   else if (state.stageMode === "self") closeStage({ keepFocus: true });
+  closeDiscover();
   phoneShowChat();
   if (openVoiceRoom()) return;
   if (!callTilesHere().length) {
@@ -33465,7 +33467,7 @@ function wireBots() {
   $("add-bot-done").onclick = closeAddBot;
 }
 
-const botStore = { category: null, bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], views: [], invite: "", busy: false, failed: false, missing: false, request: 0, reporting: false };
+const botStore = { category: null, q: "", bot: null, roster: null, listed: [], listing: false, origin: "", choices: [], views: [], invite: "", busy: false, failed: false, missing: false, request: 0, reporting: false };
 
 function botStoreOpen() {
   return !$("modal-backdrop").classList.contains("hidden") && !$("modal-bot-store").classList.contains("hidden");
@@ -33481,7 +33483,8 @@ function paintStoreBadge(box, bot) {
 }
 
 function renderStoreChips() {
-  const box = $("store-chips");
+  if (!browsePageOpen("store")) return;
+  const box = $("discover-chips");
   box.innerHTML = "";
   for (const id of storeFilters()) {
     const button = el("button", "discover-chip", id ? storeCategoryName(id) : t("ui.all"));
@@ -33496,35 +33499,58 @@ function renderStoreChips() {
   }
 }
 
+function storeCardPicture(bot) {
+  const picture = discoverCardPicture(storeAvatar(bot));
+  picture.classList.add("round");
+  picture.style.setProperty("--store-tint", bot.tint);
+  return picture;
+}
+
+function storeMakerMark(bot) {
+  if (bot.listed) return el("span", "discover-card-maker", storeByLine(bot));
+  const mark = el("span", "acct-official");
+  mark.append(verifiedSeal("acct-seal"), document.createTextNode(storeByLine(bot)));
+  return mark;
+}
+
 function storeCard(bot) {
-  const card = el("button", "store-card" + (bot.ready ? "" : " soon"));
-  card.type = "button";
-  const top = el("div", "store-card-top");
-  const badge = el("div", "store-badge");
-  badge.setAttribute("aria-hidden", "true");
-  paintStoreBadge(badge, bot);
-  top.appendChild(badge);
-  const titles = el("div", "store-card-titles");
-  titles.appendChild(el("div", "discover-card-name", bot.name));
-  titles.appendChild(el("div", "store-meta", bot.addon ? `${storeCategoryName(bot.category)} · ${t("store.addon")}` : storeCategoryName(bot.category)));
-  top.appendChild(titles);
-  card.appendChild(top);
-  card.appendChild(el("div", "discover-card-text", storeText(bot, "tagline")));
-  const foot = el("div", "store-card-foot");
-  foot.appendChild(el("span", "store-maker", storeMadeBy(bot)));
-  foot.appendChild(el("span", bot.ready ? "store-pill" : "store-pill soon", bot.ready ? t("store.view") : t("store.soon")));
-  card.appendChild(foot);
+  const view = el("button", "btn-primary btn-small", t("store.view"));
+  view.type = "button";
+  view.setAttribute("aria-label", t("store.view-name", { name: bot.name }));
+  const card = browseCard({
+    picture: storeCardPicture(bot),
+    name: bot.name,
+    meta: [storeMakerMark(bot), el("span", "discover-dot"), el("span", "discover-card-category", storeCardCategory(bot))],
+    text: storeText(bot, "tagline"),
+    note: storeCardNote(bot),
+    key: view,
+  });
+  card.classList.add("store-card");
+  card.classList.toggle("soon", !bot.ready);
   card.onclick = () => openStoreBot(bot.slug);
   return card;
 }
 
 function renderStoreGrid() {
-  $("store-grid").replaceChildren(...storeBots(botStore.category, botStore.listed).map(storeCard));
+  if (!browsePageOpen("store")) return;
+  const bots = storeSearch(storeBots(botStore.category, botStore.listed), botStore.q);
+  $("discover-grid").replaceChildren(...bots.map(storeCard));
+  const line = storeResultsLine(bots.length, botStore.q);
+  $("discover-count").textContent = line;
+  $("discover-count").classList.toggle("hidden", !line);
+  $("discover-empty").classList.toggle("hidden", bots.length > 0);
+  if (!bots.length) {
+    $("discover-empty-art").replaceChildren(svgIcon("search", 48));
+    $("discover-empty-title").textContent = t("store.none-title");
+    $("discover-empty-text").textContent = t("ui.try-another-word-or-category");
+    $("discover-retry").classList.add("hidden");
+  }
+  $("discover-more").classList.add("hidden");
 }
 
 function paintStoreListings() {
   const open = botStore.listing;
-  $("store-sub").textContent = botStore.listed.length ? t("store.sub-listed") : t("store.sub");
+  if (browsePageOpen("store")) showWords($("discover-sub"), botStore.listed.length ? "store.sub-listed" : "store.sub");
   $("store-own-text").textContent = open ? t("store.own-text-listed") : t("store.own-text");
   $("store-list-bot").classList.toggle("hidden", !open || !botStore.origin);
 }
@@ -33542,22 +33568,18 @@ async function loadStoreListings() {
     } catch {}
   }
   paintStoreListings();
-  if (botStoreOpen() && !botStore.bot) renderStoreGrid();
-}
-
-function showStorePane(detail) {
-  $("store-list").classList.toggle("hidden", detail);
-  $("store-detail").classList.toggle("hidden", !detail);
+  renderStoreGrid();
 }
 
 async function openBotStore() {
-  closeDiscover();
   botStore.bot = null;
-  showStorePane(false);
+  if (botStoreOpen()) hideModals();
+  if (openSettingsLayerId()) await closeSettingsLayers();
+  showBrowsePage("store");
   renderStoreChips();
   renderStoreGrid();
   paintStoreListings();
-  showModal("modal-bot-store");
+  if (!isPhoneWidth(window.innerWidth)) focusFieldUnlessTouch($("discover-search"));
   const listings = loadStoreListings();
   try {
     botStore.roster = await invoke("store_crew");
@@ -33872,7 +33894,7 @@ async function openStoreBot(slug) {
   $("store-add").classList.toggle("hidden", !bot.ready || Boolean(bot.addon));
   $("store-addon").classList.toggle("hidden", !bot.addon);
   $("store-soon").classList.toggle("hidden", bot.ready);
-  showStorePane(true);
+  showModal("modal-bot-store");
   if (!bot.ready) return;
   if (bot.addon) return openStoreAddon(bot, request);
   const hosted = Boolean(botStore.roster && botStore.roster.available);
@@ -34065,7 +34087,8 @@ function wireBotStore() {
   $("store-back").onclick = () => {
     botStore.request++;
     botStore.bot = null;
-    showStorePane(false);
+    hideModals();
+    if (!browsePageOpen("store")) openBotStore();
   };
   wireExternalLink($("store-guide"), BOT_GUIDE_URL);
   $("store-list-bot").onclick = () => botStore.origin && invoke("open_url", { url: `${botStore.origin}/bots/developer` }).catch(err => toast(String(err)));
@@ -35406,24 +35429,77 @@ function renderAccountSettings() {
 
 startApp().catch(e => toast(String(e)));
 
+const BROWSE_PAGES = {
+  discover: { key: "discover-btn", label: "nav.discover", title: "ui.discover", sub: "ui.public-servers-listed-by-the-people-who", search: "ui.search-servers", searchLabel: "ui.search-public-servers" },
+  store: { key: "store-btn", label: "store.title", title: "store.title", sub: "store.sub", search: "store.search", searchLabel: "store.search-label" },
+};
+
+function browsePageOpen(page) {
+  return discoverState.open && discoverState.page === page;
+}
+
+function browseSearchText(page) {
+  return page === "store" ? botStore.q : discoverState.q;
+}
+
+function showWords(node, key, attribute = null) {
+  if (attribute) {
+    node.dataset[TRANSLATED_ATTRIBUTES[attribute]] = key;
+    node.setAttribute(attribute, t(key));
+    return;
+  }
+  node.dataset.i18n = key;
+  node.textContent = t(key);
+}
+
+function lightBrowseKeys() {
+  for (const [page, { key }] of Object.entries(BROWSE_PAGES)) {
+    const on = browsePageOpen(page);
+    $(key).classList.toggle("active", on);
+    $(key).setAttribute("aria-pressed", String(on));
+  }
+}
+
+function showBrowsePage(page) {
+  closeVoiceRoom();
+  phoneShowChat();
+  const words = BROWSE_PAGES[page];
+  const section = $("discover");
+  discoverState.open = true;
+  discoverState.page = page;
+  section.dataset.page = page;
+  section.classList.remove("hidden");
+  showWords(section, words.label, "aria-label");
+  showWords($("discover-heading"), words.title);
+  showWords($("discover-sub"), words.sub);
+  showWords($("discover-search"), words.search, "placeholder");
+  showWords($("discover-search"), words.searchLabel, "aria-label");
+  $("discover-search").value = browseSearchText(page);
+  showDiscoverSearchClear();
+  $("discover-count").classList.add("hidden");
+  $("store-own").classList.toggle("hidden", page !== "store");
+  section.querySelector(".discover-body").scrollTop = 0;
+  lightBrowseKeys();
+}
+
 function closeDiscover() {
   if (!discoverState.open) return;
   discoverState.open = false;
   $("discover").classList.add("hidden");
-  const button = $("discover-btn");
-  button.classList.remove("active");
-  button.setAttribute("aria-pressed", "false");
+  lightBrowseKeys();
+}
+
+function paintDiscoverHost() {
+  if (!browsePageOpen("discover") || !discoverState.host) return;
+  $("discover-sub").textContent = t("ui.public-servers-listed-by-the-people-who-2", { host: discoverState.host });
 }
 
 async function openDiscover() {
-  phoneShowChat();
-  if (discoverState.open) return;
-  discoverState.open = true;
-  $("discover").classList.remove("hidden");
-  const button = $("discover-btn");
-  button.classList.add("active");
-  button.setAttribute("aria-pressed", "true");
+  if (browsePageOpen("discover")) return phoneShowChat();
+  showBrowsePage("discover");
+  paintDiscoverHost();
   renderDiscoverChips();
+  renderDiscoverCards(discoverState.entries.length ? {} : { loading: true });
   if (!isPhoneWidth(window.innerWidth)) $("discover-search").focus();
   await loadDiscover(true);
 }
@@ -35468,7 +35544,7 @@ async function loadDiscover(reset) {
     discoverState.cursor = page.next_cursor || null;
     if (page.host) {
       discoverState.host = page.host;
-      $("discover-sub").textContent = t("ui.public-servers-listed-by-the-people-who-2", { host: page.host });
+      paintDiscoverHost();
     }
     outcome = { unavailable: page.available === false };
   } catch (e) {
@@ -35487,6 +35563,7 @@ async function loadDiscover(reset) {
 }
 
 function renderDiscoverCards(outcome = {}) {
+  if (!browsePageOpen("discover")) return;
   const grid = $("discover-grid");
   grid.innerHTML = "";
   for (const entry of discoverState.entries) grid.appendChild(discoverCard(entry));
@@ -35503,23 +35580,33 @@ function renderDiscoverCards(outcome = {}) {
   $("discover-more").classList.toggle("hidden", none || !discoverState.cursor);
 }
 
-function discoverCard(entry) {
+function browseCard({ picture, name, meta, text, note, key }) {
   const card = el("div", "discover-card");
-  if (entry.picture) card.appendChild(discoverCardPicture(entry.picture));
-  card.appendChild(el("div", "discover-card-name", entry.name));
-  const meta = el("div", "discover-card-meta");
-  if (entry.official) {
-    card.classList.add("official");
-    meta.append(officialServerMark(), el("span", "discover-dot"));
-  }
-  meta.appendChild(el("span", "discover-card-category", directoryCategoryLabel(entry.category)));
-  card.appendChild(meta);
-  card.appendChild(el("div", "discover-card-text", directoryExcerpt(entry.description, 300)));
+  if (picture) card.appendChild(picture);
+  card.appendChild(el("div", "discover-card-name", name));
+  const line = el("div", "discover-card-meta");
+  line.append(...meta);
+  card.appendChild(line);
+  card.appendChild(el("div", "discover-card-text", text));
   const foot = el("div", "discover-card-foot");
+  foot.append(el("span", "discover-card-members", note), key);
+  card.appendChild(foot);
+  return card;
+}
+
+function discoverCard(entry) {
   const join = el("button", "btn-primary btn-small", t("ui.join"));
   join.onclick = () => openInviteLink(entry.link);
-  foot.append(el("span", "discover-card-members", listingMembersLabel(entry)), join);
-  card.appendChild(foot);
+  const category = el("span", "discover-card-category", directoryCategoryLabel(entry.category));
+  const card = browseCard({
+    picture: entry.picture ? discoverCardPicture(entry.picture) : null,
+    name: entry.name,
+    meta: entry.official ? [officialServerMark(), el("span", "discover-dot"), category] : [category],
+    text: directoryExcerpt(entry.description, 300),
+    note: listingMembersLabel(entry),
+    key: join,
+  });
+  card.classList.toggle("official", Boolean(entry.official));
   showOpenWhenJoined(join, entry);
   return card;
 }
@@ -35697,19 +35784,24 @@ function wireDiscover() {
   $("discover-search-clear").replaceChildren(svgIcon("close", 16));
   let timer = null;
   const search = $("discover-search");
-  search.addEventListener("input", () => {
-    discoverState.q = search.value;
-    showDiscoverSearchClear();
+  const searchPage = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => loadDiscover(true), 250);
+    showDiscoverSearchClear();
+    if (discoverState.page === "store") {
+      botStore.q = search.value;
+      renderStoreGrid();
+      return false;
+    }
+    discoverState.q = search.value;
+    return true;
+  };
+  search.addEventListener("input", () => {
+    if (searchPage()) timer = setTimeout(() => loadDiscover(true), 250);
   });
   const clearSearch = () => {
-    clearTimeout(timer);
     search.value = "";
-    discoverState.q = "";
-    showDiscoverSearchClear();
     search.focus();
-    loadDiscover(true);
+    if (searchPage()) loadDiscover(true);
   };
   $("discover-search-clear").onclick = clearSearch;
   search.addEventListener("keydown", e => {

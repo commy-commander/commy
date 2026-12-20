@@ -18,7 +18,7 @@ test("the bot store opens from the rail, lists the crew and adds a bot to a serv
   const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
   try {
     await page.click("#store-btn");
-    await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
+    await page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
     await page.waitForFunction(() => document.querySelectorAll(".store-card").length === 13);
     assert.equal(await page.locator(".store-card.soon").count(), 0);
     await page.locator(".store-card", { hasText: "Airlock" }).click();
@@ -93,6 +93,101 @@ test("the Add to server picker opens on the server you have open, even one made 
   }
 });
 
+test("the Store is a page like Discover: its rail key lights, search and chips filter the cards, and View opens the bot page over it", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.click("#store-btn");
+    await page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
+    assert.equal(await page.isVisible("#modal-backdrop"), false);
+    assert.equal(await page.textContent("#discover-heading"), "Store");
+    assert.equal(await page.getAttribute("#discover-search", "placeholder"), "Search bots and add-ons");
+    assert.equal(await page.getAttribute("#discover", "aria-label"), "Store");
+    assert.equal(await page.getAttribute("#store-btn", "aria-pressed"), "true");
+    assert.equal(await page.getAttribute("#discover-btn", "aria-pressed"), "false");
+    assert.deepEqual(await page.locator("#discover-chips .discover-chip").allTextContents(), ["All", "Moderation", "Welcome and roles", "Fun and games", "Music", "Utilities", "Add-ons"]);
+    const airlock = page.locator(".store-card", { hasText: "Airlock" });
+    assert.match(await airlock.locator(".discover-card-meta").textContent(), /^By Commy\s*Moderation$/);
+    assert.equal(await airlock.locator(".discover-card-meta .acct-seal").count(), 1);
+    assert.equal(await airlock.locator(".discover-card-members").textContent(), "10 commands");
+    assert.equal(await airlock.locator(".discover-card-foot > button").textContent(), "View");
+    assert.equal(await page.locator(".store-card", { hasText: "Stellar" }).locator(".acct-seal").count(), 0);
+    await page.fill("#discover-search", "music");
+    assert.deepEqual(await page.locator(".store-card .discover-card-name").allTextContents(), ["Orbit FM", "Spotify"]);
+    assert.equal(await page.textContent("#discover-count"), "2 results for “music”");
+    assert.equal(await page.isVisible("#discover-search-clear"), true);
+    await page.fill("#discover-search", "zzzz");
+    assert.equal(await page.locator(".store-card").count(), 0);
+    assert.equal(await page.textContent("#discover-empty-title"), "No bots or add-ons found");
+    assert.equal(await page.isVisible("#discover-count"), false);
+    await page.click("#discover-search-clear");
+    assert.equal(await page.locator(".store-card").count(), 13);
+    assert.equal(await page.isVisible("#discover-empty"), false);
+    await page.locator("#discover-chips .discover-chip", { hasText: "Add-ons" }).click();
+    assert.deepEqual(await page.locator(".store-card .discover-card-name").allTextContents(), ["Spotify"]);
+    await page.locator(".store-card .discover-card-foot > button").click();
+    await page.waitForSelector("#modal-backdrop:not(.hidden) #modal-bot-store:not(.hidden)");
+    assert.equal(await page.textContent("#store-detail-name"), "Spotify");
+    await page.click("#store-back");
+    assert.equal(await page.isVisible("#modal-backdrop"), false);
+    assert.equal(await page.isVisible("#discover[data-page='store']"), true);
+    await page.fill("#discover-search", "music");
+    await page.click("#discover-btn");
+    await page.waitForSelector("#discover[data-page='discover'] .discover-card:not(.store-card)");
+    assert.equal(await page.locator("#discover-grid .store-card").count(), 0);
+    assert.equal(await page.textContent("#discover-heading"), "Discover");
+    assert.equal(await page.inputValue("#discover-search"), "");
+    assert.equal(await page.getAttribute("#discover-search", "placeholder"), "Search servers");
+    assert.equal(await page.isVisible("#store-own"), false);
+    assert.equal(await page.isVisible("#discover-count"), false);
+    assert.equal(await page.getAttribute("#store-btn", "aria-pressed"), "false");
+    assert.equal(await page.getAttribute("#discover-btn", "aria-pressed"), "true");
+    await page.click("#store-btn");
+    await page.waitForSelector("#discover[data-page='store'] .store-card");
+    assert.equal(await page.inputValue("#discover-search"), "music");
+    assert.equal(await page.locator("#discover-chips .discover-chip[aria-pressed='true']").textContent(), "Add-ons");
+    assert.deepEqual(await page.locator(".store-card .discover-card-name").allTextContents(), ["Spotify"]);
+    assert.equal(await page.isVisible("#store-own"), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
+test("Browse the Store in Server settings leaves settings for the Store page, and on a phone Back leaves the bot page, then the Store", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  const wide = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+  const phone = await openApp(browser, ui.url, { ...devices["iPhone 14"] }, "?mobile&ios");
+  try {
+    await wide.page.evaluate(() => openServerSettings("bots"));
+    await wide.page.click("#bots-store");
+    await wide.page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
+    assert.equal(await wide.page.locator(".settings-layer:not(.hidden)").count(), 0);
+    assert.equal(await wide.page.locator(".store-card").first().isVisible(), true);
+    await phone.page.evaluate(() => openBotStore());
+    await phone.page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
+    assert.equal(await phone.page.isVisible("#discover-back"), true);
+    await phone.page.locator(".store-card", { hasText: "Hatch" }).locator(".discover-card-foot > button").tap();
+    await phone.page.waitForSelector("#modal-backdrop:not(.hidden) #modal-bot-store:not(.hidden)");
+    await phone.page.goBack();
+    await phone.page.waitForSelector("#modal-backdrop", { state: "hidden" });
+    assert.equal(await phone.page.isVisible("#discover[data-page='store']"), true);
+    await phone.page.tap("#discover-back");
+    await phone.page.waitForSelector("#discover", { state: "hidden" });
+  } finally {
+    await wide.context.close();
+    await phone.context.close();
+    await browser.close();
+    await ui.close();
+  }
+});
+
 test("a developer's bot shows its maker's links, joins through the store and can be reported", async () => {
   const ui = await serveUi();
   const browser = await chromium.launch();
@@ -100,9 +195,9 @@ test("a developer's bot shows its maker's links, joins through the store and can
   try {
     await page.click("#store-btn");
     await page.waitForSelector(".store-card:has-text('Stellar')");
-    assert.match(await page.textContent("#store-sub"), /other developers/);
+    assert.match(await page.textContent("#discover-sub"), /other developers/);
     assert.equal(await page.isVisible("#store-list-bot"), true);
-    assert.match(await page.locator(".store-card", { hasText: "Stellar" }).textContent(), /Made by Night Sky Club/);
+    assert.match(await page.locator(".store-card", { hasText: "Stellar" }).textContent(), /By Night Sky Club/);
     await page.locator(".store-card", { hasText: "Stellar" }).click();
     await page.waitForFunction(() => !document.getElementById("store-server").disabled);
     assert.equal(await page.isVisible("#store-runs"), false);
@@ -120,7 +215,7 @@ test("a developer's bot shows its maker's links, joins through the store and can
     assert.equal(await page.isVisible("#store-report-form"), false);
     await page.click("#store-back");
     await page.locator(".store-card", { hasText: "Airlock" }).click();
-    await page.waitForSelector("#store-detail:not(.hidden)");
+    await page.waitForSelector("#modal-backdrop:not(.hidden) #modal-bot-store:not(.hidden)");
     assert.equal(await page.isVisible("#store-runs"), true);
     assert.equal(await page.isVisible("#store-report"), false);
     assert.equal(await page.isVisible("#store-maker-box"), false);
@@ -137,9 +232,9 @@ test("the bot store fits a phone without sideways scrolling", async () => {
   const { context, page } = await openApp(browser, ui.url, { ...devices["iPhone 14"] }, "?mobile&ios");
   try {
     await page.evaluate(() => openBotStore());
-    await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
+    await page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
     await page.locator(".store-card", { hasText: "Hatch" }).click();
-    await page.waitForSelector("#store-detail:not(.hidden)");
+    await page.waitForSelector("#modal-backdrop:not(.hidden) #modal-bot-store:not(.hidden)");
     const wide = await page.evaluate(() => {
       const modal = document.getElementById("modal-bot-store");
       return modal.scrollWidth - modal.clientWidth;
@@ -157,7 +252,7 @@ test("the Spotify add-on says how to use it and opens its Listen together tab on
   const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
   try {
     await page.click("#store-btn");
-    await page.waitForSelector("#modal-bot-store:not(.hidden) .store-card");
+    await page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
     await page.locator(".store-card", { hasText: "Spotify" }).click();
     await page.waitForFunction(() => !document.getElementById("store-addon-server").disabled);
     assert.equal(await page.locator("#store-detail-how li").count(), 4);

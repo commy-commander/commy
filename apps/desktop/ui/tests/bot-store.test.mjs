@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storePreferredChoice, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storeAddonOutcome, storeAddonLine, storeAddonSteps, storeAddonTry, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
-  listedStoreBots, storeMadeBy, storeSupport, storeWebLink,
+  listedStoreBots, storeMadeBy, storeSupport, storeWebLink, storeByLine, storeCardCategory, storeCardNote, storeSearch, storeResultsLine,
 } = require("../scripts/bot-store.js");
 const english = require("../scripts/locales/en.js");
 const spanish = require("../scripts/locales/es.js");
@@ -432,4 +432,51 @@ test("the key an invite is locked with comes from the roster or the listing, and
   assert.equal(storeRosterKey({ bots: [] }, stellar), key);
   const [plain] = listedStoreBots([{ ...listing(), key: key.toUpperCase() }]);
   assert.equal(storeRosterKey({ bots: [] }, plain), null);
+});
+
+test("a Store card says who made the bot, its category, and how many commands it has", () => {
+  const airlock = storeBot("airlock");
+  const spotify = storeBot("spotify");
+  const [listed] = listedStoreBots([{ slug: "stellar", name: "Stellar", maker: "Night Sky Club", category: "fun", tagline: "Tonight's sky.", commands: ["sky"] }]);
+  assert.equal(storeByLine(airlock), "By Commy");
+  assert.equal(storeByLine(listed), "By Night Sky Club");
+  assert.equal(storeByLine({ ...listed, maker: "" }), "By Stellar");
+  assert.equal(storeCardCategory(airlock), "Moderation");
+  assert.equal(storeCardCategory(spotify), "Music add-on");
+  assert.equal(storeCardNote(airlock), "10 commands");
+  assert.equal(storeCardNote(listed), "1 command");
+  assert.equal(storeCardNote(spotify), "Add-on");
+  assert.equal(storeCardNote({ ...listed, commands: [] }), "");
+  assert.equal(storeCardNote({ ...airlock, ready: false }), "Coming soon");
+});
+
+test("Store search matches every typed word against names, text, category, maker and commands", () => {
+  const [listed] = listedStoreBots([{ slug: "stellar", name: "Stellar", maker: "Night Sky Club", category: "fun", tagline: "Tonight's sky.", commands: ["sky"] }]);
+  const all = storeBots(null, [listed]);
+  const names = q => storeSearch(all, q).map(bot => bot.name);
+  assert.deepEqual(names(""), all.map(bot => bot.name));
+  assert.deepEqual(names("   "), all.map(bot => bot.name));
+  assert.deepEqual(names("music"), ["Orbit FM", "Spotify"]);
+  assert.deepEqual(names("MUSIC  add-on"), ["Spotify"]);
+  assert.deepEqual(names("night sky"), ["Stellar"]);
+  assert.deepEqual(names("/giveaway"), ["Supply Drop"]);
+  assert.deepEqual(names("timeouts bans"), ["Airlock"]);
+  assert.deepEqual(names("zzzz"), []);
+  assert.ok(names("commy").length === all.length - 1 && !names("commy").includes("Stellar"));
+});
+
+test("the results line counts what a search found and stays away without a search", () => {
+  assert.equal(storeResultsLine(2, " music "), "2 results for “music”");
+  assert.equal(storeResultsLine(1, "sky"), "1 result for “sky”");
+  assert.equal(storeResultsLine(0, "zzzz"), "");
+  assert.equal(storeResultsLine(13, ""), "");
+});
+
+test("the new Store page words exist in English and Spanish", () => {
+  for (const key of ["store.search", "store.search-label", "store.by-commy", "store.by-name", "store.addon-in", "store.commands-one", "store.commands-many", "store.results-one", "store.results-many", "store.none-title", "store.view-name"]) {
+    assert.ok(english[key], key);
+    assert.ok(spanish[key] && spanish[key] !== english[key], key);
+  }
+  assert.match(english["store.sub"], /^Bots and add-ons made by Commy\. /);
+  assert.match(english["store.sub-listed"], /^Bots and add-ons made by Commy and by other developers\. /);
 });

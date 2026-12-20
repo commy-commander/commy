@@ -7627,6 +7627,13 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 .discover-card-foot { margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .discover-card-members { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
 .discover-card-foot .btn-primary { min-width: 72px; }
+.discover-count { margin: 0 0 12px; color: var(--text-muted); font-size: 13px; }
+.discover-card-picture.round { border-radius: 50%; background: var(--store-tint, var(--accent)); }
+.discover-card-meta > .discover-card-maker { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.discover-card.store-card { cursor: pointer; }
+.discover-card.store-card:focus-within { border-color: var(--bg-active); }
+.discover-card.store-card .discover-card-text { user-select: none; }
+.discover[data-page="store"] .discover-foot { display: none; }
 .discover-empty { padding: 48px 0; }
 .discover-empty-art { color: var(--text-faint); margin-bottom: 12px; display: flex; justify-content: center; }
 .discover-retry { margin-top: 16px; padding: 9px 22px; font-size: 14px; }
@@ -9938,28 +9945,6 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 }
 
 .modal.modal-wide.modal-store { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
-.store-sub { color: var(--text-muted); font-size: 14px; margin: 4px 0 14px; }
-.store-chips { padding: 0 0 14px; }
-.store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.store-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 168px;
-  padding: 14px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: border-color var(--t-hover) ease;
-}
-.store-card:hover, .store-card:focus-visible { border-color: var(--bg-active); }
-.store-card.soon .store-badge { opacity: .7; }
-.store-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.store-card-titles { min-width: 0; }
 .store-badge {
   --store-tint: var(--accent);
   flex: none;
@@ -9971,11 +9956,7 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 }
 .store-badge img { width: 100%; height: 100%; display: block; }
 .store-meta { font-size: 12px; color: var(--text-muted); }
-.store-card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.store-maker { font-size: 12px; color: var(--text-faint); }
-.store-pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-strong); color: var(--accent-ink); }
-.store-pill.soon { background: var(--bg-active); color: var(--text-muted); }
-.store-own { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 14px; border-radius: var(--radius); border: 1px dashed var(--bg-active); }
+.store-own { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 14px; border-radius: var(--radius); border: 1px dashed var(--bg-active); }
 .store-own-title { font-weight: 600; color: var(--header-primary); }
 .store-back { margin-bottom: 10px; }
 .modal-store > #store-close { position: relative; align-self: flex-end; z-index: 3; margin: 0 0 -44px auto; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg-raised); color: var(--text-muted); cursor: pointer; flex-shrink: 0; }

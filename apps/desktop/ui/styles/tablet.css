@@ -185,6 +185,9 @@ html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji {
 html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji::after { content: ""; position: absolute; inset: -8px; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .sidebar-header:not(.has-banner),
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .sidebar-header.has-banner.plain { height: 60px; }
-html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #store-chips { padding-top: 6px; }
-html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #store-chips .discover-chip { position: relative; }
-html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #store-chips .discover-chip::before { content: ""; position: absolute; inset: -6px 0; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #discover-chips { padding-top: 6px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #discover-chips .discover-chip { position: relative; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #discover-chips .discover-chip::before { content: ""; position: absolute; inset: -6px 0; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-search { height: 44px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-card-foot > button { position: relative; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-card-foot > button::before { content: ""; position: absolute; inset: -6px 0; }

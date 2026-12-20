@@ -5,13 +5,15 @@ html[data-look="studio"]:not([data-fit="slim"]) .discover {
   color: var(--text-normal);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-head {
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: flex-start;
   gap: 20px;
+  row-gap: 14px;
   padding: 24px 22px 0;
 }
 html[data-look="studio"]:not([data-fit="slim"]) .discover-title {
-  flex: 1;
+  flex: 1 1 280px;
   min-width: 0;
   display: grid;
   gap: 6px;

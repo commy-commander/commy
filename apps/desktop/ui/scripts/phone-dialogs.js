@@ -36,13 +36,7 @@ function phoneStoreShown() {
   return backdrop.querySelector(":scope > #modal-bot-store:not(.hidden)");
 }
 
-function phoneStoreBack(store) {
-  const detail = store.querySelector("#store-detail");
-  if (detail && !detail.classList.contains("hidden")) {
-    store.querySelector("#store-back").click();
-    history.pushState({ ...(history.state || { pane: phonePane() }), ptDialog: true }, "");
-    return;
-  }
+function phoneStoreBack() {
   phoneDialogs.held = false;
   hideModals();
   phoneDialogStep();
@@ -165,9 +159,8 @@ function phoneDialogOnBack() {
     return;
   }
   if (history.state && history.state.ptDialog) return;
-  const store = phoneStoreShown();
-  if (store) {
-    phoneStoreBack(store);
+  if (phoneStoreShown()) {
+    phoneStoreBack();
     return;
   }
   const modal = phoneDialogShown();

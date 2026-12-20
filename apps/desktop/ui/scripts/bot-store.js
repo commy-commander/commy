@@ -155,6 +155,54 @@ function storeCategoryName(category) {
   return t(`store.cat.${category}`);
 }
 
+function storeByLine(bot) {
+  return bot.listed ? t("store.by-name", { name: bot.maker || bot.name }) : t("store.by-commy");
+}
+
+function storeCardCategory(bot) {
+  const category = storeCategoryName(bot.category);
+  return bot.addon ? t("store.addon-in", { category, lower: category.toLocaleLowerCase() }) : category;
+}
+
+function storeCardNote(bot) {
+  if (!bot.ready) return t("store.soon");
+  if (bot.addon) return t("store.addon");
+  const count = bot.commands.length;
+  if (!count) return "";
+  return count === 1 ? t("store.commands-one") : t("store.commands-many", { n: count });
+}
+
+function storeSearchText(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function storeSearchWords(bot) {
+  return storeSearchText([
+    bot.name,
+    storeText(bot, "tagline"),
+    storeText(bot, "about"),
+    storeCardCategory(bot),
+    bot.addon ? t("store.addon") : "",
+    bot.listed ? bot.maker : "Commy",
+    bot.commands.map(name => `/${name}`).join(" "),
+  ].join(" "));
+}
+
+function storeSearch(bots, q) {
+  const words = storeSearchText(q).split(" ").filter(Boolean);
+  if (!words.length) return bots;
+  return bots.filter(bot => {
+    const text = storeSearchWords(bot);
+    return words.every(word => text.includes(word));
+  });
+}
+
+function storeResultsLine(count, q) {
+  const shown = String(q || "").replace(/\s+/g, " ").trim();
+  if (!shown || !count) return "";
+  return count === 1 ? t("store.results-one", { q: shown }) : t("store.results-many", { n: count, q: shown });
+}
+
 function storeBotKey(key) {
   return typeof key === "string" && /^[0-9a-f]{64}$/.test(key) ? key : null;
 }
@@ -366,6 +414,11 @@ if (typeof module !== "undefined" && module.exports) {
     storeRoleNote,
     storeAskToJoin,
     storeFacts,
+    storeByLine,
+    storeCardCategory,
+    storeCardNote,
+    storeSearch,
+    storeResultsLine,
     STORE_CATEGORIES,
     STORE_BOTS,
     storeBots,
