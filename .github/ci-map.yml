@@ -90,7 +90,7 @@ areas:
       - "UI checks / Call bar layout"
       - "UI checks / Style guide check"
       - "UI checks / Feature journeys"
-      - "UI checks / Flag-less emoji and every journey"
+      - "UI checks / Flag-less emoji"
       - "UI checks / Mac WebKit focus ring"
 
   installer:

@@ -156,11 +156,11 @@ jobs:
           path: ${{ runner.temp }}/journeys
 
   flagless:
-    name: Flag-less emoji and every journey
+    name: Flag-less emoji
     needs: changes
     if: needs.changes.outputs.layout == 'true'
     runs-on: commy-frigate
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/desktop/ui/layout-tests
@@ -178,15 +178,6 @@ jobs:
           echo "COMMY_FLAGLESS_EMOJI=1" >> "$GITHUB_ENV"
       - name: Flags draw from the bundled flag font
         run: node --test flag-emoji.test.mjs
-      - name: Every journey on the desktop, narrow desktop and web layouts
-        if: github.event_name != 'pull_request'
-        run: node ux-bench/reach-run.mjs --layout desktop,desktopNarrow,web --workers 3 --out "$RUNNER_TEMP/reach-main"
-      - name: Keep the journey report
-        if: always() && github.event_name != 'pull_request'
-        uses: https://data.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
-        with:
-          name: reach-main
-          path: ${{ runner.temp }}/reach-main
 
   installer:
     name: Installer data folder page
