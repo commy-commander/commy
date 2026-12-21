@@ -67,9 +67,44 @@ export const SCREENS = [
     open: () => openUserSettings(),
   },
   {
+    name: "sounds settings",
+    on: "all",
+    open: () => openUserSettings("sounds"),
+  },
+  {
     name: "server settings",
     on: "all",
     open: () => openServerSettings(),
+  },
+  {
+    name: "soundboard",
+    on: "all",
+    keyboard: false,
+    open: async () => {
+      const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
+      await selectChannel(voice);
+      await toggleVoice(voice);
+      await refreshCurrentServer();
+      const pause = ms => new Promise(done => setTimeout(done, ms));
+      if (studioSlim()) {
+        await pause(300);
+        openSheet("pt-voice-open");
+        for (let waited = 0; !roomOpen() && waited < 3000; waited += 50) await pause(50);
+      } else {
+        await showCallGrid();
+        placeVoiceRoom();
+      }
+      await toggleSoundboardPop();
+    },
+    close: async () => {
+      document.getElementById("soundboard-pop").classList.add("hidden");
+      const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
+      if (state.voiceChannelId) await toggleVoice(voice);
+      for (let waited = 0; state.voiceChannelId && waited < 3000; waited += 50) await new Promise(done => setTimeout(done, 50));
+      await refreshCurrentServer();
+      await selectChannel(state.currentServer.channels.find(c => c.name === "welcome"));
+      document.getElementById("toast").classList.add("hidden");
+    },
   },
   {
     name: "sounds and expressions",

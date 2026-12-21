@@ -515,6 +515,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .rul
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-card.entry-card { gap: 0 12px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-subhead + .settings-card.entry-card,
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-subhead + .settings-card:has(> .setting-sub:first-child) { margin-top: 8px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .segmented.join-cue > button:not(.key) { min-height: 44px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .sx-row { grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 8px; min-height: 60px; padding: 0 14px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .sx-head { min-height: 52px; padding-block: 8px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .conn-test-share { padding-bottom: 24px; }

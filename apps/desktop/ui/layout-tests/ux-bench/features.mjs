@@ -277,6 +277,21 @@ export const FEATURES = [
     wide: [{ tap: "Server Settings" }, { tap: "Soundboard" }, { see: "Your join sound" }],
   },
   {
+    id: "join-sound-controls",
+    prs: [1043],
+    about: "In voice, open the soundboard and find your join sound, Hear clips and When someone joins above the clips, then pick No sound",
+    start: "new-server",
+    phone: [{ tap: "General" }, { wait: 3500 }, ...OPEN_ROOM, { tap: "More" }, { tap: "Sounds" }, { see: "Your join sound" }, { see: "Hear clips" }, { tap: "No sound" }, { see: "When someone joins" }],
+    wide: [{ tap: "General" }, { tap: "Soundboard" }, { see: "Your join sound" }, { see: "Hear clips" }, { tap: "No sound" }, { see: "When someone joins" }],
+  },
+  {
+    id: "join-sound-settings",
+    prs: [1043],
+    about: "Find your join sound, Hear clips and When someone joins first in Settings > Sounds, and pick the usual chime",
+    phone: [{ tap: "You" }, { tap: "All settings" }, { tap: "Sounds" }, { see: "Your join sound" }, { see: "Hear clips" }, { tap: "Usual chime" }, { see: "When someone joins" }],
+    wide: [{ tap: "Settings" }, { tap: "Sounds" }, { see: "Your join sound" }, { see: "Hear clips" }, { tap: "Usual chime" }, { see: "When someone joins" }],
+  },
+  {
     id: "sounds-expressions",
     prs: [1046],
     about: "Turn join sounds and other servers' stickers off for a server, and share its sounds, in Server Settings > Sounds and expressions",

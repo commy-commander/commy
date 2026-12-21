@@ -984,10 +984,10 @@ test("the sound tray sits on the line with six pads, and a pull up opens every s
   assert.equal(trayOpens(-39), false);
   assert.equal(trayOpens(60), false);
   assert.equal(trayOpens(undefined), false);
-  assert.match(css, rule(' \\.soundboard-pop\\.pt-tray:not\\(\\.hidden\\)', '[\\s\\S]*bottom: var\\(--hz-line\\);\\s+height: 296px;[\\s\\S]*padding: 0 14px;\\s+border-radius: 34px 34px 0 0;'));
+  assert.match(css, rule(' \\.soundboard-pop\\.pt-tray:not\\(\\.hidden\\)', '[\\s\\S]*bottom: var\\(--hz-line\\);\\s+height: 532px;[\\s\\S]*padding: 0 14px;\\s+border-radius: 34px 34px 0 0;'));
   assert.match(css, rule(' \\.pt-tray \\.sb-grid', 'display: grid; grid-template-columns: repeat\\(3, minmax\\(0, 1fr\\)\\); align-content: start; gap: 10px 8px;'));
   assert.match(css, rule(' \\.pt-tray:not\\(\\.pt-tray-full\\) \\.sb-sound:nth-of-type\\(n\\+7\\)', 'display: none;'));
-  assert.match(css, rule(' \\.pt-tray:not\\(\\.pt-tray-full\\) :is\\(\\.sb-section, \\.sb-empty, \\.sb-muted, \\.pt-tray-add\\)', 'display: none;'));
+  assert.match(css, rule(' \\.pt-tray:not\\(\\.pt-tray-full\\) :is\\(\\.sb-section, \\.sb-empty, \\.pt-tray-add\\)', 'display: none;'));
   assert.match(css, rule(' \\.pt-tray \\.sb-add', 'display: none;'));
   assert.match(css, rule(' \\.pt-tray \\.pt-tray-grab::before', 'content: ""; width: 38px; height: 5px;'));
 });

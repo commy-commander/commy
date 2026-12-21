@@ -1568,6 +1568,8 @@
         <h2 id="join-sound-title" data-i18n="ui.join-sound">Join Sound</h2>
         <p id="join-sound-server"></p>
       </div>
+      <select class="compact-select join-sound-server-pick hidden" id="join-sound-server-pick" aria-label="Server" data-i18n-aria-label="ui.server"></select>
+      <div class="setting-sub join-sound-closed hidden" id="join-sound-closed"></div>
       <div class="setting-sub" data-i18n="ui.plays-for-everyone-in-the-voice-channel">Plays for everyone in the voice channel when you join it in this server.</div>
       <div class="notify-levels join-sound-list" id="join-sound-list" role="radiogroup" aria-label="Join sound" data-i18n-aria-label="ui.join-sound-2"></div>
       <div class="modal-actions">
@@ -2909,6 +2911,35 @@
         <section class="settings-page" data-page="sounds" data-search="audio effects volume">
           <h1 data-i18n="settings.tab.sounds">Sounds</h1>
           <p class="settings-intro" data-i18n="settings.intro.sounds">The sounds Commy plays, and the soundboard clips you hear in voice.</p>
+          <h2 class="settings-subhead" data-i18n="ui.join-sounds-and-soundboard" data-search="join join sound soundboard clips mute">Join sounds and soundboard</h2>
+          <div class="settings-card sound-controls" id="settings-sound-controls">
+            <div class="setting-row" data-search="join join sound soundboard">
+              <div>
+                <div class="setting-title" data-i18n="ui.your-join-sound">Your join sound</div>
+                <div class="setting-sub" id="settings-join-sound-sub"></div>
+              </div>
+              <button class="btn-secondary btn-small" id="settings-join-sound-change" data-i18n="ui.change">Change</button>
+            </div>
+            <label class="setting-row" data-search="soundboard clips mute">
+              <div>
+                <div class="setting-title" data-i18n="ui.hear-clips">Hear clips</div>
+                <div class="setting-sub" data-i18n="ui.soundboard-clips-other-people-play-in-voice">Soundboard clips other people play in voice.</div>
+              </div>
+              <input type="checkbox" id="soundboard-toggle" class="switch hear-clips" />
+            </label>
+            <div class="setting-row join-cue-row" data-search="join join sound chime mute">
+              <div>
+                <div class="setting-title" data-i18n="ui.when-someone-joins">When someone joins</div>
+                <div class="setting-sub" data-i18n="ui.their-own-join-sound-the-usual-chime-or">Their own join sound, the usual chime, or nothing.</div>
+              </div>
+            </div>
+            <div class="segmented join-cue" id="settings-join-cue" role="radiogroup" aria-label="When someone joins" data-i18n-aria-label="ui.when-someone-joins"></div>
+            <div class="slider-row" data-search="soundboard clips">
+              <div class="setting-title"><span data-i18n="ui.soundboard-volume">Soundboard Volume</span> <span id="soundboard-volume-label">60%</span></div>
+              <input type="range" id="soundboard-volume" min="0" max="100" value="60" />
+            </div>
+          </div>
+          <div class="setting-sub sound-controls-note" data-i18n="ui.the-same-three-controls-sit-at-the-top-of">The same three controls sit at the top of the soundboard while you're in voice.</div>
           <h2 class="settings-subhead" data-i18n="ui.app-sounds">App Sounds</h2>
           <div class="settings-card sound-card">
             <label class="setting-row sound-mute" data-search="mute audio effects">
@@ -2927,27 +2958,6 @@
           <h2 class="settings-subhead" data-i18n="ui.your-sounds">Your Sounds</h2>
           <div class="setting-sub expr-intro"><span data-i18n="ui.sounds-you-added-for-the-alerts-above">Sounds you added for the alerts above. They stay on this device and only you hear them.</span> <span id="sound-custom-count"></span></div>
           <div id="sound-custom-list" class="expr-list sound-list"></div>
-          <h2 class="settings-subhead" data-i18n="ui.soundboard">Soundboard</h2>
-          <div class="settings-card">
-            <label class="setting-row" data-search="clips mute">
-              <div>
-                <div class="setting-title" data-i18n="ui.hear-soundboard-clips">Hear soundboard clips</div>
-                <div class="setting-sub" data-i18n="ui.turn-off-to-mute-clips-other-people-play">Turn off to mute clips other people play in voice.</div>
-              </div>
-              <input type="checkbox" id="soundboard-toggle" class="switch" />
-            </label>
-            <label class="setting-row">
-              <div>
-                <div class="setting-title" data-i18n="ui.hear-join-sounds">Hear join sounds</div>
-                <div class="setting-sub" data-i18n="ui.play-the-sound-a-member-picked-when-they">Play the sound a member picked when they join your voice channel. Off plays the usual join sound.</div>
-              </div>
-              <input type="checkbox" id="join-sounds-hear-toggle" class="switch" />
-            </label>
-            <div class="slider-row">
-              <div class="setting-title"><span data-i18n="ui.soundboard-volume">Soundboard Volume</span> <span id="soundboard-volume-label">60%</span></div>
-              <input type="range" id="soundboard-volume" min="0" max="100" value="60" />
-            </div>
-          </div>
         </section>
 
         <section class="settings-page" data-page="tts" data-search="read aloud speech voice tts">
@@ -4519,7 +4529,28 @@
 
   <div class="soundboard-pop hidden" id="soundboard-pop">
     <div class="sb-head"><span data-i18n="ui.soundboard">Soundboard</span><button class="btn-secondary btn-small sb-add hidden" id="sb-add" data-i18n="ui.add-sound">Add sound</button></div>
-    <div class="sb-muted hidden" id="sb-muted" data-i18n="ui.you-muted-soundboard-clips-in-settings">You muted soundboard clips in Settings, so you will not hear them.</div>
+    <div class="sb-prefs" id="sb-prefs">
+      <div class="sb-pref" id="sb-join-row">
+        <div class="sb-pref-words">
+          <span class="sb-pref-title" data-i18n="ui.your-join-sound">Your join sound</span>
+          <span class="sb-pref-sub" id="sb-join-sub"></span>
+        </div>
+        <button type="button" class="icon-btn sb-pref-play hidden" id="sb-join-play" aria-label="Play your join sound" data-i18n-aria-label="ui.play-your-join-sound"></button>
+        <button type="button" class="btn-secondary btn-small sb-pref-key" id="sb-join-change" data-i18n="ui.change">Change</button>
+      </div>
+      <label class="sb-pref">
+        <span class="sb-pref-words">
+          <span class="sb-pref-title" data-i18n="ui.hear-clips">Hear clips</span>
+          <span class="sb-pref-sub" data-i18n="ui.clips-other-people-play-in-voice">Clips other people play in voice</span>
+        </span>
+        <input type="checkbox" id="sb-hear-clips" class="switch hear-clips" />
+      </label>
+      <div class="sb-pref sb-pref-cue">
+        <span class="sb-pref-title" id="sb-join-cue-label" data-i18n="ui.when-someone-joins">When someone joins</span>
+        <div class="segmented join-cue" id="sb-join-cue" role="radiogroup" aria-labelledby="sb-join-cue-label"></div>
+      </div>
+    </div>
+    <div class="sb-muted hidden" id="sb-muted" data-i18n="ui.clips-are-off-so-you-won-t-hear-what">Clips are off, so you won't hear what others play. You can still play clips for them.</div>
     <label class="sb-search hidden" id="sb-search-field">
       <span class="sb-search-icon" id="sb-search-icon"></span>
       <input id="sb-search" type="text" autocomplete="off" spellcheck="false" placeholder="Search sounds" aria-label="Search sounds" data-i18n-placeholder="ui.search-sounds" data-i18n-aria-label="ui.search-sounds" />

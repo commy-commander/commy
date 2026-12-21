@@ -48,9 +48,25 @@ function builtInSoundFile(name, files, studioFiles, studio) {
   return (studio && studioFiles[name]) || files[name] || null;
 }
 
+const JOIN_CUES = ["theirs", "chime", "none"];
+
+function joinCueChoice(board, joinAlert) {
+  const picked = board && board.whenJoins;
+  if (JOIN_CUES.includes(picked)) return picked;
+  if (joinAlert === NO_SOUND) return "none";
+  if (board && board.joinSounds === false) return "chime";
+  return "theirs";
+}
+
 function joinSoundToPlay({ joined, joinSounds, allowed, hearJoinSounds }) {
   if (!allowed || !hearJoinSounds || joined.length !== 1) return null;
   return (joinSounds || {})[joined[0]] || null;
+}
+
+function joinCueToPlay({ joined, joinSounds, allowed, cue }) {
+  if (cue === "none" || !joined.length) return { kind: "none" };
+  const clip = joinSoundToPlay({ joined, joinSounds, allowed, hearJoinSounds: cue === "theirs" });
+  return clip ? { kind: "clip", clip } : { kind: "chime" };
 }
 
 const LEAVE_CUE_HOLD_MS = 2500;
@@ -111,6 +127,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     ALERT_SOUND_PREFIX, MAX_ALERT_SOUNDS, ADD_ALERT_SOUND, NO_SOUND, RING_GAP_MS,
     isAlertSound, alertSoundId, builtInSoundLabel, voiceToggleCue, alertSoundChoices, resolveAlertSound, builtInSoundFile, joinSoundToPlay,
+    JOIN_CUES, joinCueChoice, joinCueToPlay,
     LEAVE_CUE_HOLD_MS, voiceRosterChange, cuesAfterHold, channelSharers, shareRosterCue, monoSamples, soundLevel, playAlone,
   };
 }

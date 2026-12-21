@@ -5693,7 +5693,7 @@ const SOUND_EVENTS = [
   { id: "message", get label() { return t("ui.new-message-or-mention"); }, fallback: "notification" },
   { id: "dm", get label() { return t("ui.direct-message"); }, fallback: "ding" },
   { id: "ring", get label() { return t("ui.incoming-call"); }, fallback: "ring" },
-  { id: "join", get label() { return t("ui.someone-joins-your-voice-channel"); }, fallback: "join" },
+  { id: "join", get label() { return t("ui.someone-joins-your-voice-channel"); }, fallback: "join", listed: false },
   { id: "leave", get label() { return t("ui.someone-leaves-your-voice-channel"); }, fallback: "leave" },
   { id: "mute", get label() { return t("ui.you-mute-your-microphone"); }, fallback: "mute" },
   { id: "unmute", get label() { return t("ui.you-unmute-your-microphone"); }, fallback: "unmute" },
@@ -5931,7 +5931,7 @@ function renderSoundSettings() {
   syncRangeFill($("sound-volume"));
   const rows = $("sound-rows");
   rows.replaceChildren();
-  for (const event of SOUND_EVENTS) {
+  for (const event of SOUND_EVENTS.filter(event => event.listed !== false)) {
     const row = el("div", "sound-row");
     row.appendChild(el("span", "sound-label", event.label));
     const select = alertSoundSelect(event);
@@ -5944,8 +5944,9 @@ function renderSoundSettings() {
   }
   renderAlertSoundList();
   const board = soundboardPrefs();
-  $("soundboard-toggle").checked = board.enabled;
-  $("join-sounds-hear-toggle").checked = board.joinSounds !== false;
+  paintHearClips();
+  paintJoinCuePicks();
+  paintSettingsJoinSound();
   $("soundboard-volume").value = Math.round(board.volume * 100);
   $("soundboard-volume-label").textContent = `${$("soundboard-volume").value}%`;
   syncRangeFill($("soundboard-volume"));
@@ -5976,11 +5977,10 @@ function dropHeldLeaves() {
 }
 
 function playJoinCue(server, joined) {
-  const board = soundboardPrefs();
-  const clip = joinSoundToPlay({ joined, joinSounds: server.join_sounds, allowed: server.join_sounds_allowed, hearJoinSounds: board.joinSounds !== false });
-  if (!clip) return playSound("join");
-  if (!board.enabled || myVoice().deafened) return;
-  playExpressionSound(clip, board.volume);
+  const cue = joinCueToPlay({ joined, joinSounds: server.join_sounds, allowed: server.join_sounds_allowed, cue: joinCue() });
+  if (cue.kind === "chime") return playSound("join");
+  if (cue.kind !== "clip" || myVoice().deafened) return;
+  playExpressionSound(cue.clip, soundboardPrefs().volume);
 }
 
 function checkVoiceRoster(server) {
@@ -19977,7 +19977,8 @@ async function backToServerInfo(serverId) {
   }
 }
 
-async function openJoinSoundPicker(serverId, back = null) {
+async function openJoinSoundPicker(serverId, back = null, { pickServer = false } = {}) {
+  if (!serverId) return;
   joinSoundPickerBack = back;
   let server;
   try {
@@ -19986,9 +19987,151 @@ async function openJoinSoundPicker(serverId, back = null) {
     toast(String(e));
     return;
   }
-  $("join-sound-server").textContent = shownServerName(server);
-  renderJoinSoundPicker(server, server.my_join_sound || null);
+  fillJoinSoundServerPick(pickServer ? joinSoundServers() : [], server.id);
+  showJoinSoundServer(server);
   showModal("modal-join-sound");
+}
+
+function joinSoundServers() {
+  return (state.servers || []).filter(summary => !summary.group);
+}
+
+function joinSoundServerId() {
+  const servers = joinSoundServers();
+  const here = [state.voiceServer, state.view === "server" ? state.currentServer : null].find(server => server && servers.some(s => s.id === server.id));
+  return here ? here.id : servers[0] ? servers[0].id : null;
+}
+
+function fillJoinSoundServerPick(servers, chosen) {
+  const pick = $("join-sound-server-pick");
+  pick.replaceChildren(...servers.map(summary => new Option(serverShownName(summary.name), summary.id)));
+  pick.value = chosen;
+  pick.classList.toggle("hidden", servers.length < 2);
+}
+
+function showJoinSoundServer(server) {
+  const open = canPickJoinSound(server);
+  $("join-sound-server").textContent = shownServerName(server);
+  $("join-sound-closed").textContent = open ? "" : joinSoundClosedReason(server);
+  $("join-sound-closed").classList.toggle("hidden", open);
+  $("join-sound-list").classList.toggle("hidden", !open);
+  if (open) renderJoinSoundPicker(server, server.my_join_sound || null);
+  else $("join-sound-list").replaceChildren();
+}
+
+async function switchJoinSoundServer(serverId) {
+  try {
+    showJoinSoundServer(await invoke("get_server", { serverId }));
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
+function joinSoundClosedReason(server) {
+  const name = shownServerName(server);
+  return server.join_sounds_allowed ? t("ui.you-can-t-use-the-soundboard-in", { server: name }) : t("ui.join-sounds-are-off-in", { server: name });
+}
+
+function joinSoundSummary(server) {
+  if (!canPickJoinSound(server)) return joinSoundClosedReason(server);
+  const name = shownServerName(server);
+  if (!server.my_join_sound) return t("ui.no-join-sound-in-yet", { server: name });
+  return t("ui.sound-when-you-join-voice-in", { sound: joinSoundLabel(server.my_join_sound), server: name });
+}
+
+let settingsJoinSoundAsk = 0;
+
+async function paintSettingsJoinSound() {
+  const ask = ++settingsJoinSoundAsk;
+  const serverId = joinSoundServerId();
+  const sub = $("settings-join-sound-sub");
+  $("settings-join-sound-change").disabled = !serverId;
+  if (!serverId) {
+    sub.textContent = t("ui.join-a-server-to-pick-a-join-sound");
+    return;
+  }
+  try {
+    const server = await invoke("get_server", { serverId });
+    if (ask !== settingsJoinSoundAsk) return;
+    const name = shownServerName(server);
+    const sound = canPickJoinSound(server) ? (server.my_join_sound ? joinSoundLabel(server.my_join_sound) : t("ui.none-lower")) : t("ui.off-lower");
+    sub.textContent = t("ui.server-sound-each-server-has-its-own", { server: name, sound });
+  } catch {
+    if (ask === settingsJoinSoundAsk) sub.textContent = t("ui.each-server-has-its-own");
+  }
+}
+
+async function reopenSoundboardPop() {
+  hideModals();
+  $("soundboard-pop").classList.add("hidden");
+  await toggleSoundboardPop();
+}
+
+const JOIN_CUE_LABELS = { theirs: "ui.their-sound", chime: "ui.usual-chime", none: "ui.no-sound" };
+
+function joinCue() {
+  return joinCueChoice(soundboardPrefs(), soundPrefs().events.join);
+}
+
+function setJoinCue(cue) {
+  saveSoundboardPrefs({ ...soundboardPrefs(), whenJoins: cue });
+  const prefs = soundPrefs();
+  if (cue !== "none" && prefs.events.join === NO_SOUND) {
+    const { join, ...events } = prefs.events;
+    saveSoundPrefs({ ...prefs, events });
+  }
+  paintJoinCuePicks();
+}
+
+function fillJoinCuePicks(group) {
+  group.replaceChildren(...JOIN_CUES.map(cue => {
+    const pick = el("button");
+    pick.type = "button";
+    pick.dataset.cue = cue;
+    pick.setAttribute("role", "radio");
+    pick.appendChild(el("strong", null, t(JOIN_CUE_LABELS[cue])));
+    pick.onclick = () => setJoinCue(cue);
+    return pick;
+  }));
+  paintJoinCuePicks();
+}
+
+function paintJoinCuePicks() {
+  const cue = joinCue();
+  for (const pick of document.querySelectorAll(".segmented.join-cue > button[data-cue]")) {
+    const on = pick.dataset.cue === cue;
+    pick.classList.toggle("active", on);
+    pick.setAttribute("aria-checked", String(on));
+  }
+}
+
+function setHearClips(on) {
+  saveSoundboardPrefs({ ...soundboardPrefs(), enabled: on });
+  paintHearClips();
+}
+
+function paintHearClips() {
+  const on = soundboardPrefs().enabled;
+  for (const box of document.querySelectorAll("input.hear-clips")) box.checked = on;
+  $("sb-muted").classList.toggle("hidden", on);
+}
+
+function paintSoundboardPrefs(server) {
+  paintHearClips();
+  paintJoinCuePicks();
+  $("sb-join-sub").textContent = joinSoundSummary(server);
+  $("sb-join-change").disabled = !canPickJoinSound(server);
+  const clip = canPickJoinSound(server) && server.my_join_sound;
+  const play = $("sb-join-play");
+  play.classList.toggle("hidden", !clip);
+  if (!play.firstChild) play.appendChild(svgIcon("play", 14));
+  play.onclick = clip ? () => playExpressionSound(soundRefFor(server, clip), soundboardPrefs().volume) : null;
+}
+
+function soundRefFor(server, name) {
+  if (defaultSound(name)) return name;
+  const sound = (server.sounds || []).find(s => s.name === name);
+  return sound ? sound.blob : name;
 }
 
 function renderJoinSoundPicker(server, picked) {
@@ -20016,7 +20159,9 @@ function renderJoinSoundPicker(server, picked) {
       try {
         await invoke("set_join_sound", { serverId: server.id, name: choice.name });
         renderJoinSoundPicker(server, choice.name);
+        server.my_join_sound = choice.name;
         if (state.currentServer && state.currentServer.id === server.id) $("my-join-sound-name").textContent = joinSoundLabel(choice.name);
+        paintSettingsJoinSound();
       } catch (e) {
         toast(String(e));
       }
@@ -20120,7 +20265,7 @@ async function toggleSoundboardPop() {
   grid.classList.toggle("sb-one", alone);
   if (alone && addPad) grid.appendChild(addPad);
   setUpSoundSearch(grid);
-  $("sb-muted").classList.toggle("hidden", soundboardPrefs().enabled);
+  paintSoundboardPrefs(server);
   dressSoundboardPop(pop);
   pop.classList.remove("hidden");
   placePopup(pop, $("vp-soundboard"), "above");
@@ -29888,12 +30033,14 @@ function wireEvents() {
 
   $("vp-soundboard").replaceChildren(svgIcon("soundboard", 16), el("span", null, t("ui.soundboard")));
   $("vp-soundboard").onclick = toggleSoundboardPop;
-  $("join-sounds-hear-toggle").addEventListener("change", e => {
-    saveSoundboardPrefs({ ...soundboardPrefs(), joinSounds: e.target.checked });
-  });
-  $("soundboard-toggle").addEventListener("change", e => {
-    saveSoundboardPrefs({ ...soundboardPrefs(), enabled: e.target.checked });
-  });
+  for (const box of document.querySelectorAll("input.hear-clips")) box.addEventListener("change", e => setHearClips(e.target.checked));
+  for (const group of document.querySelectorAll(".segmented.join-cue")) fillJoinCuePicks(group);
+  $("settings-join-sound-change").onclick = () => openJoinSoundPicker(joinSoundServerId(), null, { pickServer: true });
+  $("sb-join-change").onclick = () => {
+    const serverId = state.voiceServer && state.voiceServer.id;
+    if (serverId) openJoinSoundPicker(serverId, reopenSoundboardPop);
+  };
+  $("join-sound-server-pick").onchange = e => switchJoinSoundServer(e.target.value);
   $("soundboard-volume").addEventListener("input", e => {
     saveSoundboardPrefs({ ...soundboardPrefs(), volume: Number(e.target.value) / 100 });
     $("soundboard-volume-label").textContent = `${e.target.value}%`;

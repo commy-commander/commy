@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const {
   MAX_ALERT_SOUNDS, ADD_ALERT_SOUND, NO_SOUND,
   isAlertSound, alertSoundId, builtInSoundLabel, voiceToggleCue, alertSoundChoices, resolveAlertSound, builtInSoundFile, joinSoundToPlay,
+  JOIN_CUES, joinCueChoice, joinCueToPlay,
   voiceRosterChange, cuesAfterHold, channelSharers, shareRosterCue, monoSamples, soundLevel, playAlone,
 } = require("../scripts/alert-sounds.js");
 
@@ -54,6 +55,30 @@ test("a member's join sound plays only when one person joins and both sides allo
   assert.equal(joinSoundToPlay({ ...base, joined: ["a"], allowed: false }), null);
   assert.equal(joinSoundToPlay({ ...base, joined: ["a"], hearJoinSounds: false }), null);
   assert.equal(joinSoundToPlay({ ...base, joined: ["a"], joinSounds: undefined }), null);
+});
+
+test("when someone joins keeps the old switches' meaning until a pick is made", () => {
+  assert.deepEqual(JOIN_CUES, ["theirs", "chime", "none"]);
+  assert.equal(joinCueChoice({}, undefined), "theirs");
+  assert.equal(joinCueChoice({ joinSounds: true }, "join"), "theirs");
+  assert.equal(joinCueChoice({ joinSounds: false }, undefined), "chime");
+  assert.equal(joinCueChoice({ joinSounds: true }, NO_SOUND), "none");
+  assert.equal(joinCueChoice({ joinSounds: false }, NO_SOUND), "none");
+  assert.equal(joinCueChoice({ whenJoins: "chime", joinSounds: true }, NO_SOUND), "chime");
+  assert.equal(joinCueChoice({ whenJoins: "none" }, "join"), "none");
+  assert.equal(joinCueChoice({ whenJoins: "loud" }, undefined), "theirs");
+  assert.equal(joinCueChoice(null, undefined), "theirs");
+});
+
+test("no sound means silence, the usual chime never plays a member's clip, and their sound falls back to the chime", () => {
+  const base = { joinSounds: { a: "blob-a" }, allowed: true };
+  assert.deepEqual(joinCueToPlay({ ...base, joined: ["a"], cue: "theirs" }), { kind: "clip", clip: "blob-a" });
+  assert.deepEqual(joinCueToPlay({ ...base, joined: ["b"], cue: "theirs" }), { kind: "chime" });
+  assert.deepEqual(joinCueToPlay({ ...base, joined: ["a", "b"], cue: "theirs" }), { kind: "chime" });
+  assert.deepEqual(joinCueToPlay({ ...base, joined: ["a"], allowed: false, cue: "theirs" }), { kind: "chime" });
+  assert.deepEqual(joinCueToPlay({ ...base, joined: ["a"], cue: "chime" }), { kind: "chime" });
+  assert.deepEqual(joinCueToPlay({ ...base, joined: ["a"], cue: "none" }), { kind: "none" });
+  assert.deepEqual(joinCueToPlay({ ...base, joined: [], cue: "theirs" }), { kind: "none" });
 });
 
 test("a voice roster change names who joined and whether anyone left", () => {

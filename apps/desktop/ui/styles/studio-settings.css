@@ -850,6 +850,10 @@ html[data-look="studio"][data-theme="light"] .settings-layer #sensitivity-db::-w
 html[data-look="studio"][data-theme="light"] .settings-layer .set-caps > .kbd { box-shadow: inset 0 0 0 1px rgb(var(--dark) / .1), 0 2px 0 var(--key-edge); }
 
 html[data-look="studio"][data-fit="slim"] #user-settings .settings-nav-title { display: none; }
+html[data-look="studio"] .settings-layer .segmented.join-cue > button:not(.key) { white-space: nowrap; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .sound-controls > .slider-row:last-child { margin-bottom: 0; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .sound-preview { width: 44px; height: 44px; }
+html[data-look="studio"] .settings-layer .segmented.join-cue > button:not(.key):has(> strong) { height: 44px; }
 html[data-look="studio"] .settings-layer .sx-card { gap: 0; padding: 0; border-radius: var(--radius-lg); background: rgb(var(--lamp) / .04); box-shadow: inset 0 0 0 1px var(--line-strong); }
 html[data-look="studio"] .settings-layer .sx-card > .setting-row { min-height: 64px; padding: 8px 16px; }
 html[data-look="studio"] .settings-layer .sx-card > .setting-row + .setting-row { border-top: 1px solid var(--line); }
