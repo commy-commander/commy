@@ -19,6 +19,7 @@ pub struct DmCall {
     pub active: bool,
     pub since: Instant,
     pub partner_camera: bool,
+    pub partner_screen: bool,
     pub activity: Option<Activity>,
 }
 
@@ -31,6 +32,7 @@ pub struct DmCallView {
     pub seconds: u64,
     pub reason: Option<String>,
     pub partner_camera: bool,
+    pub partner_screen: bool,
     pub activity: Option<Activity>,
 }
 
@@ -43,6 +45,7 @@ fn view(app: &App, call: &DmCall, state: &str, reason: Option<&str>) -> DmCallVi
         seconds: call.since.elapsed().as_secs(),
         reason: reason.map(str::to_string),
         partner_camera: call.partner_camera,
+        partner_screen: call.partner_screen,
         activity: call.activity.clone(),
     }
 }
@@ -89,6 +92,18 @@ pub async fn stop_camera(app: &App) -> CmdResult<()> {
     Ok(())
 }
 
+pub fn screen_peer(app: &App, user: UserId) -> Option<(String, ChannelId)> {
+    let call = active(app).filter(|c| c.partner == user && c.partner_screen)?;
+    Some((node_hex_for_user(app, user)?, call.channel))
+}
+
+pub async fn tell_screen(app: &App, on: bool) {
+    let Some(call) = active(app) else { return };
+    if let Err(e) = send_signal(app, call.partner, call.channel, CallNote::Screen { on }).await {
+        tracing::info!("could not tell {} the screen share is {}: {e}", call.partner, if on { "on" } else { "off" });
+    }
+}
+
 async fn tell_camera(app: &App, call: &DmCall, on: bool) {
     if let Err(e) = send_signal(app, call.partner, call.channel, CallNote::Camera { on }).await {
         tracing::info!("could not tell {} the camera is {}: {e}", call.partner, if on { "on" } else { "off" });
@@ -104,6 +119,19 @@ fn drop_call_cameras(app: &App, call: &DmCall) {
     }
     app.camera_watches.lock_or_recover().remove(&call.partner);
     app.frames.take(&crate::frames::camera_key(call.partner));
+    drop_call_screens(app, call);
+}
+
+fn drop_call_screens(app: &App, call: &DmCall) {
+    {
+        let mut share = app.screen_share.lock_or_recover();
+        if share.as_ref().is_some_and(|s| s.server == CALL_SERVER && s.channel == call.channel) {
+            *share = None;
+            app.own_preview.lock_or_recover().take();
+        }
+    }
+    app.watches.lock_or_recover().remove(&call.partner);
+    app.frames.take(&crate::frames::screen_key(call.partner));
 }
 
 fn matching(app: &App, partner: UserId, channel: ChannelId) -> Option<DmCall> {
@@ -177,6 +205,7 @@ async fn connect(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, call: D
                 c.active = true;
                 c.since = Instant::now();
                 c.partner_camera = false;
+                c.partner_screen = false;
                 c.activity = None;
                 Some(c.clone())
             }
@@ -213,6 +242,12 @@ pub async fn on_signal(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, f
             }
             return;
         }
+        CallNote::Screen { on } => {
+            if let Some(call) = partner_screen_changed(app, from, channel, on) {
+                announce(app, handle, &call, "active", None);
+            }
+            return;
+        }
         CallNote::Activity(step) => {
             let stepped = {
                 let mut slot = app.dm_call.lock_or_recover();
@@ -236,7 +271,7 @@ pub async fn on_signal(app: &tauri::State<'_, App>, handle: &tauri::AppHandle, f
                 let _ = send_signal(app, from, channel, CallSignal::Decline).await;
                 return;
             }
-            let call = DmCall { partner: from, channel, outgoing: false, active: false, since: Instant::now(), partner_camera: false, activity: None };
+            let call = DmCall { partner: from, channel, outgoing: false, active: false, since: Instant::now(), partner_camera: false, partner_screen: false, activity: None };
             *app.dm_call.lock_or_recover() = Some(call.clone());
             announce(app, handle, &call, "ringing", None);
             ring_timeout(handle.clone(), channel);
@@ -286,6 +321,17 @@ fn partner_camera_changed(app: &App, from: UserId, channel: ChannelId, on: bool)
         app.camera_watches.lock_or_recover().remove(&from);
     }
     call.partner_camera = on;
+    Some(call.clone())
+}
+
+fn partner_screen_changed(app: &App, from: UserId, channel: ChannelId, on: bool) -> Option<DmCall> {
+    let mut slot = app.dm_call.lock_or_recover();
+    let call = slot.as_mut().filter(|c| c.active && c.partner == from && c.channel == channel)?;
+    if !on {
+        app.watches.lock_or_recover().remove(&from);
+        app.frames.take(&crate::frames::screen_key(from));
+    }
+    call.partner_screen = on;
     Some(call.clone())
 }
 
@@ -340,7 +386,7 @@ pub async fn start_dm_call(app: tauri::State<'_, App>, handle: tauri::AppHandle,
         return Err("leave your current call or voice channel first".into());
     }
     let channel = ChannelId::new();
-    let call = DmCall { partner, channel, outgoing: true, active: false, since: Instant::now(), partner_camera: false, activity: None };
+    let call = DmCall { partner, channel, outgoing: true, active: false, since: Instant::now(), partner_camera: false, partner_screen: false, activity: None };
     *app.dm_call.lock_or_recover() = Some(call.clone());
     ring_timeout(handle.clone(), channel);
     let ringing = announce(&app, &handle, &call, "ringing", None);

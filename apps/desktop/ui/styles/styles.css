@@ -3365,6 +3365,7 @@ html[data-fit="slim"] .stage-grip, .vr-grid .stage-grip { display: none; }
 .cam-grid[data-layout="strip"] .cam-cover-text { display: none; }
 .cam-grid[data-layout="strip"] .cam-tile.on-stage .cam-cover-text { display: block; font-size: 12px; color: var(--header-primary); }
 .cam-grid[data-layout="strip"] .cam-tile.on-stage .cam-avatar { display: none; }
+.cam-grid[data-call="dm"][data-layout="strip"] .cam-tile.on-stage { display: none; }
 .cam-grid[data-layout="strip"] .cam-grid-focus { display: none; }
 .main.stage-focus .cam-grid[data-layout="grid"] { flex: 1; max-height: none; }
 .main.stage-focus .cam-grid[data-layout="strip"] { flex: 0 0 auto; }

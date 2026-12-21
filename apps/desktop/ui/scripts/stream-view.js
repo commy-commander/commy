@@ -52,13 +52,15 @@ function callGridLayout({ tiles, focusedStream }) {
 
 const CALL_CORNERS = ["tl", "tr", "bl", "br"];
 
-function dmCallTiles({ meId, myName, partnerId, partnerName, myCamera, partnerCamera }) {
+function dmCallTiles({ meId, myName, partnerId, partnerName, myCamera, partnerCamera, myScreen, partnerScreen }) {
   const cameras = [...(myCamera ? [meId] : []), ...(partnerCamera ? [partnerId] : [])];
-  return callTiles({ userIds: [meId, partnerId], names: [myName, partnerName], cameras, shares: [], meId });
+  const shares = [...(myScreen ? [{ user: meId }] : []), ...(partnerScreen ? [{ user: partnerId }] : [])];
+  return callTiles({ userIds: [meId, partnerId], names: [myName, partnerName], cameras, shares, meId });
 }
 
-function dmCallLayout(tiles) {
+function dmCallLayout(tiles, focusedStream) {
   if (!tiles || !tiles.length) return "none";
+  if (tiles.some(t => t.kind === "screen" && t.user === focusedStream)) return callGridLayout({ tiles, focusedStream });
   return tiles.some(t => t.kind === "camera" && !t.me) ? "duo" : "grid";
 }
 

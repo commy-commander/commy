@@ -6942,6 +6942,10 @@ function cameraServerId(server) {
   return server.call ? CALL_SERVER_ID : server.id;
 }
 
+function shareServerId() {
+  return cameraServerId(state.voiceServer);
+}
+
 function callPartnerShown() {
   return state.view === "dm" && Boolean(state.currentDm) && Boolean(state.call) && state.currentDm.user === state.call.user;
 }
@@ -7135,6 +7139,8 @@ function dmCallTilesNow() {
     partnerName: state.call.name,
     myCamera: Boolean(state.cameraOn),
     partnerCamera: Boolean(state.call.partner_camera),
+    myScreen: Boolean(state.sharing),
+    partnerScreen: Boolean(state.call.partner_screen),
   });
 }
 
@@ -7160,12 +7166,13 @@ function renderCamGrid() {
   syncStreamWatches(tiles.filter(t => t.kind === "screen" && !t.me).map(t => t.user));
   const focused = state.stageMode === "watch" ? state.watchingUser : state.stageMode === "self" && state.user ? state.user.id : null;
   const call = inDmCall();
-  const layout = call ? dmCallLayout(tiles) : callGridLayout({ tiles, focusedStream: focused });
+  const layout = call ? dmCallLayout(tiles, focused) : callGridLayout({ tiles, focusedStream: focused });
   if (layout === "none") cam.tucked = false;
   const tucked = cam.tucked && layout === "grid" && isPhoneWidth(window.innerWidth);
   grid.classList.toggle("hidden", layout === "none" || tucked || (call && !callPartnerShown()));
   grid.dataset.layout = layout;
   grid.dataset.corner = call ? readCallCorner() : "";
+  grid.dataset.call = call ? "dm" : "";
   $("stage-grid").classList.toggle("hidden", layout !== "strip");
   grid.dataset.count = String(Math.min(tiles.length, 4));
   if (!cam.bigTile || !tiles.some(t => t.key === cam.bigTile)) cam.bigTile = null;
@@ -26889,6 +26896,7 @@ function onDmCall(view) {
       stopCameraTracks();
       state.cameraOn = false;
     }
+    endCallShare();
     if (!$("modal-call").classList.contains("hidden")) hideModals();
     clearSpeaking();
     callPanel(null);
@@ -26897,6 +26905,7 @@ function onDmCall(view) {
     return;
   }
   state.call = view;
+  if (!view.partner_screen && state.watchingUser === view.user) stopWatching();
   if (view.state === "ringing" && !view.outgoing) {
     const avatar = $("call-avatar");
     avatar.replaceChildren(makeAvatar(view.user, view.name, "avatar avatar-xl"));
@@ -26912,6 +26921,17 @@ function onDmCall(view) {
   }
   callPanel(view);
   if (view.state === "active") followCallActivity(view.activity || null);
+}
+
+function endCallShare() {
+  if (state.sharing) {
+    state.sharing = false;
+    state.shareSource = null;
+    invoke("stop_screen_share", { serverId: CALL_SERVER_ID }).catch(() => {});
+    if (state.stageMode === "self") closeStage();
+    renderShareButton();
+  }
+  if (state.watchingUser) stopWatching();
 }
 
 function followCallActivity(activity) {
@@ -28310,7 +28330,7 @@ async function stopSharing() {
   if (stoppingShare) return;
   stoppingShare = true;
   try {
-    await invoke("stop_screen_share", { serverId: state.voiceServer.id });
+    await invoke("stop_screen_share", { serverId: shareServerId() });
     state.sharing = false;
     state.shareSource = null;
     playSound("share_stop");
@@ -28512,7 +28532,7 @@ async function startShareWith(source, quality, audio = shareAudioWanted()) {
     const wasSharing = state.sharing;
     const allowInk = streamInkWanted();
     const share = {
-      serverId: state.voiceServer.id,
+      serverId: shareServerId(),
       sourceKind: source.kind,
       sourceId: source.id,
       quality,
@@ -28521,7 +28541,7 @@ async function startShareWith(source, quality, audio = shareAudioWanted()) {
       inkOnScreen: streamInkScreen(),
     };
     if (!(wasSharing && await switchShareInPlace(share))) {
-      if (wasSharing) await invoke("stop_screen_share", { serverId: state.voiceServer.id });
+      if (wasSharing) await invoke("stop_screen_share", { serverId: shareServerId() });
       await invoke("start_screen_share", share);
     }
     state.shareInk = allowInk;
@@ -29230,7 +29250,7 @@ async function watchScreen(userId, name, { retry = false } = {}) {
     if (action === "preview") return openOwnPreview();
     if (action === "already") return showWatchedStream();
   }
-  const serverId = state.currentServer ? state.currentServer.id : state.voiceServer && state.voiceServer.id;
+  const serverId = inDmCall() ? CALL_SERVER_ID : state.currentServer ? state.currentServer.id : state.voiceServer && state.voiceServer.id;
   if (!serverId) return;
   try {
     if (state.watchingUser !== userId) await releaseStage();

@@ -220,6 +220,7 @@ later_fields! {
     media_note = 29,
     device_screen = 30,
     screen_video_codecs = 31,
+    call_screen = 32,
 }
 
 pub fn last_key() -> u16 {

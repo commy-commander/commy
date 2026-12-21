@@ -91,12 +91,29 @@ test("a DM call shows a tile only for each camera that is on", () => {
   assert.deepEqual(dmCallTiles({ ...people, myCamera: false, partnerCamera: true }).map(t => t.user), ["nova"]);
 });
 
+test("a DM call shows a screen tile for each side that is sharing, theirs first", () => {
+  const people = { meId: "me", myName: "Me", partnerId: "nova", partnerName: "nova" };
+  assert.deepEqual(dmCallTiles({ ...people, partnerScreen: true }).map(t => [t.kind, t.user]), [["screen", "nova"]]);
+  const both = dmCallTiles({ ...people, myScreen: true, partnerScreen: true, partnerCamera: true });
+  assert.deepEqual(both.map(t => [t.kind, t.user, t.me]), [["screen", "nova", false], ["screen", "me", true], ["camera", "nova", false]]);
+  assert.deepEqual(dmCallTiles({ ...people, myScreen: false, partnerScreen: false }), []);
+});
+
 test("a DM call fills the stage with the partner once their camera is on", () => {
   const people = { meId: "me", myName: "Me", partnerId: "nova", partnerName: "nova" };
   assert.equal(dmCallLayout([]), "none");
   assert.equal(dmCallLayout(dmCallTiles({ ...people, myCamera: true, partnerCamera: false })), "grid");
   assert.equal(dmCallLayout(dmCallTiles({ ...people, myCamera: false, partnerCamera: true })), "duo");
   assert.equal(dmCallLayout(dmCallTiles({ ...people, myCamera: true, partnerCamera: true })), "duo");
+});
+
+test("a DM call folds its tiles away while a screen is on the stage, so the chat stays in view", () => {
+  const people = { meId: "me", myName: "Me", partnerId: "nova", partnerName: "nova" };
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, partnerScreen: true }), "nova"), "none");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, partnerScreen: true, partnerCamera: true }), "nova"), "strip");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, myScreen: true, partnerScreen: true }), "me"), "strip");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, partnerScreen: true, partnerCamera: true }), null), "duo");
+  assert.equal(dmCallLayout(dmCallTiles({ ...people, partnerCamera: true }), "nova"), "duo");
 });
 
 test("your camera snaps to the corner nearest where you let go", () => {

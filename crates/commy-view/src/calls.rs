@@ -25,6 +25,7 @@ pub struct DmCall {
     pub active: bool,
     pub since_ms: i64,
     pub partner_camera: bool,
+    pub partner_screen: bool,
     pub activity: Option<Activity>,
 }
 
@@ -37,6 +38,7 @@ pub struct DmCallView {
     pub seconds: u64,
     pub reason: Option<String>,
     pub partner_camera: bool,
+    pub partner_screen: bool,
     pub activity: Option<Activity>,
 }
 
@@ -50,6 +52,7 @@ impl DmCall {
             seconds: (now_ms - self.since_ms).max(0) as u64 / 1000,
             reason: reason.map(str::to_string),
             partner_camera: self.partner_camera,
+            partner_screen: self.partner_screen,
             activity: self.activity.clone(),
         }
     }
@@ -169,6 +172,7 @@ impl CallBook {
             active: false,
             since_ms: now_ms,
             partner_camera: false,
+            partner_screen: false,
             activity: None,
         };
         self.call = Some(call.clone());
@@ -183,6 +187,15 @@ impl CallBook {
                 return match self.call.as_mut().filter(|c| c.is(from, channel)) {
                     Some(call) => {
                         call.partner_camera = on;
+                        CallStep::Changed(call.clone())
+                    }
+                    None => CallStep::Nothing,
+                }
+            }
+            CallNote::Screen { on } => {
+                return match self.call.as_mut().filter(|c| c.active && c.is(from, channel)) {
+                    Some(call) => {
+                        call.partner_screen = on;
                         CallStep::Changed(call.clone())
                     }
                     None => CallStep::Nothing,
@@ -208,6 +221,7 @@ impl CallBook {
                     active: false,
                     since_ms: now_ms,
                     partner_camera: false,
+                    partner_screen: false,
                     activity: None,
                 };
                 self.call = Some(call.clone());
@@ -261,6 +275,7 @@ impl CallBook {
         let call = self.call.as_mut().filter(|c| c.channel == channel)?;
         call.active = true;
         call.partner_camera = false;
+        call.partner_screen = false;
         call.activity = None;
         call.since_ms = now_ms;
         Some(call.clone())
@@ -479,6 +494,22 @@ mod tests {
     }
 
     #[test]
+    fn the_partner_sharing_their_screen_shows_only_on_the_matching_active_call() {
+        let mut book = CallBook::default();
+        let bob = UserId::new();
+        let call = book.start(bob, 0).unwrap();
+        assert_eq!(book.on_signal(bob, THEIRS, call.channel, CallNote::Screen { on: true }, 1), CallStep::Nothing, "not before the call is answered");
+        book.on_signal(bob, THEIRS, call.channel, CallSignal::Accept, 1);
+        book.connected(call.channel, 1);
+        assert_eq!(book.on_signal(bob, THEIRS, ChannelId::new(), CallNote::Screen { on: true }, 2), CallStep::Nothing);
+        assert_eq!(book.on_signal(UserId::new(), THEIRS, call.channel, CallNote::Screen { on: true }, 2), CallStep::Nothing);
+        let CallStep::Changed(on) = book.on_signal(bob, THEIRS, call.channel, CallNote::Screen { on: true }, 2) else { panic!() };
+        assert!(on.view("bob".into(), "active", None, 3).partner_screen);
+        let CallStep::Changed(off) = book.on_signal(bob, THEIRS, call.channel, CallNote::Screen { on: false }, 3) else { panic!() };
+        assert!(!off.partner_screen);
+    }
+
+    #[test]
     fn the_partner_turning_their_camera_on_and_off_changes_only_the_matching_call() {
         let mut book = CallBook::default();
         let bob = UserId::new();
@@ -532,7 +563,7 @@ mod tests {
 
     #[test]
     fn the_view_counts_seconds_since_the_call_started() {
-        let call = DmCall { partner: UserId::new(), channel: ChannelId::new(), node: None, outgoing: true, active: true, since_ms: 1_000, partner_camera: false, activity: None };
+        let call = DmCall { partner: UserId::new(), channel: ChannelId::new(), node: None, outgoing: true, active: true, since_ms: 1_000, partner_camera: false, partner_screen: false, activity: None };
         let view = call.view("Bob".into(), call.state(), None, 4_500);
         assert_eq!((view.state.as_str(), view.seconds, view.name.as_str()), ("active", 3, "Bob"));
     }

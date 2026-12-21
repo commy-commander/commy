@@ -2524,7 +2524,7 @@ fn media_gate(handle: &tauri::AppHandle) -> commy_net::node::MediaGate {
     std::sync::Arc::new(move |peer, hello| {
         let app = handle.state::<App>();
         let node_hex = data_encoding::HEXLOWER.encode(&peer);
-        let camera = matches!(*hello, MediaHello::CameraSubscribe { .. });
+        let watching = matches!(*hello, MediaHello::CameraSubscribe { .. } | MediaHello::ScreenSubscribe { .. });
         let (user, channel, voice, server) = match *hello {
             MediaHello::Voice { user, channel } => {
                 let session = app.voice_session.lock_or_recover();
@@ -2541,7 +2541,7 @@ fn media_gate(handle: &tauri::AppHandle) -> commy_net::node::MediaGate {
         };
         let Some(server) = server else { return false };
         if server == commy_core::ids::CALL_SERVER {
-            return (voice || camera) && calls::peer_ok(&app, user, &node_hex, channel);
+            return (voice || watching) && calls::peer_ok(&app, user, &node_hex, channel);
         }
         let servers = app.servers.lock_or_recover();
         servers.get(&server).is_some_and(|state| state.media_peer_ok(user, &node_hex, channel, voice))
@@ -2706,18 +2706,25 @@ async fn start_screen_share(
         ink_window::hide(&handle);
     }
 
-    let event = ServerEvent::ScreenShare {
-        user: profile.id,
-        channel,
-        active: true,
-    };
+    announce_screen_share(&app, &handle, sid, profile.id, channel, true).await
+}
+
+async fn announce_screen_share(app: &App, handle: &tauri::AppHandle, sid: ServerId, user: UserId, channel: ChannelId, active: bool) -> CmdResult<()> {
+    if sid == commy_core::ids::CALL_SERVER {
+        calls::tell_screen(app, active).await;
+        return Ok(());
+    }
+    let event = ServerEvent::ScreenShare { user, channel, active };
     {
         let mut servers = app.servers.lock_or_recover();
         if let Some(state) = servers.get_mut(&sid) {
-            state.apply(event.clone()).map_err(err_to_string)?;
+            let applied = state.apply(event.clone()).map_err(err_to_string);
+            if active {
+                applied?;
+            }
         }
     }
-    broadcast_event(&app, sid, event).await;
+    broadcast_event(app, sid, event).await;
     let _ = handle.emit("server-event", &sid.to_string());
     Ok(())
 }
@@ -2775,20 +2782,7 @@ async fn stop_screen_share(
     let Some(session) = app.screen_share.lock_or_recover().take() else {
         return Ok(());
     };
-    let event = ServerEvent::ScreenShare {
-        user: profile.id,
-        channel: session.channel,
-        active: false,
-    };
-    {
-        let mut servers = app.servers.lock_or_recover();
-        if let Some(state) = servers.get_mut(&sid) {
-            let _ = state.apply(event.clone());
-        }
-    }
-    broadcast_event(&app, sid, event).await;
-    let _ = handle.emit("server-event", &sid.to_string());
-    Ok(())
+    announce_screen_share(&app, &handle, sid, profile.id, session.channel, false).await
 }
 
 #[tauri::command]
@@ -2803,7 +2797,9 @@ async fn watch_screen(
     let user: UserId = user_id.parse().map_err(err_to_string)?;
     let profile = current_profile(&app)?;
 
-    let (their_hex, channel) = {
+    let (their_hex, channel) = if sid == commy_core::ids::CALL_SERVER {
+        calls::screen_peer(&app, user).ok_or("that user is not sharing")?
+    } else {
         let servers = app.servers.lock_or_recover();
         let state = servers.get(&sid).ok_or("unknown server")?;
         let channel = *state
