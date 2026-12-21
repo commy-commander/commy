@@ -277,6 +277,14 @@ export const FEATURES = [
     wide: [{ tap: "Server Settings" }, { tap: "Soundboard" }, { see: "Your join sound" }],
   },
   {
+    id: "sounds-expressions",
+    prs: [1046],
+    about: "Turn join sounds and other servers' stickers off for a server, and share its sounds, in Server Settings > Sounds and expressions",
+    start: "new-server",
+    phone: [...PHONE_SETTINGS, { tap: "Sounds and expressions" }, { see: "When off, nobody can play clips in this server's voice channels." }, { tap: "Join sounds" }, { see: "Use theirs here" }, { tap: "Use other servers' stickers here" }, { tap: "Share this server's sounds" }],
+    wide: [{ tap: "Server Settings" }, { tap: "Sounds and expressions" }, { see: "When off, nobody can play clips in this server's voice channels." }, { tap: "Join sounds" }, { see: "Use theirs here" }, { tap: "Use other servers' stickers here" }, { tap: "Share this server's sounds" }],
+  },
+  {
     id: "share-sounds",
     prs: [602],
     about: "Find the sounds for someone in your voice channel starting and stopping a share",

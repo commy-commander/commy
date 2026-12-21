@@ -189,6 +189,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content inpu
   transition: translate 220ms var(--ease-spring);
 }
 html[data-look="studio"][data-fit="slim"][data-theme="light"] .settings-layer .settings-content input.switch:not(:checked) { background: var(--bg-active); box-shadow: none; }
+html[data-look="studio"][data-fit="slim"][data-theme="light"] .settings-layer .settings-content input.switch:not(:checked)::after { box-shadow: 0 1px 3px rgb(var(--dark) / .28); }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content input.switch:checked { background: var(--input-bg); box-shadow: var(--slot); }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content input.switch:checked::before { opacity: 1; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content input.switch:checked::after {
@@ -514,5 +515,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .rul
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-card.entry-card { gap: 0 12px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-subhead + .settings-card.entry-card,
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-subhead + .settings-card:has(> .setting-sub:first-child) { margin-top: 8px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .sx-row { grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 8px; min-height: 60px; padding: 0 14px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .sx-head { min-height: 52px; padding-block: 8px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .conn-test-share { padding-bottom: 24px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .conn-log-head { grid-template-areas: "face name when chev" "face why why why"; }

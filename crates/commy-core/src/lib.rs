@@ -17,6 +17,7 @@ pub mod dm;
 pub mod doorbell;
 pub mod drive;
 pub mod event;
+pub mod expression_switches;
 pub mod home;
 pub mod identity;
 pub mod invites;

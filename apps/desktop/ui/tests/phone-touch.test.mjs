@@ -1055,7 +1055,7 @@ test("a pad on the tray is its name alone, and a green bar runs under it when yo
   assert.match(css, rule(' \\.pt-tray \\.sb-sound > svg', 'display: none;'));
   assert.match(css, rule(' \\.pt-tray \\.sb-sound::after', 'content: ""; position: absolute; left: 24px; right: 24px; bottom: 6px; height: 3px; border-radius: 2px; background: var\\(--green\\); transform: scaleX\\(0\\);'));
   assert.match(css, rule(' \\.pt-tray \\.sb-sound\\.playing::after', 'animation: pt-pad 1200ms linear;'));
-  assert.match(glue, /if \(!pad \|\| pad\.disabled \|\| Date\.now\(\) < soundboardCooldown\) return;\n\s+pad\.classList\.toggle\("playing", true\);/);
+  assert.match(glue, /if \(!pad \|\| padLocked\(pad\) \|\| Date\.now\(\) < soundboardCooldown\) return;\n\s+pad\.classList\.toggle\("playing", true\);/);
   assert.match(css, rule(' \\.pt-stream \\.max \\.i\\.i-g', 'stroke: currentColor; stroke-width: \\.5;'));
   assert.match(css, rule(' \\.pt-tray :is\\(\\.sb-sound, \\.pt-tray-add\\)', '[\\s\\S]*justify-content: center;'));
 });

@@ -29,6 +29,7 @@ const SETTINGS_PAGE_ICONS = {
     discovery: "compass",
     onboarding: "door-open",
     rules: "scroll-text",
+    "sounds-expressions": "sliders-horizontal",
     emoji: "smile",
     stickers: "image",
     emoticons: "laugh",

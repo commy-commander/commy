@@ -166,6 +166,7 @@ pub fn subject(event: &ServerEvent) -> Option<String> {
         E::PronounsSet { user, .. } => format!("pronouns:{user}"),
         E::JoinSoundSet { user, .. } => format!("join_sound:{user}"),
         E::JoinSoundsAllowed { .. } => "join_sounds".into(),
+        E::ExpressionSwitchSet { switch, .. } => format!("expression_switch:{}", switch.name()),
         E::ServerTagSet { .. } => "server_tag".into(),
         E::JoinApprovalSet { .. } => "join_approval".into(),
         E::TipJarSet { .. } => "tip_jar".into(),
@@ -401,6 +402,7 @@ pub fn authorized(server: &Server, by: UserId, event: &ServerEvent) -> bool {
         | E::ActivitiesSet { .. }
         | E::ExpressionSharingSet { .. }
         | E::JoinSoundsAllowed { .. }
+        | E::ExpressionSwitchSet { .. }
         | E::ServerTagSet { .. }
         | E::JoinApprovalSet { .. }
         | E::TipJarSet { .. }

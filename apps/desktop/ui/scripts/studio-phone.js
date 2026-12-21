@@ -3064,7 +3064,7 @@ function decorateTray() {
     pop.querySelector(".sb-head > span").after(el("small", "pt-tray-line", t("ui.the-whole-room-hears-these")));
     $("sb-grid").addEventListener("click", e => {
       const pad = e.target.closest(".sb-sound");
-      if (!pad || pad.disabled || Date.now() < soundboardCooldown) return;
+      if (!pad || padLocked(pad) || Date.now() < soundboardCooldown) return;
       pad.classList.toggle("playing", true);
       pad.addEventListener("animationend", () => pad.classList.toggle("playing", false), { once: true });
     }, true);
@@ -3072,7 +3072,7 @@ function decorateTray() {
   const grid = $("sb-grid");
   if (grid.querySelector(".pt-tray-add")) return;
   for (const pad of grid.querySelectorAll(".sb-sound")) pad.classList.add("key");
-  const empty = grid.querySelector(".sb-empty");
+  const empty = grid.querySelector(".sb-empty:not(.sb-off)");
   if (empty) empty.textContent = t("ui.no-sounds-from-this-server-yet");
   const add = studioNode("span", "key pt-tray-add", '<i data-i="plus"></i><span data-i18n="ui.add-sound">Add sound</span>');
   add.setAttribute("role", "button");

@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 use commy_core::server::{self, CustomEmoji, Emoticon, ImageRef, SoundboardSound, Sticker};
+use commy_core::expression_switches::{outside_allowed, soundboard_on, ExpressionSwitch};
 use commy_core::{ChannelId, Permissions, Server, ServerEvent, ServerId, ServerState, UserId};
 use serde::Serialize;
 
@@ -154,6 +155,22 @@ pub fn join_sounds_allowed(state: &ServerState, perms: Permissions, allowed: boo
     Ok(ServerEvent::JoinSoundsAllowed { server: state.server.id, allowed })
 }
 
+pub fn switch(state: &ServerState, perms: Permissions, name: &str, on: bool) -> Act<ServerEvent> {
+    need(perms, Permissions::MANAGE_SERVER, "change sounds and expressions")?;
+    let switch = ExpressionSwitch::from_name(name).ok_or("unknown switch")?;
+    Ok(ServerEvent::ExpressionSwitchSet { server: state.server.id, switch, on })
+}
+
+pub const SOUNDBOARD_OFF: &str = "This server has the soundboard turned off";
+pub const OUTSIDE_SOUNDS_OFF: &str = "This server doesn't allow sounds from other servers";
+
+fn soundboard_here(state: &ServerState, perms: Permissions) -> Act<()> {
+    if !soundboard_on(&state.server) {
+        return Err(SOUNDBOARD_OFF.into());
+    }
+    need(perms, Permissions::USE_SOUNDBOARD, "use the soundboard")
+}
+
 pub fn join_sound(state: &ServerState, perms: Permissions, me: UserId, name: Option<&str>) -> Act<ServerEvent> {
     let server = state.server.id;
     let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) else {
@@ -167,6 +184,28 @@ pub fn join_sound(state: &ServerState, perms: Permissions, me: UserId, name: Opt
         return Err("Pick one of this server's sounds".into());
     }
     Ok(ServerEvent::JoinSoundSet { server, user: me, sound: Some(name.to_string()) })
+}
+
+pub const OUTSIDE_IMAGES_OFF: &str = "you can't use emojis or stickers from other servers here";
+
+fn local_images(server: &Server) -> std::collections::HashSet<String> {
+    let images = server.emojis.iter().map(|e| &e.blob).chain(server.stickers.iter().map(|s| &s.blob));
+    images.filter_map(|r| ImageRef::parse(r)).map(|r| r.blob).collect()
+}
+
+pub fn outside_images(state: &ServerState, perms: Permissions, content: &str) -> Act<()> {
+    let local = local_images(&state.server);
+    let outside = |token: &str| match (server::parse_emoji_token(token), server::parse_sticker_token(token)) {
+        (Some((_, image)), _) if !local.contains(&image.blob) => Some(ExpressionSwitch::OutsideEmojis),
+        (_, Some((_, image))) if !local.contains(&image.blob) => Some(ExpressionSwitch::OutsideStickers),
+        _ => None,
+    };
+    let kinds: Vec<ExpressionSwitch> = server::image_tokens(content).iter().filter_map(|(start, end, _)| outside(&content[*start..*end])).collect();
+    let refused = kinds.iter().any(|kind| !outside_allowed(&state.server, *kind));
+    if refused || (!kinds.is_empty() && !perms.allows(Permissions::USE_EXTERNAL_EMOJIS)) {
+        return Err(OUTSIDE_IMAGES_OFF.into());
+    }
+    Ok(())
 }
 
 pub fn check_sound(bytes: &[u8]) -> Act<()> {
@@ -252,7 +291,7 @@ pub fn shared_play_view(server: ServerId, channel: ChannelId, user: UserId, name
 }
 
 pub fn play(state: &ServerState, perms: Permissions, me: UserId, channel: ChannelId, name: String, now: DateTime<Utc>) -> Act<(ServerEvent, SoundPlay)> {
-    need(perms, Permissions::USE_SOUNDBOARD, "use the soundboard")?;
+    soundboard_here(state, perms)?;
     not_timed_out(state, me, now)?;
     let view = play_view(state, channel, me, &name).ok_or("that sound no longer exists")?;
     Ok((ServerEvent::SoundboardPlay { server: state.server.id, channel, user: me, name }, view))
@@ -266,7 +305,10 @@ pub fn play_shared(
     from: &Server,
     name: String,
 ) -> Act<(ServerEvent, SoundPlay)> {
-    need(perms, Permissions::USE_SOUNDBOARD, "use the soundboard")?;
+    soundboard_here(state, perms)?;
+    if !outside_allowed(&state.server, ExpressionSwitch::OutsideSounds) {
+        return Err(OUTSIDE_SOUNDS_OFF.into());
+    }
     if !from.sounds_shareable {
         return Err("that server does not share its sounds".into());
     }
@@ -282,9 +324,11 @@ pub fn heard(state: &ServerState, listening: ChannelId, event: &ServerEvent) -> 
         ServerEvent::SoundboardPlay { channel, user, .. } | ServerEvent::SharedSoundPlay { channel, user, .. } => (*channel, *user),
         _ => return None,
     };
+    let shared = matches!(event, ServerEvent::SharedSoundPlay { .. });
     let allowed = channel == listening
         && state.voice_states.get(&user) == Some(&channel)
-        && state.server.permissions_for(user).allows(Permissions::USE_SOUNDBOARD);
+        && commy_core::expression_switches::may_use_soundboard(&state.server, user)
+        && (!shared || outside_allowed(&state.server, ExpressionSwitch::OutsideSounds));
     if !allowed {
         return None;
     }
@@ -508,6 +552,61 @@ mod tests {
         let shared = Server { soundboard: vec![SoundboardSound { name: "boop".into(), blob: ImageRef { blob: "ab".into(), provider: "cd".into() }.encode(), volume: 1.0, emoji: None }], ..from };
         let (event, _) = play_shared(&state, mine, owner, channel, &shared, "boop".into()).unwrap();
         assert!(heard(&state, channel, &event).is_some());
+    }
+
+    #[test]
+    fn outside_emojis_and_stickers_follow_the_switch_for_each_kind_and_the_role() {
+        let (mut state, owner, member) = hangout();
+        let mine = state.server.permissions_for(owner);
+        let local = ImageRef { blob: "11".into(), provider: "cd".into() }.encode();
+        let other = ImageRef { blob: "22".into(), provider: "cd".into() }.encode();
+        state.server.emojis.push(CustomEmoji { name: "ours".into(), blob: local.clone() });
+        let emoji = format!("hi {}", server::emoji_token("theirs", &other));
+        let sticker = server::sticker_token("theirs", &other);
+        assert!(outside_images(&state, mine, &emoji).is_ok());
+        assert!(outside_images(&state, Permissions::NONE, &server::emoji_token("ours", &local)).is_ok(), "this server's own always work");
+        assert!(outside_images(&state, Permissions::NONE, &emoji).is_err(), "the role still decides");
+        state.server.expression_switches.set(ExpressionSwitch::OutsideEmojis, false);
+        assert_eq!(outside_images(&state, mine, &emoji).unwrap_err(), OUTSIDE_IMAGES_OFF);
+        assert!(outside_images(&state, mine, &sticker).is_ok(), "stickers have their own switch");
+        assert!(outside_images(&state, state.server.permissions_for(member), "plain text").is_ok());
+    }
+
+    #[test]
+    fn only_managers_flip_the_sounds_and_expressions_switches() {
+        let (state, owner, member) = hangout();
+        assert!(switch(&state, state.server.permissions_for(member), "soundboard", false).is_err());
+        assert!(switch(&state, state.server.permissions_for(owner), "everything", false).is_err());
+        let off = switch(&state, state.server.permissions_for(owner), "outside_stickers", false);
+        assert!(matches!(off, Ok(ServerEvent::ExpressionSwitchSet { switch: ExpressionSwitch::OutsideStickers, on: false, .. })));
+    }
+
+    #[test]
+    fn a_server_with_the_soundboard_off_plays_and_hears_no_clips() {
+        let (mut state, owner, _) = hangout();
+        let mine = state.server.permissions_for(owner);
+        let channel = ChannelId::new();
+        state.voice_states.insert(owner, channel);
+        let (event, _) = play(&state, mine, owner, channel, "default:airhorn".into(), Utc::now()).unwrap();
+        state.server.expression_switches.set(ExpressionSwitch::Soundboard, false);
+        assert_eq!(play(&state, mine, owner, channel, "default:airhorn".into(), Utc::now()).unwrap_err(), SOUNDBOARD_OFF);
+        assert!(heard(&state, channel, &event).is_none(), "clips sent before the switch are not played");
+    }
+
+    #[test]
+    fn outside_sounds_off_keeps_this_servers_sounds_and_drops_other_servers() {
+        let (mut state, owner, _) = hangout();
+        let mine = state.server.permissions_for(owner);
+        let channel = ChannelId::new();
+        state.voice_states.insert(owner, channel);
+        let blob = ImageRef { blob: "ab".into(), provider: "cd".into() }.encode();
+        let from = Server { sounds_shareable: true, soundboard: vec![SoundboardSound { name: "boop".into(), blob, volume: 1.0, emoji: None }], ..state.server.clone() };
+        let (shared, _) = play_shared(&state, mine, owner, channel, &from, "boop".into()).unwrap();
+        state.server.expression_switches.set(ExpressionSwitch::OutsideSounds, false);
+        assert_eq!(play_shared(&state, mine, owner, channel, &from, "boop".into()).unwrap_err(), OUTSIDE_SOUNDS_OFF);
+        assert!(heard(&state, channel, &shared).is_none());
+        let (own, _) = play(&state, mine, owner, channel, "default:airhorn".into(), Utc::now()).unwrap();
+        assert!(heard(&state, channel, &own).is_some());
     }
 
     #[test]

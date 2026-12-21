@@ -1140,15 +1140,12 @@ fn server_images(state: &ServerState) -> std::collections::HashSet<String> {
 }
 
 async fn expressions_for_server(app: &App, sid: ServerId, me: UserId, content: String) -> CmdResult<String> {
-    let (local, may_use_others) = {
+    let local = {
         let servers = app.servers.lock_or_recover();
         let state = servers.get(&sid).ok_or("unknown server")?;
-        (server_images(state), our_permissions(app, state, me).allows(Permissions::USE_EXTERNAL_EMOJIS))
+        view::expressions::outside_images(state, our_permissions(app, state, me), &content)?;
+        server_images(state)
     };
-    let foreign = commy_core::server::image_tokens(&content).iter().any(|(_, _, image)| !local.contains(&image.blob));
-    if foreign && !may_use_others {
-        return Err("you can't use emojis or stickers from other servers here".into());
-    }
     Ok(carry_expressions(app, content, &local).await)
 }
 
@@ -6948,6 +6945,22 @@ async fn set_sound_sharing(
 }
 
 #[tauri::command]
+async fn set_expression_switch(
+    app: tauri::State<'_, App>,
+    handle: tauri::AppHandle,
+    server_id: String,
+    switch: String,
+    on: bool,
+) -> CmdResult<()> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    let me = current_profile(&app)?;
+    let event = managed(&app, sid, me.id, |state, perms| view::expressions::switch(state, perms, &switch, on))?;
+    apply_and_broadcast(&app, &handle, sid, event).await?;
+    let _ = handle.emit("servers-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
 async fn set_join_sounds_allowed(
     app: tauri::State<'_, App>,
     handle: tauri::AppHandle,
@@ -9658,6 +9671,7 @@ pub fn run() {
             set_expression_settings,
             set_sound_sharing,
             set_join_sounds_allowed,
+            set_expression_switch,
             list_join_waits,
             cancel_join_request,
             send_join_note,

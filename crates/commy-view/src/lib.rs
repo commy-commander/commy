@@ -401,6 +401,8 @@ pub struct ServerView {
     pub can_manage_expressions: bool,
     pub can_upload_sounds: bool,
     pub can_use_soundboard: bool,
+    pub soundboard_on: bool,
+    pub outside: OutsideAllowed,
     pub join_sounds_allowed: bool,
     pub join_sounds: std::collections::BTreeMap<String, String>,
     pub my_join_sound: Option<String>,
@@ -462,6 +464,24 @@ pub struct EmojiView {
 pub struct EmoticonView {
     pub name: String,
     pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct OutsideAllowed {
+    pub sounds: bool,
+    pub emojis: bool,
+    pub stickers: bool,
+    pub emoticons: bool,
+}
+
+fn outside_allowed(server: &commy_core::Server) -> OutsideAllowed {
+    use commy_core::expression_switches::{outside_allowed, ExpressionSwitch as S};
+    OutsideAllowed {
+        sounds: outside_allowed(server, S::OutsideSounds),
+        emojis: outside_allowed(server, S::OutsideEmojis),
+        stickers: outside_allowed(server, S::OutsideStickers),
+        emoticons: outside_allowed(server, S::OutsideEmoticons),
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -800,7 +820,9 @@ impl ServerView {
             public: state.server.public,
             can_manage_expressions: perms.allows(Permissions::MANAGE_EXPRESSIONS),
             can_upload_sounds: perms.allows(Permissions::MANAGE_EXPRESSIONS) || (state.server.soundboard_open && is_member),
-            can_use_soundboard: perms.allows(Permissions::USE_SOUNDBOARD),
+            can_use_soundboard: perms.allows(Permissions::USE_SOUNDBOARD) && commy_core::expression_switches::soundboard_on(&state.server),
+            soundboard_on: commy_core::expression_switches::soundboard_on(&state.server),
+            outside: outside_allowed(&state.server),
             join_sounds_allowed: !state.server.join_sounds_off,
             join_sounds: join_sound_clips(state),
             my_join_sound: viewer.and_then(|v| state.server.join_sounds.get(&v).cloned()),

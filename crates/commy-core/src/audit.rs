@@ -92,6 +92,7 @@ pub enum AuditKind {
     BlockedHomes,
     DayKeys,
     ChannelActivity,
+    ExpressionSwitch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +212,7 @@ fn describe(state: &ServerState, by: UserId, event: &ServerEvent) -> Option<Desc
         E::SoundSharingSet { shareable, .. } => (K::SoundSharing, None, None, on_off(*shareable)),
         E::ActivitiesSet { enabled, .. } => (K::Activities, None, None, on_off(*enabled)),
         E::JoinSoundsAllowed { allowed, .. } => (K::JoinSounds, None, None, on_off(*allowed)),
+        E::ExpressionSwitchSet { switch, on, .. } => (K::ExpressionSwitch, Some(switch.name().to_string()), None, on_off(*on)),
         E::ServerTagSet { tag, .. } => (K::ServerTag, None, None, tag.as_ref().map(|t| t.letters.clone())),
         E::JoinApprovalSet { on, .. } => (K::JoinApproval, None, None, on_off(*on)),
         E::TipJarSet { url, .. } => (K::TipJar, None, None, url.clone()),

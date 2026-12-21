@@ -201,6 +201,7 @@ impl Client {
         command: Option<CommandUse>,
     ) -> Result<(Message, MessageView), String> {
         self.compose_in(server, channel, content, |state, message| {
+            commy_view::expressions::outside_images(state, state.server.permissions_for(message.author), &message.content)?;
             if tts {
                 act::mark_tts(state, state.server.permissions_for(message.author), message)?;
             }

@@ -305,28 +305,16 @@
       "key": "desktop-words|android|div.msg-content > div.md-para > span.spoiler"
     },
     {
-      "key": "desktop-words|android|div#channel-list.channel-scroll > div.channel.voice-channel",
-      "count": 2
-    },
-    {
       "key": "desktop-words|android|div#vr-chat-grip.vr-chat-grip"
     },
     {
       "key": "desktop-words|androidTablet|div.msg-content > div.md-para > span.spoiler"
     },
     {
-      "key": "desktop-words|androidTablet|div#channel-list.channel-scroll > div.channel.voice-channel",
-      "count": 2
-    },
-    {
       "key": "desktop-words|androidTablet|div#toast.toast.toast-click > span.toast-text"
     },
     {
       "key": "desktop-words|duo|div.msg-content > div.md-para > span.spoiler"
-    },
-    {
-      "key": "desktop-words|duo|div#channel-list.channel-scroll > div.channel.voice-channel",
-      "count": 2
     },
     {
       "key": "desktop-words|duo|div#toast.toast.toast-click > span.toast-text"
@@ -338,18 +326,10 @@
       "key": "desktop-words|ipad|div.msg-content > div.md-para > span.spoiler"
     },
     {
-      "key": "desktop-words|ipad|div#channel-list.channel-scroll > div.channel.voice-channel",
-      "count": 2
-    },
-    {
       "key": "desktop-words|ipad|div#toast.toast.toast-click > span.toast-text"
     },
     {
       "key": "desktop-words|iphone|div.msg-content > div.md-para > span.spoiler"
-    },
-    {
-      "key": "desktop-words|iphone|div#channel-list.channel-scroll > div.channel.voice-channel",
-      "count": 2
     },
     {
       "key": "desktop-words|iphone|div#vr-chat-grip.vr-chat-grip"
@@ -422,9 +402,6 @@
       "key": "tap-target|androidTablet|button#invite-btn.icon-btn"
     },
     {
-      "key": "tap-target|androidTablet|button#leave-server-btn.settings-tab.danger"
-    },
-    {
       "key": "tap-target|androidTablet|button#mc-emoji.icon-btn"
     },
     {
@@ -477,72 +454,6 @@
     },
     {
       "key": "tap-target|androidTablet|button#sm-settings"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-audit.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-automod.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-bots.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-channels.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-discovery.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-emoji.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-emoticons.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-file-storage.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-game-database.settings-tab.native-only"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-gif-search.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-invites.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-joins.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-members.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-message-privacy.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-onboarding.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-overview.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-removed.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-roles.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-rules.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-soundboard.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-stickers.settings-tab"
-    },
-    {
-      "key": "tap-target|androidTablet|button#tab-sync-host.settings-tab"
     },
     {
       "key": "tap-target|androidTablet|button#tip-jar-remove.btn-link"
@@ -655,13 +566,6 @@
       "key": "tap-target|androidTablet|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-yellow"
     },
     {
-      "key": "tap-target|androidTablet|div#user-settings-nav.settings-nav-inner > button.settings-tab",
-      "count": 12
-    },
-    {
-      "key": "tap-target|androidTablet|div#user-settings-nav.settings-nav-inner > button.settings-tab.native-only"
-    },
-    {
       "key": "tap-target|androidTablet|footer.user-panel > div.user-actions > button.key.sm"
     },
     {
@@ -741,60 +645,6 @@
     },
     {
       "key": "tap-target|duo|button#store-btn.rail-btn.rail-add"
-    },
-    {
-      "key": "tap-target|duo|button#tab-audit.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-automod.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-bots.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-channels.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-discovery.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-emoji.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-emoticons.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-invites.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-joins.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-members.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-message-privacy.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-onboarding.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-overview.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-removed.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-roles.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-rules.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-soundboard.settings-tab"
-    },
-    {
-      "key": "tap-target|duo|button#tab-stickers.settings-tab"
     },
     {
       "key": "tap-target|duo|button#vr-activities.vr-tool"
@@ -878,13 +728,6 @@
       "count": 5
     },
     {
-      "key": "tap-target|duo|div#user-settings-nav.settings-nav-inner > button.settings-tab",
-      "count": 12
-    },
-    {
-      "key": "tap-target|duo|div#user-settings-nav.settings-nav-inner > button.settings-tab.native-only"
-    },
-    {
       "key": "tap-target|duo|footer.user-panel > div.user-actions > button.key.sm"
     },
     {
@@ -917,9 +760,6 @@
     },
     {
       "key": "tap-target|ipad|button#invite-btn.icon-btn"
-    },
-    {
-      "key": "tap-target|ipad|button#leave-server-btn.settings-tab.danger"
     },
     {
       "key": "tap-target|ipad|button#mc-emoji.icon-btn"
@@ -974,72 +814,6 @@
     },
     {
       "key": "tap-target|ipad|button#sm-settings"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-audit.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-automod.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-bots.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-channels.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-discovery.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-emoji.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-emoticons.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-file-storage.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-game-database.settings-tab.native-only"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-gif-search.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-invites.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-joins.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-members.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-message-privacy.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-onboarding.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-overview.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-removed.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-roles.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-rules.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-soundboard.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-stickers.settings-tab"
-    },
-    {
-      "key": "tap-target|ipad|button#tab-sync-host.settings-tab"
     },
     {
       "key": "tap-target|ipad|button#vp-more.icon-btn.vp-more"
@@ -1141,13 +915,6 @@
     },
     {
       "key": "tap-target|ipad|div#server-tag-colors.server-tag-colors > button.server-tag-swatch.st-yellow"
-    },
-    {
-      "key": "tap-target|ipad|div#user-settings-nav.settings-nav-inner > button.settings-tab",
-      "count": 12
-    },
-    {
-      "key": "tap-target|ipad|div#user-settings-nav.settings-nav-inner > button.settings-tab.native-only"
     },
     {
       "key": "tap-target|ipad|footer.user-panel > div.user-actions > button.key.sm"

@@ -191,3 +191,5 @@ html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #discover-c
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-search { height: 44px; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-card-foot > button { position: relative; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-card-foot > button::before { content: ""; position: absolute; inset: -6px 0; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .settings-tab { min-height: 44px; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .settings-tab.active { margin-top: 0; margin-bottom: 0; }

@@ -72,6 +72,11 @@ export const SCREENS = [
     open: () => openServerSettings(),
   },
   {
+    name: "sounds and expressions",
+    on: "all",
+    open: () => openServerSettings("sounds-expressions"),
+  },
+  {
     name: "voice room",
     on: "all",
     open: async () => {

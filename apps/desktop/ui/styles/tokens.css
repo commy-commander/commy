@@ -322,7 +322,7 @@ html[data-fx="lite"]:not([data-theme="light"]) {
   --fit-compact-h: 760px;
   --fit-slim-w: 700px;
 }
-html[data-theme="light"], .theme-light { --mute-k: var(--bg-pressed); }
+html[data-theme="light"], .theme-light { --mute-k: var(--bg-pressed); --tog-knob: var(--white); }
 html[data-fx="lite"]:not([data-theme="light"]) {
   --glass-key: #323642; --glass-key-hover: #3a3f4d; --glass-key-on: #474d5f; --glass-key-off: #22252e;
   --glass-fx: none; --mute-k: #1f222a; --tog-off: #3a3f4c;

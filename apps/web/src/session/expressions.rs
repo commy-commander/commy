@@ -88,6 +88,10 @@ impl Session {
                 let shareable = args.shareable.unwrap_or(false);
                 client().act(server, |state, me, _, _| expressions::sound_sharing(state, me.perms, shareable))?
             }
+            "set_expression_switch" => {
+                let (switch, on) = (args.switch.clone().unwrap_or_default(), args.on.unwrap_or(true));
+                client().act(server, |state, me, _, _| expressions::switch(state, me.perms, &switch, on))?
+            }
             "set_join_sounds_allowed" => {
                 let allowed = args.enabled.unwrap_or(true);
                 client().act(server, |state, me, _, _| expressions::join_sounds_allowed(state, me.perms, allowed))?
@@ -109,7 +113,7 @@ impl Session {
         if cmd == "set_server_tag" {
             self.refresh_worn_tag();
         }
-        if matches!(cmd, "set_expression_sharing" | "set_expression_settings" | "set_sound_sharing" | "set_join_sounds_allowed" | "set_server_tag") {
+        if matches!(cmd, "set_expression_sharing" | "set_expression_settings" | "set_sound_sharing" | "set_join_sounds_allowed" | "set_expression_switch" | "set_server_tag") {
             self.emit("servers-changed", Value::Null);
         }
         Ok(Value::Null)

@@ -2237,6 +2237,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-section { pa
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-section:first-child { padding-top: 2px; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-grid.sb-one .sb-section,
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-grid.sb-one .sb-empty { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-grid.sb-one .sb-empty.sb-off { display: block; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-empty { padding: 0 2px; color: var(--text-muted); font-size: 13px; line-height: 18px; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound {
   position: relative;
@@ -2256,7 +2257,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound {
   transition: background var(--t-hover) var(--ease-out), filter var(--t-hover) var(--ease-out);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > span { min-width: 0; }
-html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound:hover:not(:disabled) { background: var(--k-plain-hover); filter: var(--k-plain-hover-filter); }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--k-plain-hover); filter: var(--k-plain-hover-filter); }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > .custom-emoji { flex: none; width: 16px; height: 16px; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > .sound-emoji { flex: none; font-size: 16px; line-height: 1; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > svg { flex: none; width: 16px !important; height: 16px !important; color: var(--text-muted); }

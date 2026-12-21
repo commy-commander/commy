@@ -256,7 +256,7 @@ test("a soundboard pad is its name, with the sound's own emoji when it has one, 
   assert.match(app, /for \(const node of pop\.querySelectorAll\("\.sb-line, \.sb-x"\)\) node\.remove\(\);\n  if \(!studioDesk\(\)\) return;/);
   for (const part of [".sb-sound", ".sb-line", ".sb-x", ".sb-section", ".sb-sound.hit::after"]) assert.ok(css.includes(`${DESK} .soundboard-pop ${part}`), part);
   for (const part of [".pt-tray-grab", ".pt-tray-line", ".pt-tray-add"]) assert.ok(css.includes(`${DESK} .soundboard-pop ${part}`), part);
-  assert.match(app, /el\("small", "sb-line", "Played to the whole room\."\)/);
+  assert.match(app, /el\("small", "sb-line", "The whole room hears these\."\)/);
   assert.match(app, /const alone = soundGroupsAlone\(grid\);\n  grid\.classList\.toggle\("sb-one", alone\);\n  if \(alone && addPad\) grid\.appendChild\(addPad\);/);
   assert.ok(css.includes(`${DESK} .soundboard-pop .sb-grid.sb-one .sb-section,`));
 });

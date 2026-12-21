@@ -1717,6 +1717,7 @@ html[data-look="studio"][data-fit="slim"] .pt-tray .sb-sound > .sound-emoji { fl
 html[data-look="studio"][data-fit="slim"] .pt-tray .pt-tray-add > .i { flex: none; width: 19px; height: 19px; color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .pt-tray .pt-tray-add { grid-column: 1 / -1; justify-self: start; padding: 0 20px 0 14px; cursor: pointer; }
 html[data-look="studio"][data-fit="slim"] .pt-tray:not(.pt-tray-full) :is(.sb-section, .sb-empty, .sb-muted, .pt-tray-add) { display: none; }
+html[data-look="studio"][data-fit="slim"] .pt-tray:not(.pt-tray-full) .sb-empty.sb-off { display: block; grid-column: 1 / -1; margin: 0; padding: 4px; font: 400 14px/1.3 var(--font); color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .pt-tray:not(.pt-tray-full) .sb-sound:nth-of-type(n+7) { display: none; }
 html[data-look="studio"][data-fit="slim"] .pt-tray-full .sb-grid { flex: 1; min-height: 0; margin: 10px -14px 0; padding: 0 14px 120px; overflow: hidden auto; scrollbar-width: none; }
 html[data-look="studio"][data-fit="slim"] .pt-tray-full .sb-grid::-webkit-scrollbar { display: none; }

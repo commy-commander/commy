@@ -763,6 +763,15 @@ function mockDayKeys(server) {
   };
 }
 
+function mockSwitchOff(server, name) {
+  return (server.switches_off || []).includes(name);
+}
+
+function mockOutsideAllowed(server) {
+  const allowed = kind => !mockSwitchOff(server, `outside_${kind}`);
+  return { sounds: allowed("sounds"), emojis: allowed("emojis"), stickers: allowed("stickers"), emoticons: allowed("emoticons") };
+}
+
 function mockJoinSoundClips(server) {
   if (server.join_sounds_off) return {};
   const clips = {};
@@ -1017,11 +1026,12 @@ async function mockInvoke(cmd, args = {}, options = {}) {
         can_manage_server: !mock.plainMember, can_add_bots: !mock.plainMember, addons: [...(s.addons || [])], bot_limits: [...(s.bot_limits || [])], can_manage_file_storage: !mock.plainMember, can_manage_channels: !mock.plainMember, can_manage_roles: !mock.plainMember, can_kick: !mock.plainMember, can_manage_messages: !mock.plainMember, can_bypass_slow_mode: !mock.plainMember,
         emojis: s.emojis || [], sounds: s.sounds || [], emojis_shareable: !!s.emojis_shareable, soundboard_open: !!s.soundboard_open, sounds_shareable: !!s.sounds_shareable, public: !!s.public,
         join_sounds_allowed: !s.join_sounds_off, join_sounds: mockJoinSoundClips(s), my_join_sound: (s.join_sounds || {})["me"] || null,
+        soundboard_on: !mockSwitchOff(s, "soundboard"), outside: mockOutsideAllowed(s),
         server_tag: mockServerTagView(s),
         tip_jar: s.tip_jar || null, file_store: s.file_store || null, sync_host: s.sync_host || null, can_set_sync_host: !mock.plainMember && !s.group,
         day_keys: mockDayKeys(s),
         blocked_homes: { homes: s.blocked_homes || [], require_home: !!s.require_home, can_edit: !mock.plainMember }, gif_key: s.gif_key || null, game_db: s.game_db || null, pet: s.pet || null, join_approval: !!s.join_approval, join_requests: mock.plainMember ? [] : s.join_requests || [], can_answer_joins: !mock.plainMember,
-        can_manage_expressions: !mock.plainMember, can_upload_sounds: !mock.plainMember, can_use_soundboard: true, uploads_restricted: !!s.uploads_restricted, can_attach_files: !s.uploads_restricted || !mock.plainMember,
+        can_manage_expressions: !mock.plainMember, can_upload_sounds: !mock.plainMember, can_use_soundboard: !mockSwitchOff(s, "soundboard"), uploads_restricted: !!s.uploads_restricted, can_attach_files: !s.uploads_restricted || !mock.plainMember,
         can_send_voice_messages: !s.voice_messages_restricted || !mock.plainMember,
         can_send_tts_messages: !s.tts_off && (!s.tts_restricted || !mock.plainMember), tts_allowed: !s.tts_off, upload_limit_mb: s.upload_limit_mb || null,
         stickers: s.stickers || [], emoticons: s.emoticons || [], stickers_shareable: !!s.stickers_shareable, emoticons_shareable: !!s.emoticons_shareable,
@@ -1850,6 +1860,14 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "set_sound_sharing": mock.servers[args.serverId].sounds_shareable = args.shareable; return null;
     case "set_join_sounds_allowed": mock.servers[args.serverId].join_sounds_off = !args.enabled; return null;
+    case "set_expression_switch": {
+      const server = mock.servers[args.serverId];
+      const off = new Set(server.switches_off || []);
+      if (args.on) off.delete(args.switch);
+      else off.add(args.switch);
+      server.switches_off = [...off];
+      return null;
+    }
     case "drive_view": {
       const items = (mock.drive || {})[args.channelId] || [];
       const used = Object.values(mock.drive || {}).reduce((n, list) => n + list.length, 0);
@@ -7669,7 +7687,7 @@ function dressSoundboardPop(pop) {
   shut.title = t("settings.close");
   shut.appendChild(studioIconNode("x", 14, false));
   shut.onclick = () => pop.classList.add("hidden");
-  pop.querySelector(".sb-head").append(el("small", "sb-line", t("ui.played-to-the-whole-room")), shut);
+  pop.querySelector(".sb-head").append(el("small", "sb-line", t("ui.the-whole-room-hears-these")), shut);
 }
 
 function soundPadMark(emoji) {
@@ -8772,7 +8790,7 @@ function wireVoiceRoom() {
   });
   $("sb-grid").addEventListener("click", e => {
     const pad = e.target.closest(".sb-sound:not(.sb-plus)");
-    if (!pad || pad.disabled || !studioDesk() || Date.now() < soundboardCooldown) return;
+    if (!pad || padLocked(pad) || !studioDesk() || Date.now() < soundboardCooldown) return;
     pad.classList.add("hit");
     pad.addEventListener("animationend", () => pad.classList.remove("hit"), { once: true });
   }, true);
@@ -19033,13 +19051,15 @@ function serverHere() {
   return state.view === "server" ? state.currentServer : null;
 }
 
-function mayUseOtherServers() {
+function mayUseOtherServers(kind) {
   const here = serverHere();
-  return !here || here.can_use_external !== false;
+  if (!here) return true;
+  if ((here.outside || {})[kind] === false) return false;
+  return kind === "emoticons" || here.can_use_external !== false;
 }
 
 function expressionGroups(kind) {
-  const external = kind === "emoticons" || mayUseOtherServers();
+  const external = mayUseOtherServers(kind);
   return pickerGroups(serverHere(), shareable[kind], kind, { external }).map(group => ({ ...group, name: serverShownName(group.name) }));
 }
 
@@ -19186,7 +19206,7 @@ async function searchEmojiggPicks(q) {
 
 function appendCatalogSection(grid, q, kind, use = CATALOG_PICKER[kind].use) {
   const spec = CATALOG_PICKER[kind];
-  if (spec.external && !mayUseOtherServers()) return false;
+  if (spec.external && !mayUseOtherServers(kind)) return false;
   if (spec.external && !account.server_emojis) {
     if (!q) return false;
     pickerSection(grid, "emoji.gg");
@@ -19420,9 +19440,6 @@ function renderImageExpressions(server, { kind, listId, countId, max, removeComm
 
 function renderEmojiSettings(server) {
   const emojis = server.emojis || [];
-  $("emoji-share-toggle").checked = Boolean(server.emojis_shareable);
-  $("emoji-share-toggle").disabled = !server.can_manage_server;
-  $("emoji-share-row").classList.toggle("readonly", !server.can_manage_server);
   $("emoji-upload").classList.toggle("hidden", !server.can_add_emojis);
   $("emoji-upload").disabled = emojis.length >= MAX_EMOJIS;
   $("emoji-browse").classList.toggle("hidden", !server.can_add_emojis || !account.server_emojis);
@@ -19436,9 +19453,6 @@ function renderEmojiSettings(server) {
 
 function renderStickerSettings(server) {
   const stickers = server.stickers || [];
-  $("sticker-share-toggle").checked = Boolean(server.stickers_shareable);
-  $("sticker-share-toggle").disabled = !server.can_manage_server;
-  $("sticker-share-row").classList.toggle("readonly", !server.can_manage_server);
   $("sticker-upload").classList.toggle("hidden", !server.can_add_stickers);
   $("sticker-upload").disabled = stickers.length >= MAX_STICKERS;
   $("sticker-browse").classList.toggle("hidden", !server.can_add_stickers || !syncCatalogBrowse());
@@ -19452,9 +19466,6 @@ function renderStickerSettings(server) {
 
 function renderEmoticonSettings(server) {
   const faces = server.emoticons || [];
-  $("emoticon-share-toggle").checked = Boolean(server.emoticons_shareable);
-  $("emoticon-share-toggle").disabled = !server.can_manage_server;
-  $("emoticon-share-row").classList.toggle("readonly", !server.can_manage_server);
   $("emoticon-add").classList.toggle("hidden", !server.can_add_emoticons);
   $("emoticon-add").disabled = faces.length >= MAX_EMOTICONS;
   $("emoticon-count").textContent = t("ui.of-slots-used-2", { count: faces.length, MAX_EMOTICONS });
@@ -19644,18 +19655,36 @@ function soundRow(server, sound, canDelete) {
   return row;
 }
 
+const OUTSIDE_KINDS = ["sounds", "emojis", "stickers", "emoticons"];
+
+function renderSoundsExpressions(server) {
+  const outside = server.outside || {};
+  const shared = { sounds: server.sounds_shareable, emojis: server.emojis_shareable, stickers: server.stickers_shareable, emoticons: server.emoticons_shareable };
+  $("sx-soundboard").checked = server.soundboard_on !== false;
+  $("join-sounds-toggle").checked = Boolean(server.join_sounds_allowed);
+  for (const kind of OUTSIDE_KINDS) $(`sx-outside-${kind}`).checked = outside[kind] !== false;
+  for (const [id, on] of [["sound-share-toggle", shared.sounds], ["emoji-share-toggle", shared.emojis], ["sticker-share-toggle", shared.stickers], ["emoticon-share-toggle", shared.emoticons]]) $(id).checked = Boolean(on);
+  for (const box of document.querySelectorAll('[data-page="sounds-expressions"] input.switch')) box.disabled = !server.can_manage_server;
+}
+
+async function saveExpressionSwitch(box) {
+  const server = state.currentServer;
+  if (!server) return;
+  try {
+    await invoke("set_expression_switch", { serverId: server.id, switch: box.dataset.switch, on: box.checked });
+    await refreshExpressions();
+  } catch (err) {
+    toast(String(err));
+    openServerSettings();
+  }
+}
+
 function renderSoundboardSettings(server) {
   const sounds = server.sounds || [];
   $("sound-open-toggle").checked = Boolean(server.soundboard_open);
   $("sound-open-toggle").disabled = !server.can_manage_server;
   $("sound-open-row").classList.toggle("readonly", !server.can_manage_server);
-  $("join-sounds-toggle").checked = Boolean(server.join_sounds_allowed);
-  $("join-sounds-toggle").disabled = !server.can_manage_server;
-  $("join-sounds-row").classList.toggle("readonly", !server.can_manage_server);
   renderMyJoinSoundRow(server);
-  $("sound-share-toggle").checked = Boolean(server.sounds_shareable);
-  $("sound-share-toggle").disabled = !server.can_manage_server;
-  $("sound-share-row").classList.toggle("readonly", !server.can_manage_server);
   $("sound-upload").classList.toggle("hidden", !server.can_upload_sounds);
   $("sound-upload").disabled = sounds.length >= MAX_SOUNDS;
   $("sound-count").textContent = `${sounds.length} of ${MAX_SOUNDS} sounds`;
@@ -19996,6 +20025,15 @@ function renderJoinSoundPicker(server, picked) {
   }
 }
 
+function lockPad(pad, locked) {
+  if (locked) pad.setAttribute("aria-disabled", "true");
+  else pad.removeAttribute("aria-disabled");
+}
+
+function padLocked(pad) {
+  return pad.getAttribute("aria-disabled") === "true";
+}
+
 async function toggleSoundboardPop() {
   const pop = $("soundboard-pop");
   if (!pop.classList.contains("hidden")) {
@@ -20014,6 +20052,7 @@ async function toggleSoundboardPop() {
   }
   const grid = $("sb-grid");
   grid.replaceChildren();
+  if (server.soundboard_on === false) grid.appendChild(el("div", "sb-empty sb-off", t("ui.the-soundboard-is-off-in-this-server")));
   const canAdd = server.can_upload_sounds && (server.sounds || []).length < MAX_SOUNDS;
   $("sb-add").classList.toggle("hidden", !canAdd);
   $("sb-add").onclick = () => openSoundUpload(server, toggleSoundboardPop);
@@ -20024,10 +20063,10 @@ async function toggleSoundboardPop() {
     if (mark) btn.appendChild(mark);
     btn.appendChild(el("span", null, label));
     btn.title = t("ui.play-for-everyone-in-the-channel", { label });
-    btn.disabled = !server.can_use_soundboard;
+    lockPad(btn, !server.can_use_soundboard);
     btn.onclick = async () => {
       const now = Date.now();
-      if (now < soundboardCooldown) return;
+      if (padLocked(btn) || now < soundboardCooldown) return;
       soundboardCooldown = now + 1500;
       try {
         await invoke("play_soundboard", { serverId: server.id, name });
@@ -20048,7 +20087,7 @@ async function toggleSoundboardPop() {
   if (addPad) grid.appendChild(addPad);
   let others = [];
   try {
-    others = (await invoke("list_shareable_sounds")).filter(s => s.server !== server.id);
+    if ((server.outside || {}).sounds !== false) others = (await invoke("list_shareable_sounds")).filter(s => s.server !== server.id);
   } catch {}
   let lastServer = null;
   for (const sound of others) {
@@ -20062,10 +20101,10 @@ async function toggleSoundboardPop() {
     if (mark) btn.appendChild(mark);
     btn.appendChild(el("span", null, sound.name));
     btn.title = t("ui.play-from-for-everyone-in-the-channel", { name: sound.name, value: serverShownName(sound.server_name) });
-    btn.disabled = !server.can_use_soundboard;
+    lockPad(btn, !server.can_use_soundboard);
     btn.onclick = async () => {
       const now = Date.now();
-      if (now < soundboardCooldown) return;
+      if (padLocked(btn) || now < soundboardCooldown) return;
       soundboardCooldown = now + 1500;
       try {
         await invoke("play_shared_sound", { serverId: server.id, sourceServerId: sound.server, name: sound.name });
@@ -29738,6 +29777,7 @@ function wireEvents() {
     }
   };
   $("emoji-share-toggle").addEventListener("change", saveExpressionSettings);
+  for (const box of document.querySelectorAll("input[data-switch]")) box.addEventListener("change", () => saveExpressionSwitch(box));
   $("join-sounds-toggle").addEventListener("change", async e => {
     const server = state.currentServer;
     if (!server) return;
@@ -32379,6 +32419,7 @@ function openServerSettings(tab) {
   $("server-delete-section").classList.toggle("hidden", !isOwner);
   $("tab-audit").classList.toggle("hidden", !server.can_view_audit_log);
   if (server.can_view_audit_log) renderAuditLog(server);
+  $("tab-sounds-expressions").classList.toggle("hidden", !server.can_manage_server);
   $("tab-emoji").classList.toggle("hidden", !canEmoji);
   $("tab-stickers").classList.toggle("hidden", !canStickers);
   $("tab-emoticons").classList.toggle("hidden", !canEmoticons);
@@ -32401,6 +32442,7 @@ function openServerSettings(tab) {
     channels: server.can_manage_channels,
     "message-privacy": canPrivacy,
     roles: server.can_manage_roles,
+    "sounds-expressions": Boolean(server.can_manage_server),
     emoji: canEmoji,
     stickers: canStickers,
     emoticons: canEmoticons,
@@ -32414,6 +32456,7 @@ function openServerSettings(tab) {
     joins: canJoins,
     audit: server.can_view_audit_log,
   };
+  renderSoundsExpressions(server);
   renderEmojiSettings(server);
   renderStickerSettings(server);
   renderEmoticonSettings(server);

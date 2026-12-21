@@ -534,6 +534,11 @@ pub enum ServerEvent {
         lane: Option<ChannelId>,
         grant: crate::bot_keys::BotKey,
     },
+    ExpressionSwitchSet {
+        server: ServerId,
+        switch: crate::expression_switches::ExpressionSwitch,
+        on: bool,
+    },
 }
 
 #[cfg(test)]
@@ -665,6 +670,7 @@ mod tests {
         assert_eq!(wire_tag(ServerEvent::AddonSet { server, addon: "spotify".into(), on: true }), 117);
         let grant = crate::bot_keys::BotKey { key: crate::channel_key::KeyId::random(), days: None, check: [0; 8], ephemeral: [0; 32], nonce: [0; 12], sealed: vec![] };
         assert_eq!(wire_tag(ServerEvent::BotKeyGrant { server, bot: user, lane: None, grant }), 118);
+        assert_eq!(wire_tag(ServerEvent::ExpressionSwitchSet { server, switch: crate::expression_switches::ExpressionSwitch::Soundboard, on: false }), 119);
     }
 
     #[test]

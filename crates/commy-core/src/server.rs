@@ -551,6 +551,8 @@ pub struct Server {
     pub bot_scopes: std::collections::BTreeMap<UserId, crate::bot_scope::BotScope>,
     #[serde(default, with = "crate::wire_layout::later::server_addons")]
     pub addons: std::collections::BTreeSet<String>,
+    #[serde(default, with = "crate::wire_layout::later::server_expression_switches")]
+    pub expression_switches: crate::expression_switches::ExpressionSwitches,
 }
 
 pub const MEMBER_DEFAULTS_VERSION: u32 = 1;
@@ -656,6 +658,7 @@ impl Server {
             day_keys_ready: std::collections::BTreeMap::new(),
             bot_scopes: std::collections::BTreeMap::new(),
             addons: std::collections::BTreeSet::new(),
+            expression_switches: Default::default(),
         }
     }
 

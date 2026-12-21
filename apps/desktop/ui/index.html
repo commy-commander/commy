@@ -3533,6 +3533,7 @@
         <button class="settings-tab" data-tab="onboarding" id="tab-onboarding" data-i18n="ui.onboarding">Onboarding</button>
         <button class="settings-tab" data-tab="rules" id="tab-rules" data-i18n="ui.rules">Rules</button>
         <div class="settings-nav-group" data-i18n="ui.expressions">Expressions</div>
+        <button class="settings-tab" data-tab="sounds-expressions" id="tab-sounds-expressions" data-i18n="ui.sounds-and-expressions">Sounds and expressions</button>
         <button class="settings-tab" data-tab="emoji" id="tab-emoji" data-i18n="ui.emoji">Emoji</button>
         <button class="settings-tab" data-tab="stickers" id="tab-stickers" data-i18n="ui.stickers">Stickers</button>
         <button class="settings-tab" data-tab="emoticons" id="tab-emoticons" data-i18n="ui.emoticons">Emoticons</button>
@@ -3785,16 +3786,60 @@
           <div id="manage-role-list" class="role-cards"></div>
         </section>
 
+        <section class="settings-page" data-page="sounds-expressions" data-search="soundboard join sounds emoji stickers emoticons other servers share">
+          <h1 data-i18n="ui.sounds-and-expressions">Sounds and expressions</h1>
+          <div class="setting-sub expr-intro" data-i18n="ui.what-members-can-play-and-send-in-this">What members can play and send in this server. Only the owner and roles with Manage Server can change these.</div>
+          <h2 class="settings-subhead" data-i18n="ui.in-voice-heading">In voice</h2>
+          <div class="settings-card sx-card">
+            <label class="setting-row" id="sx-soundboard-row" data-search="soundboard clips off">
+              <div>
+                <div class="setting-title" data-i18n="ui.soundboard">Soundboard</div>
+                <div class="setting-sub" data-i18n="ui.when-off-nobody-can-play-clips-in-this">When off, nobody can play clips in this server's voice channels.</div>
+              </div>
+              <input type="checkbox" id="sx-soundboard" class="switch" data-switch="soundboard" aria-label="Soundboard in this server" data-i18n-aria-label="ui.soundboard-in-this-server" />
+            </label>
+            <label class="setting-row" id="join-sounds-row" data-search="join sounds chime">
+              <div>
+                <div class="setting-title" data-i18n="ui.join-sounds">Join sounds</div>
+                <div class="setting-sub" data-i18n="ui.when-off-everyone-hears-the-usual-chime">When off, everyone hears the usual chime when someone joins.</div>
+              </div>
+              <input type="checkbox" id="join-sounds-toggle" class="switch" />
+            </label>
+          </div>
+          <h2 class="settings-subhead" data-i18n="ui.other-servers">Other servers</h2>
+          <div class="settings-card sx-table" role="table" aria-label="Other servers" data-i18n-aria-label="ui.other-servers">
+            <div class="sx-row sx-head" role="row">
+              <span class="sx-kind" role="columnheader"></span>
+              <span class="sx-cell" role="columnheader" data-i18n="ui.use-theirs-here">Use theirs here</span>
+              <span class="sx-cell" role="columnheader" data-i18n="ui.share-ours">Share ours</span>
+            </div>
+            <div class="sx-row" role="row">
+              <span class="sx-kind" role="rowheader" data-i18n="ui.sounds">Sounds</span>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.use-other-servers-sounds-here">Use other servers' sounds here</span><input type="checkbox" class="switch sx-use" id="sx-outside-sounds" data-switch="outside_sounds" /></label>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.share-this-server-s-sounds">Share this server's sounds</span><input type="checkbox" class="switch" id="sound-share-toggle" /></label>
+            </div>
+            <div class="sx-row" role="row">
+              <span class="sx-kind" role="rowheader" data-i18n="ui.emoji">Emoji</span>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.use-other-servers-emojis-here">Use other servers' emoji here</span><input type="checkbox" class="switch sx-use" id="sx-outside-emojis" data-switch="outside_emojis" /></label>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.share-this-server-s-emoji">Share this server's emoji</span><input type="checkbox" class="switch" id="emoji-share-toggle" /></label>
+            </div>
+            <div class="sx-row" role="row">
+              <span class="sx-kind" role="rowheader" data-i18n="ui.stickers">Stickers</span>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.use-other-servers-stickers-here">Use other servers' stickers here</span><input type="checkbox" class="switch sx-use" id="sx-outside-stickers" data-switch="outside_stickers" /></label>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.share-this-server-s-stickers">Share this server's stickers</span><input type="checkbox" class="switch" id="sticker-share-toggle" /></label>
+            </div>
+            <div class="sx-row" role="row">
+              <span class="sx-kind" role="rowheader" data-i18n="ui.emoticons">Emoticons</span>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.use-other-servers-emoticons-here">Use other servers' emoticons here</span><input type="checkbox" class="switch sx-use" id="sx-outside-emoticons" data-switch="outside_emoticons" /></label>
+              <label class="sx-cell" role="cell"><span class="sx-name" data-i18n="ui.share-this-server-s-emoticons">Share this server's emoticons</span><input type="checkbox" class="switch" id="emoticon-share-toggle" /></label>
+            </div>
+          </div>
+          <div class="setting-sub sx-note" data-i18n="ui.use-theirs-here-off-wins-over-roles-when">"Use theirs here" off wins over roles. When it's on, the role permission "Use emojis and stickers from other servers" still decides who can. Commy's built-in sounds and emoji always work.</div>
+        </section>
+
         <section class="settings-page" data-page="emoji">
           <h1 data-i18n="ui.emoji">Emoji</h1>
           <div class="setting-sub expr-intro"><span data-i18n="ui.add-up-to-50-custom-emojis-anyone-in">Add up to 50 custom emojis anyone in this server can use. Type</span> <code>:name:</code> <span data-i18n="ui.in-chat-or-pick-them-from-the-emoji-menu">in chat or pick them from the emoji menu. PNG, GIF, JPEG or WebP, resized to 128 px. Animated GIFs must be under 256 KB.</span></div>
-          <label class="settings-card setting-row" id="emoji-share-row">
-            <div>
-              <div class="setting-title" data-i18n="ui.allow-use-in-other-servers-and-dms">Allow use in other servers and DMs</div>
-              <div class="setting-sub" data-i18n="ui.members-can-send-this-server-s-emojis">Members can send this server's emojis anywhere in Commy. They show up under "Other Servers" in the emoji menu.</div>
-            </div>
-            <input type="checkbox" id="emoji-share-toggle" class="switch" />
-          </label>
           <div class="settings-card upload-access" id="emoji-access"></div>
           <div class="expr-toolbar">
             <button class="btn-primary btn-small" id="emoji-browse" data-i18n="ui.browse-emoji-gg">Browse emoji.gg</button>
@@ -3807,13 +3852,6 @@
         <section class="settings-page" data-page="stickers">
           <h1 data-i18n="ui.stickers">Stickers</h1>
           <div class="setting-sub expr-intro" data-i18n="ui.big-images-members-send-as-a-message-of">Big images members send as a message of their own. Up to 30 per server. PNG, GIF, JPEG or WebP, resized to 320 px. Animated GIFs must be under 512 KB.</div>
-          <label class="settings-card setting-row" id="sticker-share-row">
-            <div>
-              <div class="setting-title" data-i18n="ui.allow-use-in-other-servers-and-dms">Allow use in other servers and DMs</div>
-              <div class="setting-sub" data-i18n="ui.members-can-send-this-server-s-stickers">Members can send this server's stickers anywhere in Commy. They show up under the server's name in the sticker menu.</div>
-            </div>
-            <input type="checkbox" id="sticker-share-toggle" class="switch" />
-          </label>
           <div class="settings-card upload-access" id="sticker-access"></div>
           <div class="expr-toolbar">
             <button class="btn-primary btn-small" id="sticker-browse" data-i18n="ui.browse-klipy">Browse KLIPY</button>
@@ -3826,13 +3864,6 @@
         <section class="settings-page" data-page="emoticons">
           <h1 data-i18n="ui.emoticons">Emoticons</h1>
           <div class="setting-sub expr-intro"><span data-i18n="ui.text-faces-like">Text faces like</span> <code>¯\_(ツ)_/¯</code> <span data-i18n="ui.saved-under-a-name-type">saved under a name. Type</span> <code>:name</code> <span data-i18n="ui.in-chat-or-pick-them-from-the-emoticons">in chat or pick them from the Emoticons tab. Up to 50 per server, one line of up to 64 characters each.</span></div>
-          <label class="settings-card setting-row" id="emoticon-share-row">
-            <div>
-              <div class="setting-title" data-i18n="ui.allow-use-in-other-servers-and-dms">Allow use in other servers and DMs</div>
-              <div class="setting-sub" data-i18n="ui.members-see-this-server-s-emoticons-in">Members see this server's emoticons in the Emoticons tab wherever they chat.</div>
-            </div>
-            <input type="checkbox" id="emoticon-share-toggle" class="switch" />
-          </label>
           <div class="settings-card upload-access" id="emoticon-access"></div>
           <div class="expr-toolbar">
             <button class="btn-primary btn-small" id="emoticon-add" data-i18n="ui.add-emoticon">Add Emoticon</button>
@@ -3850,20 +3881,6 @@
               <div class="setting-sub" data-i18n="ui.off-only-roles-with-manage-expressions">Off: only roles with Manage Expressions can add sounds.</div>
             </div>
             <input type="checkbox" id="sound-open-toggle" class="switch" />
-          </label>
-          <label class="settings-card setting-row" id="sound-share-row">
-            <div>
-              <div class="setting-title" data-i18n="ui.share-these-sounds-with-your-members">Share these sounds with your members' other servers</div>
-              <div class="setting-sub" data-i18n="ui.on-members-can-play-this-server-s-sounds">On: members can play this server's sounds from the soundboard in any voice channel they join, in any of their servers. Only the sound plays; nothing else about this server is shown.</div>
-            </div>
-            <input type="checkbox" id="sound-share-toggle" class="switch" />
-          </label>
-          <label class="settings-card setting-row" id="join-sounds-row">
-            <div>
-              <div class="setting-title" data-i18n="ui.join-sounds">Join sounds</div>
-              <div class="setting-sub" data-i18n="ui.on-members-who-can-use-the-soundboard">On: members who can use the soundboard can pick a sound from it that plays when they join a voice channel here.</div>
-            </div>
-            <input type="checkbox" id="join-sounds-toggle" class="switch" />
           </label>
           <div class="settings-card setting-row hidden" id="my-join-sound-row">
             <div>

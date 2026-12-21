@@ -25,6 +25,7 @@ const AUDIT_GROUP_OF = {
   sound_sharing: "expressions",
   activities: "server",
   join_sounds: "expressions",
+  expression_switch: "expressions",
   server_tag: "server",
   tip_jar: "server",
   file_store: "server",
@@ -140,6 +141,10 @@ function describeAudit(entry) {
     case "afk_timeout": return detail ? [`set the server AFK timer to ${auditCount(count, "minute", "minutes")}`] : ["turned off the server AFK timer"];
     case "expressions": return ["changed who can share emoji and upload sounds"];
     case "sound_sharing": return [detail === "on" ? t("ui.let-members-play-this-server-s-sounds-in") : t("ui.stopped-sharing-this-server-s-sounds")];
+    case "expression_switch": {
+      const what = t(`ui.audit-switch-${String(entry.target || "").replace(/_/g, "-")}`);
+      return [t(detail === "on" ? "ui.turned-on-switch" : "ui.turned-off-switch", { what })];
+    }
     case "join_sounds": return [detail === "on" ? t("ui.turned-on-join-sounds-in-voice-channels") : t("ui.turned-off-join-sounds-in-voice-channels")];
     case "server_tag": return detail ? ["set the server tag to ", auditStrong(detail)] : ["removed the server tag"];
     case "server_pet": return detail ? ["named the server astronaut ", auditStrong(detail)] : ["said goodbye to the server astronaut"];

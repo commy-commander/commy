@@ -1767,6 +1767,10 @@ impl ServerState {
                 self.same_server(server)?;
                 Ok(replace(&mut self.server.join_sounds_off, !allowed))
             }
+            ServerEvent::ExpressionSwitchSet { server, switch, on } => {
+                self.same_server(server)?;
+                Ok(self.server.expression_switches.set(switch, on))
+            }
             ServerEvent::ServerTagSet { server, tag } => {
                 self.same_server(server)?;
                 if tag.as_ref().is_some_and(|t| !t.is_valid()) {

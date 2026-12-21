@@ -221,6 +221,7 @@ later_fields! {
     device_screen = 30,
     screen_video_codecs = 31,
     call_screen = 32,
+    server_expression_switches = 33,
 }
 
 pub fn last_key() -> u16 {
