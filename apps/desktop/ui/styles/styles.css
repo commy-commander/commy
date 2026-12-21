@@ -6265,6 +6265,20 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
 .conn-test-grid .conn-value { text-align: left; }
 .conn-test-detail { min-height: calc(2 * 1.4em); }
 .conn-test.running .conn-test-result { opacity: .6; }
+.conn-test-log { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.conn-test-log-list { display: flex; flex-direction: column; gap: 6px; }
+.conn-log-row { background: var(--bg-darkest); border-radius: 10px; }
+.conn-log-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "face name when chev" "face why when chev"; align-items: center; column-gap: 10px; row-gap: 2px; min-height: 44px; padding: 8px 8px 8px 12px; cursor: pointer; list-style: none; border-radius: 10px; }
+.conn-log-head::-webkit-details-marker { display: none; }
+.conn-log-head > .avatar { grid-area: face; }
+.conn-log-name { grid-area: name; min-width: 0; font-size: 14px; font-weight: 600; color: var(--header-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-log-why { grid-area: why; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-log-when { grid-area: when; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.conn-log-chev { grid-area: chev; display: flex; color: var(--text-muted); transition: transform .15s ease; }
+.conn-log-row[open] .conn-log-chev { transform: rotate(180deg); }
+.conn-log-more { padding: 0 12px 10px 46px; }
+.conn-test-share { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; }
+.conn-test-copy { flex: 0 0 auto; white-space: nowrap; }
 .log-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 #settings-btn { position: relative; }
 #settings-btn::after {

@@ -3317,8 +3317,17 @@
               <div class="conn-grid conn-test-grid">
                 <span class="conn-label" data-i18n="ui.direct-connections">Direct connections</span><span class="conn-value" id="conn-test-direct">-</span>
                 <span class="conn-label" data-i18n="ui.relay-round-trip">Relay round trip</span><span class="conn-value" id="conn-test-relay">-</span>
+                <span class="conn-label conn-test-why hidden" data-i18n="ui.relay-why.label">Why the relay</span><span class="conn-value conn-test-why hidden" id="conn-test-why"></span>
               </div>
               <div class="setting-sub conn-test-detail" id="conn-test-detail"></div>
+            </div>
+            <div class="conn-test-log" id="conn-test-log">
+              <div class="setting-title" data-i18n="ui.relay-log.title">Calls on the relay</div>
+              <div class="conn-test-log-list" id="conn-test-log-list"></div>
+            </div>
+            <div class="conn-test-share">
+              <div class="setting-sub" data-i18n="ui.relay-report.hint">Copy Report gives you a short summary to send to whoever is helping you. It never includes your network's addresses.</div>
+              <button class="btn-secondary btn-small conn-test-copy" type="button" id="conn-test-copy" data-i18n="ui.relay-report.copy">Copy Report</button>
             </div>
           </div>
           <h2 class="settings-subhead native-only" data-i18n="ui.debug-logs">Debug Logs</h2>
@@ -4563,6 +4572,7 @@
   <script src="scripts/voice-status.js"></script>
   <script src="scripts/afk-voice.js"></script>
   <script src="scripts/voice-signal.js"></script>
+  <script src="scripts/relay-reasons.js"></script>
   <script src="scripts/voice-gate.js"></script>
   <script src="scripts/forum.js"></script>
   <script src="scripts/drive-view.js"></script>

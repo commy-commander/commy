@@ -284,6 +284,13 @@ export const FEATURES = [
     wide: [{ tap: "Settings" }, { tap: "Sounds" }, { see: "Someone in your voice channel starts sharing" }, { see: "Someone in your voice channel stops sharing" }],
   },
   {
+    id: "relay-reasons",
+    prs: [1029],
+    about: "Run the connection test, see the list of calls that went through the relay, and copy the report to send to whoever is helping",
+    phone: [{ tap: "You" }, { tap: "All settings" }, { tap: "Diagnostics" }, { tap: "Run Test" }, { see: "Direct connections" }, { see: "Calls on the relay" }, { tap: "Copy Report" }, { see: "Report copied" }],
+    wide: [{ tap: "Settings" }, { tap: "Diagnostics" }, { tap: "Run Test" }, { see: "Direct connections" }, { see: "Calls on the relay" }, { tap: "Copy Report" }, { see: "Report copied" }],
+  },
+  {
     id: "long-game-name",
     prs: [590],
     about: "Add a game with a name longer than 32 characters to a server",

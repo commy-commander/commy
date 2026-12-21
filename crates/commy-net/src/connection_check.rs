@@ -33,6 +33,7 @@ pub struct Observed {
     pub ipv6: bool,
     pub address_varies: Option<bool>,
     pub relay_rtt: Option<Duration>,
+    pub sign_in_page: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +43,7 @@ pub struct ConnectionCheck {
     pub relay_reachable: bool,
     pub relay_rtt_ms: Option<u32>,
     pub ipv6: bool,
+    pub sign_in_page: bool,
 }
 
 impl Observed {
@@ -68,6 +70,7 @@ impl Observed {
             ipv6: report.udp_v6,
             address_varies: report.mapping_varies_by_dest(),
             relay_rtt,
+            sign_in_page: report.captive_portal == Some(true),
         }
     }
 
@@ -111,6 +114,7 @@ impl Observed {
             relay_reachable: self.relay_connected,
             relay_rtt_ms: self.relay_rtt.map(|rtt| u32::try_from(rtt.as_millis()).unwrap_or(u32::MAX)),
             ipv6: self.ipv6,
+            sign_in_page: self.sign_in_page,
         }
     }
 }
@@ -191,6 +195,7 @@ mod tests {
             ipv6: false,
             address_varies: varies,
             relay_rtt: rtt_ms.map(Duration::from_millis),
+            sign_in_page: false,
         }
     }
 
@@ -276,12 +281,22 @@ mod tests {
     }
 
     #[test]
+    fn a_network_asking_for_a_sign_in_page_says_so() {
+        let mut report = NetReport::default();
+        report.captive_portal = Some(true);
+        assert!(Observed::from_report(Some(&report), None, true, true).check().sign_in_page);
+        report.captive_portal = None;
+        assert!(!Observed::from_report(Some(&report), None, true, true).check().sign_in_page);
+    }
+
+    #[test]
     fn checks_serialize_in_plain_words() {
         let json = serde_json::to_value(seen(false, None, Some(80)).check()).unwrap();
         assert_eq!(json["quality"], "fair");
         assert_eq!(json["direct"], "blocked");
         assert_eq!(json["relay_rtt_ms"], 80);
         assert_eq!(json["relay_reachable"], true);
+        assert_eq!(json["sign_in_page"], false);
     }
 
     #[tokio::test]

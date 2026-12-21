@@ -69,6 +69,7 @@ pub struct LinkStats {
     pub tx_bytes: u64,
     pub rx_bytes: u64,
     pub path: commy_net::LinkPath,
+    pub linked_for: Option<std::time::Duration>,
 }
 
 #[derive(Debug, Default)]
@@ -523,6 +524,7 @@ impl VoiceSession {
                     tx_bytes: stats.udp_tx.bytes,
                     rx_bytes: stats.udp_rx.bytes,
                     path: commy_net::link_path(conn),
+                    linked_for: self.linked_at.get(user).map(|at| at.elapsed()),
                 }
             })
             .collect()

@@ -2158,9 +2158,9 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "set_pronouns": mock.voice.pronouns = (args.pronouns || "").trim() || null; return mock.voice;
     case "set_server_afk_timeout": mock.servers[args.serverId].afk_timeout_minutes = args.minutes; return null;
     case "voice_stats":
-      return { codec: "Opus, 48 kHz mono, 10 ms frames", bitrate_kbps: 32, me: { user: mock.user ? mock.user.id : "me", name: mock.user ? mock.user.display_name || mock.user.username : "you", quality: "good", direct: "open", relay_reachable: true, relay_rtt_ms: 38, ipv6: false }, links: [
+      return { codec: "Opus, 48 kHz mono, 10 ms frames", bitrate_kbps: 32, me: { user: mock.user ? mock.user.id : "me", name: mock.user ? mock.user.display_name || mock.user.username : "you", quality: "good", direct: "open", relay_reachable: true, relay_rtt_ms: 38, ipv6: false, sign_in_page: false, ...(mock.ownLink || {}) }, links: [
         { user: "m1", name: "ferris", rtt_ms: 18 + Math.random() * 6, loss_pct: 0.1, lost_packets: Math.floor((mock.sent = (mock.sent || 0) + 400) / 1000), sent_packets: mock.sent, jitter_ms: 1.4, path: "direct", tx_bytes: (mock.tx = (mock.tx || 0) + 150000), rx_bytes: (mock.rx = (mock.rx || 0) + 140000) },
-        { user: "m2", name: "nova", rtt_ms: 140, loss_pct: 2.3, jitter_ms: 6.8, path: "relay", tx_bytes: 0, rx_bytes: 0 },
+        { user: "m2", name: "nova", rtt_ms: 140, loss_pct: 2.3, jitter_ms: 6.8, path: "relay", tx_bytes: 0, rx_bytes: 0, linked_ms: 60000 },
       ] };
     case "account_status": return mock.account || (mock.account = { signed_in: true, user: { id: "u1", name: "Commy Commander", email: "commy.cmd@commy.chat" }, server: "https://commy.chat", server_host: "commy.chat", is_default_server: true, default_server_host: "commy.chat", server_from_env: false, device_linked: true, pending_code: null, server_gifs: true, server_games: true, server_emojis: true, server_stickers: true, server_media: false, unclaimed_profile: null, needs_account_folder: /[?&]claim\b/.test(location.search), others: [{ id: "u2", name: "Nova", email: "nova@example.test", server: "https://commy.chat", server_host: "commy.chat" }], max_accounts: 5, listed_homes: [{ origin: "https://chat.example.org", host: "chat.example.org", name: "Example Chat", about: null, accounts: true, communities: true }], server_listed: false });
     case "account_open_folder": mock.account.unclaimed_profile = { username: "ferris", display_name: "Ferris", servers: 3 }; return mock.account;
@@ -2406,7 +2406,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "save_log_bundle": return "commy-logs.txt";
     case "run_connection_check":
       await new Promise(r => setTimeout(r, 600));
-      return mock.connectionCheck || { quality: "good", direct: "open", relay_reachable: true, relay_rtt_ms: 38, ipv6: false };
+      return mock.connectionCheck || { quality: "good", direct: "open", relay_reachable: true, relay_rtt_ms: 38, ipv6: false, sign_in_page: false };
     case "set_autostart": mock.autostart = args.enabled; return mock.autostart;
     case "stop_camera": mock.cameraOn = false; return null;
     case "push_camera_frame": return 1;
@@ -13397,6 +13397,8 @@ async function runUpdateAction() {
 }
 
 let connectionTestRunning = false;
+let lastConnectionCheck = null;
+const RELAY_LOG_SHOWN = 5;
 
 async function runConnectionTest() {
   if (connectionTestRunning) return;
@@ -13419,14 +13421,57 @@ async function runConnectionTest() {
 }
 
 function renderConnectionTest(check) {
-  const view = describeConnectionCheck(check, { browser: document.documentElement.classList.contains("web-app") });
+  lastConnectionCheck = check;
+  const browser = inBrowserApp();
+  const view = describeConnectionCheck(check, { browser });
+  const reason = ownNetworkReason(check, { browser });
   const badge = $("conn-test-badge");
   badge.textContent = view.badge;
   badge.className = `conn-badge ${view.tone}`;
   $("conn-test-summary").textContent = view.summary;
   $("conn-test-direct").textContent = view.direct;
   $("conn-test-relay").textContent = view.relay;
-  $("conn-test-detail").textContent = view.detail;
+  $("conn-test-why").textContent = relayReasonText(reason);
+  for (const node of document.querySelectorAll(".conn-test-why")) node.classList.toggle("hidden", !reason);
+  $("conn-test-detail").textContent = reason ? relayReasonText(reason, "long") : view.detail;
+  renderRelayLog();
+}
+
+function renderRelayLog() {
+  const list = $("conn-test-log-list");
+  const entries = relayLog.entries();
+  list.replaceChildren();
+  if (!entries.length) {
+    list.appendChild(el("div", "setting-sub conn-log-empty", t("ui.relay-log.none")));
+    return;
+  }
+  entries.slice(0, RELAY_LOG_SHOWN).forEach((entry, index) => list.appendChild(relayLogRow(entry, index === 0)));
+}
+
+function relayLogRow(entry, open) {
+  const row = el("details", "conn-log-row");
+  row.open = open;
+  const head = el("summary", "conn-log-head");
+  head.appendChild(makeAvatar(entry.user, entry.name, "avatar avatar-sm"));
+  head.appendChild(el("span", "conn-log-name", entry.name || t("ui.relay-log.someone")));
+  head.appendChild(el("span", "conn-log-why", relayReasonText(entry.reason)));
+  head.appendChild(el("span", "conn-log-when", relayEntryWhen(entry)));
+  const chevron = el("span", "conn-log-chev");
+  chevron.appendChild(svgIcon("chevronDown", 18));
+  head.appendChild(chevron);
+  row.appendChild(head);
+  row.appendChild(el("div", "setting-sub conn-log-more", relayReasonText(entry.reason, "long")));
+  return row;
+}
+
+function copyConnectionReport() {
+  const browser = inBrowserApp();
+  const check = lastConnectionCheck;
+  copyText(connectionReportText({
+    view: check ? describeConnectionCheck(check, { browser }) : null,
+    reason: check ? ownNetworkReason(check, { browser }) : null,
+    entries: relayLog.entries(),
+  }), t("ui.relay-report.copied"));
 }
 
 async function loadDebugLogStatus() {
@@ -13983,6 +14028,11 @@ let connTimer = null;
 let connLast = null;
 let connPick = null;
 const signalTracker = createSignalTracker();
+const relayLog = createRelayLog();
+
+function readVoiceLinks(stats) {
+  return signalTracker.read(relayLog.read(stats.me, stats.links, { browser: inBrowserApp() }));
+}
 
 function formatRate(bytesPerSec) {
   const kbps = (bytesPerSec * 8) / 1000;
@@ -13997,7 +14047,7 @@ async function refreshConnPop() {
     closeConnPop();
     return;
   }
-  stats = { ...stats, links: signalTracker.read(stats.links) };
+  stats = { ...stats, links: readVoiceLinks(stats) };
   const now = performance.now();
   const tx = stats.links.reduce((a, l) => a + l.tx_bytes, 0);
   const rx = stats.links.reduce((a, l) => a + l.rx_bytes, 0);
@@ -14058,12 +14108,14 @@ function connCard(entry, badge, rows) {
 
 function linkConnCard(link) {
   const badge = { cls: link.quality, label: { good: t("ui.signal.good"), ok: t("ui.signal.fair"), bad: t("ui.signal.poor") }[link.quality] };
-  return connCard(link, badge, [
+  const rows = [
     [t("ui.ping"), `${Math.round(link.rtt_ms)} ms`],
     [t("ui.packet-loss"), `${link.loss_pct.toFixed(link.loss_pct < 1 ? 2 : 1)}%`],
     [t("ui.jitter"), `${link.jitter_ms.toFixed(1)} ms`],
     [t("ui.connection"), linkPathText(link.path)],
-  ]);
+  ];
+  if (link.relay_reason) rows.push([t("ui.relay-why.label"), relayReasonText(link.relay_reason)]);
+  return connCard(link, badge, rows);
 }
 
 function ownConnCard(me) {
@@ -14086,7 +14138,7 @@ let signalTimer = null;
 async function pollSignal() {
   if (!state.voiceChannelId) return;
   try {
-    paintSignal(signalTracker.read((await invoke("voice_stats")).links));
+    paintSignal(readVoiceLinks(await invoke("voice_stats")));
   } catch (e) {
     paintSignal(null);
   }
@@ -14100,6 +14152,7 @@ function syncSignalPolling(active) {
     clearInterval(signalTimer);
     signalTimer = null;
     signalTracker.reset();
+    relayLog.leave();
     paintSignal(null);
   }
 }
@@ -30692,6 +30745,7 @@ function wireEvents() {
   $("update-chip-open").onclick = runUpdateChip;
   $("update-chip-close").onclick = dismissUpdateChip;
   $("conn-test-run").onclick = runConnectionTest;
+  $("conn-test-copy").onclick = copyConnectionReport;
   $("verbose-log-toggle").addEventListener("change", e => setVerboseLogging(e.target.checked));
   $("log-folder-open").onclick = () => invoke("open_log_folder").catch(err => toast(String(err)));
   $("log-bundle-save").onclick = saveLogBundle;
@@ -32034,6 +32088,7 @@ function openUserSettings(tab) {
   loadOverlaySettings().then(renderOverlaySettings);
   loadUpdateStatus();
   if (!document.documentElement.classList.contains("web-app")) loadDebugLogStatus();
+  renderRelayLog();
   loadStreamDeck().then(renderStreamDeck);
   loadAccount().then(renderAccountSettings);
   $("notify-level").value = notifyPrefs().level;

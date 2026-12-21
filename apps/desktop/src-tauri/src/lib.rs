@@ -6205,6 +6205,7 @@ struct LinkView {
     addr: Option<String>,
     tx_bytes: u64,
     rx_bytes: u64,
+    linked_ms: Option<u64>,
 }
 
 #[derive(serde::Serialize)]
@@ -6265,6 +6266,7 @@ async fn voice_stats(app: tauri::State<'_, App>) -> CmdResult<VoiceStatsView> {
                 addr: s.path.addr,
                 tx_bytes: s.tx_bytes,
                 rx_bytes: s.rx_bytes,
+                linked_ms: s.linked_for.map(|age| u64::try_from(age.as_millis()).unwrap_or(u64::MAX)),
             }
         })
         .collect();
@@ -8803,13 +8805,14 @@ async fn run_connection_check(app: tauri::State<'_, App>) -> CmdResult<commy_net
     };
     let check = checker.run_with_warm_relay_rtt(warm).await;
     tracing::info!(
-        "connection check: quality {:?}, direct {:?}, relay reachable {}, relay round trip {:?} ms (warm {:?} ms), ipv6 {}",
+        "connection check: quality {:?}, direct {:?}, relay reachable {}, relay round trip {:?} ms (warm {:?} ms), ipv6 {}, sign-in page {}",
         check.quality,
         check.direct,
         check.relay_reachable,
         check.relay_rtt_ms,
         warm.map(|rtt| rtt.as_millis()),
-        check.ipv6
+        check.ipv6,
+        check.sign_in_page
     );
     Ok(check)
 }
