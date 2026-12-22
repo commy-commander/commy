@@ -331,6 +331,7 @@ function mockPlexBrowse(place) {
   if (place.at === "playlists") return { sections: [], items: [["950", "Movie night", 5, 18_000_000, 210], ["951", "Harbor Lights rewatch", 18, 46_000_000, 190], ["952", "Short ones", 7, 11_200_000, 120]].map(([key, name, count, length, hue]) => ({ ...blank, key, title: name, name, kind: "playlist", playable: true, children: count, duration_ms: length, art: null })) };
   if (place.at === "playlist_items") return { sections: [], items: [films[0], films[3], episode(1, 2, { offset_ms: 1_300_000 }), films[5], { ...films[6], playable: false }, films[1]] };
   if (place.at === "similar") return { sections: [], items: films.slice(2, 8) };
+  if (place.at === "item") return { sections: [], items: [...films, ...shows, ...anime].filter(item => item.key === place.key) };
   if (place.at === "details") {
     const base = [...films, ...shows, ...anime].find(item => item.key === place.key) || films[0];
     const hue = Number(base.key) % 360;
@@ -23460,7 +23461,48 @@ function renderActivityYouTube(run, me) {
   else showActivityScreenNote(yt.error || "", false);
 }
 
-function queueThumbnail(item) {
+const queuedPlexPictures = new Map();
+
+function queuePicture(src) {
+  const img = el("img");
+  img.alt = "";
+  img.loading = "lazy";
+  img.src = src;
+  img.onerror = () => img.replaceWith(svgIcon("movie", 16));
+  return img;
+}
+
+function showQueuedPlexPicture(key, src) {
+  for (const thumb of $("activity-queue-list").querySelectorAll(".activity-queue-thumb")) {
+    if (thumb.dataset.picture === key) thumb.replaceChildren(queuePicture(plexMediaUrl(src)));
+  }
+}
+
+async function findQueuedPlexPicture(key, plex) {
+  const known = { src: null, asking: true, failed: false, at: Date.now() };
+  queuedPlexPictures.set(key, known);
+  try {
+    if (!(await invoke("plex_status"))) throw new Error("Plex is not connected");
+    const found = await invoke("plex_browse", { server: plex.library, place: { at: "item", key: plex.item } });
+    const first = found && found.items && found.items[0];
+    known.src = (first && (first.still || first.art)) || null;
+  } catch {
+    known.failed = true;
+  }
+  known.asking = false;
+  known.at = Date.now();
+  if (known.src) showQueuedPlexPicture(key, known.src);
+}
+
+function queuedPlexPicture(key, plex, joined) {
+  const known = queuedPlexPictures.get(key);
+  if (joined && queuedPictureDue(known, Date.now())) findQueuedPlexPicture(key, plex);
+  return known && known.src ? plexMediaUrl(known.src) : null;
+}
+
+function queueThumbnail(item, joined) {
+  const key = queuedPictureKey(item);
+  if (key) return queuedPlexPicture(key, item.source.plex, joined);
   const video = item.source && item.source.youtube ? item.source.youtube.video : null;
   if (!video) return null;
   const url = youtubeThumbnail(video);
@@ -23470,18 +23512,11 @@ function queueThumbnail(item) {
 
 function queueRow(run, item, me) {
   const row = el("li", "activity-queue-item");
-  const src = queueThumbnail(item);
+  const src = queueThumbnail(item, isParticipant(run, me));
   const thumb = el("span", "activity-queue-thumb");
-  if (src) {
-    const img = el("img");
-    img.alt = "";
-    img.loading = "lazy";
-    img.src = src;
-    img.onerror = () => img.replaceWith(svgIcon("movie", 16));
-    thumb.appendChild(img);
-  } else {
-    thumb.appendChild(svgIcon("movie", 16));
-  }
+  const key = queuedPictureKey(item);
+  if (key) thumb.dataset.picture = key;
+  thumb.appendChild(src ? queuePicture(src) : svgIcon("movie", 16));
   const text = el("span", "activity-queue-text");
   const from = watchSourceWord(Object.keys(item.source || {})[0]);
   const by = t("ui.added-by", { value: activityMemberName(item.by) });

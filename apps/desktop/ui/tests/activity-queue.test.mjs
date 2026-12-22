@@ -12,6 +12,7 @@ const {
   queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire, queueChangeToWire, queueChangeFromWire,
   mayRemoveQueued, maySkipQueued, applyQueueChange, nextQueuedActivity, continuesQueue, queueAfterHead,
   carriedParticipants, someoneElseSpeaking, duckedVolume, queueItemLabel,
+  QUEUE_PICTURE_RETRY_MS, queuedPictureKey, queuedPictureDue,
 } = require("../scripts/activity-queue.js");
 const { makeActivity, newActivityRun, watchYouTubeSource, applyActivityInput, watchPlexSource, mediaWatchOf, mediaActivity } = activities;
 
@@ -221,6 +222,21 @@ test("a Plex title is turned away from a listening run and an unknown provider p
   const other = queueChangeFromWire({ add: { source: { link: { url: "" } }, title: "x", media: { provider: "other", library: "a", item: "b", title: "x" } } });
   assert.equal(sourceIsValid(other.add.source), false);
   assert.equal(sourceIsValid(watchPlexSource("5f2c9e1a7b", "4 1", "Night Train")), false);
+});
+
+test("only a queued Plex title has a picture to look up, named by its library and title", () => {
+  assert.equal(queuedPictureKey({ slot: 1, source: watchPlexSource("5f2c9e1a7b", "41", "Night Train"), title: "Night Train", by: "host" }), "5f2c9e1a7b/41");
+  assert.equal(queuedPictureKey({ slot: 2, source: watchYouTubeSource(SONG), title: "", by: "host" }), null);
+  assert.equal(queuedPictureKey(null), null);
+});
+
+test("a queued title's picture is asked for once, and again later only after a failed try", () => {
+  assert.equal(queuedPictureDue(undefined, NOW), true);
+  assert.equal(queuedPictureDue({ src: null, asking: true, failed: false, at: NOW }, NOW + QUEUE_PICTURE_RETRY_MS), false);
+  assert.equal(queuedPictureDue({ src: "/art/41", asking: false, failed: false, at: NOW }, NOW + QUEUE_PICTURE_RETRY_MS), false);
+  assert.equal(queuedPictureDue({ src: null, asking: false, failed: false, at: NOW }, NOW + QUEUE_PICTURE_RETRY_MS), false);
+  assert.equal(queuedPictureDue({ src: null, asking: false, failed: true, at: NOW }, NOW + QUEUE_PICTURE_RETRY_MS - 1), false);
+  assert.equal(queuedPictureDue({ src: null, asking: false, failed: true, at: NOW }, NOW + QUEUE_PICTURE_RETRY_MS), true);
 });
 
 test("the video only gets quieter when people talk for someone who turned that on", () => {

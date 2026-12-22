@@ -56,6 +56,46 @@ for (const name of ["iphone", "android", "desktop"]) {
   });
 }
 
+const upNext = page => page.evaluate(() => [...document.querySelectorAll("#activity-queue-list .activity-queue-thumb")].map(thumb => {
+  const picture = thumb.querySelector("img");
+  return picture ? picture.getAttribute("src") : "";
+}));
+
+const starterQueues = (page, titles) => page.evaluate(titles => {
+  const items = titles.map(([item, title], at) => ({ slot: at + 1, source: watchPlexSource("mockplexserver", item, title), title, by: "m1" }));
+  onActivityInput({ server: activityServerId(), channel: state.voiceChannelId, by: "m1", seq: 50, input: { queue: queueChangeToWire(queueLineupChange({ items }).queue) } });
+}, titles);
+
+for (const name of ["iphone", "desktop"]) {
+  test(`on ${name} someone who joins a video already running sees the real picture of each Plex title in Up next`, async () => {
+    await withBrowser(async (browser, url) => {
+      const page = await openRoom(browser, url, LAYOUTS[name], RUNNING);
+      await starterQueues(page, [["4512", "Night Train"], ["4514", "The Long Field"]]);
+      await settle(page, 400);
+      assert.deepEqual(await upNext(page), ["", ""], "nothing is fetched from Plex before they join");
+      await page.evaluate(() => sendActivityInput("join"));
+      await settle(page, 800);
+      const pictures = await upNext(page);
+      assert.equal(pictures.length, 2);
+      assert.ok(pictures.every(src => src.startsWith("data:image/")), `each queued title shows its own picture: ${JSON.stringify(pictures.map(src => src.slice(0, 24)))}`);
+      assert.notEqual(pictures[0], pictures[1]);
+      assert.deepEqual(page.uiErrors, []);
+    });
+  });
+}
+
+test("someone who joins without Plex connected keeps the plain picture in Up next", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openRoom(browser, url, LAYOUTS.desktop, RUNNING);
+    await page.evaluate(() => { mock.plexSignedIn = false; });
+    await starterQueues(page, [["4512", "Night Train"]]);
+    await page.evaluate(() => sendActivityInput("join"));
+    await settle(page, 800);
+    assert.deepEqual(await upNext(page), [""]);
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
+
 test("on a phone the room keeps a card for the running video after the player is put away, and it opens the player again", async () => {
   await withBrowser(async (browser, url) => {
     const page = await openRoom(browser, url, LAYOUTS.iphone, RUNNING);

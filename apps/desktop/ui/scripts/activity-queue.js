@@ -222,8 +222,21 @@ function queueItemLabel(item) {
   return t("ui.video-2");
 }
 
+const QUEUE_PICTURE_RETRY_MS = 30_000;
+
+function queuedPictureKey(item) {
+  const plex = item && item.source && item.source.plex;
+  return plex ? `${plex.library}/${plex.item}` : null;
+}
+
+function queuedPictureDue(known, now) {
+  if (!known) return true;
+  return Boolean(known.failed) && !known.asking && now - known.at >= QUEUE_PICTURE_RETRY_MS;
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
+    QUEUE_PICTURE_RETRY_MS, queuedPictureKey, queuedPictureDue,
     QUEUE_MAX, QUEUE_TITLE_MAX, DUCK_SHARE, DUCK_RELEASE_MS, DUCK_SETTLE_MS, FULL_VOLUME, duckWanted, heardVolumeIsTheirs, youtubeEndCounts, firstEndOf, holdsAtEnd,
     freshQueue, cleanQueueTitle, queueSourceFrom, sourceIsValid, sameSource,
     queueAddChange, queueRemoveChange, queueSkipChange, queueFinishedChange, queueLineupChange, queueItemFromWire, queueChangeToWire, queueChangeFromWire,
