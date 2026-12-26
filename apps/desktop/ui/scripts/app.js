@@ -50,7 +50,7 @@ const mock = {
   servers: {},
   messages: {},
   dms: {},
-  voice: { noise_cancellation: true, noise_engine: "classic", echo_cancellation: true, auto_level: true, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
+  voice: { noise_cancellation: true, noise_engine: "classic", echo_cancellation: true, auto_level: true, your_voice_only: false, muted: false, deafened: false, output_volume: 1, input_gain: 1, stream_volume: 1, afk_timeout_minutes: 10 },
 };
 
 function mockVoiceGateWaits() {
@@ -1358,6 +1358,13 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "set_noise_engine": mock.voice.noise_engine = args.engine; return mock.voice;
     case "set_echo_cancellation": mock.voice.echo_cancellation = args.enabled; return mock.voice;
     case "set_auto_level": mock.voice.auto_level = args.enabled; return mock.voice;
+    case "your_voice_status": return { learned: Boolean(mock.voicePrint), on: Boolean(mock.voicePrint) && mock.voice.your_voice_only };
+    case "start_voice_print": mock.voicePrintStarted = Date.now(); return null;
+    case "cancel_voice_print": return null;
+    case "voice_print_speech_seconds": return Math.max(0, (Date.now() - (mock.voicePrintStarted || Date.now())) / 1000 - 2);
+    case "finish_voice_print": mock.voicePrint = true; mock.voice.your_voice_only = true; return { learned: true, on: true };
+    case "set_your_voice_only": mock.voice.your_voice_only = args.enabled && Boolean(mock.voicePrint); return { learned: Boolean(mock.voicePrint), on: mock.voice.your_voice_only };
+    case "delete_voice_print": mock.voicePrint = false; mock.voice.your_voice_only = false; return { learned: false, on: false };
     case "press_talk": setTimeout(() => setTalking(args.pressed), 0); return null;
     case "set_voice_filter": mock.voice.voice_filter = args.filter; return mock.voice;
     case "set_input_mode": Object.assign(mock.voice, { input_mode: args.mode, talk_key: args.talkKey, talk_release_ms: args.releaseMs }); return mock.voice;
@@ -2903,6 +2910,7 @@ function openSettingsLayerId() {
 
 async function closeSettingsLayers() {
   if (state.micTesting) await stopMicTest();
+  YourVoice.leave();
   stopMicMeter();
   stopCameraPreview();
   for (const layer of document.querySelectorAll(".settings-layer")) layer.classList.add("hidden");
@@ -30517,6 +30525,7 @@ function wireEvents() {
   wireVoiceInputSettings();
   wireVoiceFilter();
   wireNoiseEngine();
+  YourVoice.wire(invoke, toast);
   $("dm-policy").addEventListener("change", saveDmSettings);
   wireProfilePrivacy();
   $("keep-default").addEventListener("change", e => setHistoryWindow(null, e.target.value));
@@ -32293,6 +32302,7 @@ function openUserSettings(tab) {
   renderNoiseEngine();
   $("ec-toggle").checked = state.voice.echo_cancellation !== false;
   $("agc-toggle").checked = state.voice.auto_level !== false;
+  YourVoice.show(state.voice);
   $("stream-ink-toggle").checked = streamInkSetting();
   $("stream-ink-screen-toggle").checked = streamInkScreen();
   $("afk-timeout").value = String(state.voice.afk_timeout_minutes ?? 10);

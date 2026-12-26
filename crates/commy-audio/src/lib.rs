@@ -14,6 +14,8 @@ pub mod level;
 pub mod noise;
 pub mod ogg;
 pub mod speaking;
+#[cfg(feature = "your-voice")]
+pub mod your_voice;
 
 #[derive(Debug, Error, PartialEq)]
 pub enum AudioError {
@@ -60,6 +62,8 @@ pub struct VoiceProcessor {
     gate: VoiceGate,
     changer: filters::VoiceChanger,
     was_held: bool,
+    #[cfg(feature = "your-voice")]
+    your_voice: Option<your_voice::YourVoiceGate>,
 }
 
 pub fn level_db(samples: &[f32]) -> f32 {
@@ -97,6 +101,8 @@ impl VoiceProcessor {
             gate: VoiceGate::default(),
             changer: filters::VoiceChanger::new(),
             was_held: false,
+            #[cfg(feature = "your-voice")]
+            your_voice: None,
         }
     }
 
@@ -160,6 +166,38 @@ impl VoiceProcessor {
         self.denoiser.start_fresh();
         self.gate = VoiceGate::default();
         self.changer.clear();
+    }
+
+    #[cfg(feature = "your-voice")]
+    pub fn set_your_voice(&mut self, gate: Option<your_voice::YourVoiceGate>) {
+        self.your_voice = gate;
+    }
+
+    #[cfg(feature = "your-voice")]
+    pub fn your_voice_count(&self) -> Option<your_voice::YourVoiceCount> {
+        self.your_voice.as_ref().map(your_voice::YourVoiceGate::count)
+    }
+
+    #[cfg(feature = "your-voice")]
+    fn listen_for_your_voice(&mut self, mic: &[f32]) {
+        if let Some(gate) = &mut self.your_voice {
+            gate.listen(mic);
+        }
+    }
+
+    #[cfg(not(feature = "your-voice"))]
+    fn listen_for_your_voice(&mut self, _mic: &[f32]) {}
+
+    #[cfg(feature = "your-voice")]
+    fn keep_only_your_voice(&mut self, samples: &mut [f32], vad: Option<f32>, level_db: f32) -> (Option<f32>, f32) {
+        let Some(gate) = &mut self.your_voice else { return (vad, level_db) };
+        let sent = gate.apply(samples, vad, level_db);
+        (if sent.open { sent.vad } else { sent.vad.map(|_| 0.0) }, sent.level_db)
+    }
+
+    #[cfg(not(feature = "your-voice"))]
+    fn keep_only_your_voice(&mut self, _samples: &mut [f32], vad: Option<f32>, level_db: f32) -> (Option<f32>, f32) {
+        (vad, level_db)
     }
 
     pub fn set_voice_filter(&mut self, filter: filters::VoiceFilter) {
@@ -262,6 +300,7 @@ impl VoiceProcessor {
             *raw = if src.is_finite() { (src * self.input_gain).clamp(-1.0, 1.0) } else { 0.0 };
         }
         self.cancel_echo(&mut gained);
+        self.listen_for_your_voice(&gained);
         let input_level_db = level_db(&gained);
         self.last_level_db = input_level_db;
 
@@ -285,10 +324,11 @@ impl VoiceProcessor {
         } else {
             (gained.to_vec(), None)
         };
+        let (vad, sent_level_db) = self.keep_only_your_voice(&mut samples, vad, input_level_db);
         if let Some(level) = &mut self.level {
             level.process(&mut samples, vad);
         }
-        let open = self.gate_opens(input_level_db, vad);
+        let open = self.gate_opens(sent_level_db, vad);
         if vad.is_some() || self.sensitivity != Sensitivity::Automatic {
             self.gate.apply(&mut samples, open);
         }

@@ -2695,6 +2695,28 @@
             </div>
             <input type="checkbox" id="ec-toggle" class="switch" />
           </label>
+          <div class="settings-card your-voice-card native-only hidden" id="your-voice-card" data-search="only my voice tv movie projector room other voices voice print learn delete">
+            <label class="setting-row">
+              <div>
+                <div class="setting-title" data-i18n="ui.only-my-voice">Only My Voice</div>
+                <div class="setting-sub" data-i18n="ui.only-my-voice-sub">Sends only your voice and holds back the TV, a movie or people nearby. Commy learns your voice once from half a minute of reading. Your voice print stays on this device.</div>
+              </div>
+              <input type="checkbox" id="your-voice-toggle" class="switch" aria-label="Only My Voice" data-i18n-aria-label="ui.only-my-voice" />
+            </label>
+            <div class="setting-sub your-voice-state" id="your-voice-state" aria-live="polite"></div>
+            <div class="your-voice-reading hidden" id="your-voice-reading">
+            <p class="your-voice-script" id="your-voice-script" data-i18n="ui.your-voice-script">The quiet road bent past the old mill, where the river ran fast and cold after the spring rain. Every morning the baker opened her shutters, set out warm bread and waved at the children on their way to school. Some days the wind brought the smell of pine from the hills; other days it carried music from the square, where a band practised for the summer fair. I like places like that, where everyone knows your name and nobody is in a hurry.</p>
+            <div class="your-voice-progress" aria-hidden="true"><span id="your-voice-progress"></span></div>
+            </div>
+            <div class="your-voice-buttons">
+              <button class="btn-secondary" id="your-voice-learn" data-i18n="ui.your-voice-learn">Learn my voice</button>
+              <button class="btn-primary hidden" id="your-voice-done" data-i18n="ui.done">Done</button>
+              <button class="btn-secondary hidden" id="your-voice-cancel" data-i18n="ui.cancel">Cancel</button>
+              <button class="btn-secondary your-voice-soft-red hidden" id="your-voice-delete" data-i18n="ui.your-voice-delete">Delete my voice</button>
+              <button class="btn-secondary your-voice-soft-red hidden" id="your-voice-yes-delete" data-i18n="ui.your-voice-yes-delete">Yes, delete</button>
+              <button class="btn-secondary hidden" id="your-voice-keep" data-i18n="ui.your-voice-keep">Keep</button>
+            </div>
+          </div>
           <label class="settings-card setting-row" data-search="gain agc quiet microphone">
             <div>
               <div class="setting-title" data-i18n="ui.automatic-mic-level">Automatic Mic Level</div>
@@ -4608,6 +4630,7 @@
   <script src="scripts/integration-status.js"></script>
   <script src="scripts/pet.js"></script>
   <script src="scripts/voice-input.js"></script>
+  <script src="scripts/your-voice.js"></script>
   <script src="scripts/voice-filters.js"></script>
   <script src="scripts/stream-audio.js"></script>
   <script src="scripts/typing.js"></script>

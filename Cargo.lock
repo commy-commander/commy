@@ -1273,6 +1273,7 @@ name = "commy-audio"
 version = "0.1.0"
 dependencies = [
  "commy-dfn3",
+ "commy-voiceprint",
  "nnnoiseless",
  "realfft",
  "rusty-opus",
@@ -1701,6 +1702,13 @@ dependencies = [
  "serde_json",
  "url",
  "web-time",
+]
+
+[[package]]
+name = "commy-voiceprint"
+version = "0.1.0"
+dependencies = [
+ "realfft",
 ]
 
 [[package]]

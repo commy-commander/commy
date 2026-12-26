@@ -13,9 +13,11 @@ rusty-opus = "1"
 thiserror = { workspace = true }
 web-time = "1.1"
 commy-dfn3 = { path = "../commy-dfn3", optional = true }
+commy-voiceprint = { path = "../commy-voiceprint", optional = true }
 
 [features]
 neural-noise = ["dep:commy-dfn3"]
+your-voice = ["dep:commy-voiceprint"]
 
 [dev-dependencies]
 serde_json = { workspace = true }

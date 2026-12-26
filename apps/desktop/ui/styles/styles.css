@@ -5377,6 +5377,14 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .noise-engine { margin-top: 10px; }
 .noise-engine button { padding: 9px 8px; }
 .noise-engine button.active span { color: var(--text-normal); }
+.your-voice-card .setting-row { padding: 0; }
+.your-voice-state { margin-top: 8px; }
+.your-voice-script { margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--bg-active); color: var(--header-primary); font-size: 15px; line-height: 1.55; }
+.your-voice-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.your-voice-progress { height: 3px; margin-top: 8px; border-radius: 2px; background: var(--bg-active); overflow: hidden; }
+.your-voice-progress > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .9s linear; }
+.btn-secondary.your-voice-soft-red, html[data-look] .settings-layer .btn-secondary.your-voice-soft-red { --k-ink: var(--stop-ink, var(--danger-text)); color: var(--stop-ink, var(--danger-text)); }
+html[data-theme="light"]:not([data-fit="slim"]) .settings-layer #your-voice-toggle:disabled { background: rgb(var(--dark) / .55); }
 .voice-filters { margin: 10px 0 8px; }
 .voice-filters button { padding: 8px 4px; }
 .voice-filter-note { min-height: 2.6em; }

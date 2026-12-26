@@ -111,6 +111,8 @@ pub struct VoiceSettings {
     pub wait_for_connection: bool,
     #[serde(default)]
     pub phone_sound: crate::sound_route::PhoneSound,
+    #[serde(default)]
+    pub your_voice_only: bool,
 }
 
 impl VoiceSettings {
@@ -210,6 +212,7 @@ impl Default for VoiceSettings {
             voice_filter: default_voice_filter(),
             wait_for_connection: true,
             phone_sound: crate::sound_route::PhoneSound::default(),
+            your_voice_only: false,
         }
     }
 }
@@ -248,6 +251,7 @@ pub struct App {
     pub dm_filter: Mutex<crate::safety::DmFilter>,
     pub mic_test: Mutex<Option<MicTest>>,
     pub voice_recorder: Mutex<Option<crate::voice_message::VoiceRecorder>>,
+    pub print_recorder: Mutex<Option<crate::your_voice::PrintRecorder>>,
     pub picked_upload: Mutex<Option<(String, crate::picker::PickedFile)>>,
     pub last_user_activity: std::sync::atomic::AtomicI64,
     pub auto_idle: std::sync::atomic::AtomicBool,
@@ -337,6 +341,7 @@ impl Default for App {
             dm_filter: Mutex::new(crate::safety::DmFilter::default()),
             mic_test: Mutex::new(None),
             voice_recorder: Mutex::new(None),
+            print_recorder: Mutex::new(None),
             picked_upload: Mutex::new(None),
             last_user_activity: std::sync::atomic::AtomicI64::new(
                 chrono::Utc::now().timestamp(),
@@ -412,6 +417,7 @@ impl App {
         *self.dm_filter.lock_or_recover() = crate::safety::DmFilter::default();
         *self.mic_test.lock_or_recover() = None;
         *self.voice_recorder.lock_or_recover() = None;
+        *self.print_recorder.lock_or_recover() = None;
         *self.picked_upload.lock_or_recover() = None;
         self.auto_idle.store(false, Ordering::SeqCst);
         self.forced_mute.store(false, Ordering::SeqCst);

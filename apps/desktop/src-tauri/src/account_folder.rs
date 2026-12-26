@@ -36,6 +36,7 @@ pub const SEALED_FILES: &[&str] = &[
     "stream-deck.json",
     "sync-state.json",
     "voice.json",
+    "your-voice.print",
 ];
 
 pub const SEALED_DIRS: &[&str] = &["servers", crate::profile_images::PROFILE_IMAGE_DIR, crate::SERVER_IMAGE_DIR];

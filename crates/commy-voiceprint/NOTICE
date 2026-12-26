@@ -1,0 +1,19 @@
+commy-voiceprint implements CAM++ speaker embedding inference.
+
+The network layout, feature settings and model weights come from CAM++ in
+3D-Speaker by the Alibaba Speech Lab and contributors:
+https://github.com/modelscope/3D-Speaker
+Model: iic/speech_campplus_sv_en_voxceleb_16k (trained on VoxCeleb), taken from
+the ONNX export 3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx published at
+https://huggingface.co/csukuangfj/speaker-embedding-models
+
+weights/campplus.bin holds the same weights in graph order: convolution weights
+as IEEE binary16, biases and folded batch norm scale and shift as FP32. SHA256:
+bd99a4ad765ceb4130a41df4494c12659a55a85cff82c250436cf9b0edc0e570
+
+3D-Speaker code and model weights are Apache-2.0. The license text is included
+in LICENSE-APACHE. This is an independent implementation, not an official
+3D-Speaker release.
+
+testdata/features-98x80-f32le.bin is seeded random input and
+testdata/embedding-512-f32le.bin is the published ONNX model's output for it.

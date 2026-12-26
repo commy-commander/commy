@@ -345,7 +345,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(
   padding: 0 18px;
   font: 600 14px/1 var(--font);
 }
-html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .btn-primary:not(#rename-save, #server-tag-save, #tip-jar-save, #pet-save, #new-channel-save, #invite-custom-create, #discovery-list, #discovery-update, #ob-save, #rules-save, #automod-save, #file-store-save, #server-gif-save, #channel-edit-save, #channel-access-save, #account-save) {
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .btn-primary:not(#rename-save, #server-tag-save, #tip-jar-save, #pet-save, #new-channel-save, #invite-custom-create, #discovery-list, #discovery-update, #ob-save, #rules-save, #automod-save, #file-store-save, #server-gif-save, #channel-edit-save, #channel-access-save, #account-save, #your-voice-done) {
   --k-ink: var(--header-primary);
   background: var(--k-plain);
   -webkit-backdrop-filter: var(--k-plain-fx);

@@ -116,6 +116,7 @@ mod voice_filter;
 mod voice_gate;
 mod voice_keys;
 mod voice_message;
+mod your_voice;
 mod voice_pack;
 mod voice_invite;
 mod wake;
@@ -1372,6 +1373,71 @@ async fn start_voice_recording(app: tauri::State<'_, App>) -> CmdResult<()> {
     let recorder = voice_message::VoiceRecorder::start(&voice).map_err(|e| format!("could not start recording: {e}"))?;
     *app.voice_recorder.lock_or_recover() = Some(recorder);
     Ok(())
+}
+
+#[tauri::command]
+fn your_voice_status(app: tauri::State<App>) -> your_voice::YourVoiceStatus {
+    your_voice::status(&app)
+}
+
+#[tauri::command]
+async fn start_voice_print(app: tauri::State<'_, App>) -> CmdResult<()> {
+    let stale = app.print_recorder.lock_or_recover().take();
+    if let Some(stale) = stale {
+        let _ = stale.stop().await;
+    }
+    let voice = app.voice.lock_or_recover().clone();
+    let recorder = your_voice::PrintRecorder::start(&voice).map_err(|e| format!("could not start the microphone: {e}"))?;
+    *app.print_recorder.lock_or_recover() = Some(recorder);
+    Ok(())
+}
+
+#[tauri::command]
+fn voice_print_speech_seconds(app: tauri::State<App>) -> f32 {
+    app.print_recorder.lock_or_recover().as_ref().map_or(0.0, |recorder| recorder.speech_seconds())
+}
+
+#[tauri::command]
+async fn cancel_voice_print(app: tauri::State<'_, App>) -> CmdResult<()> {
+    let recorder = app.print_recorder.lock_or_recover().take();
+    if let Some(recorder) = recorder {
+        let _ = recorder.stop().await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn finish_voice_print(app: tauri::State<'_, App>) -> CmdResult<your_voice::YourVoiceStatus> {
+    let recorder = app.print_recorder.lock_or_recover().take().ok_or("your voice is not being recorded")?;
+    let heard = recorder.stop().await.map_err(|e| format!("recording failed: {e}"))?;
+    let print = tokio::task::spawn_blocking(move || your_voice::learn(&heard)).await.map_err(|e| e.to_string())??;
+    let dir = app.data_dir().ok_or("sign in first")?.clone();
+    your_voice::save(&dir, &print).map_err(|e| format!("could not keep your voice print: {e}"))?;
+    app.update_voice(|voice| voice.your_voice_only = true);
+    your_voice::apply(&app);
+    tracing::info!("voice print learned on this device; only my voice on");
+    Ok(your_voice::status(&app))
+}
+
+#[tauri::command]
+fn set_your_voice_only(app: tauri::State<App>, enabled: bool) -> CmdResult<your_voice::YourVoiceStatus> {
+    if enabled && !your_voice::status(&app).learned {
+        return Err("learn your voice first".into());
+    }
+    app.update_voice(|voice| voice.your_voice_only = enabled);
+    your_voice::apply(&app);
+    Ok(your_voice::status(&app))
+}
+
+#[tauri::command]
+fn delete_voice_print(app: tauri::State<App>) -> CmdResult<your_voice::YourVoiceStatus> {
+    if let Some(dir) = app.data_dir() {
+        your_voice::delete(dir).map_err(|e| format!("could not delete your voice print: {e}"))?;
+    }
+    app.update_voice(|voice| voice.your_voice_only = false);
+    your_voice::apply(&app);
+    tracing::info!("voice print deleted from this device");
+    Ok(your_voice::status(&app))
 }
 
 #[tauri::command]
@@ -9120,6 +9186,7 @@ pub(crate) fn open_account(handle: &tauri::AppHandle, dir: std::path::PathBuf) {
         voice.apply_to(&mut app.processor.lock_or_recover());
         let (app_choice, tray_choice) = (voice.app_icon.clone(), voice.tray_icon.clone());
         *app.voice.lock_or_recover() = voice;
+        your_voice::apply(&app);
         app_icon::apply(&handle, Some(dir.as_path()), &app_choice, &tray_choice);
     }
     #[cfg(desktop)]
@@ -9981,6 +10048,13 @@ pub fn run() {
             set_noise_engine,
             set_echo_cancellation,
             set_auto_level,
+            your_voice_status,
+            start_voice_print,
+            voice_print_speech_seconds,
+            cancel_voice_print,
+            finish_voice_print,
+            set_your_voice_only,
+            delete_voice_print,
             set_voice_filter,
             set_muted,
             set_deafened,
