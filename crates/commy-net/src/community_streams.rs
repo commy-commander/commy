@@ -16,6 +16,7 @@ const LOCKED_CHANNEL: &str = "commy-locked-channel/v1";
 pub(crate) const DAY_CHANNEL: &str = "commy-community-day-channel/v1";
 pub const MAX_DAY_EPOCHS_READ: usize = 5;
 pub const MAX_INVITE_EPOCHS: usize = 4;
+pub const REMOVAL_CLOCK_MARGIN_MS: i64 = 5 * 60 * 1000;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub const SERVICE_SENDER: [u8; 32] = [0; 32];
@@ -123,10 +124,10 @@ pub fn invite_epochs(state: &ServerState, ring: &Keyring, now_ms: i64) -> Vec<(K
     let read: Vec<KeyId> = epochs(state, KeyScope::Community, ring, now_ms).into_iter().map(|(key, _)| key).collect();
     let records = &state.community_keys().keys;
     let replaced_at = |key: &commy_core::channel_key::KeyRecord| records.iter().filter(|r| (r.at, r.id) > (key.at, key.id)).map(|r| r.at).min();
-    let removed = last_removal_at(state);
+    let shut = shut_up_to(state);
     ring.held_records(state, KeyScope::Community)
         .into_iter()
-        .filter(|(record, _)| removed.is_none_or(|at| record.at > at))
+        .filter(|(record, _)| shut.is_none_or(|at| record.at > at))
         .filter(|(record, _)| !read.contains(&record.id) && replaced_at(record).is_none_or(|at| at > oldest_invite))
         .take(MAX_INVITE_EPOCHS)
         .map(|(record, secret)| (record.id, secret.clone()))
@@ -140,9 +141,14 @@ pub fn last_removal_at(state: &ServerState) -> Option<i64> {
             !server.is_current_member(*user) && (signed.action.by != *user || commy_core::channel_key::community_closed_to(server, *user))
         }
         ServerEvent::MemberBan { .. } | ServerEvent::MemberBanUntil { .. } => true,
+        ServerEvent::MemberUnban { user, .. } => !server.is_current_member(*user),
         _ => false,
     };
     state.signed_actions().into_iter().filter(removal).map(|signed| signed.action.at).max()
+}
+
+fn shut_up_to(state: &ServerState) -> Option<i64> {
+    last_removal_at(state).map(|at| at.saturating_add(REMOVAL_CLOCK_MARGIN_MS))
 }
 
 fn read_by_members(state: &ServerState, now_ms: i64) -> Vec<KeyId> {
@@ -154,9 +160,9 @@ fn read_by_members(state: &ServerState, now_ms: i64) -> Vec<KeyId> {
 }
 
 pub fn invite_shut(state: &ServerState, given: KeyId, now_ms: i64) -> bool {
-    let Some(removed) = last_removal_at(state) else { return false };
+    let Some(shut) = shut_up_to(state) else { return false };
     let Some(record) = state.community_keys().record(given) else { return false };
-    record.at <= removed && !read_by_members(state, now_ms).contains(&given)
+    record.at <= shut && !read_by_members(state, now_ms).contains(&given)
 }
 
 pub fn writes_behind(state: &ServerState, ring: &Keyring, now_ms: i64) -> bool {
@@ -748,6 +754,57 @@ mod tests {
 
         let no_removal = invite_then_new_keys(2);
         assert!(!invite_shut(&no_removal.state, no_removal.key, now()), "key changes for other reasons keep old invites working");
+    }
+
+    fn invite_then_removal(removal: fn(ServerId, UserId) -> ServerEvent, removal_clock_behind_ms: i64) -> (OldInvite, UserId) {
+        let (mut state, _, owner) = fixture();
+        let server = state.server.id;
+        let member = commy_core::test_support::keyed_profile("member");
+        let gone = member.id;
+        let joined_at = chrono::Utc::now() - chrono::Duration::minutes(10);
+        let joined = commy_core::test_support::signed_event(&state, gone, joined_at, ServerEvent::MemberJoin { server, profile: member });
+        state.apply_signed(&joined).unwrap();
+        settle_signed(&mut state, owner);
+        let ring = Keyring::unlock_community(&state, owner, &identity_for(owner));
+        let (key, secret) = ring.newest_in(&state, KeyScope::Community).map(|(k, s)| (k, s.clone())).unwrap();
+        track_invite(&mut state, owner, "old", None);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let removed_at = chrono::Utc::now() - chrono::Duration::milliseconds(removal_clock_behind_ms);
+        let signed = commy_core::test_support::signed_event(&state, owner, removed_at, removal(server, gone));
+        state.apply_signed(&signed).unwrap();
+        (OldInvite { state, owner, key, secret }, gone)
+    }
+
+    fn two_new_keys(state: &mut ServerState, owner: UserId) {
+        for _ in 0..2 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            new_key(state, owner);
+        }
+    }
+
+    fn older_invite_shut(old: &OldInvite) -> bool {
+        let ring = Keyring::unlock_community(&old.state, old.owner, &identity_for(old.owner));
+        invite_epochs(&old.state, &ring, now()).is_empty() && invite_shut(&old.state, old.key, now())
+    }
+
+    #[test]
+    fn ban_key_change_then_unban_keeps_the_older_invite_stream_shut() {
+        let (mut old, gone) = invite_then_removal(|server, user| ServerEvent::MemberBan { server, user }, 0);
+        let server = old.state.server.id;
+        two_new_keys(&mut old.state, old.owner);
+        assert!(older_invite_shut(&old));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        act_as(&mut old.state, old.owner, ServerEvent::MemberUnban { server, user: gone });
+        assert!(!old.state.server.is_current_member(gone));
+        assert!(older_invite_shut(&old), "lifting the ban does not take the old key back from them");
+    }
+
+    #[test]
+    fn a_removal_signed_on_a_slow_clock_still_shuts_keys_made_before_it() {
+        let (mut old, _) = invite_then_removal(|server, user| ServerEvent::MemberLeave { server, user }, 2 * 60 * 1000);
+        assert!(old.state.community_keys().record(old.key).unwrap().at > last_removal_at(&old.state).unwrap(), "the clocks disagree on the order");
+        two_new_keys(&mut old.state, old.owner);
+        assert!(older_invite_shut(&old));
     }
 
     #[test]
