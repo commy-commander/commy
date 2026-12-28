@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { groupMembers, inviteCandidates, withOwnPresence } = require("../scripts/people.js");
+const { groupMembers, indexPeople, inviteCandidates, withOwnPresence } = require("../scripts/people.js");
 
 const roles = [
   { id: "admin", name: "Administrators", position: 5, hoist: true, color: "ff4d4d" },
@@ -51,6 +51,14 @@ test("invite candidates skip people already in the server and put friends first"
   assert.deepEqual(all.map(p => p.id), ["a", "b", "c"]);
   assert.equal(all[0].friend, true);
   assert.deepEqual(inviteCandidates(people, [], [], "  b").map(p => p.id), ["b"]);
+});
+
+test("invite candidates leave out bots, even one only marked as a bot in another server", () => {
+  const people = indexPeople([
+    { id: "s1", members: [{ id: "ada", name: "Ada" }, { id: "fm", name: "Orbit FM" }] },
+    { id: "s2", members: [{ id: "fm", name: "Orbit FM", bot: true }, { id: "air", name: "Airlock", bot: true }] },
+  ], "me");
+  assert.deepEqual(inviteCandidates(people, [], [], "").map(p => p.id), ["ada"]);
 });
 
 test("your own row follows your own status, even when another of your devices just said it went offline", () => {

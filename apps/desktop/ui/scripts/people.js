@@ -9,6 +9,7 @@ function indexPeople(servers, meId) {
         activity_cover: member.activity_cover ?? null, activity_since: member.activity_since ?? null, phone: false, bot: Boolean(member.bot), servers: [],
       };
       person.phone ||= Boolean(member.phone);
+      person.bot ||= Boolean(member.bot);
       if (person.presence === "offline" && member.presence !== "offline") person.presence = member.presence;
       person.presence_until ||= member.presence_until ?? null;
       person.custom_status ||= member.custom_status;
@@ -59,7 +60,7 @@ function inviteCandidates(people, friendIds, memberIds, query) {
   const friends = new Set(friendIds);
   const inServer = new Set(memberIds);
   return [...people.values()]
-    .filter(p => !inServer.has(p.id))
+    .filter(p => !p.bot && !inServer.has(p.id))
     .filter(p => !needle || p.name.toLowerCase().includes(needle))
     .map(p => ({ ...p, friend: friends.has(p.id) }))
     .sort((a, b) => b.friend - a.friend || (a.presence === "offline") - (b.presence === "offline") || a.name.localeCompare(b.name));
