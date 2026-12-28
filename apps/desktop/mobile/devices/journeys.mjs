@@ -60,6 +60,8 @@ export function summary(results, strict = false) {
     if (r.outcome === "failed" || r.outcome === "crashed") annotations.push(`::${strict ? "error" : "warning"}::${r.device} journeys ${r.outcome}: ${r.detail}`);
     if (r.outcome === "unreachable") annotations.push(`::warning::${r.device} unreachable, so its journeys did not run: ${r.detail}`);
   }
+  const missing = [...new Set(results.flatMap(r => r.missing || []))].sort((a, b) => a - b);
+  if (missing.length) annotations.push(`::warning::no phone journey covers these feature PRs, so walk them by hand: ${missing.map(pr => `#${pr}`).join(", ")}`);
   const exitCode = strict && results.some(r => r.outcome === "failed" || r.outcome === "crashed") ? 1 : 0;
   return { table: lines.join("\n"), annotations, exitCode };
 }
@@ -91,12 +93,18 @@ async function startAppium(port) {
   throw new Error("Appium did not start");
 }
 
-async function verdictLine(out) {
+async function deviceReport(out) {
   try {
-    return JSON.parse(await readFile(join(out, "results.json"), "utf8")).verdict || "";
+    const { verdict = "", missing = [], widened = false } = JSON.parse(await readFile(join(out, "results.json"), "utf8"));
+    return { verdict, missing, widened };
   } catch {
-    return "";
+    return { verdict: "", missing: [], widened: false };
   }
+}
+
+export function journeyDetail({ verdict, widened }, code) {
+  const line = verdict || `exit ${code}`;
+  return widened ? `${line} (no journey for this release's PRs, so every journey ran)` : line;
 }
 
 async function journeysOn(device, opts) {
@@ -113,7 +121,8 @@ async function journeysOn(device, opts) {
   try {
     if (device === "iphone") appium = await startAppium(process.env.APPIUM_PORT || 4727);
     const code = await runNode("ux-bench/reach-device.mjs", journeyArgs(device, { ...opts, out }), env);
-    return { device, outcome: OUTCOMES[code] || "crashed", detail: await verdictLine(out) || `exit ${code}` };
+    const report = await deviceReport(out);
+    return { device, outcome: OUTCOMES[code] || "crashed", detail: journeyDetail(report, code), missing: report.missing };
   } catch (error) {
     return { device, outcome: "crashed", detail: error.message };
   } finally {

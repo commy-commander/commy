@@ -760,6 +760,12 @@ export function featuresFor({ form, android, ios, wanted = null, newPrs = null }
     && (!feature.only || feature.only.includes(form) || (android && feature.only.includes("android")) || (ios && feature.only.includes("ios"))));
 }
 
+export function pickFeatures({ newPrs = null, ...rest }) {
+  const picked = featuresFor({ ...rest, newPrs });
+  if (!newPrs || picked.length) return { features: picked, widened: false };
+  return { features: featuresFor(rest), widened: true };
+}
+
 export function verdictOf(rows, signIn) {
   if (signIn && signIn.state === "sign-in needed") return { code: 4, line: `sign-in needed: ${signIn.reason}` };
   const failed = rows.filter(row => !row.ok && !row.skipped);
@@ -817,7 +823,8 @@ async function run() {
   const names = { current: opts.current, friend: opts.friend, server: opts.server || `Reach ${stamp}`, stamp };
   const form = opts.phone ? "phone" : "wide";
   if (opts.remove) names.server = opts.remove;
-  const features = opts.remove ? [] : featuresFor({ form, android: opts.android, ios: opts.ios, wanted: opts.feature ? opts.feature.split(",") : null, newPrs: opts.newSince ? prsSince(opts.newSince) : null });
+  const { features, widened } = opts.remove ? { features: [], widened: false } : pickFeatures({ form, android: opts.android, ios: opts.ios, wanted: opts.feature ? opts.feature.split(",") : null, newPrs: opts.newSince ? prsSince(opts.newSince) : null });
+  if (widened) console.log(`no journey is linked to a PR since ${opts.newSince}, so every journey runs`);
   const driver = opts.android ? androidDriver(opts.serial, opts.pkg) : await iosDriver(opts.appium, opts.udid, opts.bundleId, { real: opts.real, port: opts.wdaPort, dir: opts.wdaDir, bundle: opts.wdaBundle, mjpeg: opts.mjpegPort });
   const rows = [];
   const deadline = opts.budget ? Date.now() + opts.budget * 60000 : Infinity;
@@ -917,9 +924,10 @@ async function run() {
   } finally {
     await driver.close();
   }
-  const missing = opts.since ? uncovered(featurePrsSince(opts.since)) : [];
+  const since = opts.since || opts.newSince;
+  const missing = since ? uncovered(featurePrsSince(since)) : [];
   const verdict = verdictOf(rows, signIn);
-  writeFileSync(join(out, "results.json"), JSON.stringify({ device: driver.name, signIn, names, rows, missing, cleanup, verdict: verdict.line }, null, 2));
+  writeFileSync(join(out, "results.json"), JSON.stringify({ device: driver.name, signIn, names, rows, missing, widened, cleanup, verdict: verdict.line }, null, 2));
   console.log(`${driver.name}: ${verdict.line}`);
   console.log(`results: ${join(out, "results.json")}`);
   return verdict.code;

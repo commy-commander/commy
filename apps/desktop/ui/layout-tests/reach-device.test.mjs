@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, outOfTime, IOS_CLEANUP_MS, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
+import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, outOfTime, IOS_CLEANUP_MS, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, pickFeatures, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
 import { FEATURES, STARTS, fill, runsOn, uncovered } from "./ux-bench/features.mjs";
 import { LAYOUTS } from "./ux-bench/layouts.mjs";
 
@@ -183,6 +183,17 @@ test("a device run can pick only the journeys of PRs merged since a tag", () => 
   const picked = featuresFor({ form: "phone", android: true, newPrs: [607] });
   assert.ok(picked.length >= 1);
   assert.ok(picked.every(feature => feature.prs.includes(607)));
+});
+
+test("a device run with no journey linked to the new PRs walks every journey instead of none", () => {
+  const every = featuresFor({ form: "phone", android: true }).map(feature => feature.id);
+  const empty = pickFeatures({ form: "phone", android: true, newPrs: [99999] });
+  assert.equal(empty.widened, true);
+  assert.deepEqual(empty.features.map(feature => feature.id), every);
+  const linked = pickFeatures({ form: "phone", android: true, newPrs: [607] });
+  assert.equal(linked.widened, false);
+  assert.ok(linked.features.length >= 1 && linked.features.length < every.length);
+  assert.equal(pickFeatures({ form: "phone", android: true }).widened, false);
 });
 
 test("on a device a list of answers passes when any of them shows", async () => {
