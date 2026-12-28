@@ -18,6 +18,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::task::JoinSet;
 
 pub const BEAT: Duration = Duration::from_secs(45);
 pub const ASK_AGAIN: Duration = Duration::from_secs(30);
@@ -185,6 +186,7 @@ pub async fn run_with(
     let mut redial = tokio::time::interval(REDIAL_EVERY);
     let mut tending = tokio::time::interval(TEND_SYNC);
     let mut dirty = BTreeSet::new();
+    let mut errands = JoinSet::new();
     tokio::pin!(stop);
     loop {
         tokio::select! {
@@ -262,8 +264,20 @@ pub async fn run_with(
                     }
                 }
             }
+            Some(Ok((server, acts))) = errands.join_next() => {
+                let out = store.bot().carry_out(server, acts, Utc::now());
+                if !out.is_empty() {
+                    dirty.insert(server);
+                }
+                for payload in out {
+                    send(&node, &mut sync, server, payload).await;
+                }
+            }
             _ = redial.tick() => rooms.tend(&node, &store),
             _ = &mut stop => break,
+        }
+        for (server, errand) in store.bot().take_errands() {
+            errands.spawn(async move { (server, errand.await) });
         }
         let voice_jobs = store.bot().take_voice_jobs();
         if !voice_jobs.is_empty() {

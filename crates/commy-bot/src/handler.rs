@@ -1,6 +1,8 @@
 use chrono::{DateTime, Duration, Utc};
 use commy_core::{BotCommand, ChannelId, Message, MessageId, Persona, PersonaPicture, RoleId, ServerId, ServerState, UserId};
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 
 pub const LATE_AFTER_SECONDS: i64 = 120;
 
@@ -152,8 +154,14 @@ pub fn written(message: &Message) -> DateTime<Utc> {
     message.edited_at.unwrap_or(message.created_at)
 }
 
+pub type Errand = Pin<Box<dyn Future<Output = Vec<Act>> + Send>>;
+
 pub trait Handler: Send {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act>;
+
+    fn errands(&mut self) -> Vec<(ServerId, Errand)> {
+        Vec::new()
+    }
 
     fn tidy(&mut self, _now: DateTime<Utc>) {}
 

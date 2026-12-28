@@ -15,7 +15,7 @@ pub mod sync;
 pub mod webhook;
 
 pub use actions::ActError;
-pub use handler::{Act, BotEvent, CommandInvoked, Ctx, Handler, PictureJob, Track, TrackSource, VoiceJob};
+pub use handler::{Act, BotEvent, CommandInvoked, Ctx, Errand, Handler, PictureJob, Track, TrackSource, VoiceJob};
 pub use moderator::{Moderator, Policy};
 pub use replica::Replica;
 pub use runner::start;
@@ -84,6 +84,10 @@ impl Bot {
 
     pub fn take_voice_jobs(&mut self) -> Vec<(ServerId, VoiceJob)> {
         std::mem::take(&mut self.voice_jobs)
+    }
+
+    pub fn take_errands(&mut self) -> Vec<(ServerId, Errand)> {
+        self.handlers.iter_mut().flat_map(|handler| handler.errands()).collect()
     }
 
     pub fn seat(&self, server: ServerId) -> Option<Seat> {
@@ -463,42 +467,48 @@ impl Bot {
                 }
                 acts
             };
-            for act in acts {
-                if let Some(job) = act.picture_job() {
-                    self.pictures.push(job);
-                    continue;
+            out.extend(self.carry_out(server, acts, wall));
+        }
+        out
+    }
+
+    pub fn carry_out(&mut self, server: ServerId, acts: Vec<Act>, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        let mut out = Vec::new();
+        for act in acts {
+            if let Some(job) = act.picture_job() {
+                self.pictures.push(job);
+                continue;
+            }
+            if let Some(job) = act.player_job() {
+                if self.seats.contains_key(&server) || matches!(job, VoiceJob::Stop) {
+                    self.voice_jobs.push((server, job));
                 }
-                if let Some(job) = act.player_job() {
-                    if self.seats.contains_key(&server) || matches!(job, VoiceJob::Stop) {
-                        self.voice_jobs.push((server, job));
+                continue;
+            }
+            let seating = match &act {
+                Act::JoinVoice { channel } => Some(Some(*channel)),
+                Act::LeaveVoice => Some(None),
+                _ => None,
+            };
+            let bans = matches!(act, Act::Ban { .. } | Act::BanFor { .. });
+            let reshapes = matches!(
+                act,
+                Act::CreateChannel { .. } | Act::DeleteChannel { .. } | Act::AddRole { .. } | Act::RemoveRole { .. } | Act::DeleteRole { .. }
+            );
+            match self.perform(server, act, wall) {
+                Ok(payload) => {
+                    out.push(payload);
+                    if let Some(channel) = seating {
+                        self.sit(server, channel);
                     }
-                    continue;
-                }
-                let seating = match &act {
-                    Act::JoinVoice { channel } => Some(Some(*channel)),
-                    Act::LeaveVoice => Some(None),
-                    _ => None,
-                };
-                let bans = matches!(act, Act::Ban { .. } | Act::BanFor { .. });
-                let reshapes = matches!(
-                    act,
-                    Act::CreateChannel { .. } | Act::DeleteChannel { .. } | Act::AddRole { .. } | Act::RemoveRole { .. } | Act::DeleteRole { .. }
-                );
-                match self.perform(server, act, wall) {
-                    Ok(payload) => {
-                        out.push(payload);
-                        if let Some(channel) = seating {
-                            self.sit(server, channel);
-                        }
-                        if bans {
-                            out.extend(self.tend_community_key(server, wall));
-                        }
-                        if reshapes {
-                            out.extend(self.tend_channel_keys(server, wall));
-                        }
+                    if bans {
+                        out.extend(self.tend_community_key(server, wall));
                     }
-                    Err(e) => tracing::warn!("{}: {e}", self.replicas.get(&server).map_or("", |r| r.name())),
+                    if reshapes {
+                        out.extend(self.tend_channel_keys(server, wall));
+                    }
                 }
+                Err(e) => tracing::warn!("{}: {e}", self.replicas.get(&server).map_or("", |r| r.name())),
             }
         }
         out

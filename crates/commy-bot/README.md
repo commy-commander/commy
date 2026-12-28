@@ -338,6 +338,11 @@ on, use `Act::Post { id: ctx.message_id(), .. }` and remember the id. The bot
 keeps one day of messages; a handler that returns ids from `Handler::keeps`
 keeps those messages longer, so it can still edit them and see reactions.
 
+`handle` answers at once and must not wait. For work that takes a while, such
+as asking a web service, keep a future in your handler and hand it over from
+`Handler::errands` with the server it is for. The bot runs it in the background
+and carries out the acts it returns.
+
 When the bot leaves a server or is removed from it, the bot deletes its copy
 of that server at once and calls `Handler::forget(server)`. If your handler
 saves anything of its own for a server, such as scores or settings, delete it

@@ -1,6 +1,6 @@
 # commy-crew
 
-The bots in the Commy Store, built on [commy-bot](../commy-bot). Each bot
+The bots in the Commy Store, and Buddy, built on [commy-bot](../commy-bot). Each bot
 is a member with its own key and the **BOT** badge, joins a server with an
 invite, and can only do what its role allows. Every member's app checks its
 bans, timeouts and role changes against that role.
@@ -225,9 +225,53 @@ When Commy runs Orbit FM for a server, the station's stream passes through
 Commy's computers. Stations set their own rules on rebroadcasting, so pick ones
 that allow it.
 
+## Buddy
+
+An AI buddy to chat with. It is not in the Store: you run it yourself, and
+your own [OpenRouter](https://openrouter.ai) account pays for its answers.
+
+| Command | What it does | Needs |
+| --- | --- | --- |
+| `/ask question` | Ask Buddy something | |
+| `/buddy` | What Buddy does and what it sends | |
+
+Buddy also answers when someone mentions it or replies to it. It stays quiet
+otherwise, and only needs Send Messages.
+
+```sh
+commy-crew --data ./buddy init Buddy
+commy-crew --data ./buddy connect
+commy-crew --data ./buddy join commy...
+commy-crew --data ./buddy run
+```
+
+`connect` prints a page where you sign in to OpenRouter and choose a spending
+limit, then asks for the code that page shows. The key it gets is saved as
+`openrouter.key` in the bot's folder. You can set `OPENROUTER_API_KEY` instead.
+`connect --model MODEL` picks another model from
+[OpenRouter's list](https://openrouter.ai/models), and `disconnect` forgets the
+key.
+
+What Buddy sends to OpenRouter, and through it to the company that runs the
+model:
+
+- Messages that mention Buddy, reply to it or use `/ask`, and its own answers
+  to them, up to the last 12 in that channel. Other messages are never sent.
+- No account names, ids or server names. Whoever is talking becomes "Member 1",
+  and so do people they @mention. A name typed without the @ is sent as written.
+- A request to use only providers that do not store messages or train on them.
+  Some of those still keep what their own safety checks flag, and OpenRouter's
+  [privacy settings](https://openrouter.ai/settings/privacy) for your account
+  apply too.
+
+Buddy keeps a conversation in memory for an hour after the last question, and
+never writes it to its folder or its log. Deleting a question makes Buddy forget
+it and its answer. A member can ask 30 times an hour and a server 300 times a
+day. An answer from Buddy never pings anyone.
+
 ## Running the whole crew
 
-`commy-crew serve` runs all of the bots above in one process, each in its own
+`commy-crew serve` runs all of the bots above except Buddy in one process, each in its own
 folder inside the data folder, and takes install requests from the Store:
 
 ```sh

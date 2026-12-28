@@ -4,7 +4,7 @@ use chrono::{Duration, Utc};
 use commy_bot::{BotEvent, Handler};
 use commy_core::test_support::edit;
 use commy_core::Permissions;
-use commy_crew::{hire, CREW};
+use commy_crew::{hire, runnable_names};
 use common::Room;
 use std::path::{Path, PathBuf};
 
@@ -29,7 +29,7 @@ fn holds(path: &Path, needle: &str) -> bool {
 #[test]
 fn no_crew_bot_saves_the_words_of_an_ordinary_message() {
     let mut noticed = Vec::new();
-    for name in CREW {
+    for name in runnable_names() {
         let dir = std::env::temp_dir().join(format!("commy-crew-privacy-{}", commy_core::UserId::new()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut room = Room::new(&name.to_lowercase(), Permissions::all(), Permissions::MANAGE_SERVER);
@@ -63,7 +63,7 @@ fn no_crew_bot_saves_the_words_of_an_ordinary_message() {
         let mut files = Vec::new();
         files_under(&dir, &mut files);
         if files.iter().any(|file| holds(file, &member.to_string())) {
-            noticed.push(*name);
+            noticed.push(name);
         }
         for file in &files {
             assert!(!holds(file, SAID), "{name} saved what a member wrote in {}", file.display());

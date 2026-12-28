@@ -1,5 +1,6 @@
 pub mod airlock;
 pub mod altitude;
+pub mod buddy;
 pub mod cases;
 pub mod doorman;
 pub mod hatch;
@@ -7,13 +8,14 @@ pub mod holo;
 pub mod kit;
 pub mod mission_control;
 pub mod moonrock;
+pub mod openrouter;
 pub mod orbit_fm;
 pub mod patches;
 pub mod service;
 pub mod supply_drop;
 pub mod telemetry;
 
-use commy_bot::{Act, BotEvent, Ctx, Handler};
+use commy_bot::{Act, BotEvent, Ctx, Errand, Handler};
 use commy_core::{MessageId, ServerId};
 use std::path::Path;
 
@@ -21,9 +23,24 @@ pub use airlock::Airlock;
 
 pub const CREW: &[&str] = &[airlock::NAME, hatch::NAME, patches::NAME, altitude::NAME, supply_drop::NAME, telemetry::NAME, moonrock::NAME, mission_control::NAME, holo::NAME, orbit_fm::NAME];
 
-pub fn crew_member(name: &str) -> Option<&'static str> {
+pub const SELF_RUN: &[&str] = &[buddy::NAME];
+
+fn find_in(names: impl Iterator<Item = &'static str>, name: &str) -> Option<&'static str> {
     let plain = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
-    CREW.iter().copied().find(|known| plain(known) == plain(name))
+    let wanted = plain(name);
+    names.into_iter().find(|known| plain(known) == wanted)
+}
+
+pub fn crew_member(name: &str) -> Option<&'static str> {
+    find_in(CREW.iter().copied(), name)
+}
+
+pub fn runnable(name: &str) -> Option<&'static str> {
+    find_in(runnable_names(), name)
+}
+
+pub fn runnable_names() -> impl Iterator<Item = &'static str> {
+    CREW.iter().chain(SELF_RUN).copied()
 }
 
 pub fn avatar(name: &str) -> Option<&'static [u8]> {
@@ -81,6 +98,10 @@ impl Handler for Crewmate {
         self.handler.handle(ctx, event)
     }
 
+    fn errands(&mut self) -> Vec<(ServerId, Errand)> {
+        self.handler.errands()
+    }
+
     fn tidy(&mut self, now: chrono::DateTime<chrono::Utc>) {
         let due: Vec<String> = self.removed.get().iter().filter(|(_, at)| now - **at >= chrono::Duration::days(KEPT_AFTER_REMOVAL_DAYS)).map(|(server, _)| server.clone()).collect();
         for server in due {
@@ -104,7 +125,7 @@ impl Handler for Crewmate {
 
 pub fn hire(name: &str, folder: Option<&Path>) -> anyhow::Result<Crewmate> {
     let path = |stem: &str| folder.map(|f| f.join(format!("{stem}.json")));
-    let handler: Box<dyn Handler> = match crew_member(name) {
+    let handler: Box<dyn Handler> = match runnable(name) {
         Some(airlock::NAME) => Box::new(Airlock::new(path("airlock-cases").map(kit::JsonFile::new))?),
         Some(hatch::NAME) => Box::new(hatch::Hatch::new(path("hatch").map(kit::JsonFile::new))?),
         Some(patches::NAME) => Box::new(patches::Patches::new(path("patches").map(kit::JsonFile::new))?),
@@ -115,7 +136,8 @@ pub fn hire(name: &str, folder: Option<&Path>) -> anyhow::Result<Crewmate> {
         Some(mission_control::NAME) => Box::new(mission_control::MissionControl::new(path("mission-control").map(kit::JsonFile::new))?),
         Some(holo::NAME) => Box::new(holo::Holo::new(path("holo").map(kit::JsonFile::new))?),
         Some(orbit_fm::NAME) => Box::new(orbit_fm::OrbitFm::new()),
-        _ => anyhow::bail!("{name} is not one of the crew ({})", CREW.join(", ")),
+        Some(buddy::NAME) => Box::new(buddy::Buddy::new(folder.map(openrouter::connection_in).transpose()?.flatten())),
+        _ => anyhow::bail!("{name} is not one of the crew ({})", runnable_names().collect::<Vec<_>>().join(", ")),
     };
     Ok(Crewmate { handler, removed: kit::Kept::open(path("removed").map(kit::JsonFile::new))? })
 }
@@ -134,6 +156,14 @@ mod tests {
             assert!(hire(name, None).is_ok(), "{name}");
         }
         assert!(hire("nobody", None).is_err());
+    }
+
+    #[test]
+    fn the_buddy_runs_only_for_someone_who_runs_it_themselves() {
+        assert_eq!(runnable("buddy"), Some(buddy::NAME));
+        assert!(hire("Buddy", None).is_ok());
+        assert_eq!(crew_member("Buddy"), None);
+        assert!(CREW.iter().all(|name| runnable(name) == Some(*name)));
     }
 
     #[test]

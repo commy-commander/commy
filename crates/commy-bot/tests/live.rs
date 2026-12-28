@@ -299,3 +299,65 @@ async fn a_running_bot_plays_a_shared_file_to_the_voice_channel() {
     node.shutdown().await.ok();
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[derive(Default)]
+struct Slow {
+    waiting: Vec<(ServerId, commy_bot::Errand)>,
+}
+
+impl commy_bot::Handler for Slow {
+    fn handle(&mut self, ctx: &commy_bot::Ctx, event: &commy_bot::BotEvent) -> Vec<commy_bot::Act> {
+        if let commy_bot::BotEvent::MessageCreate(message) = event {
+            if message.author != ctx.me {
+                let answer = commy_bot::Act::Send { channel: message.channel, content: format!("thought about {}", message.content), reply_to: Some(message.id) };
+                self.waiting.push((
+                    ctx.server,
+                    Box::pin(async move {
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        vec![answer]
+                    }),
+                ));
+            }
+        }
+        Vec::new()
+    }
+
+    fn errands(&mut self) -> Vec<(ServerId, commy_bot::Errand)> {
+        std::mem::take(&mut self.waiting)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_bot_answers_when_its_errand_comes_back() {
+    let (mut state, channel, owner) = fixture();
+    let sid = state.server.id;
+    let (mut node, mut events, _, _) = CommyNode::spawn_with(None, Some(RelayMap::empty())).await.unwrap();
+    let ticket = node.host_server(sid, &state.server.name, Some((owner, identity_for(owner).public()))).await.unwrap();
+    let dir = std::env::temp_dir().join(format!("commy-bot-errand-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let bot = data.create_profile("Slow").unwrap().id;
+    data.save_server(&ticket, None).unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let runner = tokio::spawn(async move {
+        commy_bot::runner::run_with(&data, Policy::default().into(), Some(RelayMap::empty()), async {
+            let _ = stopped.await;
+        }, |b| b.with(Slow::default()))
+        .await
+    });
+    let mut badges = 0;
+    until(&mut state, &node, &mut events, owner, |state, event| {
+        badges += matches!(event, ServerEvent::BotSet { user, bot: true, .. } if *user == bot) as usize;
+        badges >= 2 && state.is_bot(bot)
+    })
+    .await;
+    let asked = post(&state, channel, owner, "kites");
+    state.apply_unsigned(ServerEvent::MessageCreate { message: asked.clone() }).unwrap();
+    node.broadcast(sid, WirePayload::Event(ServerEvent::MessageCreate { message: asked.clone() })).await.unwrap();
+    until(&mut state, &node, &mut events, owner, |state, _| state.messages(channel).iter().any(|m| m.author == bot)).await;
+    let answer = state.messages(channel).iter().find(|m| m.author == bot).unwrap();
+    assert_eq!((answer.content.as_str(), answer.reply_to), ("thought about kites", Some(asked.id)));
+    stop.send(()).unwrap();
+    tokio::time::timeout(WITHIN, runner).await.unwrap().unwrap().unwrap();
+    node.shutdown().await.ok();
+    std::fs::remove_dir_all(dir).ok();
+}
