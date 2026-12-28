@@ -1158,6 +1158,7 @@ html[data-look="studio"]:not([data-theme="light"]):not([data-fit="slim"]) .vp-vo
   box-shadow: var(--glass-rim), var(--glass-pool), var(--glass-drop);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-activities > svg { flex: none; width: 17px !important; height: 17px !important; }
+html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-actions.vp-keys-quiet .vp-activities > span { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-activities.vp-share.active { position: relative; padding-right: 20px; }
 @media (max-width: 1400px) {
   html[data-look="studio"]:not([data-fit="slim"])[data-fit="roomy"] .voice-panel { padding-inline: 10px; }

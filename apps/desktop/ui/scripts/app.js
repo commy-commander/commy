@@ -7885,8 +7885,7 @@ function paintVoiceRoomLeftWords(panel, rejoin, left) {
   const wide = sub.clientWidth;
   const words = voiceRoomLeftWords(room, text => !wide || voiceRoom.ruler.measureText(text).width + 1 <= wide);
   panel.dataset.dock = "left";
-  $("vp-status-text").textContent = words.line;
-  sub.textContent = words.sub;
+  paintCallBarWords(words.line, words.sub);
   $("vp-conn-meta").title = "";
   $("vp-camera-icon").replaceChildren(svgIcon("cameraOff", 18));
   $("vp-camera").classList.remove("active");
@@ -21830,8 +21829,7 @@ function paintStudioDock() {
     ...myVoice(),
   });
   panel.dataset.dock = words.state;
-  $("vp-status-text").textContent = words.line;
-  $("vp-where").textContent = words.sub;
+  paintCallBarWords(words.line, words.sub);
   $("vp-conn-meta").title = t("ui.connection-and-devices");
   $("vp-disconnect").title = t("ui.hang-up");
   const here = !call && state.view === "server" && state.currentServer && state.currentServer.id === vs.id ? state.currentServer : null;
@@ -21839,6 +21837,24 @@ function paintStudioDock() {
   if (invite) invite.classList.toggle("hidden", !(here && here.can_invite));
   const room = $("vp-room-key");
   if (room) room.classList.toggle("hidden", Boolean(call) || !document.getElementById("voice-room"));
+}
+
+function paintCallBarWords(line, sub) {
+  const status = $("vp-status-text");
+  const where = $("vp-where");
+  status.textContent = line;
+  status.title = line;
+  where.textContent = sub;
+  where.title = sub;
+  fitCallBarKeyWords();
+}
+
+function fitCallBarKeyWords() {
+  const actions = $("vp-actions");
+  actions.classList.remove("vp-keys-quiet");
+  if (!studioLook() || $("app").classList.contains("vr-open")) return;
+  const cut = [...actions.querySelectorAll(".vp-activities > span")].some(word => word.getClientRects().length > 0 && word.scrollWidth > word.clientWidth + 0.5);
+  actions.classList.toggle("vp-keys-quiet", cut);
 }
 
 function renderVoicePanel() {
@@ -21852,8 +21868,10 @@ function renderVoicePanel() {
   if (!state.voiceChannelId || !vs) return renderCamGrid();
 
   const call = vs.call ? state.call : null;
-  $("vp-status-text").textContent = call && call.state !== "active" ? t("ui.calling") : myVoice().afk ? t("ui.afk-muted-and-deafened") : t("ui.voice-connected");
-  $("vp-where").textContent = call ? t("ui.call-with", { name: vs.name }) : `${channelTextName(vs.channelName)} / ${vs.name}`;
+  paintCallBarWords(
+    call && call.state !== "active" ? t("ui.calling") : myVoice().afk ? t("ui.afk-muted-and-deafened") : t("ui.voice-connected"),
+    call ? t("ui.call-with", { name: vs.name }) : `${channelTextName(vs.channelName)} / ${vs.name}`,
+  );
   renderVoiceTopic(call ? null : vs);
   $("vp-camera-split").classList.toggle("hidden", Boolean(call) && call.state !== "active");
   $("vp-grid").classList.toggle("hidden", Boolean(call));
@@ -30302,6 +30320,8 @@ function wireEvents() {
     if (last) last.querySelector("input").focus();
   };
   $("share-btn").onclick = toggleShare;
+  new ResizeObserver(() => fitCallBarKeyWords()).observe($("vp-actions"));
+  document.fonts.ready.then(fitCallBarKeyWords);
   const roomMore = document.getElementById("vp-more");
   if (roomMore) roomMore.onclick = toggleVoiceRoomMore;
   $("video-close").onclick = closeStageButton;
