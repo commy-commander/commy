@@ -2310,7 +2310,7 @@ const LOCALE_EN = {
   "ui.rules-2": "{value} Rules",
   "ui.rules-removed": "Rules removed",
   "ui.rules-saved": "Rules saved",
-  "ui.run-again": "Run Again",
+  "ui.run-again": "Run again",
   "ui.runs-on-this-device-over-the-history-it": "Runs on this device, over the history it keeps",
   "ui.s-stream-ended": "{watchingName}'s stream ended",
   "ui.s-turn": "{value}'s turn ({value2})",
