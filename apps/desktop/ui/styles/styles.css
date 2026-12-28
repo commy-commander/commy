@@ -1827,6 +1827,7 @@ body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
   text-overflow: ellipsis;
 }
 .settings-nav-title + .settings-nav-group { margin-top: 8px; }
+.settings-version { padding: 16px 12px 4px; font: 400 13px/18px var(--font); color: var(--text-muted); }
 .settings-tab {
   background: none;
   border: none;

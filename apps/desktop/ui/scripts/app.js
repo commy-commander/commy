@@ -1351,7 +1351,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "startup_first_load":
     case "startup_continue":
       return startupPreview(new URLSearchParams(location.search).get("startup"), Date.now() - (mock.startupAt || (mock.startupAt = Date.now())));
-    case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null, rollback: false, pauses_auto_update: false, versions: [] });
+    case "get_update_status": return mock.update || (mock.update = { current: "0.1.0", build: "260101.0900", can_install: true, can_choose_channel: true, reason: null, phase: "idle", version: null, progress: null, checked_at: null, error: null, page: null, rollback: false, pauses_auto_update: false, versions: [] });
     case "check_for_updates": mock.update = { ...mock.update, phase: "up_to_date", checked_at: Math.floor(Date.now() / 1000) }; return mock.update;
     case "restart_to_update": return null;
     case "set_noise_cancellation": mock.voice.noise_cancellation = args.enabled; return mock.voice;
@@ -13367,6 +13367,7 @@ function openUpdateSettings() {
 function renderUpdateStatus() {
   const s = updateStatus || {};
   $("update-version").textContent = s.current ? t("ui.commy-2", { current: s.current }) : "Commy";
+  $("settings-version").replaceChildren(...installedVersionLines(s).map(line => el("div", "", line)));
   $("update-state").textContent = updateStatusText(s);
   const { label, action, disabled } = updateAction(s);
   const btn = $("update-action");

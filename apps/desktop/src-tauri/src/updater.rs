@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 pub const VERSION: Option<&str> = option_env!("COMMY_VERSION");
+const BUILD: Option<&str> = option_env!("COMMY_BUILD");
 pub const RELEASES: &str = match option_env!("COMMY_RELEASES_URL") {
     Some(url) => url,
     None => "https://releases.commy.chat",
@@ -178,6 +179,7 @@ pub fn platform_key() -> String {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct UpdateStatus {
     pub current: String,
+    pub build: Option<String>,
     pub can_install: bool,
     pub can_choose_channel: bool,
     pub beta: bool,
@@ -279,6 +281,7 @@ pub fn init(handle: &AppHandle) {
     let updates = handle.state::<Updates>();
     let mut status = updates.status.lock_or_recover();
     status.current = current_version();
+    status.build = BUILD.map(str::to_string);
     status.can_install = reason.is_none();
     status.can_choose_channel = cfg!(desktop);
     status.beta = crate::instance::TEST_BUILD;

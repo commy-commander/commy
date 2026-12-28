@@ -9,6 +9,7 @@ export ANDROID_UPLOAD_KEYSTORE_FILE ANDROID_UPLOAD_PASSWORD
 mobile="$(cd "$(dirname "$0")" && pwd)"
 source "$mobile/release-env.sh" "$version"
 version_code="$(( ($(date -u +%s) - 1767225600) / 60 ))"
+export_build_value COMMY_BUILD "$version_code"
 echo "Version code $version_code"
 
 src_tauri="$(cd "$mobile/../src-tauri" && pwd)"

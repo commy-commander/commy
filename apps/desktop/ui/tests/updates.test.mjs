@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-const { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice } = createRequire(import.meta.url)("../scripts/updates.js");
+const { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, installedVersionLines } = createRequire(import.meta.url)("../scripts/updates.js");
 const now = 1_760_000_000_000;
 const ago = secs => now / 1000 - secs;
 
@@ -125,4 +125,11 @@ test("Commy Beta offers the newest Beta or an earlier Beta, never Nightly or LTS
   assert.deepEqual(channelChoices({ beta: false }), { showNightly: true, showLts: true, latestLabel: "Latest release", pinGroupLabel: "Stay on one version" });
   assert.match(channelNote({ beta: true, current: "1.3.0-rc.8" }, "latest"), /^Commy Beta gets each new Beta/);
   assert.deepEqual(pinChoices({ beta: true, versions: ["1.3.0-rc.8", "1.3.0-rc.7", "1.3.0-rc.6"] }, {}).map(c => c.value), ["pin:1.3.0-rc.8", "pin:1.3.0-rc.7", "pin:1.3.0-rc.6"]);
+});
+
+test("the installed version names the app and, when the build has one, its build number", () => {
+  assert.deepEqual(installedVersionLines({ current: "1.3.1", build: "506418" }), ["Commy 1.3.1", "Build 506418"]);
+  assert.deepEqual(installedVersionLines({ current: "1.3.1-rc.2", build: "261228.1712", beta: true }), ["Commy Beta 1.3.1-rc.2", "Build 261228.1712"]);
+  assert.deepEqual(installedVersionLines({ current: "1.3.1-dev", build: null }), ["Commy 1.3.1-dev"]);
+  assert.deepEqual(installedVersionLines(null), []);
 });

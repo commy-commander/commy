@@ -15,6 +15,7 @@ fi
 mobile="$(cd "$(dirname "$0")" && pwd)"
 source "$mobile/release-env.sh" "$version"
 build_number="$(date -u +%y%m%d.%H%M)"
+export_build_value COMMY_BUILD "$build_number"
 echo "Build $build_number"
 
 src_tauri="$(cd "$mobile/../src-tauri" && pwd)"

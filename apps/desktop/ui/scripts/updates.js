@@ -85,6 +85,13 @@ function pinChoices(status, voice) {
   return all.map(version => ({ value: PIN + version, label: t("ui.update-channel-pin-option", { version }) }));
 }
 
+function installedVersionLines(status) {
+  const { current, build, beta } = status || {};
+  if (!current) return [];
+  const version = t(beta ? "ui.installed-beta-version" : "ui.commy-2", { current });
+  return build ? [version, t("ui.installed-build", { build })] : [version];
+}
+
 function channelChoices(status) {
   const beta = !!(status && status.beta);
   return {
@@ -106,4 +113,4 @@ function channelNote(status, value) {
   return t("ui.update-channel-latest-note");
 }
 
-if (typeof module !== "undefined") module.exports = { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, channelNote, channelChoices, updatePolicyValue, updatePolicyFromValue, pinChoices };
+if (typeof module !== "undefined") module.exports = { agoWords, updateStatusText, updateAction, outdatedNotice, readyNotice, channelNote, channelChoices, updatePolicyValue, updatePolicyFromValue, pinChoices, installedVersionLines };

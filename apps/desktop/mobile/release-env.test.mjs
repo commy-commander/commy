@@ -84,6 +84,15 @@ test("a final release that points at the staging server fails the check", () => 
   assert.equal(checkBuilt("1.0.0", "https://commy.chat").status, 0);
 });
 
+test("the store builds hand their build number to the app, so Settings can show it", () => {
+  for (const [script, number] of [["android-build.sh", "version_code"], ["ios-build.sh", "build_number"]]) {
+    const build = readFileSync(new URL(`./${script}`, import.meta.url), "utf8");
+    const handed = build.indexOf(`export_build_value COMMY_BUILD "$${number}"`);
+    assert.ok(handed > 0, `${script} hands over its build number`);
+    assert.ok(handed < build.indexOf("npx tauri"), `${script} hands it over before building`);
+  }
+});
+
 test("every build-time COMMY_ value a mobile app reads is forwarded by its crate's build script", () => {
   for (const { source, buildScript } of TAURI_MOBILE_BUILDS) {
     const script = readFileSync(new URL(buildScript, repo), "utf8");

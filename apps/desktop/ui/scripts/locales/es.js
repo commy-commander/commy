@@ -1571,6 +1571,8 @@ const LOCALE_ES = {
   "ui.commands": "Comandos",
   "ui.commy": "{name} - Commy",
   "ui.commy-2": "Commy {current}",
+  "ui.installed-beta-version": "Commy Beta {current}",
+  "ui.installed-build": "Compilación {build}",
   "ui.commy-checked-this-is-the-real-commy": "Commy comprobó que este es el Commy.chat real",
   "ui.commy-has-not-looked-for-updates-yet": "Commy aún no ha buscado actualizaciones.",
   "ui.commy-is-out-automatic-updates-are-off": "Ya está disponible Commy {version}. Las actualizaciones automáticas están desactivadas, así que pulsa Actualizar ahora para instalarla.",
