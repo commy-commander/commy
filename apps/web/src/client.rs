@@ -510,6 +510,11 @@ impl Client {
         (Some(*user) == self.me_id() && !node.eq_ignore_ascii_case(ours)).then(|| node.to_ascii_lowercase())
     }
 
+    pub fn seat_taken_elsewhere(&self, event: &ServerEvent, ours: &str, joined_ms: i64) -> bool {
+        let ServerEvent::DeviceAnnounce { user, node, voice: Some(_), since: Some(since), .. } = event else { return false };
+        Some(*user) == self.me_id() && !node.eq_ignore_ascii_case(ours) && *since > joined_ms
+    }
+
     pub fn voice_moved_away(&self, server: ServerId, ours: &str) -> bool {
         let Some(me) = self.me_id() else { return false };
         let servers = self.servers.lock().unwrap();
@@ -1409,6 +1414,20 @@ mod tests {
         assert_eq!(w.client.sibling_greeting(&announce(me, &phone, Some(voice)), &ours), None, "it joined voice itself");
         assert_eq!(w.client.sibling_greeting(&announce(me, &ours.to_uppercase(), None), &ours), None, "that is us");
         assert_eq!(w.client.sibling_greeting(&announce(UserId::new(), &phone, None), &ours), None, "someone else");
+    }
+
+    #[test]
+    fn a_later_join_by_another_device_of_ours_takes_the_seat_from_any_server() {
+        let w = world();
+        let me = w.client.profile().unwrap().id;
+        let voice = voice_channel(&w);
+        let (ours, phone) = (liveness::node_hex(&[7u8; 32]), liveness::node_hex(&[8u8; 32]));
+        let announce = |user, node: &str, room, since| ServerEvent::DeviceAnnounce { server: ServerId::new(), user, node: node.to_string(), voice: room, since, screen: None };
+        assert!(w.client.seat_taken_elsewhere(&announce(me, &phone, Some(voice), Some(2_000)), &ours, 1_000));
+        assert!(!w.client.seat_taken_elsewhere(&announce(me, &phone, Some(voice), Some(500)), &ours, 1_000), "we joined after it did");
+        assert!(!w.client.seat_taken_elsewhere(&announce(me, &phone, None, None), &ours, 1_000), "a greeting is not a join");
+        assert!(!w.client.seat_taken_elsewhere(&announce(me, &ours.to_uppercase(), Some(voice), Some(2_000)), &ours, 1_000), "that is us");
+        assert!(!w.client.seat_taken_elsewhere(&announce(UserId::new(), &phone, Some(voice), Some(2_000)), &ours, 1_000), "someone else");
     }
 
     #[test]

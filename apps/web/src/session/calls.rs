@@ -491,6 +491,21 @@ impl Session {
         self.emit("voice-relay-down", json!({ "server": server.to_string(), "text": text }));
     }
 
+    pub(super) fn seat_taken_from_another_server(&self, server: ServerId, event: &ServerEvent) -> bool {
+        let Some(ours) = self.node_hex() else { return false };
+        let joined = self.voice.borrow().link.as_ref().filter(|link| link.server.is_some_and(|here| here != server)).map(|link| link.since_ms);
+        joined.is_some_and(|joined_ms| self.client.borrow().seat_taken_elsewhere(event, &ours, joined_ms))
+    }
+
+    pub(super) fn give_seat_to_sibling(self: &Rc<Self>) {
+        let Some(server) = self.voice.borrow().link.as_ref().and_then(|link| link.server) else { return };
+        let this = self.clone();
+        spawn_local(async move {
+            this.leave_room().await;
+            this.emit("voice-elsewhere", json!(server.to_string()));
+        });
+    }
+
     pub(super) fn moved_me(&self, server: ServerId, event: &ServerEvent) -> Option<Option<ChannelId>> {
         let ServerEvent::VoiceMove { user, channel, .. } = event else { return None };
         let me = self.client.borrow().profile().map(|p| p.id);

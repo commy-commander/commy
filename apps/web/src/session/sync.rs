@@ -819,8 +819,12 @@ impl Session {
         let moved = self.moved_me(server, &event);
         let sibling = self.node_hex().and_then(|ours| self.client.borrow().sibling_greeting(&event, &ours));
         let heard_voice = self.voice_before(server, &event);
+        let seat_taken = self.seat_taken_from_another_server(server, &event);
         let changed = self.client.borrow().apply_signal(server, &node, event, action);
         self.hand_over_runs(server, heard_voice);
+        if seat_taken {
+            self.give_seat_to_sibling();
+        }
         if !changed {
             return;
         }
