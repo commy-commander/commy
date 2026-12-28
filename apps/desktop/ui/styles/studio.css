@@ -925,8 +925,9 @@ html[data-look="studio"]:not([data-fit="slim"]) .vp-status { display: block; col
 html[data-look="studio"]:not([data-fit="slim"]) .vp-status #vp-status-text { display: block; overflow: hidden; text-overflow: ellipsis; }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-signal {
   position: absolute;
-  top: 0;
+  top: 50%;
   left: 0;
+  translate: 0 -50%;
   display: grid;
   place-items: center;
   width: 34px;
@@ -975,6 +976,22 @@ html[data-look="studio"]:not([data-fit="slim"]) .vp-conn .vp-hangup:hover {
   color: var(--danger-ink);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-conn .vp-hangup:hover { filter: brightness(1.12); }
+html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .voice-panel { --vp-key-cols: 3; }
+html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .voice-panel:has(#vp-room-key.hidden) { --vp-key-cols: 2; }
+html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-conn {
+  --vp-leave-right: calc((100% - 8px * (var(--vp-key-cols) - 1)) / var(--vp-key-cols) / 2 - 20px);
+  padding-right: calc(var(--vp-leave-right) + 48px);
+}
+html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-conn .vp-hangup,
+html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-conn .vp-hangup:hover { top: calc(50% - 20px); right: var(--vp-leave-right); }
+@container voice-panel (max-width: 213px) {
+  html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-conn-meta { padding-left: 0; }
+  html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-status { display: flex; align-items: center; gap: 6px; }
+  html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-status #vp-status-text { flex: 1 1 auto; min-width: 0; }
+  html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-signal { position: static; flex: none; width: 14px; height: 14px; translate: none; background: none; }
+  html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-signal svg { width: 14px !important; height: 14px !important; }
+  html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .vp-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 html[data-look="studio"]:not([data-fit="slim"]) .vp-conn .vp-hangup:active { scale: .96 .93; box-shadow: var(--pillow-down); }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-voice { align-items: center; gap: 8px; margin-top: 0; }
 html[data-look="studio"]:not([data-fit="slim"]) .vp-voice .split-btn,
