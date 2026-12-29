@@ -17,6 +17,7 @@ const ROOM_TAIL_KEEP: f32 = 0.85;
 const DIALOGUE_VAD: f32 = 0.85;
 const DIALOGUE_HOLD_FRAMES: u32 = 30;
 const TALK_OVER_DB: f32 = 10.0;
+const TALK_A_BIT_OVER_DB: f32 = 5.0;
 const HEARD_KEEP: f32 = 0.6;
 const TALK_FRAMES_OF_LAST: (u32, u32) = (2, 4);
 const COUPLING_ABOVE_MEDIAN: f32 = 0.6;
@@ -35,18 +36,62 @@ pub struct GateCount {
     pub dropped: u64,
 }
 
+#[derive(Clone, Copy)]
+struct CoupledLine {
+    heard: [f32; BANDS],
+    coupling_db: [f32; BANDS],
+    echo: [f32; BANDS],
+}
+
+impl CoupledLine {
+    fn new() -> Self {
+        Self { heard: [0.0; BANDS], coupling_db: [COUPLING_START_DB; BANDS], echo: [0.0; BANDS] }
+    }
+
+    fn smooth(&mut self, now: &[f32; BANDS]) {
+        for (kept, band) in self.heard.iter_mut().zip(now) {
+            *kept = *kept * HEARD_KEEP + band * (1.0 - HEARD_KEEP);
+        }
+    }
+
+    fn learn(&mut self, movie: &[f32; BANDS], step: f32) -> bool {
+        let mut learned_any = false;
+        for ((coupling_db, heard), movie) in self.coupling_db.iter_mut().zip(&self.heard).zip(movie) {
+            if *movie < MOVIE_FLOOR || *heard < HEARD_FLOOR {
+                continue;
+            }
+            let ratio_db = 10.0 * (heard / movie).log10();
+            *coupling_db += if ratio_db > *coupling_db { step * COUPLING_ABOVE_MEDIAN } else { -step * (1.0 - COUPLING_ABOVE_MEDIAN) };
+            learned_any = true;
+        }
+        learned_any
+    }
+
+    fn talking_over(&mut self, movie: &[f32; BANDS], over_db: f32) -> bool {
+        let over = 10f32.powf(over_db / 10.0);
+        let mut louder = 0;
+        for ((echo, heard), (movie, coupling_db)) in self.echo.iter_mut().zip(&self.heard).zip(movie.iter().zip(&self.coupling_db)) {
+            let coupled = movie * 10f32.powf(coupling_db / 10.0);
+            *echo = coupled.max(*echo * ROOM_TAIL_KEEP);
+            if *heard > HEARD_FLOOR && *heard > *echo * over {
+                louder += 1;
+            }
+        }
+        louder >= TALK_BANDS
+    }
+}
+
 pub(crate) struct DialogueGate {
     fft: Arc<dyn RealToComplex<f32>>,
     window: Vec<f32>,
     dialogue_finder: Box<DenoiseState<'static>>,
     pending: Vec<f32>,
     movie: VecDeque<([f32; BANDS], f32)>,
-    heard: [f32; BANDS],
+    raw: CoupledLine,
+    left: CoupledLine,
     talk_history: u32,
     movie_log: VecDeque<[f32; BANDS]>,
     mic_log: VecDeque<[f32; BANDS]>,
-    echo: [f32; BANDS],
-    coupling_db: [f32; BANDS],
     learned: u32,
     dialogue_for: u32,
     talk_for: u32,
@@ -115,12 +160,11 @@ impl DialogueGate {
             dialogue_finder: DenoiseState::new(),
             pending: Vec::with_capacity(FRAME_SIZE * 2),
             movie: VecDeque::with_capacity(RECENT_MOVIE_FRAMES + 1),
-            echo: [0.0; BANDS],
-            heard: [0.0; BANDS],
+            raw: CoupledLine::new(),
+            left: CoupledLine::new(),
             talk_history: 0,
             movie_log: VecDeque::with_capacity(MATCH_FRAMES + MATCH_LAGS + 1),
             mic_log: VecDeque::with_capacity(MATCH_FRAMES + 1),
-            coupling_db: [COUPLING_START_DB; BANDS],
             learned: 0,
             dialogue_for: 0,
             talk_for: 0,
@@ -174,13 +218,6 @@ impl DialogueGate {
         (loudest, speaking)
     }
 
-    fn smooth_heard(&mut self, now: &[f32; BANDS]) -> [f32; BANDS] {
-        for (kept, band) in self.heard.iter_mut().zip(now) {
-            *kept = *kept * HEARD_KEEP + band * (1.0 - HEARD_KEEP);
-        }
-        self.heard
-    }
-
     fn mic_matches_movie(&self) -> f32 {
         if self.mic_log.len() < MATCH_FRAMES || self.movie_log.len() < MATCH_FRAMES {
             return 0.0;
@@ -198,50 +235,35 @@ impl DialogueGate {
         self.talk_history.count_ones() >= needed
     }
 
-    fn learn(&mut self, heard: &[f32; BANDS], movie: &[f32; BANDS], talking: bool) {
+    fn learn(&mut self, movie: &[f32; BANDS], talking: bool) {
         let step = if talking && self.learned >= LEARN_FIRST_FRAMES { COUPLING_WHILE_TALKING_DB } else { COUPLING_STEP_DB };
-        let mut learned_any = false;
-        for band in 0..BANDS {
-            if movie[band] < MOVIE_FLOOR || heard[band] < HEARD_FLOOR {
-                continue;
-            }
-            let ratio_db = 10.0 * (heard[band] / movie[band]).log10();
-            self.coupling_db[band] += if ratio_db > self.coupling_db[band] { step * COUPLING_ABOVE_MEDIAN } else { -step * (1.0 - COUPLING_ABOVE_MEDIAN) };
-            learned_any = true;
-        }
-        if learned_any {
+        self.left.learn(movie, step);
+        if self.raw.learn(movie, step) {
             self.learned = self.learned.saturating_add(1);
         }
-    }
-
-    fn talking_over(&mut self, heard: &[f32; BANDS], movie: &[f32; BANDS]) -> bool {
-        let over = 10f32.powf(TALK_OVER_DB / 10.0);
-        let mut louder = 0;
-        for band in 0..BANDS {
-            let coupled = movie[band] * 10f32.powf(self.coupling_db[band] / 10.0);
-            self.echo[band] = coupled.max(self.echo[band] * ROOM_TAIL_KEEP);
-            if heard[band] > HEARD_FLOOR && heard[band] > self.echo[band] * over {
-                louder += 1;
-            }
-        }
-        louder >= TALK_BANDS
     }
 
     pub fn process(&mut self, mic: &[f32], played: &[f32], out: &mut [f32]) {
         self.hear_movie(played);
         let now = self.bands(mic);
-        let heard = self.smooth_heard(&now);
+        self.raw.smooth(&now);
+        let left_now = self.bands(out);
+        self.left.smooth(&left_now);
         keep_last(&mut self.mic_log, logged(&now), MATCH_FRAMES);
         let (movie, speaking) = self.recent_movie();
-        let louder = self.talking_over(&heard, &movie);
+        let raw_far_over = self.raw.talking_over(&movie, TALK_OVER_DB);
+        let raw_a_bit_over = self.raw.talking_over(&movie, TALK_A_BIT_OVER_DB);
+        let left_over = self.left.talking_over(&movie, TALK_OVER_DB);
+        let cleared_says_talk = raw_a_bit_over && left_over;
+        let louder = raw_far_over || cleared_says_talk;
         let matched = speaking && self.mic_matches_movie() >= MATCH_SAYS_MOVIE;
-        let talking = self.talk_seen(louder && !matched);
+        let talking = self.talk_seen(louder && (!matched || cleared_says_talk));
         if talking {
             self.talk_for = TALK_HOLD_FRAMES;
         } else {
             self.talk_for = self.talk_for.saturating_sub(1);
         }
-        self.learn(&heard, &movie, self.talk_for > 0 && !matched);
+        self.learn(&movie, self.talk_for > 0 && !matched);
         if speaking {
             self.dialogue_for = DIALOGUE_HOLD_FRAMES;
         }

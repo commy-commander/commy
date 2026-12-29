@@ -62,6 +62,7 @@ pub struct VoiceProcessor {
     gate: VoiceGate,
     changer: filters::VoiceChanger,
     was_held: bool,
+    tv_in_room: bool,
     #[cfg(feature = "your-voice")]
     your_voice: Option<your_voice::YourVoiceGate>,
 }
@@ -101,6 +102,7 @@ impl VoiceProcessor {
             gate: VoiceGate::default(),
             changer: filters::VoiceChanger::new(),
             was_held: false,
+            tv_in_room: false,
             #[cfg(feature = "your-voice")]
             your_voice: None,
         }
@@ -228,14 +230,18 @@ impl VoiceProcessor {
                 let mut cleared = [0.0f32; FRAME_SIZE];
                 canceller.process(gained, &mut cleared);
                 let program = self.far_end.program();
-                if program.in_room() {
+                self.tv_in_room = program.in_room();
+                if self.tv_in_room {
                     self.dialogue_gate.process(gained, &program.take_played(), &mut cleared);
                     program.note_gate(self.dialogue_gate.count());
                 }
                 self.far_end.heard(echo::power(gained), echo::power(&cleared));
                 gained.copy_from_slice(&cleared);
             }
-            None => self.far_end.discard(),
+            None => {
+                self.tv_in_room = false;
+                self.far_end.discard();
+            }
         }
     }
 
@@ -319,6 +325,7 @@ impl VoiceProcessor {
         }
 
         let (mut samples, vad) = if self.noise_cancellation {
+            self.denoiser.step_neural_aside(self.tv_in_room);
             let clean = self.denoiser.process(&gained);
             (clean.samples, Some(clean.voice_probability))
         } else {

@@ -319,6 +319,7 @@ const TALK_OVER_AT: usize = 23;
 const DIALOGUE_OVER_MUSIC_DB: f32 = 6.0;
 const LEARNING_SECONDS: f64 = 1.0;
 const OVER_A_LINE_ALLOWED_DB: f64 = if cfg!(feature = "neural-noise") { 8.0 } else { 6.0 };
+const QUIETER_THAN_THE_TV_DB: f32 = 3.0;
 
 fn with_dialogue(movie: &[f32]) -> Vec<f32> {
     let length = (RUN_SECONDS + 4) * SECOND;
@@ -411,6 +412,20 @@ fn voice_at_seconds(level_db: f32, seconds: &[usize]) -> Vec<f32> {
 
 fn span(samples: &[f32], from: f64, to: f64) -> &[f32] {
     &samples[(from * SECOND as f64) as usize..(to * SECOND as f64) as usize]
+}
+
+#[test]
+fn a_voice_a_bit_quieter_than_the_tv_still_gets_through_over_the_movies_dialogue() {
+    let movie = with_dialogue(&movie());
+    for (tv_ms, tv_db) in [(120, -30.0), (500, -40.0), (1300, -30.0)] {
+        let tv = HarshTv::new(&movie, tv_ms, tv_db);
+        let voice = voice_at_seconds(tv_db - QUIETER_THAN_THE_TV_DB, &[TALK_OVER_AT]);
+        let alone = sit_by_the_tv(None, &voice, true);
+        let with_tv = sit_by_the_tv(Some(&tv.room), &voice, true);
+        let talk_over = (TALK_OVER_AT as f64, TALK_OVER_AT as f64 + 2.0);
+        let lost = rms_db(span(&alone.far_end, talk_over.0, talk_over.1)) - rms_db(span(&with_tv.far_end, talk_over.0, talk_over.1));
+        assert!(lost < OVER_A_LINE_ALLOWED_DB as f32, "a voice a bit quieter than the TV lost {lost:.1} dB over a line of dialogue with the TV {tv_ms} ms late");
+    }
 }
 
 #[test]

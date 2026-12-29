@@ -40,6 +40,7 @@ pub struct NoiseSuppressor {
     classic: Box<DenoiseState<'static>>,
     neural: Option<NeuralStage>,
     gave_up_on_neural: bool,
+    neural_stepped_aside: bool,
 }
 
 impl Default for NoiseSuppressor {
@@ -61,6 +62,7 @@ impl NoiseSuppressor {
                 NoiseEngine::Classic => None,
             },
             gave_up_on_neural: false,
+            neural_stepped_aside: false,
         }
     }
 
@@ -93,16 +95,20 @@ impl NoiseSuppressor {
         self.gave_up_on_neural = gave_up;
     }
 
+    pub fn step_neural_aside(&mut self, aside: bool) {
+        self.neural_stepped_aside = aside;
+    }
+
     pub fn process(&mut self, input: &[f32; FRAME_SIZE]) -> CleanFrame {
         let mut cleaned = *input;
-        if let Some(neural) = &mut self.neural {
+        if let Some(neural) = self.neural.as_mut().filter(|_| !self.neural_stepped_aside) {
             match neural.process(input, &mut cleaned) {
                 NeuralOutcome::Kept => {}
                 NeuralOutcome::TooSlow => self.fall_back_to_classic(&mut cleaned, input),
                 NeuralOutcome::Broken => self.fall_back_to_classic(&mut cleaned, input),
             }
         }
-        let classic_voice_only = self.neural.is_some();
+        let classic_voice_only = self.neural.is_some() && !self.neural_stepped_aside;
         let (samples, voice_probability) = self.run_classic(&cleaned);
         CleanFrame {
             samples: if classic_voice_only { cleaned.to_vec() } else { samples },
@@ -378,6 +384,20 @@ mod tests {
             assert_eq!(suppressor.engine(), NoiseEngine::Neural);
             suppressor.use_engine(NoiseEngine::Classic);
             assert_eq!(suppressor.engine(), NoiseEngine::Classic);
+        }
+
+        #[test]
+        fn a_neural_engine_stepped_aside_cleans_like_the_classic_one_and_stays_chosen() {
+            let mut neural = NoiseSuppressor::with_engine(NoiseEngine::Neural);
+            neural.step_neural_aside(true);
+            let mut classic = NoiseSuppressor::with_engine(NoiseEngine::Classic);
+            for frame in talking_frames(100, 0.2, 0.05) {
+                assert_eq!(neural.process(&frame).samples, classic.process(&frame).samples);
+            }
+            assert_eq!(neural.engine(), NoiseEngine::Neural);
+            neural.step_neural_aside(false);
+            let frame = talking_frames(1, 0.2, 0.05)[0];
+            assert_ne!(neural.process(&frame).samples, classic.process(&frame).samples, "the neural engine runs again once it steps back in");
         }
 
         #[test]
