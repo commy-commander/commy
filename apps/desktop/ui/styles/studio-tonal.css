@@ -39,8 +39,8 @@ html[data-look="studio"]:root .theme-light {
   --bar-field: var(--input-bg);
   --bar-field-shadow: 0 0 0 0 transparent;
   --bar-field-fx: none;
-  --on-top: #5565ef;
-  --on-bot: #4a59d6;
+  --on-top: #7686ff;
+  --on-bot: #5466f0;
   --on-flat: var(--accent-strong);
   --on-ink: #ffffff;
   --on-fill: linear-gradient(180deg, var(--on-top), var(--on-bot));
@@ -74,8 +74,8 @@ html[data-look="studio"]:root .theme-dark {
   --accent-hover: #7686ff;
   --accent-deep: #4a59d6;
   --accent-lit: #8f9cff;
-  --accent-strong: #5262ec;
-  --accent-strong-hover: #4a59d6;
+  --accent-strong: #6273f8;
+  --accent-strong-hover: #7686ff;
   --focus: #8f9cff;
   --link: #a9b4ff;
   --mention-ink: #c9d3ff;
@@ -83,10 +83,10 @@ html[data-look="studio"]:root .theme-dark {
   --cream-ink: #10132a;
   --a-ground: #20253f;
   --tabbar-bg: #1a2042;
-  --tab-active-bg: #5262ec;
+  --tab-active-bg: var(--accent-strong);
   --sheet-bg: #20253f;
   --scrim: rgba(6, 8, 22, .64);
-  --swipe-done: #5262ec;
+  --swipe-done: var(--accent-strong);
   --swipe-neutral: #343d70;
   --horizon-ground: #1a2042;
   --horizon-fade: #1a2042;

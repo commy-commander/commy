@@ -408,7 +408,7 @@ test("the page that hands sign-in back to the app sits on the night sky with a p
   const page = backPage("commy://signed-in?handoff=h&code=c");
   assert.match(page, /Going back to Commy/);
   assert.match(page, /href="commy:\/\/signed-in\?handoff=h&amp;code=c"/);
-  assert.ok(page.includes("linear-gradient(180deg,#5565ef,#4a59d6)"));
+  assert.ok(page.includes("linear-gradient(180deg,#7686ff,#5466f0)"));
   assert.ok(page.includes("#0b0e24"));
   assert.ok(page.includes("data:image/svg+xml;base64,"));
   assert.equal(/#ff4d4d|#0b0d17/i.test(page), false);

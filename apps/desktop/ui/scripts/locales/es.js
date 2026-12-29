@@ -88,7 +88,7 @@ const LOCALE_ES = {
   "accessibility.saturation": "Saturación del color",
   "accessibility.saturation.sub": "Suaviza los colores de roles, menciones y estados. Las imágenes y los avatares no cambian.",
   "accessibility.highContrast": "Alto contraste",
-  "accessibility.highContrast.sub": "Texto más marcado y bordes visibles en tarjetas, filas y campos.",
+  "accessibility.highContrast.sub": "Texto más marcado, un azul más oscuro detrás del texto blanco y bordes visibles en tarjetas, filas y campos.",
   "accessibility.theme": "Tema",
   "accessibility.theme.sub": "Oscuro, claro o el que use tu sistema.",
   "accessibility.theme.dark": "Oscuro",

@@ -622,7 +622,7 @@ private fun MoreRow(title: String, value: String? = null, picked: Boolean = fals
         Spacer(Modifier.weight(1f).width(12.dp))
         if (value != null) Words(value, 26, color = Tone.muted, lines = 1, modifier = Modifier.padding(start = 12.dp))
         if (picked) {
-            Box(Modifier.padding(start = 16.dp).size(36.dp).background(Tone.accentStrong, CircleShape), contentAlignment = Alignment.Center) { Glyph("check", 20, Color.White) }
+            Box(Modifier.padding(start = 16.dp).size(36.dp).background(Tone.accent, CircleShape), contentAlignment = Alignment.Center) { Glyph("check", 20, Color.White) }
         }
         if (opens) Box(Modifier.padding(start = 16.dp)) { Glyph("next", 22, Tone.muted) }
     }

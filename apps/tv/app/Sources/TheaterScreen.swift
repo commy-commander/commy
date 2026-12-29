@@ -539,7 +539,7 @@ struct TheaterScreen: View {
                 Spacer(minLength: 12)
                 if let value { Text(value).font(.system(size: 26)).foregroundStyle(Tone.muted).lineLimit(1) }
                 if picked {
-                    Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundStyle(.white).frame(width: 36, height: 36).background(Tone.accentStrong, in: Circle())
+                    Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundStyle(.white).frame(width: 36, height: 36).background(Tone.accent, in: Circle())
                 }
                 if opens { Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(Tone.muted) }
             }

@@ -233,7 +233,7 @@ struct LiveCard: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 6)
-                        .background(live ? Tone.accentStrong : Tone.night, in: Capsule())
+                        .background(live ? Tone.accent : Tone.night, in: Capsule())
                         .padding(16)
                 }
             VStack(alignment: .leading, spacing: 6) {

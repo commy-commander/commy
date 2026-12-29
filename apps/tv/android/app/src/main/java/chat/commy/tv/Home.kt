@@ -290,7 +290,7 @@ fun LiveCard(item: LiveItem, here: Boolean) {
         Box(Modifier.width(528.dp).height(236.dp).clip(RoundedCornerShape(20.dp))) {
             LiveArt(item)
             Box(
-                Modifier.padding(16.dp).background(if (kind is LiveItem.Kind.Watching) Tone.accentStrong else Tone.night, CircleShape)
+                Modifier.padding(16.dp).background(if (kind is LiveItem.Kind.Watching) Tone.accent else Tone.night, CircleShape)
                     .padding(horizontal = 18.dp, vertical = 6.dp),
             ) { Words(badge, 24, weight = FontWeight.SemiBold, color = Color.White) }
         }

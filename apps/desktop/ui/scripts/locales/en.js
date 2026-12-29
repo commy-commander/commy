@@ -88,7 +88,7 @@ const LOCALE_EN = {
   "accessibility.saturation": "Colour saturation",
   "accessibility.saturation.sub": "Tones down role colours, mentions and status colours. Pictures and avatars stay as they are.",
   "accessibility.highContrast": "High contrast",
-  "accessibility.highContrast.sub": "Stronger text and visible edges on cards, rows and inputs.",
+  "accessibility.highContrast.sub": "Stronger text, a deeper blue behind white text, and visible edges on cards, rows and inputs.",
   "accessibility.theme": "Theme",
   "accessibility.theme.sub": "Dark, light, or whatever your system uses.",
   "accessibility.theme.dark": "Dark",

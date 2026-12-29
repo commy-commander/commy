@@ -44,6 +44,8 @@ The report is `style-check/out/report.md`, with `findings.json` beside it. In CI
 
 `style-check/known.json` holds what was already broken when the check started. A finding on that list is reported but does not count as new. The list only shrinks: fix something and take its line out (the report lists which ones are now fixed); never add a line to make a new finding go away. Findings are grouped by element and layout, so a list of forty small emoji cells is one line with a count, and the count may only go down.
 
+One group of lines is kept on purpose: white text on the default periwinkle (`--accent-strong`, Night #6273f8, about 3.9 to 1). The owner picked the Tonal 2.0 colour over a deeper default on 2026-12-28. High contrast swaps in the deeper fills (Night #5262ec, main key #5565ef to #4a59d6), which reach 4.5 to 1.
+
 CI runs the check with `--strict` on every UI change: a finding that is not on the known list, or a screen the check could not open, fails the PR. Run it locally with `--strict` before pushing a screen change.
 
 ## Layouts

@@ -19,13 +19,12 @@ enum Tone {
     static let dim = Color(hex: 0x5A6185)
     static let accent = Color(hex: 0x6273F8)
     static let accentLit = Color(hex: 0x8F9CFF)
-    static let accentStrong = Color(hex: 0x5262EC)
     static let orchid = Color(hex: 0xB48CFF)
     static let live = Color(hex: 0x62D6A0)
-    static let mainKey = LinearGradient(colors: [Color(hex: 0x5565EF), Color(hex: 0x4A59D6)], startPoint: .top, endPoint: .bottom)
+    static let mainKey = LinearGradient(colors: [Color(hex: 0x7686FF), Color(hex: 0x5466F0)], startPoint: .top, endPoint: .bottom)
     static let faces: [(fill: Color, ink: Color)] = [
         (Color(hex: 0x5EC8F2), Color(hex: 0x0D2A3A)),
-        (Color(hex: 0x5262EC), .white),
+        (Color(hex: 0x6273F8), .white),
         (Color(hex: 0xFF8F7A), Color(hex: 0x40160E)),
         (Color(hex: 0xB48CFF), Color(hex: 0x1B1440)),
         (Color(hex: 0x62D6A0), Color(hex: 0x0E3323)),

@@ -152,7 +152,7 @@ test("emails wear the periwinkle key on the night sky", () => {
     actionLabel: "Verify email",
     url: "https://commy.chat/api/auth/verify-email?token=t",
   });
-  assert.ok(html.includes("linear-gradient(180deg,#5565ef,#4a59d6)"));
+  assert.ok(html.includes("linear-gradient(180deg,#7686ff,#5466f0)"));
   assert.ok(html.includes('bgcolor="#0b0e24"'));
   assert.ok(html.includes('bgcolor="#1a2042"'));
   assert.match(html, /font-family:Onest,/);

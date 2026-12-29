@@ -1,5 +1,9 @@
 html[data-look="studio"][data-high-contrast]:not([data-theme="light"]),
 html[data-look="studio"][data-high-contrast] .theme-dark {
+  --accent-strong: #5262ec;
+  --accent-strong-hover: #4a59d6;
+  --on-top: #5565ef;
+  --on-bot: #4a59d6;
   --hc-edge: #9aa0ae;
   --hc-line: #6b7180;
 
@@ -73,6 +77,10 @@ html[data-look="studio"][data-high-contrast] .theme-dark {
 
 html[data-look="studio"][data-high-contrast][data-theme="light"],
 html[data-look="studio"][data-high-contrast] .theme-light {
+  --accent-strong: #5466f0;
+  --accent-strong-hover: #4a5ae0;
+  --on-top: #5565ef;
+  --on-bot: #4a59d6;
   --hc-edge: #5d6270;
   --hc-line: #7d8290;
 

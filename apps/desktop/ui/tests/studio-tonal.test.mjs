@@ -23,8 +23,8 @@ test("the tonal sheet loads last before the contrast sheet and brings Geist with
 });
 
 test("keys that are on wear the periwinkle fill, and Cancel beside a red key goes plain", () => {
-  assert.match(css, /--on-top: #5565ef;/);
-  assert.match(css, /--on-bot: #4a59d6;/);
+  assert.match(css, /--on-top: #7686ff;/);
+  assert.match(css, /--on-bot: #5466f0;/);
   assert.match(css, /--on-flat: var\(--accent-strong\);/);
   assert.match(css, /--accent: #6273f8;/);
   assert.match(css, /--accent: #5466f0;/);
@@ -41,11 +41,17 @@ const luminance = hex => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const againstWhite = hex => 1.05 / (luminance(hex) + 0.05);
-const tokenValues = name => [...css.matchAll(new RegExp(`--${name}: (#[0-9a-f]{6});`, "g"))].map(match => match[1]);
+const highContrast = read("../styles/studio-contrast.css");
+const tokenValues = (sheet, name) => [...sheet.matchAll(new RegExp(`--${name}: (#[0-9a-f]{6});`, "g"))].map(match => match[1]);
 
-test("white text on an accent fill reaches 4.5 to 1 in Night and Day, resting and hovered", () => {
-  const fills = ["accent-strong", "accent-strong-hover", "on-top", "on-bot"].flatMap(tokenValues);
-  assert.equal(fills.length, 6);
+test("the default look keeps the Tonal 2.0 periwinkle behind white text, as the owner picked", () => {
+  assert.deepEqual(tokenValues(css, "accent-strong"), ["#6273f8", "#5466f0"]);
+  assert.deepEqual(tokenValues(css, "accent-strong-hover"), ["#7686ff", "#4a5ae0"]);
+});
+
+test("High contrast puts white text on an accent fill at 4.5 to 1 or more in Night and Day, resting and hovered", () => {
+  const fills = ["accent-strong", "accent-strong-hover", "on-top", "on-bot"].flatMap(name => tokenValues(highContrast, name));
+  assert.equal(fills.length, 8);
   for (const fill of fills) assert.ok(againstWhite(fill) >= WHITE_TEXT_MINIMUM, `${fill} reaches ${againstWhite(fill).toFixed(2)}`);
 });
 
