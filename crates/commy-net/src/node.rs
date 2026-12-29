@@ -1946,6 +1946,7 @@ impl CommyNode {
             crate::protocol::MAX_GOSSIP_BYTES
         );
         let keys = keys_for(&self.gossip_keys, server_id);
+        anyhow::ensure!(keys.as_ref().is_none_or(|k| !k.holds(&payload)), "this waits for the server's newest key, so it goes through sync");
         let sealed = crate::gossip_seal::seal_with(keys.as_ref(), server_id, payload);
         anyhow::ensure!(keys.as_ref().is_none_or(|k| k.may_send(&sealed)), "this device has no key for the server yet, so this goes through sync");
         if !matches!(sealed, WirePayload::Sealed(_) | WirePayload::DaySealed(_)) {
@@ -2791,7 +2792,7 @@ mod tests {
     }
 
     fn sealing_with(key: commy_core::channel_key::KeyId, secret: commy_core::channel_key::ChannelSecret) -> crate::gossip_seal::GossipKeys {
-        Arc::new(move |_| Some(crate::gossip_seal::ServerKeys { sealing: Some((key, secret.clone())), held: Vec::new(), days: None, keyed: true }))
+        Arc::new(move |_| Some(crate::gossip_seal::ServerKeys { sealing: Some((key, secret.clone())), held: Vec::new(), days: None, keyed: true, holds_messages: false }))
     }
 
     async fn heard_words(events: &mut mpsc::UnboundedReceiver<NetEvent>, words: &str, within: Duration) -> bool {
@@ -2834,6 +2835,21 @@ mod tests {
         host.shutdown().await.ok();
         member.shutdown().await.ok();
         outsider.shutdown().await.ok();
+    }
+
+    #[tokio::test]
+    async fn while_messages_wait_for_the_newest_key_only_other_changes_are_broadcast() {
+        let (key, secret) = (commy_core::channel_key::KeyId::random(), commy_core::channel_key::ChannelSecret::random());
+        let mut node = local_node().await;
+        let server = ServerId::new();
+        node.host_server(server, "s", None).await.unwrap();
+        node.set_gossip_keys(Arc::new(move |_| {
+            Some(crate::gossip_seal::ServerKeys { sealing: Some((key, secret.clone())), keyed: true, holds_messages: true, ..Default::default() })
+        }));
+        let words = commy_core::Message::new(commy_core::ChannelId::new(), UserId::new(), "later");
+        assert!(node.broadcast(server, WirePayload::Event(ServerEvent::MessageCreate { message: words })).await.is_err());
+        node.broadcast(server, WirePayload::Event(ServerEvent::ServerRename { server, name: "now".into() })).await.unwrap();
+        node.shutdown().await.ok();
     }
 
     #[tokio::test]

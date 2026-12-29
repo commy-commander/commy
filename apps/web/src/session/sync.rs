@@ -1275,6 +1275,11 @@ impl Session {
         self.client.borrow().writes_behind(server, given)
     }
 
+    fn holds_messages_in(&self, server: ServerId, channel: ChannelId) -> bool {
+        let given = self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server));
+        self.client.borrow().holds_messages_in(server, channel, given)
+    }
+
     fn tell_if_invite_shut(&self, server: ServerId) {
         let given = self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server)).map(|(key, _)| key);
         let Some(name) = given.and_then(|key| self.client.borrow().shut_invite_server_name(server, key)) else { return };
@@ -1302,6 +1307,17 @@ impl Session {
         for (server, message) in due {
             self.send_to_service(server, &message);
         }
+        let changes = std::mem::take(&mut *self.held_changes.borrow_mut());
+        for (server, change) in changes {
+            self.publish(server, &change);
+        }
+    }
+
+    fn hold_change(&self, server: ServerId, change: &WirePayload) {
+        let mut held = self.held_changes.borrow_mut();
+        held.push((server, change.clone()));
+        let excess = held.len().saturating_sub(MAX_SENT_BEHIND);
+        held.drain(..excess);
     }
 
     fn sealed_for(&self, server: ServerId, lane: Lane, writers: Vec<(StreamId, SyncClient)>, plain: &[u8]) -> Vec<(StreamId, SyncClient, Vec<u8>)> {
@@ -1353,6 +1369,10 @@ impl Session {
         if let Some(lane) = streams::lane_of_payload(payload) {
             let Some(plain) = streams::encode_entry(payload) else { return };
             let key_event = streams::event_of(payload).is_some_and(|(event, _)| streams::is_key_event(event));
+            if matches!(lane, Lane::Channel(channel) if self.holds_messages_in(server, channel)) {
+                self.hold_change(server, payload);
+                return;
+            }
             let targets = match key_event {
                 true => self.state_streams(server),
                 false => self.store_writers(server, lane),
@@ -1376,6 +1396,10 @@ impl Session {
     }
 
     pub(super) fn send_to_service(self: &Rc<Self>, server: ServerId, message: &Message) {
+        if self.holds_messages_in(server, message.channel) {
+            self.hold_sent_behind(server, message.clone());
+            return;
+        }
         let payload = WirePayload::Event(ServerEvent::MessageCreate { message: message.clone() });
         let Some(plain) = streams::encode_entry(&payload) else { return };
         let lane = Lane::Channel(message.channel);

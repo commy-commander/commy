@@ -100,4 +100,5 @@ windows = { version = "0.62", features = [
 ] }
 
 [dev-dependencies]
+commy-core = { workspace = true, features = ["test-support"] }
 flate2 = "1"

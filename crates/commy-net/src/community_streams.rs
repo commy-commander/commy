@@ -170,6 +170,25 @@ pub fn writes_behind(state: &ServerState, ring: &Keyring, now_ms: i64) -> bool {
     epochs(state, KeyScope::Community, ring, now_ms).first().is_some_and(|(writes, _)| *writes != newest)
 }
 
+pub fn holds_messages(state: &ServerState, community: &Keyring, days: &DayKeyring, now_ms: i64) -> bool {
+    let keys = state.community_keys();
+    let Some(newest) = keys.newest().map(|record| record.id) else { return false };
+    let Some((writes, _)) = epochs(state, KeyScope::Community, community, now_ms).into_iter().next() else { return false };
+    if writes == newest {
+        return false;
+    }
+    let Some(shut) = shut_up_to(state) else { return false };
+    if !commy_core::day_chain::is_on(&state.server) {
+        return keys.record(writes).is_some_and(|record| record.at <= shut);
+    }
+    state.day_chain().newest().is_none_or(|epoch| !days.holds(epoch.id) || epoch.at <= shut)
+}
+
+pub fn holds_messages_in(state: &ServerState, channel: ChannelId, community: &Keyring, days: &DayKeyring, now_ms: i64) -> bool {
+    let has_its_own_key = state.server.channel(channel).is_some_and(|c| c.is_private());
+    !has_its_own_key && holds_messages(state, community, days, now_ms)
+}
+
 pub fn records_for_grants(state: &ServerState, events: &[ServerEvent]) -> Vec<WirePayload> {
     let granted: HashSet<KeyId> = events
         .iter()
@@ -247,6 +266,11 @@ pub fn wanted_with_days(state: &ServerState, me: UserId, community: &Keyring, da
         for channel in &open {
             let keys = day_stream_for(addressing, server.id, *channel);
             out.push(Want { lane: Lane::Channel(*channel), scope: KeyScope::Community, key: *key, keys, writes, days: true });
+        }
+    }
+    if holds_messages(state, community, days, now_ms) {
+        for want in out.iter_mut().filter(|w| matches!(w.lane, Lane::Channel(_))) {
+            want.writes = false;
         }
     }
     for channel in texts.filter(|c| c.is_private() && server.can_view(c.id, me)) {
@@ -814,6 +838,135 @@ mod tests {
         assert!(last_removal_at(&old.state).is_none(), "{gone} left on their own");
         assert!(reads(&old.state, old.owner).contains(&bootstrap(old.state.server.id, old.key, &old.secret).keys.id));
         assert!(!invite_shut(&old.state, old.key, now()));
+    }
+
+    struct KeyChange {
+        state: ServerState,
+        theirs: ServerState,
+        owner: UserId,
+        member: UserId,
+        channel: ChannelId,
+    }
+
+    impl KeyChange {
+        fn ring(&self) -> Keyring {
+            Keyring::unlock_community(&self.theirs, self.member, &identity_for(self.member))
+        }
+
+        fn days(&self) -> DayKeyring {
+            DayKeyring::unlock(&self.theirs, self.member, &identity_for(self.member))
+        }
+
+        fn wants(&self) -> Vec<Want> {
+            wanted_with_days(&self.theirs, self.member, &self.ring(), &self.days(), |_| Keyring::default(), now())
+        }
+
+        fn message_streams_written(&self) -> Vec<StreamId> {
+            self.wants().into_iter().filter(|w| w.writes && w.lane == Lane::Channel(self.channel)).map(|w| w.keys.id).collect()
+        }
+
+        fn deliver(&mut self, which: impl Fn(&ServerEvent) -> bool) {
+            let missing: Vec<_> = self.state.signed_actions().into_iter().filter(|signed| which(&signed.event)).cloned().collect();
+            for signed in missing {
+                self.theirs.apply_signed(&signed).unwrap();
+            }
+        }
+    }
+
+    fn joined_signed(state: &mut ServerState, name: &str) -> UserId {
+        let profile = commy_core::test_support::keyed_profile(name);
+        let user = profile.id;
+        act_as(state, user, ServerEvent::MemberJoin { server: state.server.id, profile });
+        user
+    }
+
+    fn a_pause() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    fn a_server_with_two_members(days_on: bool) -> (KeyChange, UserId) {
+        let (mut state, channel, owner) = fixture();
+        let server = state.server.id;
+        let member = joined_signed(&mut state, "stays");
+        let leaver = joined_signed(&mut state, "leaver");
+        settle_signed(&mut state, owner);
+        if days_on {
+            act_as(&mut state, owner, ServerEvent::DayKeysSet { server, on: true, since: now(), history_days: 30 });
+            settle_days_signed(&mut state, owner);
+        }
+        a_pause();
+        (KeyChange { theirs: state.clone(), state, owner, member, channel }, leaver)
+    }
+
+    fn settle_days_signed(state: &mut ServerState, me: UserId) {
+        for _ in 0..8 {
+            let mut ring = DayKeyring::unlock(state, me, &identity_for(me));
+            let Some(task) = commy_core::day_keys::day_key_task(state, me, &ring, now()) else { return };
+            for event in ring.task_events(state, task, now()) {
+                act_as(state, me, event);
+            }
+        }
+    }
+
+    fn removal_with_a_key_change_still_on_its_way(days_on: bool) -> KeyChange {
+        let (mut change, leaver) = a_server_with_two_members(days_on);
+        let (server, owner) = (change.state.server.id, change.owner);
+        act_as(&mut change.state, owner, ServerEvent::MemberLeave { server, user: leaver });
+        a_pause();
+        settle_signed(&mut change.state, owner);
+        change.deliver(|event| matches!(event, ServerEvent::MemberLeave { .. } | ServerEvent::CommunityKeyAdd { .. }));
+        change
+    }
+
+    #[test]
+    fn after_a_removal_messages_wait_for_the_newest_key_and_then_go_out_once() {
+        let mut change = removal_with_a_key_change_still_on_its_way(false);
+        assert!(writes_behind(&change.theirs, &change.ring(), now()));
+        assert!(holds_messages(&change.theirs, &change.ring(), &change.days(), now()));
+        assert!(change.message_streams_written().is_empty(), "nothing is written to a channel until the key arrives");
+        assert!(change.wants().iter().any(|w| w.lane == Lane::Channel(change.channel)), "earlier messages stay readable");
+        assert!(change.wants().iter().any(|w| w.lane == Lane::State && w.writes), "server changes and key requests still go out");
+
+        change.deliver(|event| matches!(event, ServerEvent::CommunityKeyGrant { .. }));
+        assert!(!holds_messages(&change.theirs, &change.ring(), &change.days(), now()));
+        let owner_ring = Keyring::unlock_community(&change.state, change.owner, &identity_for(change.owner));
+        let newest = wanted(&change.state, change.owner, &owner_ring, |_| Keyring::default(), now());
+        let newest: Vec<StreamId> = newest.into_iter().filter(|w| w.writes && w.lane == Lane::Channel(change.channel)).map(|w| w.keys.id).collect();
+        assert_eq!(newest.len(), 1);
+        assert_eq!(change.message_streams_written(), newest, "one stream, the one the owner writes to");
+    }
+
+    #[test]
+    fn a_key_change_without_a_removal_keeps_messages_flowing() {
+        let (mut change, _) = a_server_with_two_members(false);
+        let before = change.message_streams_written();
+        new_key(&mut change.state, change.owner);
+        change.deliver(|event| matches!(event, ServerEvent::CommunityKeyAdd { .. }));
+        assert!(writes_behind(&change.theirs, &change.ring(), now()));
+        assert!(!holds_messages(&change.theirs, &change.ring(), &change.days(), now()));
+        assert_eq!((before.len(), change.message_streams_written()), (1, before));
+    }
+
+    #[test]
+    fn a_removal_whose_key_change_is_not_known_yet_keeps_messages_flowing() {
+        let (mut change, leaver) = a_server_with_two_members(false);
+        let server = change.state.server.id;
+        act_as(&mut change.state, change.owner, ServerEvent::MemberLeave { server, user: leaver });
+        change.deliver(|event| matches!(event, ServerEvent::MemberLeave { .. }));
+        assert!(!holds_messages(&change.theirs, &change.ring(), &change.days(), now()));
+        assert_eq!(change.message_streams_written().len(), 1);
+    }
+
+    #[test]
+    fn with_day_keys_on_messages_also_wait_for_the_newest_key_after_a_removal() {
+        let mut change = removal_with_a_key_change_still_on_its_way(true);
+        let newest_day = change.theirs.day_chain().newest().unwrap().id;
+        assert!(change.days().holds(newest_day), "the newest day key this device knows of is in hand");
+        assert!(change.message_streams_written().is_empty());
+
+        settle_days_signed(&mut change.state, change.owner);
+        change.deliver(|event| is_key_event(event));
+        assert_eq!(change.message_streams_written().len(), 1);
     }
 
     #[test]

@@ -285,6 +285,7 @@ struct Live {
     retried: HashSet<MessageId>,
     sent_behind: HashMap<ServerId, HashSet<MessageId>>,
     told_invite_shut: HashSet<ServerId>,
+    rings_once_stored: HashSet<MessageId>,
     echoes: VecDeque<[u8; 32]>,
     fresh: HashSet<StreamId>,
     reading: Option<Reading>,
@@ -599,6 +600,7 @@ async fn tend(handle: &AppHandle) {
             retried: HashSet::new(),
             sent_behind: HashMap::new(),
             told_invite_shut: HashSet::new(),
+            rings_once_stored: HashSet::new(),
             echoes: VecDeque::new(),
             fresh: HashSet::new(),
             reading: None,
@@ -748,6 +750,37 @@ fn writes_behind(app: &App, server: ServerId) -> bool {
     let servers = app.servers.lock_or_recover();
     let Some(state) = servers.get(&server) else { return false };
     holder.community_ring(state, given).is_some_and(|ring| streams::writes_behind(state, &ring, now_ms()))
+}
+
+fn holds_messages_in(app: &App, server: ServerId, channel: commy_core::ChannelId) -> bool {
+    let holder = crate::channel_lock::holder_of(app);
+    let given = given_key(app, server);
+    let servers = app.servers.lock_or_recover();
+    let Some(state) = servers.get(&server) else { return false };
+    holder.community_ring(state, given).is_some_and(|ring| streams::holds_messages_in(state, channel, &ring, &holder.day_ring(state), now_ms()))
+}
+
+pub fn publish_and_ring(app: &App, server: ServerId, payload: &WirePayload) {
+    let message = match streams::event_of(payload) {
+        Some((ServerEvent::MessageCreate { message }, _)) => Some(message),
+        _ => None,
+    };
+    let held = message.filter(|message| holds_messages_in(app, server, message.channel));
+    if let (Some(message), Some(live)) = (held, LIVE.lock_or_recover().as_mut()) {
+        live.rings_once_stored.insert(message.id);
+    }
+    publish(server, payload);
+    if let Some(message) = message.filter(|_| held.is_none()) {
+        crate::server_wake::ring(app, server, message);
+    }
+}
+
+fn ring_if_held(handle: &AppHandle, held: &Unsent) {
+    let Some((ServerEvent::MessageCreate { message }, _)) = streams::event_of(&held.payload) else { return };
+    let waited = LIVE.lock_or_recover().as_mut().is_some_and(|live| live.rings_once_stored.remove(&message.id));
+    if waited {
+        crate::server_wake::ring(&handle.state::<App>(), held.server, message);
+    }
 }
 
 fn retry_sent_behind(app: &App) {
@@ -1351,10 +1384,12 @@ fn publish_held(held: Unsent) {
         Some((ServerEvent::MessageCreate { message }, _)) => Some(message.id),
         _ => None,
     };
+    let handle = LIVE.lock_or_recover().as_ref().map(|live| live.handle.clone());
+    let waits = matches!((lane, &handle), (Lane::Channel(channel), Some(handle)) if holds_messages_in(&handle.state::<App>(), server, channel));
     let found = {
         let mut guard = LIVE.lock_or_recover();
         guard.as_mut().map(|live| {
-            let sends = targets(live, server, lane, key_event);
+            let sends = if waits { Vec::new() } else { targets(live, server, lane, key_event) };
             let sends = live.sealed_sends(server, sends, &plain);
             if sends.is_empty() && matches!(lane, Lane::Channel(_)) {
                 wake_lane(live, server, lane);
@@ -1362,28 +1397,42 @@ fn publish_held(held: Unsent) {
             (sends, live.handle.clone())
         })
     };
-    let Some((sends, handle)) = found.filter(|(sends, _)| !sends.is_empty()) else {
+    let Some((sends, handle)) = found else {
         hold(held);
         return;
     };
+    if sends.is_empty() {
+        hold(held);
+        if message.is_some() {
+            tell_if_invite_shut(&handle, server);
+        }
+        return;
+    }
     crate::account_session::spawn(async move {
         let mut retry = false;
+        let mut added = false;
         let behind = message.is_some() && writes_behind(&handle.state::<App>(), server);
         for (stream, client, body) in sends {
             match sync_link::append(client, stream, body).await {
-                Ok(_) => match message {
-                    Some(message) if behind => {
-                        note_sent_behind(server, message);
-                        tell_if_invite_shut(&handle, server);
+                Ok(_) => {
+                    added = true;
+                    match message {
+                        Some(message) if behind => {
+                            note_sent_behind(server, message);
+                            tell_if_invite_shut(&handle, server);
+                        }
+                        Some(message) => stored(&handle, server, message),
+                        None => {}
                     }
-                    Some(message) => stored(&handle, server, message),
-                    None => {}
-                },
+                }
                 Err(e) => {
                     tracing::debug!("could not add a server change to the sync service: {e}");
                     retry |= worth_retrying(&e);
                 }
             }
+        }
+        if added {
+            ring_if_held(&handle, &held);
         }
         if retry {
             hold(held);
@@ -2402,6 +2451,52 @@ mod tests {
         assert!(!shared_key_behind(&state, Some(newest), newest, false));
         assert!(shared_key_behind(&state, Some(newest), newest, true), "a key shared without its owner is shared again with it");
         assert!(!shared_key_behind(&state, Some(KeyId::random()), newest, false), "a key we have not heard of yet may be newer");
+    }
+
+    #[test]
+    fn after_a_removal_open_channels_wait_for_the_newest_key_and_private_ones_do_not() {
+        use commy_core::channel_key::{community_key_task, Keyring, KeyScope};
+        use commy_core::test_support::{fixture, identity_for, join, signed_event};
+        let (mut state, channel, owner) = fixture();
+        let server = state.server.id;
+        let (member, leaver) = (join(&mut state, "stays"), join(&mut state, "leaver"));
+        let owner_does = |state: &mut ServerState, event: ServerEvent| {
+            std::thread::sleep(Duration::from_millis(5));
+            state.apply_signed(&signed_event(state, owner, chrono::Utc::now(), event)).unwrap();
+        };
+        let settle = |state: &mut ServerState| {
+            let mut ring = Keyring::unlock_community(state, owner, &identity_for(owner));
+            let task = community_key_task(state, owner, &ring).unwrap();
+            for event in ring.task_events(state, KeyScope::Community, task, now_ms()) {
+                owner_does(state, event);
+            }
+        };
+        settle(&mut state);
+        let mut theirs = state.clone();
+        owner_does(&mut state, ServerEvent::MemberLeave { server, user: leaver });
+        settle(&mut state);
+        for signed in state.signed_actions().into_iter().filter(|s| matches!(s.event, ServerEvent::MemberLeave { .. } | ServerEvent::CommunityKeyAdd { .. })) {
+            theirs.apply_signed(signed).unwrap();
+        }
+
+        let app = App::default();
+        *app.profile.lock().unwrap() = theirs.profiles.get(&member).cloned();
+        *app.identity.lock().unwrap() = Some(identity_for(member));
+        let place = |state: &ServerState| app.servers.lock().unwrap().insert(server, state.clone());
+        place(&theirs);
+        assert!(holds_messages_in(&app, server, channel));
+
+        let mut private = theirs.clone();
+        private.server.channels.iter_mut().find(|c| c.id == channel).unwrap().view_roles = vec![commy_core::RoleId::new()];
+        assert!(private.server.channel(channel).unwrap().is_private());
+        place(&private);
+        assert!(!holds_messages_in(&app, server, channel), "a private channel has its own key");
+
+        for signed in state.signed_actions().into_iter().filter(|s| streams::is_key_event(&s.event)) {
+            theirs.apply_signed(signed).unwrap();
+        }
+        place(&theirs);
+        assert!(!holds_messages_in(&app, server, channel));
     }
 
     #[test]

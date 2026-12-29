@@ -562,10 +562,7 @@ pub async fn broadcast_local(app: &App, server: ServerId, event: ServerEvent) ->
         app.persist_outbox();
     }
     if let Some(payload) = &stored {
-        crate::community_sync::publish(server, payload);
-        if let ServerEvent::MessageCreate { message } = &event {
-            crate::server_wake::ring(app, server, message);
-        }
+        crate::community_sync::publish_and_ring(app, server, payload);
     }
     delivered
 }

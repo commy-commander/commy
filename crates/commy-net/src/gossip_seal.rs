@@ -27,6 +27,7 @@ pub struct ServerKeys {
     pub held: Vec<(KeyId, ChannelSecret)>,
     pub days: Option<DayKeys>,
     pub keyed: bool,
+    pub holds_messages: bool,
 }
 
 #[derive(Clone)]
@@ -38,6 +39,10 @@ pub struct DayKeys {
 impl ServerKeys {
     pub fn secret(&self, key: KeyId) -> Option<&ChannelSecret> {
         self.sealing.iter().chain(self.held.iter()).find(|(id, _)| *id == key).map(|(_, secret)| secret)
+    }
+
+    pub fn holds(&self, payload: &WirePayload) -> bool {
+        self.holds_messages && day_lane(payload)
     }
 
     pub fn may_send(&self, payload: &WirePayload) -> bool {
@@ -53,13 +58,14 @@ pub fn server_keys(state: &ServerState, community: &Keyring) -> ServerKeys {
     let newest = community.newest_in(state, KeyScope::Community).map(|(key, secret)| (key, secret.clone()));
     let sealing = newest.or_else(|| held.first().cloned());
     let keyed = state.community_keys().newest().is_some();
-    ServerKeys { sealing, held, days: None, keyed }
+    ServerKeys { sealing, held, days: None, keyed, holds_messages: false }
 }
 
 pub fn server_keys_with_days(state: &ServerState, community: &Keyring, days: &DayKeyring) -> ServerKeys {
+    let holds_messages = crate::community_streams::holds_messages(state, community, days, now_ms());
     let on = commy_core::day_chain::is_on(&state.server);
     let days = on.then(|| DayKeys { sealer: days.sealer(state), ring: days.clone() });
-    ServerKeys { days, ..server_keys(state, community) }
+    ServerKeys { days, holds_messages, ..server_keys(state, community) }
 }
 
 pub fn with_given(mut keys: ServerKeys, given: Option<(KeyId, ChannelSecret)>) -> ServerKeys {
@@ -293,7 +299,7 @@ mod tests {
         let WirePayload::Sealed(inner) = seal(server, &plain, key, &secret).unwrap() else { panic!("not sealed") };
         assert_eq!(open_with(None, server, &inner), None);
         assert_eq!(open_with(Some(&ServerKeys::default()), server, &inner), None);
-        let older = ServerKeys { sealing: Some(keys()), held: vec![(key, secret)], days: None, keyed: true };
+        let older = ServerKeys { sealing: Some(keys()), held: vec![(key, secret)], days: None, keyed: true, ..ServerKeys::default() };
         assert_eq!(open_with(Some(&older), server, &inner), Some(plain));
     }
 
@@ -354,7 +360,7 @@ mod tests {
     }
 
     fn with_days(root: Option<(KeyId, ChannelSecret)>, state: &ServerState, ring: &DayKeyring) -> ServerKeys {
-        ServerKeys { sealing: root.clone(), held: root.into_iter().collect(), days: Some(DayKeys { sealer: ring.sealer(state), ring: ring.clone() }), keyed: true }
+        ServerKeys { sealing: root.clone(), held: root.into_iter().collect(), days: Some(DayKeys { sealer: ring.sealer(state), ring: ring.clone() }), keyed: true, ..ServerKeys::default() }
     }
 
     #[test]
@@ -407,7 +413,7 @@ mod tests {
         let server = state.server.id;
         day_keys_for(&mut state);
         let root = keys();
-        let waiting = ServerKeys { sealing: Some(root.clone()), held: vec![root.clone()], days: Some(DayKeys { sealer: None, ring: DayKeyring::default() }), keyed: true };
+        let waiting = ServerKeys { sealing: Some(root.clone()), held: vec![root.clone()], days: Some(DayKeys { sealer: None, ring: DayKeyring::default() }), keyed: true, ..ServerKeys::default() };
         let plain = WirePayload::Event(ServerEvent::MessageCreate { message: Message::new(channel, state.server.owner, "after the switch") });
         let sent = seal_with(Some(&waiting), server, plain.clone());
         assert_eq!(sent, plain, "the message is not sealed with the community key alone");
@@ -430,7 +436,7 @@ mod tests {
         let WirePayload::Sealed(outer) = sealed else { panic!("not sealed") };
         assert!(matches!(open(server, &outer, &root.1), Some(WirePayload::DaySealed(_))), "the community key alone shows only the day seal");
         assert_eq!(open_with(Some(&with_days(Some(root.clone()), &state, &members)), server, &outer), Some(plain.clone()));
-        let root_only = ServerKeys { sealing: Some(root.clone()), held: vec![root.clone()], days: None, keyed: true };
+        let root_only = ServerKeys { sealing: Some(root.clone()), held: vec![root.clone()], days: None, keyed: true, ..ServerKeys::default() };
         assert_eq!(open_with(Some(&root_only), server, &outer), None);
         let rename = WirePayload::Event(ServerEvent::ServerRename { server, name: "x".into() });
         let WirePayload::Sealed(outer) = seal_with(Some(&with_days(Some(root.clone()), &state, &owners)), server, rename.clone()) else { panic!("not sealed") };

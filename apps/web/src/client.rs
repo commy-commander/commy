@@ -592,6 +592,14 @@ impl Client {
         streams::writes_behind(state, &ring, Utc::now().timestamp_millis())
     }
 
+    pub fn holds_messages_in(&self, server: ServerId, channel: ChannelId, given: Option<(KeyId, ChannelSecret)>) -> bool {
+        let servers = self.servers.lock().unwrap();
+        let Some(state) = servers.get(&server) else { return false };
+        let holder = self.keys();
+        let Some(ring) = holder.community_ring(state, given) else { return false };
+        streams::holds_messages_in(state, channel, &ring, &holder.day_ring(state), Utc::now().timestamp_millis())
+    }
+
     pub fn shut_invite_server_name(&self, server: ServerId, given: KeyId) -> Option<String> {
         let servers = self.servers.lock().unwrap();
         let state = servers.get(&server)?;
@@ -2016,6 +2024,47 @@ mod tests {
         assert!(!fresh.key_records_missing(w.server, true));
         let servers = fresh.servers.lock().unwrap();
         assert_eq!(servers[&w.server].community_keys().newest().unwrap().id, real, "and it is on the same key as before");
+    }
+
+    fn owner_signs(w: &World, state: &mut ServerState, event: ServerEvent) {
+        let signed = commy_core::action::SignedEvent::sign(w.server, w.owner.0.id, Utc::now().timestamp_millis(), event, &w.owner.1);
+        state.apply_signed(&signed).unwrap();
+    }
+
+    #[test]
+    fn after_a_ban_the_browser_writes_no_messages_until_the_newest_key_arrives() {
+        let mut w = world();
+        let owner_key = w.owner.1.public();
+        with_ticket(&mut w, owner_key);
+        let banned = commy_core::test_support::join(&mut w.state, "banned");
+        community_key(&mut w);
+        let mut mine = w.state.clone();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let ban = ServerEvent::MemberBan { server: w.server, user: banned };
+        let mut state = w.state.clone();
+        owner_signs(&w, &mut state, ban);
+        w.state = state;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        community_key(&mut w);
+        let arrived = |state: &mut ServerState, which: &dyn Fn(&ServerEvent) -> bool| {
+            for signed in w.state.signed_actions().into_iter().filter(|signed| which(&signed.event)) {
+                state.apply_signed(signed).unwrap();
+            }
+        };
+        let writes_messages = || {
+            let wants = w.client.sync_wants(&HashMap::new(), Utc::now().timestamp_millis());
+            wants[&w.server].iter().any(|want| want.writes && want.lane == Lane::Channel(w.channel))
+        };
+
+        arrived(&mut mine, &|event| matches!(event, ServerEvent::MemberBan { .. } | ServerEvent::CommunityKeyAdd { .. }));
+        w.client.servers.lock().unwrap().insert(w.server, mine.clone());
+        assert!(w.client.holds_messages_in(w.server, w.channel, None));
+        assert!(!writes_messages());
+
+        arrived(&mut mine, &|event| matches!(event, ServerEvent::CommunityKeyGrant { user, .. } if *user != banned));
+        w.client.servers.lock().unwrap().insert(w.server, mine);
+        assert!(!w.client.holds_messages_in(w.server, w.channel, None));
+        assert!(writes_messages());
     }
 
     #[test]
