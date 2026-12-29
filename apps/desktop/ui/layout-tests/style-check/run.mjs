@@ -8,6 +8,7 @@ import { LAYOUTS, openOn } from "../ux-bench/layouts.mjs";
 import { staticFindings } from "./css.mjs";
 import { compareWithKnown, grouped, knownFrom } from "./known.mjs";
 import { spokenNames } from "./names.mjs";
+import { ringless, stuckMenus, unreached } from "./keyboard.mjs";
 import { inspectSource, keyboardCover } from "./page.mjs";
 import { reportMarkdown } from "./report.mjs";
 import { SCREENS, screensFor } from "./screens.mjs";
@@ -21,7 +22,7 @@ const NIGHT_GROUND = "#0b0e24";
 const DAY_GROUND = "#e8ebf8";
 const SETTLE_MS = 350;
 const LONGEST_SETTLE_MS = 2000;
-const OUTSIDE_THE_PAGE = ["keyboard-cover", "spoken-names"];
+const OUTSIDE_THE_PAGE = ["keyboard-cover", "spoken-names", "keyboard-reach", "focus-ring", "menu-keys"];
 const NO_TRANSITIONS = "*, *::before, *::after { transition: none !important; }";
 const TOAST_LETS_TAPS_THROUGH = "#toast, #toast * { pointer-events: none !important; }";
 
@@ -130,7 +131,11 @@ async function checkLayout(browser, url, { layoutName, language }, config) {
     const keyboard = pass.theme === "night" && touch && ruleIds.includes("keyboard-cover");
     const names = ruleIds.includes("spoken-names");
     const pageRules = ruleIds.filter(id => !OUTSIDE_THE_PAGE.includes(id));
-    if (!pageRules.length && !keyboard && !names) continue;
+    const reach = pass.theme === "night" && ruleIds.includes("keyboard-reach");
+    const rings = pass.theme === "night" && ruleIds.includes("focus-ring");
+    const menus = pass.theme === "night" && ruleIds.includes("menu-keys");
+    const pressed = new Set();
+    if (!pageRules.length && !keyboard && !names && !reach && !rings && !menus) continue;
     await freshStart(page, pass !== passes[0]);
     await pass.setUp();
     for (const screen of screens) {
@@ -144,7 +149,10 @@ async function checkLayout(browser, url, { layoutName, language }, config) {
         const ground = await groundOf(page, pass.theme);
         const found = await page.evaluate(`(() => {\n${source}\nreturn inspectScreen(${JSON.stringify({ rules: pageRules, touch, phone, width: layout.viewport.width, ground, limits: config.limits })});\n})()`);
         if (names) found.push(...await spokenNames(page));
+        if (reach) found.push(...await unreached(page));
         if (keyboard && screen.keyboard !== false) found.push(...await keyboardCover(page));
+        if (rings) found.push(...await ringless(page));
+        if (menus) found.push(...await stuckMenus(page, pressed));
         for (const finding of found) findings.push({ ...finding, ...inLanguage, layout: layoutName, screen: screen.name, theme: pass.theme });
         if (screen.close) await page.evaluate(`(${screen.close.toString()})()`);
       } catch (error) {

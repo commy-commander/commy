@@ -99,6 +99,8 @@ html[data-look="studio"] .modal.dialog > #report-note {
   border-radius: var(--radius-lg);
   line-height: 1.45;
 }
+html[data-look="studio"] .modal.dialog.dialog textarea:focus,
+html[data-look="studio"] .modal.dialog > #report-note:focus { box-shadow: var(--slot), 0 0 0 2px var(--accent); }
 html[data-look="studio"] .modal.dialog :where(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
 html[data-look="studio"] .modal.dialog :where(input[type="text"], input[type="password"], input[type="search"], input[type="number"], select, textarea):hover { box-shadow: var(--slot), 0 0 0 1px var(--line-strong); }
 html[data-look="studio"] .modal.dialog :where(input[type="text"], input[type="password"], input[type="search"], input[type="number"], select, textarea):focus { box-shadow: var(--slot), 0 0 0 2px var(--accent); }
@@ -1658,6 +1660,7 @@ html[data-look="studio"] .modal.dialog.make .sound-handle::after {
   background: var(--white);
   box-shadow: 0 1px 3px rgb(var(--dark) / .5);
 }
+html[data-look="studio"] .modal.dialog.make .sound-handle:focus-visible::after { box-shadow: 0 0 0 2px var(--focus); }
 html[data-look="studio"] .modal.dialog.make .sound-trim-bar { gap: 12px; margin-top: -2px; }
 html[data-look="studio"] .modal.dialog.make .sound-trim-bar > .key.sq { width: 36px; height: 36px; }
 html[data-look="studio"] .modal.dialog.make .sound-trim-bar > .key.sq svg { width: 16px; height: 16px; }

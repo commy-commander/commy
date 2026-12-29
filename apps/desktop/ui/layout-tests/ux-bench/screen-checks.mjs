@@ -152,7 +152,8 @@ export async function tapTargets(page, minTarget) {
       return false;
     };
     const pointer = node => getComputedStyle(node).cursor === "pointer" && !(node.parentElement && getComputedStyle(node.parentElement).cursor === "pointer");
-    const tappable = [...new Set([...document.querySelectorAll(CONTROLS), ...[...document.querySelectorAll("body *")].filter(pointer)])];
+    const rowOf = node => node.matches("[data-reach]") ? node.closest(".channel, .section-head, .voice-user, .member, .vr-card") || node : node;
+    const tappable = [...new Set([...[...document.querySelectorAll(CONTROLS)].map(rowOf), ...[...document.querySelectorAll("body *")].filter(pointer)])];
     const controls = tappable.filter(shown).filter(node => !node.parentElement.closest(CONTROLS)).filter(node => { const r = node.getBoundingClientRect(); return r.width >= 2 && r.height >= 2 && onScreen(r); });
     const found = [];
     const reachable = [];

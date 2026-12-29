@@ -144,8 +144,8 @@ test("in the list only Leave server is red, and your own settings ring no server
   assert.equal(css.includes(".settings-tab.danger"), false);
   assert.match(rule(`${ROOMY} #leave-server-btn,\n${ROOMY} #leave-server-btn > .i,\n${ROOMY} #leave-server-btn:hover`), /color: var\(--danger-text\);/);
   const ring = `${ROOMY} body:has(#user-settings:not(.hidden))`;
-  assert.match(rule(`${ring} .rail-home.active`), /outline: 0;/);
-  assert.ok(css.includes(`${ring} .server-icon.active { outline: 0; }`));
+  assert.match(rule(`${ring} .rail-home.active`), /outline: var\(--ring, none\);/);
+  assert.ok(css.includes(`${ring} .server-icon.active { outline: var(--ring, none); }`));
 });
 
 test("the Voice page: no extra lines, a 40-bar meter whose gate is the threshold, and the filters as latch keys", () => {

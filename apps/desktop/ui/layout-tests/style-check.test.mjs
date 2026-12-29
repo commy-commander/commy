@@ -5,6 +5,7 @@ import { launchBrowser } from "./browser.mjs";
 import { contrastRatio, desktopWordsIn, isAmber, isRelayWord, middleOf, minimumContrast, networkWordsIn, parseColor, revealedBy, tightRows } from "./style-check/measure.mjs";
 import { declarations, hoverMovesLayout, literalColours, missingFlagFace, movingSelectors } from "./style-check/css.mjs";
 import { compareWithKnown, findingKey, grouped, knownFrom } from "./style-check/known.mjs";
+import { ringless, stuckMenus, unreached } from "./style-check/keyboard.mjs";
 import { isNameless, spokenNames } from "./style-check/names.mjs";
 import { inspectSource } from "./style-check/page.mjs";
 
@@ -192,6 +193,47 @@ test("a control with no words is reported, and one named by its title, label or 
     const found = await spokenNames(tab);
     assert.deepEqual(found.map(finding => finding.node).sort(), ["button#bare", "button#plus", "div#box", "input#slider"]);
     assert.match(found.find(finding => finding.node === "input#slider").what, /only says "slider"/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a clickable thing the keyboard can't land on is reported, and a row that takes focus is not", async () => {
+  const browser = await launchBrowser();
+  try {
+    const tab = await browser.newPage();
+    await tab.setContent(`<div id="dead">Open</div><div id="row" tabindex="-1">Row</div><div id="holder"><span data-reach tabindex="0">Name</span><button>Edit</button></div><button id="key"><span id="inside">Go</span></button><div id="away" style="display:none">Gone</div>`);
+    await tab.evaluate(() => { for (const id of ["dead", "row", "holder", "key", "inside", "away"]) document.getElementById(id).onclick = () => {}; });
+    assert.deepEqual((await unreached(tab)).map(finding => finding.node), ["div#dead"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a control that looks the same with the keyboard on it is reported", async () => {
+  const browser = await launchBrowser();
+  try {
+    const tab = await browser.newPage();
+    await tab.setContent(`<style>:focus-visible { outline: 2px solid blue; } #flat, #picked { outline: none !important; } #field { outline: none; } #around:focus-within { box-shadow: 0 0 0 2px blue; }</style><button id="good">A</button><button id="flat">B</button><button id="picked" class="active">C</button><div id="around"><input id="field"></div>`);
+    assert.deepEqual((await ringless(tab)).map(finding => finding.node), ["button#flat", "button#picked"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a menu that leaves the keyboard outside, or loses it on Escape, is reported", async () => {
+  const browser = await launchBrowser();
+  try {
+    const tab = await browser.newPage();
+    await tab.setContent(`<button id="good" aria-haspopup="menu">A</button><button id="outside" aria-haspopup="menu">B</button><button id="lost" aria-haspopup="menu">C</button><button id="plain">D</button><div id="menu" hidden><button id="item">One</button></div>`);
+    await tab.evaluate(() => {
+      const at = id => document.getElementById(id);
+      let opener = null;
+      for (const id of ["good", "lost"]) at(id).onclick = () => { opener = at(id); at("menu").hidden = false; at("item").focus(); };
+      document.onkeydown = e => { if (e.key !== "Escape" || !opener) return; at("menu").hidden = true; if (opener.id === "good") opener.focus(); opener = null; };
+    });
+    const found = await stuckMenus(tab);
+    assert.deepEqual(found.map(({ node, what }) => [node, /outside/.test(what)]), [["button#outside", true], ["button#lost", false]]);
   } finally {
     await browser.close();
   }

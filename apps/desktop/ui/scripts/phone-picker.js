@@ -130,6 +130,8 @@ function syncPickerSheet() {
   if (step === "push") history.pushState({ ...(history.state || { pane: phonePane() }), ptPicker: true }, "");
   phonePicker.step = open;
   if (step === "back") history.back();
+  if (opening) enterFloat($("pt-picker-sheet"));
+  if (!open) leaveFloat();
 }
 
 function wirePickerGrab(grab, sheet) {

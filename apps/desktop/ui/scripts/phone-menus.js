@@ -51,17 +51,12 @@ function dressPhoneMenuRow(button) {
     if (kind === "switch") button.appendChild(el("i", "tog"));
   }
   button.classList.add("arow");
-  if (kind === "pick") button.setAttribute("role", "menuitemradio");
-  if (kind === "switch") button.setAttribute("role", "menuitemcheckbox");
-  if (kind !== "row") button.setAttribute("aria-checked", String(button.classList.contains("checked")));
 }
 
 function undressPhoneMenuRow(button) {
   const words = button.querySelector(":scope > .l");
   if (words) button.textContent = words.textContent;
   button.classList.remove("arow");
-  button.removeAttribute("role");
-  button.removeAttribute("aria-checked");
 }
 
 function dressPhoneMenu(menu) {
@@ -69,8 +64,9 @@ function dressPhoneMenu(menu) {
   const slim = studioSlim();
   for (const button of menu.querySelectorAll(":scope > button")) {
     if (slim) dressPhoneMenuRow(button);
-    else undressPhoneMenuRow(button);
+    else if (button.classList.contains("arow")) undressPhoneMenuRow(button);
   }
+  dressMenu(menu);
 }
 
 function wirePhoneMenus() {

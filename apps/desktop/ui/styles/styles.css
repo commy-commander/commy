@@ -193,7 +193,8 @@ html[data-saturation] .sidebar-link-badge,
 html[data-saturation] .pin-count { filter: saturate(var(--saturation)); }
 
 ::selection { background: rgba(255, 77, 77, .35); color: var(--header-primary); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@property --ring { syntax: "*"; inherits: false; }
+:focus-visible { --ring: 2px solid var(--focus); outline: var(--ring); outline-offset: 2px; }
 .ring-now:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 * { scrollbar-width: thin; scrollbar-color: var(--bg-active) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -400,6 +401,9 @@ body.people-resizing { cursor: ew-resize; user-select: none; }
 }
 
 .channel:hover { background: var(--bg-hover); color: var(--text-normal); }
+[data-reach]:is(.channel, .section-head, .voice-user, .member, .vr-card, .msg):focus-visible,
+:is(.channel, .section-head, .voice-user, .member, .vr-card):has(> [data-reach]:focus-visible, > div > [data-reach]:focus-visible, > div > div > [data-reach]:focus-visible) { --ring: 2px solid var(--focus); outline: var(--ring); outline-offset: -2px; }
+:is(.channel, .section-head, .voice-user, .member, .vr-card) [data-reach]:focus-visible { outline: none; }
 .channel.active { background: var(--bg-active); color: var(--ink-strong); }
 .channel .hash { font-size: 17px; color: var(--text-faint); }
 .channel .channel-label { overflow: hidden; text-overflow: ellipsis; }
@@ -1606,7 +1610,7 @@ input[type="range"] {
   height: 8px;
   border-radius: 6px;
   background: var(--bg-darkest);
-  outline: none;
+  outline: var(--ring, none);
 }
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
@@ -3196,7 +3200,7 @@ html[data-fit="slim"] .stage-grip, .vr-grid .stage-grip { display: none; }
   opacity: 0;
   flex-shrink: 0;
 }
-.channel:hover .channel-gear, .channel.active .channel-gear { opacity: 1; }
+.channel:hover .channel-gear, .channel.active .channel-gear, .channel:has(:focus-visible) .channel-gear { opacity: 1; }
 .channel-gear:hover { color: var(--text-normal); }
 .channel .voice-count + .channel-gear { margin-left: 4px; }
 .voice-channel .voice-count { margin-left: auto; }
@@ -3263,7 +3267,7 @@ html[data-fit="slim"] .stage-grip, .vr-grid .stage-grip { display: none; }
 .btn-danger:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 .confirm-prompt { display: block; font-size: 13px; line-height: 1.6; }
 
-.msg { position: relative; }
+.msg { position: relative; scroll-margin-block: 24px 8px; }
 .msg-actions {
   position: absolute;
   top: -16px;
@@ -3277,7 +3281,8 @@ html[data-fit="slim"] .stage-grip, .vr-grid .stage-grip { display: none; }
   box-shadow: none;
   z-index: 2;
 }
-.msg:hover .msg-actions, .msg.touched .msg-actions { display: flex; }
+.msg:hover .msg-actions, .msg.touched .msg-actions, .msg[data-reach-open] .msg-actions, .msg-actions:focus-within { display: flex; }
+.said-aloud { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 .msg.editing .msg-actions, .delete-preview .msg-actions { display: none; }
 .msg-actions button {
   width: 30px;
@@ -3948,7 +3953,7 @@ body.rail-dragging { user-select: none; -webkit-user-select: none; }
 .reaction-emoji { font-size: 16px; line-height: 1; }
 .reaction-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 .reaction.add { color: var(--text-muted); opacity: 0; }
-.msg:hover .reaction.add { opacity: 1; }
+.msg:hover .reaction.add, .msg[data-reach-open] .reaction.add, .reaction.add:focus-visible { opacity: 1; }
 
 .thread-link {
   display: inline-flex;

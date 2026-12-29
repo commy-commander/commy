@@ -259,7 +259,7 @@ html[data-look="studio"]:root .catalog-chip.active {
   background: var(--on-fill) !important;
   color: var(--on-ink) !important;
   box-shadow: var(--on-lift) !important;
-  outline: none !important;
+  outline: var(--ring, none) !important;
   filter: none !important;
 }
 html[data-look="studio"]:root .stage-btn.key.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
@@ -286,7 +286,7 @@ html[data-look="studio"]:root .srow.pick[aria-checked="true"] {
   background: var(--pick) !important;
   color: var(--pick-ink) !important;
   box-shadow: inset 0 0 0 1.5px var(--accent-lit) !important;
-  outline: none !important;
+  outline: var(--ring, none) !important;
   filter: none !important;
 }
 html[data-look="studio"]:root .role-pick.held :is(b, strong, span, label, .i, svg, .hash),
@@ -367,7 +367,7 @@ html[data-look="studio"]:root #sw-steps > .sw-step.active {
   background: var(--tonal) !important;
   color: var(--tonal-ink) !important;
   box-shadow: none !important;
-  outline: none !important;
+  outline: var(--ring, none) !important;
   filter: none !important;
 }
 html[data-look="studio"]:root .channel.active :is(.hash, .channel-icon, .channel-gear, .channel-pin, .channel-lock, .channel-bell, .channel-name, .i, svg, span, b, strong),
@@ -392,7 +392,7 @@ html[data-look="studio"]:root .server-icon.active,
 html[data-look="studio"]:root .server-icon.active:hover {
   background: color-mix(in srgb, var(--server-tint, var(--accent)) 82%, var(--panel)) !important;
   color: #ffffff !important;
-  outline: none !important;
+  outline: var(--ring, none) !important;
   box-shadow: 0 0 0 3px var(--halo) !important;
 }
 html[data-look="studio"]:root .server-icon.has-image,

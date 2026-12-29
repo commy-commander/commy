@@ -134,6 +134,7 @@ function openServerSwitcher() {
   $("pt-servers-sheet").style.translate = "";
   if (layerStep("ptServers", true, phoneSwitcher.step, history.state) === "push") history.pushState({ ...(history.state || { pane: phonePane() }), ptServers: true }, "");
   phoneSwitcher.step = true;
+  enterFloat($("pt-servers-sheet"));
 }
 
 function stowServerSwitcher() {
@@ -143,6 +144,7 @@ function stowServerSwitcher() {
   const home = phoneSwitcher.home;
   phoneSwitcher.home = null;
   if (home) home.parent.insertBefore($("server-list"), home.next && home.next.parentNode === home.parent ? home.next : null);
+  leaveFloat();
 }
 
 function closeServerSwitcher(then) {
@@ -195,6 +197,9 @@ function wireServerSwitcher() {
     if ((history.state && history.state.ptServers) || !phoneSwitcher.shown) return;
     phoneSwitcher.step = false;
     stowServerSwitcher();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && phoneSwitcher.shown) closeServerSwitcher();
   });
   paintSwitcher();
 }

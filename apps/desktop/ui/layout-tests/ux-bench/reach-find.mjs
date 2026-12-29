@@ -67,7 +67,7 @@ export async function textOnScreen(page, text) {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.textContent.trim().replace(/\s+/g, " ") !== want) continue;
       const holder = node.parentElement;
-      if (!holder || holder.closest(".hidden, [aria-hidden=true], [inert]")) continue;
+      if (!holder || holder.closest(".hidden, .said-aloud, [aria-hidden=true], [inert]")) continue;
       const style = getComputedStyle(holder);
       if (style.visibility === "hidden" || parseFloat(style.opacity) === 0) continue;
       const range = document.createRange();

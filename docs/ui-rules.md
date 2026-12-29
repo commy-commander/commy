@@ -23,17 +23,17 @@ The rules in machine-readable form are in `apps/desktop/ui/layout-tests/style-ch
 | 11 | Steady | `steady-hover`, `less-motion` |
 | 12 | No network words | `network-words` |
 | 13 | No flash | proposed in the guide, not checked yet |
-| 14 | Works for everyone | `spoken-names` |
+| 14 | Works for everyone | `spoken-names`, `keyboard-reach`, `focus-ring`, `menu-keys` |
 
 Rule 14 says everyone can use every screen with a screen reader, a keyboard or large text:
 
 - Every control, dialog and menu has a spoken name that says what it does ("Mute", "Invite people"), never the icon's name.
-- Everything you can click or tap can be reached with Tab, in reading order.
-- The focused thing shows a visible ring, 2 px `var(--focus)` with a 2 px gap, never removed without a replacement.
+- Everything you can click or tap can be reached with Tab, in reading order. A long list (channels, messages, people) is one stop for Tab, on the open row, and the arrow keys, Home and End move inside it.
+- The focused thing shows a visible ring, 2 px `var(--focus)` with a 2 px gap, never removed without a replacement. A full-width row draws it just inside its edge, so the list can't cut it off. A style that clears an outline on a picked or open thing writes `outline: var(--ring, none)`, which keeps the focus ring.
 - Menus open with Enter or Space, move with the arrow keys and close with Escape, and focus returns to what opened them.
 - Text can grow to 200% (desktop zoom, phone font size) with nothing cut, overlapped or lost. Rows grow, they don't clip.
 
-The check measures the names. Look at the other four by eye until they have checks too.
+The check measures the first four. Look at the last one by eye until it has a check too.
 
 Each rule in `rules.json` names its guide rule in `guide`, as `16 Rule NN`, and a unit test keeps that and this table in step.
 
@@ -80,7 +80,7 @@ Rules marked `perLanguage` in `rules.json` (`tap-target`, `fits-screen` and `who
 
 ### `tap-target` Touch targets are 44 px or more
 
-On every touch layout the area that answers a finger is at least 44 by 44 px. A part may look smaller; give it an invisible hit area. The check probes outward from the middle of each control and measures what really answers a tap, so a neighbour drawn on top counts against it. Inline links inside a sentence are exempt.
+On every touch layout the area that answers a finger is at least 44 by 44 px. A part may look smaller; give it an invisible hit area. The check probes outward from the middle of each control and measures what really answers a tap, so a neighbour drawn on top counts against it. Inline links inside a sentence are exempt, and so is the name over a message, because the face beside it opens the same card.
 
 ### `hover-only` Nothing is hidden behind hover on touch
 
@@ -147,6 +147,18 @@ A `:hover` or `:active` rule changes colour, fill or transform only, never size,
 ### `spoken-names` Every control says its name
 
 Every key, field, slider, picker, dialog, menu and picture that a screen reader stops at has a name in words. An icon key takes it from its `title` or `aria-label`. A slider or picker takes it from the words beside it with `aria-labelledby`. A dialog takes it from its heading. A picture that only decorates has `aria-hidden="true"`. The check reads the same accessibility tree a screen reader gets.
+
+### `keyboard-reach` The keyboard reaches everything
+
+Anything with a click handler is a `button`, a link, or takes focus itself. In a list of rows, call `holdReach(list)` before drawing it and `syncReach(list)` after, put `data-reach-list` on the list, and give small extras inside a row `data-reach-inner`. That makes the list one stop for Tab, adds the arrow keys, says each row's name and state, and keeps focus on the same row when the list is drawn again. The check looks for click handlers the keyboard never lands on.
+
+### `focus-ring` The focused thing shows it
+
+On desktop, the check puts focus on every control and compares it with how it looked before: outline, shadow, border and fill, on the control and the three boxes around it. A field may show the ring on the box around it. A picked or open thing keeps the ring too.
+
+### `menu-keys` Menus and pop-ups work with the keyboard
+
+Put `aria-haspopup` on whatever opens a menu, a sheet or a pop-up. `placeMenuAt`, `placeMenuBelow` and `placePopup` do the rest; anything that places itself calls `enterFloat(node)` once it shows and `leaveFloat()` once it is hidden. That puts the keyboard inside, gives menu items their roles, moves between them with the arrow keys, Home, End and the first letter, and hands focus back on Escape. Shift+F10 and the menu key open the same menu as a right click. The check presses Enter and then Escape on everything with `aria-haspopup` and follows the focus.
 
 ### `token-colours` Colours come from tokens
 

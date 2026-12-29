@@ -160,6 +160,30 @@
       "check": "page"
     },
     {
+      "id": "keyboard-reach",
+      "title": "The keyboard reaches everything",
+      "rule": "Everything that answers a click can be reached with the keyboard. A long list is one stop for Tab, and the arrow keys move inside it.",
+      "guide": "16 Rule 14 Works for everyone; 15 Sizes and access",
+      "on": "all",
+      "check": "page"
+    },
+    {
+      "id": "focus-ring",
+      "title": "The focused thing shows it",
+      "rule": "Whatever the keyboard is on looks different from when it is not: the focus ring, or a ring on the field around it. Picked and open things show it too.",
+      "guide": "16 Rule 14 Works for everyone; 15 Sizes and access",
+      "on": "desktop",
+      "check": "page"
+    },
+    {
+      "id": "menu-keys",
+      "title": "Menus and pop-ups work with the keyboard",
+      "rule": "Whatever opens a menu or a pop-up opens it with Enter and puts the keyboard inside. Escape closes it and brings the keyboard back to what opened it.",
+      "guide": "16 Rule 14 Works for everyone; 15 Sizes and access",
+      "on": "all",
+      "check": "page"
+    },
+    {
       "id": "token-colours",
       "title": "Colours come from tokens",
       "rule": "Component CSS uses the token sheet's variables. A literal colour belongs in a token definition, not in a component rule.",

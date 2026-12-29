@@ -16,7 +16,7 @@ test("Server Settings > Channels labels an activity channel Activity", () => {
 });
 
 test("a toast that does something when tapped is a button", () => {
-  assert.match(app, /if \(onClick\) node.setAttribute\("role", "button"\);\n\s+else node.removeAttribute\("role"\);/);
+  assert.match(app, /if \(onClick\) \{\n\s+node.setAttribute\("role", "button"\);\n\s+node.dataset.reachInner = "";\n\s+node.tabIndex = 0;\n\s+\} else \{\n\s+node.removeAttribute\("role"\);/);
 });
 
 test("phone sheets with a field scroll as a whole above the keyboard, with the field under the title", () => {

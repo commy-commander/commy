@@ -63,7 +63,7 @@ test("levels carry a check when picked and no radio marks; mute is the phone swi
   assert.match(glue, /el\("i", "tog"\)/);
   assert.match(glue, /if \(button\.classList\.contains\("ctx-check"\)\) return "switch";/);
   assert.match(glue, /const PHONE_MENU_SWITCH_WORDS = \{ "sm-mute": "Mute Server" \};/);
-  assert.match(glue, /if \(slim\) dressPhoneMenuRow\(button\);\n    else undressPhoneMenuRow\(button\);/);
+  assert.match(glue, /if \(slim\) dressPhoneMenuRow\(button\);\n    else if \(button\.classList\.contains\("arow"\)\) undressPhoneMenuRow\(button\);/);
 });
 
 test("a row under the finger does not stay lit on touch: the classic hover is cancelled and the lamp waits for a real pointer", () => {

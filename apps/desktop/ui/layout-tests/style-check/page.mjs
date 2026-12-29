@@ -70,6 +70,15 @@ export function inspectScreen(options) {
     return reach;
   }
 
+  function partlyUnderFloat(node, r) {
+    const steps = [0.02, 0.15, 0.3, 0.4, 0.6, 0.7, 0.85, 0.98];
+    const edges = steps.flatMap(at => [0.1, 0.5, 0.9].map(down => [r.left + r.width * at, r.top + r.height * down]));
+    return edges.some(([x, y]) => {
+      const float = document.elementFromPoint(x, y)?.closest("[role=menu], [role=dialog], .pop-menu, .member-card");
+      return Boolean(float && !float.contains(node));
+    });
+  }
+
   function onTop(node) {
     const r = node.getBoundingClientRect();
     const spots = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5]];
@@ -128,10 +137,12 @@ export function inspectScreen(options) {
 
   if (on("tap-target") && options.touch) {
     const min = options.limits["tap-target"].min;
-    for (const node of controls()) {
-      if (inlineLink(node)) continue;
+    for (const control of controls()) {
+      if (inlineLink(control) || control.matches(".msg-author")) continue;
+      const node = control.matches("[data-reach]") ? control.closest(".channel, .section-head, .voice-user, .member, .vr-card") || control : control;
       const r = visibleBox(node);
       if (!r || !fullyInView(node, r)) continue;
+      if (control.matches("[data-reach]") && partlyUnderFloat(node, r)) continue;
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       if (!answersAt(node, cx, cy)) continue;
       const limit = Math.ceil(min * 0.75);

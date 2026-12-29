@@ -3121,12 +3121,33 @@ function paintRole(node, color) {
 
 const TOAST_SHOWN_MS = { plain: 3000, action: 15000 };
 
+const SAID_ALOUD_MS = 5000;
+let sayAloudTimer = null;
+
+function sayAloud(words) {
+  const node = $("said-aloud");
+  node.textContent = "";
+  clearTimeout(sayAloudTimer);
+  sayAloudTimer = setTimeout(() => {
+    node.textContent = words;
+    sayAloudTimer = setTimeout(() => { node.textContent = ""; }, SAID_ALOUD_MS);
+  }, 60);
+}
+
 function toast(message, { avatar = null, onClick = null } = {}) {
   const node = $("toast");
   node.replaceChildren(...(avatar ? [avatar] : []), el("span", "toast-text", message));
   node.classList.toggle("toast-click", Boolean(onClick));
-  if (onClick) node.setAttribute("role", "button");
-  else node.removeAttribute("role");
+  if (onClick) {
+    node.setAttribute("role", "button");
+    node.dataset.reachInner = "";
+    node.tabIndex = 0;
+  } else {
+    node.removeAttribute("role");
+    node.removeAttribute("tabindex");
+    delete node.dataset.reachInner;
+  }
+  sayAloud(message);
   node.onclick = onClick ? () => {
     node.classList.add("hidden");
     onClick();
@@ -4551,6 +4572,7 @@ function placeMenuBelow(menu, anchor) {
   const r = menu.getBoundingClientRect();
   menu.style.top = `${Math.round(a.bottom + 8)}px`;
   menu.style.left = `${Math.round(Math.max(8, Math.min(a.right - r.width, window.innerWidth - r.width - 8)))}px`;
+  enterFloat(menu);
 }
 
 function wireChannelNotifyMenu() {
@@ -4693,6 +4715,8 @@ function studioVoiceMarks(node, userId, name, isMe) {
     const pill = el("span", "live-badge voice-live", t("ui.live-2"));
     if (!isMe) {
       pill.title = t("ui.watch-3", { name });
+      pill.dataset.reachInner = "";
+      pill.setAttribute("role", "button");
       pill.onclick = e => {
         e.stopPropagation();
         watchScreen(userId, name);
@@ -4756,6 +4780,7 @@ function placeMenuAt(menu, x, y, flipY = null) {
   const { left, top } = menuSpot({ x, y, flipY, width: menu.offsetWidth, height: menu.offsetHeight, viewWidth: window.innerWidth, viewHeight: window.innerHeight });
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
+  enterFloat(menu);
 }
 
 function openServerMenu(server, x, y, folderId) {
@@ -5094,6 +5119,7 @@ function channelPlainName(channel) {
 
 function renderChannels() {
   const list = $("channel-list");
+  holdReach(list);
   list.innerHTML = "";
   paintVoiceGate();
   if (!state.currentServer) return;
@@ -5129,6 +5155,7 @@ function renderChannels() {
       if (isVoiceKind(channel.kind)) appendVoiceUsers(list, channel);
     }
   }
+  syncReach(list);
   scheduleMuteExpiry(server);
   pushOverlayRoster();
   paintVoiceGate();
@@ -5308,6 +5335,8 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
     pill.title = pinnedHere ? watchTitle(running) : t("ui.is-running-here", { value: activityName(running) });
     if (studioDesk() && channel.id === state.voiceChannelId && activityUi.run) {
       pill.classList.add("mine");
+      pill.dataset.reachInner = "";
+      pill.setAttribute("role", "button");
       pill.onclick = e => {
         e.stopPropagation();
         toggleActivityPanel();
@@ -5318,6 +5347,7 @@ function voiceChannelRow(channel, canCreate, pinned = false) {
   const count = voiceCountLabel(channel);
   if (count) {
     const badge = el("span", "voice-count" + (channel.user_limit ? " limited" : "") + (full ? " full" : ""), count);
+    row.dataset.spoken = channel.voice_users.length === 1 ? t("ui.reach.people.one") : t("ui.reach.people.many", { count: channel.voice_users.length });
     if (channel.user_limit) badge.title = full ? t("ui.full") : `${channel.voice_users.length} of ${channel.user_limit} people`;
     row.appendChild(badge);
   }
@@ -8178,6 +8208,7 @@ function paintVoiceRoomCards(people) {
     }
     if (holder.children[i] !== card) holder.insertBefore(card, holder.children[i] || null);
   });
+  syncReach(holder);
 }
 
 function voiceRoomChip(place, ...parts) {
@@ -9064,10 +9095,12 @@ function placePopup(popup, anchor, prefer = "above") {
   let left = Math.min(prefer === "below" && anchor.closest && anchor.closest("#rail") ? a.right - p.width : a.left, window.innerWidth - p.width - 8);
   popup.style.top = `${Math.max(8, top)}px`;
   popup.style.left = `${Math.max(8, left)}px`;
+  enterFloat(popup);
 }
 
 function closeContextMenus() {
   for (const menu of document.querySelectorAll(".ctx-menu:not(.hidden)")) menu.classList.add("hidden");
+  leaveFloat();
 }
 
 function closeFloating(except) {
@@ -9081,6 +9114,7 @@ function closeFloating(except) {
   if (except !== "threads-pop") closeThreadsPanel();
   if (except !== "search-pop") closeSearchPop();
   if ($("gif-picker").classList.contains("gif-picker-float")) closeGifPicker();
+  leaveFloat();
 }
 
 const EMOJI_TONE_KEY = "commy.emoji.tone";
@@ -10432,6 +10466,7 @@ function renderMembers() {
   const pane = $("member-list");
   const kept = pane.querySelector(":scope > .member-scroll");
   const scrolled = kept ? kept.scrollTop : 0;
+  holdReach(pane);
   pane.replaceChildren(...pane.querySelectorAll(":scope > .people-grip"));
   if (!state.currentServer) return;
   rememberAvatars(state.currentServer.members);
@@ -10455,6 +10490,7 @@ function renderMembers() {
     for (const member of members.slice(0, page.rows)) {
       const row = el("div", "member" + (dim ? " offline" : ""));
       row.dataset.user = member.id;
+      row.dataset.spoken = presenceLabel(member);
       row.classList.toggle("speaking", state.speaking.has(member.id));
       const avatar = makeAvatar(member.id, member.name);
       const dot = el("span", "presence-dot " + presenceDot(member));
@@ -10474,6 +10510,8 @@ function renderMembers() {
       if (sharers.has(member.id)) {
         const live = el("span", "live-badge", t("ui.live"));
         live.title = t("ui.watch-screen");
+        live.dataset.reachInner = "";
+        live.setAttribute("role", "button");
         live.onclick = e => {
           e.stopPropagation();
           watchScreen(member.id, member.name);
@@ -10527,6 +10565,7 @@ function renderMembers() {
   };
   for (const g of groupMembers(rest, state.currentServer.roles)) group(g.title, g.members, !!g.dim, g.color);
   if (list !== pane) list.scrollTop = scrolled;
+  syncReach(pane);
 }
 
 function sensitiveConfirmed() {
@@ -10594,6 +10633,7 @@ function renderMessages(messages) {
   sweepChatVideosSoon();
   const box = $("messages");
   const nudgedFor = holdNudge(box);
+  holdReach(box);
   showForumView(false);
   if (state.view === "server" && ageGated(state.currentChannel)) {
     box.dataset.view = "";
@@ -10665,6 +10705,7 @@ function renderMessages(messages) {
   if (landed.size && before.pinned) nudgeMessageList(box);
   else if (sameList && nudgedFor !== null) runNudge(box, nudgedFor);
   if (!sameList) fadeInMessageList(box);
+  syncReach(box);
   if (state.threadRoot) renderThread();
 }
 
@@ -10831,12 +10872,14 @@ function settleSentMessages(messages) {
   const byId = new Map(messages.map(message => [message.id, message]));
   const replyCounts = threadReplyCounts(messages);
   const landing = stillLanding(new Set(), true);
+  holdReach($("messages"));
   for (const row of rows) {
     const id = row.dataset.id;
     const fresh = buildMessageRow(byId.get(id), !row.classList.contains("first"), { replies: replyCounts.get(id) || 0 });
     paintLanding(fresh, landing.get(id));
     row.replaceWith(fresh);
   }
+  syncReach($("messages"));
   state.renderedMessages = messages;
   state.chatLogKey = currentChatLogKey(messages);
   if (state.threadRoot) renderThread();
@@ -11564,16 +11607,23 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
   if (held || message.tts) grouped = false;
   const row = el("div", "msg" + (grouped ? "" : " first") + (message.reply_to ? " is-reply" : "") + (pending ? " pending" : "") + (held ? " held" : "") + (message.tts ? " tts" : ""));
   row.dataset.id = message.id;
+  row.dataset.said = `${messageAuthorName(message)}, ${formatTime(message.created_at)}`;
   row.appendChild(messageActions(message, inThread, replies));
   if (message.reply_to) row.appendChild(replyReference(message));
 
   const avatar = grouped ? el("div", "avatar spacer", "") : messageAvatar(message);
+  avatar.setAttribute("aria-hidden", "true");
   row.appendChild(avatar);
 
   const body = el("div", "msg-body");
   if (!grouped) {
     const head = el("div", "msg-head");
     const author = el("span", "msg-author", messageAuthorName(message));
+    if (faceTapAuthor(message)) {
+      author.dataset.reachInner = "";
+      author.setAttribute("role", "button");
+      author.setAttribute("aria-haspopup", "dialog");
+    }
     head.appendChild(author);
     decorateAuthor(author, message.author_id);
     head.appendChild(el("span", "msg-time", formatTime(message.created_at)));
@@ -11733,6 +11783,7 @@ async function togglePinsPanel() {
   $("pins-btn").classList.add("active");
   notePhonePanelOpened();
   await renderPinsPanel();
+  enterFloat(pop);
 }
 
 async function renderPinsPanel() {
@@ -12809,6 +12860,7 @@ function toggleThreadsPanel() {
   $("threads-btn").classList.add("active");
   notePhonePanelOpened();
   renderThreadsPanel();
+  enterFloat(pop);
 }
 
 function renderThreadsPanel() {
@@ -12880,6 +12932,7 @@ function renderThread() {
   const byId = new Map(messages.map(m => [m.id, m]));
   const root = byId.get(state.threadRoot);
   const box = $("thread-messages");
+  holdReach(box);
   box.innerHTML = "";
   const items = root ? messages.filter(m => m.id === root.id || (m.reply_to && threadRootOf(m, byId) === root.id)) : [];
   renderThreadHead(root, Math.max(0, items.length - 1));
@@ -12897,6 +12950,7 @@ function renderThread() {
     }
   });
   box.scrollTop = box.scrollHeight;
+  syncReach(box);
 }
 
 async function sendThreadReply() {
@@ -13124,6 +13178,14 @@ function messageActions(message, inThread = false, replies = 0) {
   for (const action of quick) add(action.icon, action.title, e => action.run(e.currentTarget, e), action.danger ? "danger" : "");
   if (rest.length || messageMenuExtras(message).length) add("more", t("ui.more"), e => openMessageMenu(message, e.currentTarget, null, rest));
   return bar;
+}
+
+function openMessageActions(row) {
+  const bar = row.querySelector(":scope > .msg-actions");
+  const message = bar && messageOfActions.get(bar);
+  if (!message) return;
+  if (studioSlim()) openHoldSheet(row);
+  else openMessageMenu(message, row.querySelector(":scope > .msg-body") || row, null, actionsOfBar.get(bar));
 }
 
 function startEditMessage(id) {
@@ -14332,6 +14394,7 @@ function openVoicePop() {
   paintVoicePop();
   pop.classList.remove("hidden");
   placeVoicePop();
+  enterFloat(pop);
   fillVoicePop().then(placeVoicePop);
 }
 
@@ -14549,13 +14612,19 @@ function splitEffectLetters(root) {
 function renderSpoiler(node) {
   const span = el("span", "spoiler");
   span.setAttribute("role", "button");
+  span.dataset.reachInner = "";
+  span.tabIndex = 0;
   span.title = t("ui.click-to-reveal");
+  span.setAttribute("aria-label", span.title);
   renderInlineInto(span, node.children);
   span.addEventListener("click", e => {
     if (span.classList.contains("revealed")) return;
     e.stopPropagation();
     span.classList.add("revealed");
     span.title = "";
+    span.removeAttribute("aria-label");
+    span.removeAttribute("role");
+    span.tabIndex = -1;
   });
   return span;
 }
@@ -17518,6 +17587,7 @@ function openMemberCard(member, anchor) {
   const pane = foldPane((a.left + (a.right ?? a.left)) / 2, window.viewport && window.viewport.segments, document.documentElement.dataset.fold);
   card.style.left = `${memberCardLeft(a, r.width, window.innerWidth, pane)}px`;
   card.style.top = `${Math.max(8, Math.min(a.top, window.innerHeight - r.height - 8))}px`;
+  enterFloat(card);
 }
 
 const homeStatuses = new Map();
@@ -20935,6 +21005,7 @@ function openRemindPop(message, anchor) {
 
 function closeRemindPop() {
   $("remind-pop").classList.add("hidden");
+  leaveFloat();
 }
 
 async function setReminder(message, due) {
@@ -27009,11 +27080,15 @@ async function renderDmThreads() {
 
 function paintKnownDmThreads() {
   if (state.dmThreadsKnown) paintDmThreads(state.dmThreads);
-  else $("channel-list").replaceChildren();
+  else {
+    holdReach($("channel-list"));
+    $("channel-list").replaceChildren();
+  }
 }
 
 function paintDmThreads(threads) {
   const list = $("channel-list");
+  holdReach(list);
   list.innerHTML = "";
   state.dmThreads = threads;
   const query = $("dm-search").value.trim().toLowerCase();
@@ -27122,6 +27197,7 @@ function paintDmThreads(threads) {
       }
     }
   }
+  syncReach(list);
   return threads;
 }
 
@@ -28200,6 +28276,7 @@ function openGifPicker(query = "", target = null, beside = null) {
   picker.classList.remove("hidden");
   if (beside) placeBesideCard(picker, beside);
   $("gif-search").value = query;
+  enterFloat(picker);
   if (isPhoneWidth(window.innerWidth) && !beside) dropKeyboardOnPhone();
   else $("gif-search").focus();
   renderGifResults(query);
@@ -28594,6 +28671,7 @@ function bytesToBase64(bytes) {
 
 function closeGifPicker() {
   $("gif-picker").classList.add("hidden");
+  leaveFloat();
 }
 
 function placeBesideCard(popup, anchor) {
@@ -30033,7 +30111,9 @@ function wireEvents() {
     const opening = picker.classList.contains("hidden");
     if (opening) dropKeyboardOnPhone();
     picker.classList.toggle("hidden");
-    if (opening) setPickerKind(pickerKind);
+    if (!opening) return;
+    enterFloat(picker);
+    setPickerKind(pickerKind);
   };
   $("message-input").addEventListener("focus", closeSheetsWhenTypingOnPhone);
   for (const tab of $("picker-tabs").querySelectorAll("button")) tab.onclick = () => setPickerKind(tab.dataset.kind);
@@ -30754,6 +30834,8 @@ function wireEvents() {
   });
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
+    $("emoji-picker").classList.add("hidden");
+    closeGifPicker();
     closeFloating();
     stopSpeaking();
   });

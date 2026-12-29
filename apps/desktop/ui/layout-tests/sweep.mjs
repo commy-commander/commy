@@ -136,7 +136,7 @@ export async function pickStates(page) {
       return { fill: `${style.backgroundColor} ${style.backgroundImage}`, ink: style.color, ring: `${style.borderTopWidth} ${style.borderTopColor} ${style.boxShadow}` };
     };
     const describe = node => (node.getAttribute("aria-label") || node.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
-    const interactive = node => node.matches("button, a[href], [role], input, select") || getComputedStyle(node).cursor === "pointer";
+    const interactive = node => node.matches("button, a[href], [role]:not([role=article]), input, select") || getComputedStyle(node).cursor === "pointer";
     const marked = [...document.querySelectorAll("body *")].filter(node => shown(node) && interactive(node) && (PICK_ATTRS.some(attr => node.hasAttribute(attr)) || STATE_CLASSES.some(name => node.classList.contains(name)) || node.hasAttribute("aria-selected")));
     const seen = new Set();
     const found = [];

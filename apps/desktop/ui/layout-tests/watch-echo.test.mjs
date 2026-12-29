@@ -244,7 +244,7 @@ test("on a phone whose TV is the screen, the playback report can still be copied
       };
     });
     await page.locator("#watch-more").tap();
-    await page.getByRole("button", { name: "Playback settings", exact: true }).and(page.getByText("Playback settings")).tap();
+    await page.getByRole("menuitem", { name: "Playback settings", exact: true }).and(page.getByText("Playback settings")).tap();
     await page.getByRole("button", { name: "Copy playback report" }).tap();
     await page.waitForFunction(() => window.copiedReports.length === 1);
     const report = await page.evaluate(() => window.copiedReports[0]);

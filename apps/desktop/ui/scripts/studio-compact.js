@@ -99,6 +99,7 @@ function studioCompactCloseMore() {
   if (!menu || menu.classList.contains("hidden")) return;
   menu.classList.add("hidden");
   studioCompactSync();
+  leaveFloat();
 }
 
 function studioCompactToggleMore() {
@@ -117,6 +118,7 @@ function studioCompactToggleMore() {
   menu.style.top = `${Math.round(anchor.bottom + 8)}px`;
   menu.style.left = `${Math.round(studioCompactMenuLeft(anchor, width, window.innerWidth))}px`;
   studioCompactSync();
+  enterFloat(menu);
 }
 
 function studioCompactPickRow(row) {

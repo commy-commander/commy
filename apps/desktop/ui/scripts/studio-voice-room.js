@@ -262,6 +262,7 @@ function mountStudioVoiceRoom(doc, makeIcon) {
   const cards = doc.createElement("div");
   cards.id = "vr-cards";
   cards.className = "vr-cards";
+  cards.dataset.reachList = "grid";
   cards.setAttribute("aria-label", t("ui.in-the-room"));
   grid.appendChild(cards);
   room.append(head, grid);

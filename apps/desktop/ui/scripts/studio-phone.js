@@ -300,7 +300,6 @@ function waitCard(row) {
   note.before(el("div", "pt-wait-line", t("ui.wants-to-be-friends")));
   note.classList.toggle("hidden", !note.title);
   row.querySelector(".friend-yes").appendChild(el("span", "pt-yes-word", t("ui.accept")));
-  row.setAttribute("role", "button");
   row.onclick = e => {
     if (e.target.closest("button")) return;
     openMemberCard({ id: row.dataset.person, name: row.querySelector(".dm-name").textContent }, row);
@@ -376,6 +375,7 @@ function decorateMessages() {
   const saved = list.querySelector(":scope > .saved-entry");
   if (!saved || saved.dataset.ptDone || !studioSlim() || !$("app").classList.contains("dm-mode")) return;
   saved.dataset.ptDone = "1";
+  holdReach(list);
   const now = Date.now();
   for (const label of list.querySelectorAll(":scope > .channel-group")) {
     const words = label.querySelector("span") || label;
@@ -393,6 +393,7 @@ function decorateMessages() {
     const twice = label.previousElementSibling === saved && label.textContent === first.textContent;
     label.classList.toggle("pt-bare", twice || !next || next.classList.contains("channel-group"));
   }
+  syncReach(list);
 }
 
 function buildChatBar() {
@@ -737,6 +738,7 @@ function syncPhoneTab() {
 const HELD_COPY_ROOM = 23;
 const STUDIO_SHEETS = ["pt-voice-open", "pt-hold-open", "pt-pick-open", "pt-chat-menu", "pt-search-open"];
 const STUDIO_FALLING_SHEETS = ["pt-hold-open", "pt-pick-open"];
+const STUDIO_SHEET_BODIES = { "pt-voice-open": "#pt-room", "pt-hold-open": "#pt-hold", "pt-pick-open": "#pt-pick", "pt-chat-menu": ".chat-header .header-actions" };
 
 function openSheet(name) {
   const app = $("app");
@@ -745,6 +747,8 @@ function openSheet(name) {
   if (app.classList.contains(name)) return;
   app.classList.add(name);
   if (!(history.state && history.state.ptSheet)) history.pushState({ pane: phonePane(), ptSheet: name }, "");
+  const body = document.querySelector(STUDIO_SHEET_BODIES[name]);
+  if (body) enterFloat(body);
 }
 
 function sheetOpen() {
@@ -775,11 +779,13 @@ function dropSheets(atOnce = false) {
   if (falls) {
     app.classList.add("pt-sheets-out");
     studioPhone.falling = { names: open, timer: setTimeout(endSheetFall, MOTION.sheetOutMs) };
+    leaveFloat();
     return;
   }
   for (const name of open) app.classList.remove(name);
   for (const copy of document.querySelectorAll(".pt-hold-msg")) copy.remove();
   $("pt-hold")?.classList.remove("pt-tmore");
+  leaveFloat();
 }
 
 function closeSheets(then, atOnce = false) {
@@ -1804,7 +1810,8 @@ function wireHorizon() {
   }, true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
-    closeRoomMore();
+    if ($("pt-room").classList.contains("opts")) return closeVoiceOptions();
+    if (roomMoreOpen()) return closeRoomMore();
     closeSheets();
   });
   $("pt-scrim").onclick = () => closeSheets();
@@ -2517,6 +2524,8 @@ function toggleRoomMore(open = !roomMoreOpen()) {
   if (!menu) return;
   menu.classList.toggle("hidden", !open);
   syncRoomKeys();
+  if (open) enterFloat(menu);
+  else leaveFloat(menu);
 }
 
 function closeRoomMore() {
@@ -3114,11 +3123,13 @@ function openVoiceOptions() {
   paintVoiceOptions();
   $("pt-room").classList.add("opts");
   $("pt-room-sig").setAttribute("aria-expanded", "true");
+  enterFloat($("pt-voice-sheet"));
 }
 
 function closeVoiceOptions() {
   $("pt-room").classList.remove("opts");
   $("pt-room-sig").setAttribute("aria-expanded", "false");
+  leaveFloat($("pt-voice-sheet"));
 }
 
 function wireRoom() {

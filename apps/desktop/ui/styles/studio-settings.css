@@ -132,14 +132,14 @@ html[data-look="studio"]:not([data-fit="slim"]) #leave-server-btn:hover { color:
 html[data-look="studio"]:not([data-fit="slim"]) body:has(#user-settings:not(.hidden)) .rail-home.active {
   background: var(--k-plain);
   box-shadow: var(--k-plain-shadow);
-  outline: 0;
+  outline: var(--ring, none);
 }
 html[data-look="studio"]:not([data-fit="slim"]) body:has(#user-settings:not(.hidden)) .server-icon.active:not(.has-image) {
   background: var(--pillow-top), color-mix(in srgb, var(--server-tint, var(--accent)) 26%, var(--bg-raised));
   color: color-mix(in srgb, var(--server-tint, var(--accent)) 45%, var(--white));
 }
 html[data-look="studio"][data-theme="light"]:not([data-fit="slim"]) body:has(#user-settings:not(.hidden)) .server-icon.active:not(.has-image) { color: color-mix(in srgb, var(--server-tint, var(--accent)) 70%, var(--header-primary)); }
-html[data-look="studio"]:not([data-fit="slim"]) body:has(#user-settings:not(.hidden)) .server-icon.active { outline: 0; }
+html[data-look="studio"]:not([data-fit="slim"]) body:has(#user-settings:not(.hidden)) .server-icon.active { outline: var(--ring, none); }
 html[data-look="studio"]:not([data-fit="slim"]) .settings-nav-sep {
   height: 1px;
   margin: 9px 10px;

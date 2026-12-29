@@ -489,7 +489,7 @@ html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .stri
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .strip-person > .strip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .strip-person > small { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/1 var(--font); color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .strip-person.strip-in > small { color: var(--speaking, var(--text-muted)); }
-html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane]:not([data-tab="home"]) .rail-item .server-icon.active { outline: 0; }
+html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane]:not([data-tab="home"]) .rail-item .server-icon.active { outline: var(--ring, none); }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] {
   --st-sheet: min(640px, calc(var(--st-th) - 96px));
 }

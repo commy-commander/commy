@@ -118,7 +118,7 @@
       </div>
       <div class="rail-spacer"></div>
       <footer class="user-panel">
-      <button class="user-chip" id="user-chip" title="Set status" data-i18n-title="nav.status">
+      <button class="user-chip" id="user-chip" title="Set status" data-i18n-title="nav.status" aria-haspopup="dialog">
         <span class="avatar" id="me-avatar">?</span>
         <span class="user-meta">
           <span class="user-name" id="me-name" data-i18n="ui.not-set">Not set</span>
@@ -149,7 +149,7 @@
           </button>
         </span>
       </header>
-      <div class="channel-scroll" id="channel-list"></div>
+      <div class="channel-scroll" id="channel-list" data-reach-list></div>
       <div class="voice-gate-anchor">
         <div class="voice-gate-pill hidden" id="voice-gate-pill" role="status" aria-live="polite">
           <span class="voice-gate-spin" aria-hidden="true"></span>
@@ -198,7 +198,7 @@
           <button class="vp-pill vp-hand" id="vp-hand" type="button" data-i18n="ui.raise-hand">Raise hand</button>
         </div>
         <div class="vp-conn">
-          <div class="vp-conn-meta" id="vp-conn-meta" title="Go to voice channel" data-i18n-title="ui.go-to-voice-channel">
+          <div class="vp-conn-meta" id="vp-conn-meta" role="button" tabindex="0" data-reach-inner title="Go to voice channel" data-i18n-title="ui.go-to-voice-channel" aria-haspopup="dialog">
             <div class="vp-status"><span class="vp-signal" id="vp-signal" data-quality="good"></span><span id="vp-status-text" data-i18n="ui.voice-connected">Voice Connected</span></div>
             <div class="vp-where" id="vp-where"></div>
             <div class="vp-topic hidden" id="vp-topic"></div>
@@ -209,11 +209,11 @@
         <div class="vp-voice">
           <div class="split-btn">
             <button class="icon-btn" id="mute-btn" title="Mute" data-i18n-title="ui.mute"></button>
-            <button class="caret-btn" id="mute-caret" title="Input Options" data-i18n-title="ui.input-options"></button>
+            <button class="caret-btn" id="mute-caret" title="Input Options" data-i18n-title="ui.input-options" aria-haspopup="dialog"></button>
           </div>
           <div class="split-btn">
             <button class="icon-btn" id="deafen-btn" title="Deafen" data-i18n-title="ui.deafen"></button>
-            <button class="caret-btn" id="deafen-caret" title="Output Options" data-i18n-title="ui.output-options"></button>
+            <button class="caret-btn" id="deafen-caret" title="Output Options" data-i18n-title="ui.output-options" aria-haspopup="dialog"></button>
           </div>
           <div class="split-btn" id="vp-camera-split">
             <button class="icon-btn" id="vp-camera" title="Turn On Camera" data-i18n-title="ui.turn-on-camera"><span id="vp-camera-icon"></span></button>
@@ -224,7 +224,7 @@
         <div class="vp-actions" id="vp-actions">
           <button class="vp-activities" id="vp-activities" title="Start something together with everyone in the channel" data-i18n-title="ui.start-something-together-with-everyone"></button>
           <button class="vp-activities vp-share screen-share-only" id="share-btn" title="Share Your Screen" data-i18n-title="ui.share-your-screen"></button>
-          <button class="vp-activities vp-sound" id="vp-soundboard" title="Soundboard" data-i18n-title="ui.soundboard"></button>
+          <button class="vp-activities vp-sound" id="vp-soundboard" title="Soundboard" data-i18n-title="ui.soundboard" aria-haspopup="dialog"></button>
         </div>
         <button class="vp-game-share native-only hidden" id="vp-game-share"></button>
       </section>
@@ -557,7 +557,7 @@
           </div>
         </div>
       </section>
-      <div class="messages" id="messages"></div>
+      <div class="messages" id="messages" data-reach-list="newest"></div>
       <div class="scroll-down-dock">
         <button class="scroll-down hidden" id="scroll-down" type="button" title="Scroll to newest" data-i18n-title="ui.scroll-to-newest" aria-label="Scroll to newest" data-i18n-aria-label="ui.scroll-to-newest"></button>
       </div>
@@ -627,7 +627,7 @@
         <div class="drive-note drive-desktop-note hidden" id="drive-desktop-note" data-i18n="ui.drives-keep-files-on-members-computers">Drives keep files on members' computers, so they work in the Commy desktop app.</div>
         <div class="drive-list" id="drive-list" role="list"></div>
       </section>
-      <div class="emoji-picker hidden" id="emoji-picker">
+      <div class="emoji-picker hidden" id="emoji-picker" role="group" aria-label="Emoji" data-i18n-aria-label="ui.emoji">
         <div class="picker-tabs" id="picker-tabs" role="tablist">
           <button type="button" role="tab" data-kind="emojis" class="active" data-i18n="ui.emoji">Emoji</button>
           <button type="button" role="tab" data-kind="stickers" data-i18n="ui.stickers">Stickers</button>
@@ -652,7 +652,7 @@
         <span><span data-i18n="ui.replying-to">Replying to</span> <strong id="reply-bar-name"></strong></span>
         <button class="icon-btn" id="reply-bar-cancel" title="Cancel Reply" data-i18n-title="ui.cancel-reply"></button>
       </div>
-      <div class="gif-picker hidden" id="gif-picker">
+      <div class="gif-picker hidden" id="gif-picker" role="group" aria-label="GIF" data-i18n-aria-label="ui.gif">
         <input id="gif-search" type="text" autocomplete="off" placeholder="Search GIFs" data-i18n-placeholder="ui.search-gifs" />
         <div class="gif-grid" id="gif-grid"></div>
         <div class="gif-attrib" id="gif-attrib"></div>
@@ -717,7 +717,7 @@
           <button class="btn-secondary btn-small" id="voice-rec-cancel" type="button" data-i18n="signin.cancel">Cancel</button>
           <button class="btn-primary btn-small voice-rec-send" id="voice-rec-send" type="button" data-i18n="ui.send">Send</button>
         </div>
-        <button class="icon-btn composer-attach" id="attach-btn" title="Add Files and GIFs" data-i18n-title="ui.add-files-and-gifs">
+        <button class="icon-btn composer-attach" id="attach-btn" title="Add Files and GIFs" data-i18n-title="ui.add-files-and-gifs" aria-haspopup="menu">
           <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4z"/></svg>
         </button>
         <textarea id="message-input" rows="1" autocomplete="off" placeholder="Message #welcome" data-i18n-placeholder="ui.message-welcome"></textarea>
@@ -725,11 +725,11 @@
           <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm.5-13H11v6l5.2 3.1.8-1.2-4.5-2.7z"/></svg>
           <span id="composer-slow-text">5s</span>
         </span>
-        <button class="icon-btn text-style-btn" id="text-style-btn" type="button" title="Text Style" data-i18n-title="ui.text-style" aria-label="Text Style" data-i18n-aria-label="ui.text-style">
+        <button class="icon-btn text-style-btn" id="text-style-btn" type="button" title="Text Style" data-i18n-title="ui.text-style" aria-label="Text Style" data-i18n-aria-label="ui.text-style" aria-haspopup="dialog">
           <svg viewBox="3 4 18 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 18 8 6l4.5 12M5.2 13.6h5.6"/><path d="M14.5 12.2c.6-1 1.6-1.5 2.8-1.5 1.8 0 2.7 1 2.7 2.7V18m0-3.4c-.8-.4-1.7-.5-2.6-.5-1.6 0-2.9.7-2.9 2 0 1.1.9 1.9 2.2 1.9 1.4 0 2.6-.8 3.3-1.9"/></svg>
         </button>
-        <button class="icon-btn gif-btn hidden" id="gif-btn" title="GIFs" data-i18n="ui.gif" data-i18n-title="ui.gifs">GIF</button>
-        <button class="icon-btn" id="emoji-btn" title="Emoji" data-i18n-title="ui.emoji">
+        <button class="icon-btn gif-btn hidden" id="gif-btn" title="GIFs" data-i18n="ui.gif" data-i18n-title="ui.gifs" aria-haspopup="dialog">GIF</button>
+        <button class="icon-btn" id="emoji-btn" title="Emoji" data-i18n-title="ui.emoji" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zM8.5 11A1.5 1.5 0 1 0 7 9.5 1.5 1.5 0 0 0 8.5 11zm7 0A1.5 1.5 0 1 0 14 9.5 1.5 1.5 0 0 0 15.5 11zm-8 3a5 5 0 0 0 9 0z"/></svg>
         </button>
         <button class="composer-send" id="send-btn" type="button" title="Send" data-i18n-title="ui.send" aria-label="Send" data-i18n-aria-label="ui.send">
@@ -738,7 +738,7 @@
       </div>
     </main>
 
-    <aside class="members" id="member-list"><div class="people-grip" id="people-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the people list" data-i18n-aria-label="ui.resize-the-people-list" title="Drag to resize, double-click to reset" data-i18n-title="ui.drag-to-resize-double-click-to-reset"></div></aside>
+    <aside class="members" id="member-list" data-reach-list><div class="people-grip" id="people-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the people list" data-i18n-aria-label="ui.resize-the-people-list" title="Drag to resize, double-click to reset" data-i18n-title="ui.drag-to-resize-double-click-to-reset"></div></aside>
 
     <aside class="thread-panel hidden" id="thread-panel">
       <header class="thread-head">
@@ -753,7 +753,7 @@
         <button class="icon-btn hidden" id="thread-lock" title="Lock Thread" data-i18n-title="ui.lock-thread" aria-pressed="false"></button>
         <button class="icon-btn" id="thread-close" title="Close Thread" data-i18n-title="ui.close-thread"></button>
       </header>
-      <div class="thread-messages" id="thread-messages"></div>
+      <div class="thread-messages" id="thread-messages" data-reach-list="newest"></div>
       <div class="composer thread-composer">
         <textarea id="thread-input" rows="1" autocomplete="off" placeholder="Reply in thread" data-i18n-placeholder="ui.reply-in-thread"></textarea>
       </div>
@@ -4388,7 +4388,7 @@
 
   <div class="member-card hidden" id="member-card" role="dialog" aria-label="Member profile" data-i18n-aria-label="ui.member-profile">
     <div class="mc-banner" id="mc-banner"></div>
-    <button class="icon-btn mc-more hidden" id="mc-more" type="button" title="More" data-i18n-title="ui.more" aria-label="More options" data-i18n-aria-label="ui.more-options"></button>
+    <button class="icon-btn mc-more hidden" id="mc-more" type="button" title="More" data-i18n-title="ui.more" aria-label="More options" data-i18n-aria-label="ui.more-options" aria-haspopup="menu"></button>
     <div class="mc-head"><div class="avatar avatar-lg av-live" id="mc-avatar"></div></div>
     <div class="mc-body">
       <div class="mc-name-row"><span class="mc-name" id="mc-name"></span></div>
@@ -4615,12 +4615,15 @@
 
   <div class="mention-pop hidden" id="mention-pop" role="listbox"></div>
   <div id="toast" class="toast hidden"></div>
+  <div id="said-aloud" class="said-aloud" role="status" aria-live="polite"></div>
   <script src="scripts/i18n.js"></script>
   <script src="scripts/locales/en.js"></script>
   <script src="scripts/i18n-start.js"></script>
   <script src="scripts/markdown.js"></script>
   <script src="scripts/look.js"></script>
   <script src="scripts/star.js"></script>
+  <script src="scripts/list-reach.js"></script>
+  <script src="scripts/menu-reach.js"></script>
   <script src="scripts/studio-room.js"></script>
   <script src="scripts/studio-events.js"></script>
   <script src="vendor/fluent/icons.js"></script>

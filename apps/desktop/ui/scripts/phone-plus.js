@@ -57,6 +57,13 @@ function foldChatBar(open) {
   for (const key of bar.querySelectorAll(".pt-plus-k")) key.tabIndex = open ? 0 : -1;
   $("message-input").tabIndex = open ? -1 : 0;
   $("send-btn").tabIndex = open ? -1 : 0;
+  if (keyboardLast) followPlusKeys(open);
+}
+
+function followPlusKeys(open) {
+  const active = document.activeElement;
+  if (open) $("pt-plus").querySelector(".pt-plus-k:not([hidden])")?.focus({ focusVisible: true });
+  else if (active === document.body || $("pt-plus").contains(active)) $("attach-btn").focus({ focusVisible: true });
 }
 
 function dressFieldKeys() {
@@ -93,6 +100,9 @@ function wirePhonePlus() {
   new MutationObserver(shut).observe($("message-input"), { attributes: true, attributeFilter: ["placeholder"] });
   new MutationObserver(markTextStyle).observe($("text-style-pop"), { attributes: true, attributeFilter: ["class"] });
   window.addEventListener("popstate", shut);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") shut();
+  });
 }
 
 wirePhonePlus();

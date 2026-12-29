@@ -303,7 +303,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .server-icon.has-image img { bor
 html[data-look="studio"]:not([data-fit="slim"]) .server-icon.waiting,
 html[data-look="studio"]:not([data-fit="slim"]) .server-icon.waiting:hover {
   border: 0;
-  outline: 0;
+  outline: var(--ring, none);
   opacity: .6;
   background: var(--k-plain);
   box-shadow: var(--k-plain-shadow);
@@ -1307,7 +1307,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .channel.voice-channel.active.co
 html[data-look="studio"]:not([data-fit="slim"]) .channel.voice-channel.active.connected .channel-icon { color: var(--green); }
 html[data-look="studio"]:not([data-fit="slim"]) .channel.voice-channel.active.connected .channel-gear,
 html[data-look="studio"]:not([data-fit="slim"]) .channel.voice-channel.active.connected .channel-bell { color: var(--text-muted); }
-html[data-look="studio"]:not([data-fit="slim"]) .channel.voice-channel.active.connected:not(:hover) .channel-gear { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) .channel.voice-channel.active.connected:not(:hover):not(:focus-within) .channel-gear { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-user .vs-icon.off { color: var(--text-faint); }
 html[data-look="studio"][data-fit="compact"] .vp-voice { gap: 4px; }
 html[data-look="studio"][data-fit="compact"] .vp-voice > .vp-invite,
