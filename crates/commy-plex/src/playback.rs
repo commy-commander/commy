@@ -152,6 +152,25 @@ fn decision_code(value: &Option<serde_json::Value>) -> Option<u64> {
     }
 }
 
+const PLEX_TEXT_MOST: usize = 200;
+
+fn shown_plainly(c: char) -> bool {
+    c.is_whitespace() || !(c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
+fn tidy_plex_text(text: &str) -> Option<String> {
+    let plain: String = text.chars().filter(|c| shown_plainly(*c)).collect();
+    let words = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.is_empty() {
+        return None;
+    }
+    if words.chars().count() <= PLEX_TEXT_MOST {
+        return Some(words);
+    }
+    let cut: String = words.chars().take(PLEX_TEXT_MOST).collect();
+    Some(format!("{}…", cut.trim_end()))
+}
+
 fn names_dolby_vision(text: &str) -> bool {
     let text = text.to_ascii_lowercase();
     text.contains("dovi") || text.contains("dolby vision")
@@ -178,9 +197,8 @@ pub fn turned_down(body: &str) -> Option<String> {
     let reason = transcode
         .filter(|code| *code >= REFUSED_FROM)
         .and(container.transcode_decision_text.as_deref())
-        .or(container.general_decision_text.as_deref())
-        .map(str::trim)
-        .filter(|text| !text.is_empty());
+        .and_then(tidy_plex_text)
+        .or_else(|| container.general_decision_text.as_deref().and_then(tidy_plex_text));
     Some(match reason {
         Some(text) => format!("Plex won't play this title right now. Plex says: \"{text}\""),
         None => format!("Plex won't play this title right now (Plex code {general})."),
@@ -469,6 +487,19 @@ mod tests {
         assert_eq!(turned_down(&body).as_deref(), Some("Plex won't play this title right now. Plex says: \"File is unplayable. Unknown codec.\""));
         let bare = r#"{"MediaContainer":{"generalDecisionCode":2006}}"#;
         assert_eq!(turned_down(bare).as_deref(), Some("Plex won't play this title right now (Plex code 2006)."));
+    }
+
+    #[test]
+    fn what_plex_said_is_shown_on_one_line_and_kept_short() {
+        let long = format!("File is\\n\\tunplayable.\\u0007  \\u202e{}", "é".repeat(300));
+        let said = turned_down(&decided("2000", "2003", &long)).unwrap();
+        let quoted = said.strip_prefix("Plex won't play this title right now. Plex says: \"").and_then(|s| s.strip_suffix('"')).unwrap();
+        assert!(quoted.starts_with("File is unplayable. é"));
+        assert!(quoted.ends_with('…'));
+        assert_eq!(quoted.chars().count(), PLEX_TEXT_MOST + 1);
+        assert!(!quoted.chars().any(|c| c.is_control() || c == '\u{202e}'));
+        let blank = decided("2000", "2003", "\\u0007 \\n ");
+        assert_eq!(turned_down(&blank).as_deref(), Some("Plex won't play this title right now. Plex says: \"Cannot direct play or convert.\""));
     }
 
     #[test]
