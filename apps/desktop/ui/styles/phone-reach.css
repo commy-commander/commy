@@ -54,8 +54,6 @@ html[data-look="studio"][data-fit="slim"] .events-layer .events-head .events-tab
 html[data-look="studio"][data-fit="slim"] .events-layer .event-actions > .key.sm::before { content: ""; position: absolute; inset: -2px 0; }
 html[data-look="studio"][data-fit="slim"] .events-layer .event-actions > .pe-ibtn { position: relative; }
 html[data-look="studio"][data-fit="slim"] .events-layer .event-actions > .pe-ibtn::before { content: ""; position: absolute; inset: -2px; }
-html[data-look="studio"][data-fit="slim"] .discover :is(.discover-chip, .discover-card-foot > button) { position: relative; }
-html[data-look="studio"][data-fit="slim"] .discover :is(.discover-chip, .discover-card-foot > button)::before { content: ""; position: absolute; inset: -2px 0; }
 html[data-look="studio"][data-fit="slim"] .thread-panel #thread-title { box-sizing: border-box; height: 44px; margin-block: -10px; padding-block: 10px; }
 
 html[data-look="studio"][data-fit="slim"] :is(.person-row, .kind-option, .template-tile, .prof-server, .pin-row, .channel.sidebar-link, .dm-thread.friend-request, .discover-card, label.setting-row) { transition: background-color 180ms var(--ease-out); }

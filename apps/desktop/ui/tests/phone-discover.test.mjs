@@ -52,7 +52,7 @@ test("the search is a capsule slot and the categories are chips that scroll and 
   has("#discover .discover-search", ["height: 48px;", "padding: 0 16px;", "border-radius: 999px;", "background: var(--input-bg);", "box-shadow: var(--slot);"]);
   has("#discover .discover-search:focus-within", ["0 0 0 2px var(--accent)"]);
   has("#discover-chips", ["gap: 6px;", "mask-image: linear-gradient(90deg, var(--white) 84%, transparent);"]);
-  has("#discover-chips .discover-chip", ["height: 40px;", "padding: 0 16px;", "border-radius: 999px;", "font: 500 14.5px/1 var(--font);", "box-shadow: inset 0 0 0 1px var(--line);"]);
+  has("#discover-chips .discover-chip", ["height: 44px;", "padding: 0 16px;", "border-radius: 999px;", "font: 500 14.5px/1 var(--font);", "box-shadow: inset 0 0 0 1px var(--line);"]);
   assert.match(css, /discover-chip\[aria-pressed="true"\]:hover \{\n  background: var\(--bg-active\);\n  box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
 });
 
@@ -64,7 +64,7 @@ test("one card a row with the guide's parts, and Join is a small glass capsule, 
   has("#discover-grid .discover-dot", ["width: 3px;", "height: 3px;", "background: var(--text-faint);"]);
   has("#discover-grid .discover-card-text", ["font: 400 14px/1.45 var(--font);"]);
   const key = css.slice(css.indexOf(`${SLIM} #discover-grid .discover-card-foot .btn-primary,`), css.indexOf("}", css.indexOf(`${SLIM} #discover-grid .discover-card-foot .btn-primary,`)));
-  for (const line of ["height: 40px;", "padding: 0 20px;", "border-radius: 999px;", "background: var(--k-plain);", "box-shadow: var(--k-plain-shadow);", "font: 600 14px/1 var(--font);", "color: var(--header-primary);"]) assert.ok(key.includes(line), line);
+  for (const line of ["height: 44px;", "padding: 0 20px;", "border-radius: 999px;", "background: var(--k-plain);", "box-shadow: var(--k-plain-shadow);", "font: 600 14px/1 var(--font);", "color: var(--header-primary);"]) assert.ok(key.includes(line), line);
   assert.ok(key.includes(`${SLIM} #discover .discover-retry,`) && key.includes(`${SLIM} #discover .discover-more {`));
   assert.ok(!key.includes("var(--accent)"));
 });
