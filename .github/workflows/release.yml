@@ -95,7 +95,7 @@ jobs:
           [ -n "$me" ] || { echo "could not tell which container this job runs in"; exit 1; }
           for id in $(docker ps -aq --no-trunc); do
             [ "$id" = "$me" ] && continue
-            docker rm -f "$id" >/dev/null
+            docker rm -f "$id" >/dev/null 2>&1 || { sleep 30; docker rm -f "$id" >/dev/null 2>&1 || ! docker inspect "$id" >/dev/null 2>&1; } || exit 1
             echo "removed a container left on the runner: $id"
           done
 
@@ -678,7 +678,7 @@ jobs:
           [ -n "$me" ] || { echo "could not tell which container this job runs in"; exit 1; }
           for id in $(docker ps -aq --no-trunc); do
             [ "$id" = "$me" ] && continue
-            docker rm -f "$id" >/dev/null
+            docker rm -f "$id" >/dev/null 2>&1 || { sleep 30; docker rm -f "$id" >/dev/null 2>&1 || ! docker inspect "$id" >/dev/null 2>&1; } || exit 1
             echo "removed a container left on the runner: $id"
           done
 
@@ -926,7 +926,7 @@ jobs:
           [ -n "$me" ] || { echo "could not tell which container this job runs in"; exit 1; }
           for id in $(docker ps -aq --no-trunc); do
             [ "$id" = "$me" ] && continue
-            docker rm -f "$id" >/dev/null
+            docker rm -f "$id" >/dev/null 2>&1 || { sleep 30; docker rm -f "$id" >/dev/null 2>&1 || ! docker inspect "$id" >/dev/null 2>&1; } || exit 1
             echo "removed a container left on the runner: $id"
           done
 
