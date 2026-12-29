@@ -465,7 +465,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .member-group {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .channel-group::first-letter,
 html[data-look="studio"]:not([data-fit="slim"]) .member-group::first-letter { text-transform: uppercase; }
-html[data-look="studio"]:not([data-fit="slim"]) .section-title { text-transform: lowercase; }
+html[data-look="studio"]:not([data-fit="slim"]) .section-title { text-transform: var(--heading-case, lowercase); }
 html[data-look="studio"]:not([data-fit="slim"]) .section-title::first-letter { text-transform: uppercase; }
 html[data-look="studio"]:not([data-fit="slim"]) .section-title.keep-case { text-transform: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .channel {
@@ -625,7 +625,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .server-tag {
   font: 600 12px/18px var(--font);
   letter-spacing: 0;
 }
-html[data-look="studio"]:not([data-fit="slim"]) .role-tag { background: var(--bg-active); color: var(--text-normal) !important; text-transform: lowercase; }
+html[data-look="studio"]:not([data-fit="slim"]) .role-tag { background: var(--bg-active); color: var(--text-normal) !important; text-transform: var(--heading-case, lowercase); }
 html[data-look="studio"]:not([data-fit="slim"]) .server-tag { gap: 5px; background: var(--bg-active); color: var(--text-normal); }
 html[data-look="studio"]:not([data-fit="slim"]) .server-tag:not(:has(.server-tag-emoji))::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-bg); }
 html[data-look="studio"]:not([data-fit="slim"]) .role-tag:not(.emoji) { display: inline-block; }
@@ -634,7 +634,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .msg-head .bot-tag,
 html[data-look="studio"]:not([data-fit="slim"]) .msg-head .server-tag { margin-left: 0; }
 html[data-look="studio"]:not([data-fit="slim"]) .role-tag::first-letter { text-transform: uppercase; }
 html[data-look="studio"]:not([data-fit="slim"]) .role-tag.emoji { background: none; padding: 0; }
-html[data-look="studio"]:not([data-fit="slim"]) .bot-tag { display: inline-block; background: var(--bg-active); color: var(--text-normal); text-transform: lowercase; }
+html[data-look="studio"]:not([data-fit="slim"]) .bot-tag { display: inline-block; background: var(--bg-active); color: var(--text-normal); text-transform: var(--heading-case, lowercase); }
 html[data-look="studio"]:not([data-fit="slim"]) .bot-tag::first-letter { text-transform: uppercase; }
 html[data-look="studio"]:not([data-fit="slim"]) .ai-tag { text-transform: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .msg { letter-spacing: -.003em; }

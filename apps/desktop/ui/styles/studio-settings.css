@@ -92,7 +92,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .settings-nav-group {
   color: var(--text-muted);
   font: 600 13px/16px var(--font);
   letter-spacing: 0;
-  text-transform: lowercase;
+  text-transform: var(--heading-case, lowercase);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .settings-nav-group::first-letter { text-transform: uppercase; }
 html[data-look="studio"]:not([data-fit="slim"]) #channel-settings-title { text-transform: none; }
@@ -215,7 +215,7 @@ html[data-look="studio"] .set-pane > .settings-subhead {
   color: var(--header-primary);
   font: 700 17px/20px var(--font-display);
   letter-spacing: -.015em;
-  text-transform: lowercase;
+  text-transform: var(--heading-case, lowercase);
 }
 html[data-look="studio"] .set-pane > .settings-subhead::first-letter { text-transform: uppercase; }
 html[data-look="studio"] .set-pane > .settings-card {

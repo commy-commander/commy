@@ -51,7 +51,7 @@ test("nothing in the list is under 12 px, and no spaced capitals", () => {
     assert.match(rule(`${R} ${selector}`), /font-size: 12px;\n  letter-spacing: 0;\n  text-transform: none;/, selector);
   }
   assert.match(rule(`${R} .manage-row .kind::first-letter`), /text-transform: uppercase;/);
-  assert.match(rule(`${R} .modal.dialog.make#modal-add-server > .modal-divider`), /font-size: 12px;\n  letter-spacing: 0;\n  text-transform: lowercase;/);
+  assert.match(rule(`${R} .modal.dialog.make#modal-add-server > .modal-divider`), /font-size: 12px;\n  letter-spacing: 0;\n  text-transform: var\(--heading-case, lowercase\);/);
 });
 
 test("a right click on a message opens the More menu at the pointer", () => {

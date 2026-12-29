@@ -106,6 +106,8 @@
   --flag-face: "Commy Flags",;
 }
 
+html:lang(de) { --heading-case: none; }
+
 html[data-theme="light"] {
   color-scheme: light;
   --bg-darkest: #f4f1ea;

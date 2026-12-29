@@ -137,7 +137,7 @@ html[data-look="studio"] .mc-name-row .bot-tag {
   padding: 0 7px;
   font: 600 12px/18px var(--font);
   letter-spacing: 0;
-  text-transform: lowercase;
+  text-transform: var(--heading-case, lowercase);
 }
 html[data-look="studio"] .mc-name-row .role-tag:not(.emoji)::first-letter,
 html[data-look="studio"] .mc-name-row .bot-tag::first-letter { text-transform: uppercase; }

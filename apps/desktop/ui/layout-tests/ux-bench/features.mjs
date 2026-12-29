@@ -50,6 +50,7 @@ const LANGUAGE_JOURNEY = (name, words) => ({
 });
 const SPANISH = { you: "Tú", allSettings: "Todos los ajustes", settings: "Ajustes", appearance: "Apariencia", language: "Idioma", continue: "Continuar" };
 const PORTUGUESE = { you: "Você", allSettings: "Todas as configurações", settings: "Configurações", appearance: "Aparência", language: "Idioma", continue: "Continuar" };
+const GERMAN = { you: "Du", allSettings: "Alle Einstellungen", settings: "Einstellungen", appearance: "Darstellung", language: "Sprache", continue: "Weiter" };
 const PHONE_ABOUT_ME = [{ tap: "About me" }, { type: "Reach {stamp}" }, { tap: "Save" }, { see: "About Me saved" }];
 const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wait: 800 }];
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
@@ -271,6 +272,12 @@ export const FEATURES = [
     prs: [1100],
     about: "Read the app in Brazilian Portuguese and go back to English",
     ...LANGUAGE_JOURNEY("Português (Brasil)", PORTUGUESE),
+  },
+  {
+    id: "language-german",
+    prs: [1103],
+    about: "Read the app in German and go back to English",
+    ...LANGUAGE_JOURNEY("Deutsch", GERMAN),
   },
   {
     id: "phone-invite",

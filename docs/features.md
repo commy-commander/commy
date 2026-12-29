@@ -92,8 +92,8 @@
 - **Accessibility.** Settings > Accessibility has reduced motion (on by
   default when your system asks for it), a colour saturation slider for role
   and status colours, and high contrast. Settings > Appearance has a light
-  theme or follow-system theme and a language picker. The app is translated into Spanish
-  and Brazilian Portuguese; the dictionaries live in `apps/desktop/ui/scripts/locales/`, one file per
+  theme or follow-system theme and a language picker. The app is translated into Spanish,
+  Brazilian Portuguese and German; the dictionaries live in `apps/desktop/ui/scripts/locales/`, one file per
   language, and only the chosen one is loaded. Everything here is per device.
 - **Safety tools.** Block and report people, an audit log of server changes,
   and invite links that expire or can be revoked. Choose who can see your

@@ -56,7 +56,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .role-banner-tools >
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor > .role-banner-tools .rb-plus { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor .set-key-words {
   display: inline-block;
-  text-transform: lowercase;
+  text-transform: var(--heading-case, lowercase);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .p-editor .set-key-words::first-letter { text-transform: uppercase; }
 

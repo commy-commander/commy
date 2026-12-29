@@ -299,6 +299,7 @@ const TRAY_WORDS = {
   en: { tray: /tray/i, menuBar: /menu bar/i },
   es: { tray: /bandeja/i, menuBar: /barra de menús/i },
   "pt-BR": { tray: /bandeja/i, menuBar: /barra de menus/i },
+  de: { tray: /infobereich/i, menuBar: /menüleiste/i },
 };
 
 test("on a Mac the tray settings say menu bar, in every language, and other systems keep the tray", () => {

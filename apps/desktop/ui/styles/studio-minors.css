@@ -25,7 +25,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .bot-card-key {
 html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog.make#modal-add-server > .modal-divider {
   font-size: 12px;
   letter-spacing: 0;
-  text-transform: lowercase;
+  text-transform: var(--heading-case, lowercase);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .storage-path[data-minors-label] {
   min-height: 0;
