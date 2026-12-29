@@ -568,6 +568,10 @@ html[data-look="studio"] .settings-layer .segmented.voice-filters > .key > .i { 
 html[data-look="studio"] .settings-layer .segmented.voice-filters > .key > .led { background: var(--text-faint); }
 html[data-look="studio"] .settings-layer .segmented.voice-filters > .key.is-down > .i { color: var(--header-primary); }
 html[data-look="studio"] .settings-layer .segmented.voice-filters > .key > strong { overflow: hidden; color: inherit; font: inherit; text-overflow: ellipsis; white-space: nowrap; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-filters { display: flex; flex-wrap: wrap; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-filters > .key { flex: 1 0 auto; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-filters > .key:last-child { flex-grow: 0; min-width: calc((100% - 16px) / 3); }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-filters > .key > strong { overflow: visible; text-overflow: clip; }
 
 html[data-look="studio"] .settings-layer .setting-row > .set-pick:has(> #theme-select) { display: none; }
 html[data-look="studio"] .settings-layer .setting-row:has(> .set-themes) { flex-wrap: wrap; }
