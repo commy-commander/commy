@@ -562,6 +562,7 @@ pub struct ScreenShareSession {
     pipeline: Arc<AtomicBool>,
     next_seq: Arc<std::sync::atomic::AtomicU64>,
     encoded: Arc<std::sync::atomic::AtomicU64>,
+    capture_size: Arc<std::sync::atomic::AtomicU64>,
     compressed: Option<CompressedLane>,
     light: Option<CompressedLane>,
     _audio_capture: Option<InputHandle>,
@@ -688,6 +689,24 @@ pub enum Captured {
     Unchanged,
 }
 
+impl Captured {
+    fn size(&self) -> Option<(u32, u32)> {
+        match self {
+            Captured::Raw(image) => Some(image.dimensions()),
+            Captured::Encoded(frame) => Some((frame.width, frame.height)),
+            Captured::Unchanged => None,
+        }
+    }
+}
+
+fn pack_size(width: u32, height: u32) -> u64 {
+    (u64::from(width) << 32) | u64::from(height)
+}
+
+fn unpack_size(packed: u64) -> (u32, u32) {
+    ((packed >> 32) as u32, packed as u32)
+}
+
 pub type FrameSource = Box<dyn FnMut() -> anyhow::Result<Captured>>;
 pub type FrameOpener = Box<dyn FnMut() -> anyhow::Result<FrameSource> + Send>;
 
@@ -760,6 +779,7 @@ impl ScreenShareSession {
             pipeline: Arc::default(),
             next_seq: Arc::default(),
             encoded: Arc::default(),
+            capture_size: Arc::default(),
             compressed,
             light,
             _audio_capture: audio_capture,
@@ -798,6 +818,7 @@ impl ScreenShareSession {
             let next_seq = self.next_seq.clone();
             let compressed = self.compressed.clone();
             let light = self.light.clone();
+            let capture_size = self.capture_size.clone();
             std::thread::spawn(move || {
                 let mut pace = CapturePace::new(shape.capture_interval(), std::time::Instant::now());
                 let mut jpeg_gate = FrameGate::new(shape.jpeg_fps, &shape);
@@ -818,6 +839,9 @@ impl ScreenShareSession {
                     match capturer.as_mut().map(|grab| grab()) {
                         Some(Ok(Captured::Unchanged)) | None => {}
                         Some(Ok(captured)) => {
+                            if let Some((width, height)) = captured.size() {
+                                capture_size.store(pack_size(width, height), Ordering::Relaxed);
+                            }
                             if let (Captured::Raw(image), Some(lane)) = (&captured, &compressed) {
                                 lane.offer(image);
                             }
@@ -960,6 +984,14 @@ impl ScreenShareSession {
 
     pub fn frames_encoded(&self) -> u64 {
         self.encoded.load(Ordering::Relaxed)
+    }
+
+    pub fn lane_frames(&self) -> Vec<u64> {
+        [&self.compressed, &self.light].into_iter().flatten().map(CompressedLane::frames_sent).collect()
+    }
+
+    pub fn capture_size(&self) -> (u32, u32) {
+        unpack_size(self.capture_size.load(Ordering::Relaxed))
     }
 
     pub fn latest_frame(&self) -> Option<commy_media::screen::ScreenFrame> {
@@ -1823,6 +1855,26 @@ mod share_tests {
         assert!(modern.keyframes.len() >= 40, "{} compressed frames in a second", modern.keyframes.len());
         assert!((15..=33).contains(&old.jpeg), "{} JPEG frames in a second", old.jpeg);
         assert_eq!(session.latest_frame().map(|frame| frame.width), Some(32), "JPEG uses the fallback width");
+        drop(session);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_sharer_counts_compressed_frames_apart_from_the_jpeg_copy_and_knows_the_capture_size() {
+        let shape = ShareShape { fps: 60, max_width: 64, jpeg_fps: 30, jpeg_width: 32 };
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), shape, synthetic(), None, Some(keyframe_on_ask));
+        until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (_req_tx, req_rx) = mpsc::unbounded_channel();
+        session.add_viewer(UserId::new(), tx, req_rx, vec![VideoCodec::H264], never_relayed());
+        until(|| session.lane_frames().first().is_some_and(|&sent| sent > 0)).await;
+        let (lane_before, jpeg_before) = (session.lane_frames()[0], session.frames_encoded());
+        let got = receive_for(&mut rx, 1000).await;
+        let (lane_sent, jpeg_sent) = (session.lane_frames()[0] - lane_before, session.frames_encoded() - jpeg_before);
+        assert!(lane_sent >= 40, "{lane_sent} compressed frames counted in a second");
+        assert!(lane_sent + 2 >= got.keyframes.len() as u64, "{lane_sent} counted, {} received", got.keyframes.len());
+        assert!(jpeg_sent <= 33, "{jpeg_sent} JPEG frames counted in a second");
+        assert_eq!(session.capture_size(), (64, 48), "the capture size, not the JPEG width");
+        assert_eq!(session.latest_frame().map(|frame| frame.width), Some(32));
         drop(session);
     }
 

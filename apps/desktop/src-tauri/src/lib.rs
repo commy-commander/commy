@@ -2682,6 +2682,9 @@ struct OwnShareView {
     jpeg: Option<String>,
     viewers: usize,
     frames: u64,
+    lane_frames: Vec<u64>,
+    capture_width: u32,
+    capture_height: u32,
     audio: bool,
     ink: bool,
     drawers: Vec<StreamDrawerView>,
@@ -2698,12 +2701,16 @@ fn own_share_frame(app: tauri::State<App>) -> CmdResult<OwnShareView> {
     let share = app.screen_share.lock_or_recover();
     let session = share.as_ref().ok_or("not sharing")?;
     let frame = session.latest_frame();
+    let (capture_width, capture_height) = session.capture_size();
     Ok(OwnShareView {
         width: frame.as_ref().map_or(0, |f| f.width),
         height: frame.as_ref().map_or(0, |f| f.height),
         jpeg: frame.map(|f| base64::engine::general_purpose::STANDARD.encode(&f.jpeg)),
         viewers: session.viewer_count(),
         frames: session.frames_encoded(),
+        lane_frames: session.lane_frames(),
+        capture_width,
+        capture_height,
         audio: session.shares_audio(),
         ink: session.ink.allowed(),
         drawers: session

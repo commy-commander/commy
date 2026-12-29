@@ -828,6 +828,17 @@ function mockSeedStreams(server) {
   mock.shares = server.shares;
 }
 
+function mockShareCounts(share) {
+  const seconds = (performance.now() - share.since) / 1000;
+  const ultra = share.quality === "4k60" && new URLSearchParams(location.search).has("encoder");
+  return {
+    frames: Math.floor(seconds * 30),
+    lane_frames: ultra ? [Math.floor(seconds * 60)] : [],
+    capture_width: ultra ? 3840 : 1920,
+    capture_height: ultra ? 2160 : 1080,
+  };
+}
+
 function mockFrame(label, width, height, hue) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -2460,7 +2471,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       ];
     case "share_source_preview": return mockFrame(`Source ${args.sourceId}`, 360, 203, args.sourceId * 47);
     case "can_share_screen": return !new URLSearchParams(location.search).has("ios");
-    case "start_screen_share": mock.share = { name: `Source ${args.sourceId}`, hue: args.sourceId * 47, audio: args.audio, ink: Boolean(args.ink), drawers: [] }; return null;
+    case "start_screen_share": mock.share = { name: `Source ${args.sourceId}`, hue: args.sourceId * 47, audio: args.audio, ink: Boolean(args.ink), drawers: [], quality: args.quality, since: performance.now() }; return null;
     case "set_stream_ink":
       if (!mock.share) throw "not sharing";
       mock.share.ink = Boolean(args.on);
@@ -2480,7 +2491,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     case "stop_screen_share": mock.share = null; return null;
     case "own_share_frame":
       if (!mock.share) throw "not sharing";
-      return { width: 1280, height: 720, jpeg: mockFrame(mock.share.name, 640, 360, mock.share.hue), viewers: 2, audio: Boolean(mock.share.audio), ink: mock.share.ink, drawers: mock.share.drawers };
+      return { width: 1280, height: 720, jpeg: mockFrame(mock.share.name, 640, 360, mock.share.hue), viewers: 2, audio: Boolean(mock.share.audio), ink: mock.share.ink, drawers: mock.share.drawers, ...mockShareCounts(mock.share) };
     case "watch_screen": {
       const timers = (mock.watchTimers ||= {});
       clearInterval(timers[args.userId]);
@@ -28875,7 +28886,7 @@ const ownFrames = createLatestOnly(async frame => {
   ownFrameAt = performance.now();
   $("vp-preview-img").src = frameUrls.from("own", bytes);
   $("vp-preview-empty").classList.add("hidden");
-  if (frame.height) voiceRoom.lines = frame.height;
+  if (frame.height && !frame.capture_height) voiceRoom.lines = frame.height;
   if (state.stageMode === "self") showStageFrame(bytes, frame.width, frame.height);
   else if (state.user && callStreamTile(state.user.id)) showCallStreamFrame(callStreamTile(state.user.id), bytes);
 });
@@ -28888,6 +28899,7 @@ function startOwnPreview() {
   if (ownPreviewTimer) return;
   ownFpsSample = null;
   ownFrameAt = 0;
+  $("vp-live-rate").textContent = "";
   $("vp-preview-img").removeAttribute("src");
   $("vp-preview-empty").classList.remove("hidden");
   const tick = async () => {
@@ -28917,12 +28929,15 @@ function startOwnPreview() {
       renderStageDrawers(own.drawers);
       setVoiceRoomDrawers(own.drawers);
       const now = performance.now();
-      if (ownFpsSample && own.frames >= ownFpsSample.frames) {
-        const fps = Math.round((own.frames - ownFpsSample.frames) / ((now - ownFpsSample.at) / 1000));
-        $("vp-live-source").textContent = liveSourceText(state.shareSource, own.audio, fps);
+      const sample = { counts: sharerFrameCounts(own), at: now };
+      const fps = ownFpsSample ? sharerFps(ownFpsSample, sample) : null;
+      if (fps !== null) {
+        $("vp-live-source").textContent = liveSourceText(state.shareSource, own.audio);
+        $("vp-live-rate").textContent = liveRateText(fps, { width: own.capture_width, height: own.capture_height });
         voiceRoom.fps = fps;
       }
-      ownFpsSample = { frames: own.frames, at: now };
+      if (own.capture_height) voiceRoom.lines = own.capture_height;
+      ownFpsSample = sample;
     } catch {}
   };
   tick();

@@ -2320,6 +2320,8 @@ body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
 .vp-live-head .live-badge { margin-left: 0; cursor: default; }
 .vp-live-title { font-size: 13px; font-weight: 600; color: var(--header-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vp-live-source { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-live-rate { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.vp-live-rate:empty { display: none; }
 .vp-live-actions { display: flex; gap: 6px; margin-top: 4px; }
 .vp-ink { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-normal); cursor: pointer; }
 
@@ -9239,7 +9241,7 @@ body.mobile-app .vp-actions > * { flex: 1 1 0; }
   body.mobile-app .app { grid-template-rows: 52px minmax(0, 1fr); gap: 8px; }
   body.mobile-app .sidebar-header.has-banner { height: 56px; }
   body.mobile-app .voice-panel { gap: 6px; padding: 6px; }
-  body.mobile-app :is(.vp-preview, .vp-live-source) { display: none; }
+  body.mobile-app :is(.vp-preview, .vp-live-source, .vp-live-rate) { display: none; }
   body.mobile-app .sidebar { overflow-y: auto; }
   body.mobile-app .sidebar > .channel-scroll { flex-shrink: 0; min-height: 168px; }
 }

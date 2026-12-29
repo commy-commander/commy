@@ -1585,6 +1585,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-watch {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-live-title { font: 600 13.5px/1 var(--font); }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-live-source { font: 400 12px/1.2 var(--font); }
+html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-live-rate { font: 400 12px/1.2 var(--font); font-variant-numeric: tabular-nums; }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-preview { border-radius: 12px; }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-panel .vp-pill {
   height: 32px;

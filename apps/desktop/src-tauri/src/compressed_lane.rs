@@ -1,7 +1,7 @@
 use crate::lock_or_recover::LockOrRecover;
 use commy_media::video_encode::{rgba_to_nv12, EncodedPicture, EncoderSettings, VideoEncoder};
 use commy_net::media::{EncodedFrame, MediaPacket, VideoCodec};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;
@@ -19,6 +19,7 @@ struct LaneState {
     ready: AtomicBool,
     fps: AtomicU32,
     max_width: AtomicU32,
+    sent: AtomicU64,
 }
 
 impl LaneState {
@@ -58,6 +59,10 @@ impl CompressedLane {
         let mut viewers = self.state.viewers.lock_or_recover();
         viewers.retain(|tx| !tx.is_closed());
         viewers.len()
+    }
+
+    pub fn frames_sent(&self) -> u64 {
+        self.state.sent.load(Ordering::Relaxed)
     }
 
     pub fn has_viewers(&self) -> bool {
@@ -131,6 +136,9 @@ fn encode_lane(state: &LaneState, incoming: Receiver<image::RgbaImage>, mut open
                 continue;
             }
         };
+        if !pictures.is_empty() {
+            state.sent.fetch_add(1, Ordering::Relaxed);
+        }
         for EncodedPicture { keyframe, data } in pictures {
             seq += 1;
             let (width, height) = (settings.width, settings.height);
