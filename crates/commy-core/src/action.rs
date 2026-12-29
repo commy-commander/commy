@@ -185,6 +185,8 @@ pub fn subject(event: &ServerEvent) -> Option<String> {
         E::DayEpochAdd { epoch, .. } => format!("day.epoch:{}", epoch.id.to_hex()),
         E::DayKeyGrant { user, .. } => crate::day_keys::grant_subject(*user),
         E::PetSet { .. } => "pet".into(),
+        E::PetLookSet { .. } => "pet_look".into(),
+        E::PetVoiceSet { .. } => "pet_voice".into(),
         E::PetCare { user, care, .. } => format!("pet_care:{user}:{}", crate::pet::care_name(*care)),
         E::DriveAdd { item, .. } => format!("drive:{}", item.id),
         E::DriveRemove { item, .. } => format!("drive:{item}"),
@@ -410,7 +412,9 @@ pub fn authorized(server: &Server, by: UserId, event: &ServerEvent) -> bool {
         | E::TtsAllowed { .. }
         | E::GifKeySet { .. }
         | E::GameDbSet { .. }
-        | E::PetSet { .. } => allows(Permissions::MANAGE_SERVER),
+        | E::PetSet { .. }
+        | E::PetLookSet { .. }
+        | E::PetVoiceSet { .. } => allows(Permissions::MANAGE_SERVER),
         E::FileStoreSet { .. } => allows(Permissions::MANAGE_FILE_STORAGE),
         E::BotScopeSet { bot, scope, .. } => crate::bot_scope::may_set(server, by, *bot, scope.as_ref()),
         E::BotKeyGrant { bot, .. } => server.is_current_member(by) && !crate::bot_scope::limited(server, by) && !server.is_banned(*bot),

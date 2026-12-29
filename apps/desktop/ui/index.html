@@ -3660,14 +3660,17 @@
           </div>
           <h2 class="settings-subhead" data-i18n="ui.server-pet">Server Pet</h2>
           <div class="settings-card" id="pet-card">
-            <div class="setting-sub" data-i18n="ui.adopt-a-little-astronaut-that-lives-on">Adopt a little astronaut that lives on your server. Everyone can feed it, pat it and play with it, and it levels up as people look after it.</div>
+            <div class="setting-sub" data-i18n="ui.adopt-a-little-astronaut-that-lives-on">Adopt a little astronaut or moon that lives on your server. Everyone can feed it, pat it and play with it, and it levels up as people look after it.</div>
             <div class="pet-editor">
               <div class="pet-preview" id="pet-preview"></div>
               <div class="pet-fields">
+                <div class="field-label"><span data-i18n="ui.character">Character</span>
+                  <div class="pet-looks" id="pet-looks" role="radiogroup" aria-label="Character" data-i18n-aria-label="ui.character"></div>
+                </div>
                 <label class="field-label"><span data-i18n="ui.name">Name</span>
                   <input id="pet-name" type="text" maxlength="24" autocomplete="off" placeholder="Cosmo" data-i18n-placeholder="ui.cosmo" />
                 </label>
-                <div class="field-label"><span data-i18n="ui.suit">Suit</span>
+                <div class="field-label"><span id="pet-tint" data-i18n="ui.suit">Suit</span>
                   <div class="pet-suits" id="pet-suits" role="radiogroup" aria-label="Suit colour" data-i18n-aria-label="ui.suit-colour"></div>
                 </div>
               </div>
@@ -3677,6 +3680,8 @@
               <button class="btn-primary btn-small" id="pet-save" data-i18n="ui.adopt">Adopt</button>
             </div>
           </div>
+          <h2 class="settings-subhead hidden" id="pet-talk-title"></h2>
+          <div class="settings-card pet-talk hidden" id="pet-talk-card"></div>
           <h2 class="settings-subhead" data-i18n="ui.inactivity">Inactivity</h2>
           <div class="settings-card setting-row">
             <div>
@@ -4630,6 +4635,7 @@
   <script src="scripts/report-picks.js"></script>
   <script src="scripts/integration-status.js"></script>
   <script src="scripts/pet.js"></script>
+  <script src="scripts/pet-talk.js"></script>
   <script src="scripts/voice-input.js"></script>
   <script src="scripts/your-voice.js"></script>
   <script src="scripts/voice-filters.js"></script>

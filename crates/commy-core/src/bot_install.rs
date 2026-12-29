@@ -1,19 +1,13 @@
 use crate::bot_keys::{LaneKeys, Owed};
 use crate::channel_key::KeyId;
-use crate::day_chain;
 use crate::identity::{Identity, IdentityKey, Signature};
 use crate::ids::{ChannelId, ServerId, UserId};
+use crate::letter;
 use crate::store::ServerState;
-use aes_gcm::aead::{Aead, Payload};
-use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
-use curve25519_dalek::montgomery::MontgomeryPoint;
 use serde::{Deserialize, Serialize};
 
 const INSTALL_DOMAIN: &str = "commy-bot-install/v1";
 const LETTER_DOMAIN: &[u8] = b"commy-bot-install-letter/v1";
-const LETTER_HEAD_BYTES: usize = 32 + 12;
 pub const MAX_LETTER_CHARS: usize = 24_000;
 pub const MAX_LETTER_KEY_BYTES: usize = 12_000;
 pub const INSTALL_GOOD_FOR_MS: i64 = 24 * 60 * 60 * 1000;
@@ -128,45 +122,13 @@ pub struct InstallLetter {
     pub keys: Vec<LetterKey>,
 }
 
-fn letter_key(shared: &[u8; 32], ephemeral: &[u8; 32], point: &[u8; 32]) -> [u8; 32] {
-    day_chain::derive(shared, &[LETTER_DOMAIN, ephemeral, point])
-}
-
 impl InstallLetter {
     pub fn seal(&self, bot: &IdentityKey) -> Option<String> {
-        let point = bot.agreement_point()?;
-        let secret: [u8; 32] = rand::random();
-        let ephemeral = MontgomeryPoint::mul_base_clamped(secret).to_bytes();
-        let shared = MontgomeryPoint(point).mul_clamped(secret).to_bytes();
-        if shared == [0u8; 32] {
-            return None;
-        }
-        let nonce: [u8; 12] = rand::random();
-        let plain = postcard::to_stdvec(self).ok()?;
-        let cipher = Aes256Gcm::new_from_slice(&letter_key(&shared, &ephemeral, &point)).expect("32 byte key");
-        let sealed = cipher.encrypt(&Nonce::from(nonce), Payload { msg: &plain, aad: LETTER_DOMAIN }).ok()?;
-        let mut bytes = Vec::with_capacity(LETTER_HEAD_BYTES + sealed.len());
-        bytes.extend_from_slice(&ephemeral);
-        bytes.extend_from_slice(&nonce);
-        bytes.extend_from_slice(&sealed);
-        let text = URL_SAFE_NO_PAD.encode(bytes);
-        (text.len() <= MAX_LETTER_CHARS).then_some(text)
+        letter::seal(LETTER_DOMAIN, &postcard::to_stdvec(self).ok()?, bot).filter(|text| text.len() <= MAX_LETTER_CHARS)
     }
 
     pub fn open(sealed: &str, bot: &Identity) -> Option<Self> {
-        if sealed.len() > MAX_LETTER_CHARS {
-            return None;
-        }
-        let bytes = URL_SAFE_NO_PAD.decode(sealed.trim()).ok()?;
-        if bytes.len() <= LETTER_HEAD_BYTES {
-            return None;
-        }
-        let ephemeral: [u8; 32] = bytes[..32].try_into().ok()?;
-        let nonce: [u8; 12] = bytes[32..LETTER_HEAD_BYTES].try_into().ok()?;
-        let point = bot.public().agreement_point()?;
-        let shared = bot.agree(ephemeral)?;
-        let cipher = Aes256Gcm::new_from_slice(&letter_key(&shared, &ephemeral, &point)).expect("32 byte key");
-        let plain = cipher.decrypt(&Nonce::from(nonce), Payload { msg: &bytes[LETTER_HEAD_BYTES..], aad: LETTER_DOMAIN }).ok()?;
+        let plain = (sealed.len() <= MAX_LETTER_CHARS).then(|| letter::open(LETTER_DOMAIN, sealed, bot))??;
         postcard::from_bytes(&plain).ok()
     }
 }
@@ -178,6 +140,8 @@ fn signing_bytes(bot: &str, server: ServerId, by: UserId, at: i64) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use base64::Engine;
     use crate::test_support::{fixture, identity_for, join};
 
     #[test]

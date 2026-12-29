@@ -27,6 +27,7 @@ const PHONE_SETTINGS = [...PHONE_MENU, { tap: "Server Settings" }];
 const LISTEN = link => [{ tap: "Listen together" }, { tap: "Song link" }, { type: link }, { tap: "Start listening" }, { see: "End" }];
 const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap: "Send", optional: true }, { see: "reach-song.wav", within: 15000 }];
 const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
+const PET_TALKS = [{ tap: "Moon" }, { tap: "Name" }, { type: "Luna" }, { tap: "Adopt" }, { see: "What it sends" }, { tap: "Connect OpenRouter" }, { see: ["Finish on OpenRouter", "Spending limit"], within: 60000 }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const WATCH_LINK_PHONE = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }];
 const IOS_OPEN_ROOM = { tap: "Open General", optional: true, device: "ios", scrolls: 0 };
@@ -669,6 +670,14 @@ export const FEATURES = [
     realOnly: true,
     phone: [{ tap: "general" }, ...POST_TIKTOK],
     wide: POST_TIKTOK,
+  },
+  {
+    id: "pet-talks",
+    prs: [1087, 1092],
+    about: "Adopt the Moon as the server pet in Server Settings > Overview, then start connecting OpenRouter so it can talk",
+    start: "new-server",
+    phone: [...PHONE_SETTINGS, { tap: "Overview" }, ...PET_TALKS],
+    wide: [{ tap: "Server Settings" }, ...PET_TALKS],
   },
   { id: "signin-forgot-and-backup", prs: [787], about: "Reset a forgotten password and use a backup code inside the app", manual: "the in-app sign-in only shows in the apps, and only when signed out: on the iOS simulator use Switch Account > Add account, enter the bench email, tap Forgot password?, see Reset your password, tap Email me a reset link and see the sent note, Back to sign in; on a two-step account's code step tap Lost your authenticator? Use a backup code and see the Backup code field (do not spend a code)" },
   { id: "phone-gif-key", prs: [782], about: "The composer GIF key keeps its icon after a light or dark switch", manual: "checked by phone-gif-key.test.mjs on every UI change; on a device, switch Day and Night in Appearance and look at the GIF key" },

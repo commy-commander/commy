@@ -4,6 +4,7 @@ import { createAuthEndpoint } from "better-auth/api";
 export const CREW_PROXY_PATH = "/commy/crew";
 export const CREW_BOTS_PATH = `${CREW_PROXY_PATH}/bots`;
 export const CREW_INSTALL_PATH = `${CREW_PROXY_PATH}/install`;
+export const CREW_TALK_PATH = `${CREW_PROXY_PATH}/talk`;
 export const CREW_HEALTH_PATH = `${CREW_PROXY_PATH}/healthz`;
 const ASK_TIMEOUT_MS = 10000;
 const INSTALL_TIMEOUT_MS = 20000;
@@ -13,12 +14,37 @@ const NOT_ANSWERING = "The Store isn't answering right now. Try again in a minut
 
 export const MAX_SEALED_CHARS = 24000;
 export const UPDATE_APP = "Update Commy to add bots from the Store.";
+export const MAX_TALK_CHARS = 2000;
+const PET_NOT_ANSWERING = "The pet service isn't answering right now. Try again in a minute.";
+const OPENROUTER_PAGE = "https://openrouter.ai/";
 const BOT_KEY = /^[0-9a-f]{64}$/;
 
 const installBody = z.object({
   bot: z.string().min(1).max(64),
   sealed: z.string().min(1).max(MAX_SEALED_CHARS).optional(),
 });
+
+const talkBody = z.object({ sealed: z.string().min(1).max(MAX_TALK_CHARS) });
+
+const text = (value) => (typeof value === "string" ? value.slice(0, 200) : null);
+const amount = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+function talkAnswer(body) {
+  if (typeof body.page === "string") return body.page.startsWith(OPENROUTER_PAGE) ? { status: "ok", page: body.page } : null;
+  const choices = Array.isArray(body.choices) ? body.choices : [];
+  return {
+    status: "ok",
+    connected: body.connected === true,
+    talking: body.talking === true,
+    account: text(body.account),
+    model: text(body.model),
+    by: text(body.by),
+    used: amount(body.used),
+    limit: amount(body.limit),
+    left: amount(body.left),
+    choices: choices.filter((choice) => typeof choice?.id === "string").map((choice) => ({ id: text(choice.id), name: text(choice.name), about: text(choice.about) })),
+  };
+}
 
 function json(status, body, cache = "no-store") {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": cache } });
@@ -72,6 +98,7 @@ export const commyCrewProxy = ({ target, fetchImpl = fetch }) => {
     id: "commy-crew-proxy",
     rateLimit: [
       { pathMatcher: (path) => path === CREW_INSTALL_PATH, window: 60, max: 10 },
+      { pathMatcher: (path) => path === CREW_TALK_PATH, window: 60, max: 40 },
       { pathMatcher: (path) => path === CREW_BOTS_PATH || path === CREW_HEALTH_PATH, window: 60, max: 60 },
     ],
     endpoints: {
@@ -105,6 +132,15 @@ export const commyCrewProxy = ({ target, fetchImpl = fetch }) => {
         if (answer.status === 429) return json(429, { error: error ?? "Too many bots are being added right now. Try again in a minute." });
         if (answer.status >= 400 && answer.status < 500 && error) return json(400, { error });
         return json(502, { error: NOT_ANSWERING });
+      }),
+      crewTalk: createAuthEndpoint(CREW_TALK_PATH, { method: "POST", body: talkBody }, async (ctx) => {
+        const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sealed: ctx.body.sealed }) };
+        const answer = await ask(fetchImpl, `${base}/talk`, init, INSTALL_TIMEOUT_MS).catch(() => null);
+        if (answer?.status === 409 && answer.body?.status === "joining") return json(409, { status: "joining" });
+        const said = answer?.status === 200 && answer.body?.status === "ok" ? talkAnswer(answer.body) : null;
+        if (said) return json(200, said);
+        const error = answer && answer.status >= 400 && answer.status < 500 && answer.status !== 404 ? text(answer.body?.error) : null;
+        return error ? json(answer.status === 429 ? 429 : 400, { error }) : json(502, { error: PET_NOT_ANSWERING });
       }),
     },
   };

@@ -1782,6 +1782,17 @@ impl ServerState {
                 self.same_server(server)?;
                 Ok(crate::pet::set(&mut self.server.pet, &mut self.server.pet_care, pet))
             }
+            ServerEvent::PetLookSet { server, look } => {
+                self.same_server(server)?;
+                Ok(replace(&mut self.server.pet_look, look))
+            }
+            ServerEvent::PetVoiceSet { server, bot } => {
+                self.same_server(server)?;
+                if bot.is_some_and(|bot| !self.server.is_current_member(bot)) {
+                    return Ok(false);
+                }
+                Ok(replace(&mut self.server.pet_voice, bot))
+            }
             ServerEvent::PetCare { server, user, care, at } => {
                 self.same_server(server)?;
                 if self.server.pet.is_none() || !self.server.is_current_member(user) {
@@ -4820,6 +4831,45 @@ mod tests {
         let json = serde_json::to_string(&state.snapshot()).unwrap();
         let back = ServerState::from_snapshot(serde_json::from_str(&json).unwrap());
         assert_eq!((back.server.pet.as_ref().map(|p| p.name.as_str()), back.server.pet_care.len()), (Some("Cosmo"), 1));
+    }
+
+    #[test]
+    fn managers_pick_the_pets_look_and_older_builds_keep_the_astronaut() {
+        use crate::pet::{Care, Pet, PetLook};
+        let (mut state, _, owner) = fixture();
+        let sid = state.server.id;
+        let friend = join(&mut state, "friend");
+        let moon = ServerEvent::PetLookSet { server: sid, look: PetLook::Moon };
+        assert!(crate::action::authorized(&state.server, owner, &moon));
+        assert!(!crate::action::authorized(&state.server, friend, &moon));
+        assert_eq!(state.apply(ServerEvent::PetSet { server: sid, pet: Pet::new("Cosmo", "purple", 1) }), Ok(true));
+        assert_eq!(state.apply(ServerEvent::PetCare { server: sid, user: friend, care: Care::Feed, at: 100 }), Ok(true));
+        assert_eq!(state.apply(moon.clone()), Ok(true));
+        assert_eq!(state.apply(moon), Ok(false));
+        assert_eq!(state.server.pet_care.len(), 1);
+        let bytes = crate::wire_layout::encode(&state.snapshot()).unwrap();
+        let back = ServerState::from_snapshot(crate::wire_layout::decode(&bytes).unwrap());
+        assert_eq!(back.server.pet_look, PetLook::Moon);
+        let older = ServerState::from_snapshot(crate::wire_layout::read_as_first_layout(&bytes).unwrap());
+        assert_eq!((older.server.pet_look, older.server.pet), (PetLook::Astronaut, state.server.pet));
+    }
+
+    #[test]
+    fn managers_say_which_bot_speaks_as_the_pet() {
+        let (mut state, _, owner) = fixture();
+        let sid = state.server.id;
+        let bot = join(&mut state, "buddy");
+        let speaks = |bot| ServerEvent::PetVoiceSet { server: sid, bot };
+        assert!(crate::action::authorized(&state.server, owner, &speaks(Some(bot))));
+        assert!(!crate::action::authorized(&state.server, bot, &speaks(Some(bot))));
+        assert_eq!(state.apply(speaks(Some(UserId::new()))), Ok(false), "only a member can speak");
+        assert_eq!(state.apply(speaks(Some(bot))), Ok(true));
+        assert_eq!(state.apply(speaks(Some(bot))), Ok(false));
+        let bytes = crate::wire_layout::encode(&state.snapshot()).unwrap();
+        let back = ServerState::from_snapshot(crate::wire_layout::decode(&bytes).unwrap());
+        assert_eq!(back.server.pet_voice, Some(bot));
+        assert_eq!(ServerState::from_snapshot(crate::wire_layout::read_as_first_layout(&bytes).unwrap()).server.pet_voice, None);
+        assert_eq!(state.apply(speaks(None)), Ok(true));
     }
 
     #[test]

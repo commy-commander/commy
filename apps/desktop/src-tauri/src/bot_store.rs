@@ -110,6 +110,29 @@ pub async fn add_store_bot(
     added(body, "The Store couldn't add that bot")
 }
 
+#[tauri::command]
+pub async fn set_pet_voice(app: tauri::State<'_, App>, handle: tauri::AppHandle, server_id: String, bot: Option<String>) -> CmdResult<()> {
+    let server: ServerId = server_id.parse().map_err(|_| "unknown server".to_string())?;
+    let bot = bot.as_deref().map(str::parse::<commy_core::UserId>).transpose().map_err(|_| "unknown bot".to_string())?;
+    let me = current_profile(&app)?;
+    let event = crate::managed(&app, server, me.id, |state, perms| commy_view::pet::set_voice(state, perms, bot))?;
+    crate::apply_and_broadcast(&app, &handle, server, event).await
+}
+
+#[tauri::command]
+pub async fn pet_talk(app: tauri::State<'_, App>, server_id: String, ask: String, model: Option<String>, bot_key: Option<String>) -> CmdResult<Value> {
+    let server: ServerId = server_id.parse().map_err(|_| "unknown server".to_string())?;
+    let ask = commy_core::pet_talk::TalkAsk::named(&ask, model.as_deref()).ok_or("unknown ask")?;
+    let url = crew_url(&app).await.ok_or(commy_view::pet::NOT_ANSWERING)?;
+    let me = current_profile(&app)?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let letter = commy_view::pet::ask_talker(server, me.id, &signing_key(&app)?, bot_key.as_deref().unwrap_or_default(), ask, now)?;
+    let sent = app.http.post(format!("{url}/talk")).timeout(ASK_WAIT).json(&letter).send().await;
+    let res = sent.map_err(|_| commy_view::pet::NOT_ANSWERING.to_string())?;
+    let ok = res.status().is_success();
+    commy_view::pet::talker_said(ok, &res.text().await.unwrap_or_default())
+}
+
 fn limited_arrival(app: &App, server: ServerId, bot: Option<commy_core::UserId>) -> Option<Vec<LetterKey>> {
     let bot = bot?;
     let holder = crate::channel_lock::holder_of(app);

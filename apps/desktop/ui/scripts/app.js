@@ -133,7 +133,7 @@ function mockStoreBotUser(slug) {
 
 function mockAddStoreBot(serverId, name) {
   const server = mock.servers[serverId];
-  const bot = STORE_BOTS.find(b => b.name === name);
+  const bot = name === PET_TALKER_NAME ? { name: server.pet.name, slug: "buddy", commands: ["ask", "buddy"] } : STORE_BOTS.find(b => b.name === name);
   if (!server || !bot) throw "that bot is not in the store";
   const id = mockStoreBotUser(bot.slug);
   if (server.members.some(m => m.id === id)) return { status: "already", bot: name };
@@ -145,6 +145,27 @@ function mockAddStoreBot(serverId, name) {
     onServerEvent(serverId);
   }, 1500);
   return { status: "joining", bot: name };
+}
+
+const MOCK_PET_MODELS = [
+  { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", about: "Quick and low cost" },
+  { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", about: "Better at hard questions, costs more" },
+];
+
+function mockPetTalk({ serverId, ask, model }) {
+  const server = mock.servers[serverId];
+  if (!server.members.some(m => m.id === mockStoreBotUser("buddy"))) return { status: "joining" };
+  mock.petTalk ||= {};
+  const now = mock.petTalk[serverId];
+  if (ask === "connect") {
+    setTimeout(() => { mock.petTalk[serverId] = { connected: true, talking: true, account: "ok", model: MOCK_PET_MODELS[0].id, by: "me", used: 0.42, limit: 5, left: 4.58 }; }, mock.petSignInMs || 2000);
+    return { status: "ok", page: "https://openrouter.ai/auth" };
+  }
+  if (ask === "disconnect") delete mock.petTalk[serverId];
+  else if (now && ask === "pause") now.talking = false;
+  else if (now && ask === "resume") now.talking = true;
+  else if (now && ask === "model") now.model = model;
+  return { status: "ok", connected: false, talking: false, choices: MOCK_PET_MODELS, ...mock.petTalk[serverId] };
 }
 
 function mockStoreBotReply(server, msg) {
@@ -1082,7 +1103,13 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "join_server": throw "joining requires the desktop app";
     case "get_invite": return "commy" + "x".repeat(80) + " (mock invite, browser preview)";
-    case "store_crew": return { available: true, bots: STORE_BOTS.filter(b => b.ready).map(b => ({ name: b.name, slug: b.slug, user: mockStoreBotUser(b.slug), key: "ab".repeat(32) })) };
+    case "store_crew": return { available: true, bots: STORE_BOTS.filter(b => b.ready).map(b => ({ name: b.name, slug: b.slug, user: mockStoreBotUser(b.slug), key: "ab".repeat(32) })).concat({ name: PET_TALKER_NAME, slug: "buddy", user: mockStoreBotUser("buddy"), key: "ab".repeat(32) }) };
+    case "set_pet_voice": {
+      const srv = mock.servers[args.serverId];
+      if (srv.pet) srv.pet.voice = args.bot;
+      return null;
+    }
+    case "pet_talk": return mockPetTalk(args);
     case "set_bot_scope": {
       const s = mock.servers[args.serverId];
       if (s) s.mock_scope = args.channelIds || null;
@@ -1933,7 +1960,13 @@ async function mockInvoke(cmd, args = {}, options = {}) {
         return null;
       }
       const now = Date.now();
-      srv.pet = srv.pet ? { ...srv.pet, name: args.name, suit: args.color } : { name: args.name, suit: args.color, adopted: now, last: { fed: 0, patted: 0, played: 0 }, mine: { fed: 0, patted: 0, played: 0 }, xp: 0, level: 1, next_level_xp: 3, cooldown_ms: 600000 };
+      srv.pet = srv.pet ? { ...srv.pet, name: args.name, suit: args.color } : { name: args.name, suit: args.color, look: srv.pet_look || "astronaut", adopted: now, last: { fed: 0, patted: 0, played: 0 }, mine: { fed: 0, patted: 0, played: 0 }, xp: 0, level: 1, next_level_xp: 3, cooldown_ms: 600000 };
+      return null;
+    }
+    case "set_pet_look": {
+      const srv = mock.servers[args.serverId];
+      srv.pet_look = args.look;
+      if (srv.pet) srv.pet.look = args.look;
       return null;
     }
     case "care_for_pet": {
@@ -3280,7 +3313,11 @@ function paintAvatar(node, userId, name) {
     return studioFaceNode(document, userId, knownBot(userId));
   };
   let face;
-  if (raw.startsWith("emoji:")) {
+  const pet = petVoiceOf(userId);
+  if (pet) {
+    face = el("span", "avatar-face pet-face");
+    face.innerHTML = petHeadSvg(pet.suit, pet.look);
+  } else if (raw.startsWith("emoji:")) {
     face = el("span", "avatar-face", raw.slice(6));
     node.classList.add("emoji-avatar");
   } else if (raw.startsWith("blob:")) {
@@ -6408,11 +6445,12 @@ function renderTypingStrip() {
     const member = currentServerMember(id);
     return member ? member.name : null;
   });
-  const line = typingLine(names);
+  const thinking = typers.length === 1 && petVoiceIn(state.currentServer, typers[0]);
+  const line = thinking && names[0] ? t("pet.is-thinking", { name: names[0] }) : typingLine(names);
   const text = $("typing-text");
   text.replaceChildren();
   if (line) {
-    const tails = [t("ui.and-are-typing", { value: "\u0000", value2: "\u0000" }), t("ui.is-typing", { value: "\u0000" })].map(words => words.split("\u0000").pop());
+    const tails = [t("ui.and-are-typing", { value: "\u0000", value2: "\u0000" }), t("ui.is-typing", { value: "\u0000" }), t("pet.is-thinking", { name: "\u0000" })].map(words => words.split("\u0000").pop());
     const tail = tails.find(words => words && line.endsWith(words));
     const cut = tail ? line.length - tail.length : -1;
     if (cut > 0 && line !== t("ui.several-people-are-typing")) {
@@ -16400,6 +16438,7 @@ function paintServerTagEditor() {
 }
 
 let petSuitPick = "white";
+let petLookPick = "astronaut";
 
 const HIDDEN_PETS_KEY = "commy.hiddenPets";
 
@@ -16436,7 +16475,7 @@ function petWidget(server) {
   const mood = petMood(pet, now);
   const card = el("div", "pet-widget");
   const figure = el("div", "pet-figure");
-  figure.innerHTML = petSvg(pet.suit, mood.mood);
+  figure.innerHTML = petSvg(pet.suit, mood.mood, pet.look);
   const info = el("div", "pet-info");
   const head = el("div", "pet-head");
   const dismiss = el("button", "pet-dismiss", "\u00d7");
@@ -16482,24 +16521,30 @@ function renderPetEditor(server) {
   const editable = Boolean(server.can_manage_server);
   const pet = server.pet;
   petSuitPick = pet ? pet.suit : petSuitPick;
+  petLookPick = petLook(pet ? pet.look : petLookPick).id;
   $("pet-name").value = pet ? pet.name : "";
   $("pet-name").disabled = !editable;
   $("pet-save").textContent = pet ? t("ui.save") : t("ui.adopt");
   $("pet-save").classList.toggle("hidden", !editable);
   $("pet-release").classList.toggle("hidden", !editable || !pet);
   paintPetEditor(editable);
+  loadPetTalk(server);
 }
 
 function paintPetEditor(editable = true) {
-  const name = petCleanName($("pet-name").value) || "Cosmo";
-  $("pet-preview").innerHTML = petSvg(petSuitPick, "happy");
-  $("pet-preview").title = name;
+  const look = petLook(petLookPick);
+  $("pet-name").placeholder = look.name;
+  $("pet-tint").textContent = look.tint;
+  $("pet-preview").innerHTML = petSvg(petSuitPick, "happy", look.id);
+  $("pet-preview").title = petCleanName($("pet-name").value) || look.name;
+  paintPetLooks(editable);
   const suits = $("pet-suits");
+  suits.setAttribute("aria-label", look.tints);
   suits.replaceChildren();
   for (const suit of PET_SUITS) {
     const swatch = el("button", "pet-suit" + (suit.id === petSuitPick ? " selected" : ""));
     swatch.type = "button";
-    swatch.style.background = suit.color;
+    swatch.style.backgroundColor = suit.color;
     swatch.title = suit.label;
     swatch.setAttribute("role", "radio");
     swatch.setAttribute("aria-label", suit.label);
@@ -16513,14 +16558,37 @@ function paintPetEditor(editable = true) {
   }
 }
 
+function paintPetLooks(editable) {
+  const looks = $("pet-looks");
+  const focused = looks.contains(document.activeElement);
+  looks.replaceChildren();
+  for (const look of PET_LOOKS) {
+    const option = el("button", "pet-look");
+    option.type = "button";
+    option.innerHTML = petSvg(petSuitPick, "content", look.id);
+    option.append(el("span", null, look.label));
+    option.setAttribute("role", "radio");
+    option.setAttribute("aria-checked", String(look.id === petLookPick));
+    option.disabled = !editable;
+    option.onclick = () => {
+      petLookPick = look.id;
+      paintPetEditor(editable);
+    };
+    looks.appendChild(option);
+    if (focused && look.id === petLookPick) option.focus();
+  }
+}
+
 async function savePet(release) {
   const server = state.currentServer;
   if (!server) return;
   const name = release ? null : petCleanName($("pet-name").value);
   if (!release && !name) return toast(t("ui.give-your-astronaut-a-name"));
   try {
+    if (release && petTalk.talker && petTalk.serverId === server.id) await petTalkEnd(server);
+    if (!release && (!server.pet || petLookPick !== petLook(server.pet.look).id)) await invoke("set_pet_look", { serverId: server.id, look: petLookPick });
     await invoke("set_pet", { serverId: server.id, name, color: petSuitPick });
-    toast(release ? t("ui.said-goodbye-to", { value: server.pet ? server.pet.name : "the astronaut" }) : server.pet ? t("ui.is-all-set", { name }) : t("ui.moved-in", { name }));
+    toast(release ? t("ui.said-goodbye-to", { value: server.pet ? server.pet.name : t("ui.server-pet") }) : server.pet ? t("ui.is-all-set", { name }) : t("ui.moved-in", { name }));
     await refreshCurrentServer();
     renderPetEditor(state.currentServer);
   } catch (err) {
@@ -16715,7 +16783,7 @@ function wireServerTagEditor() {
   $("server-tag-save").onclick = () => saveServerTag(false);
   $("server-tag-remove").onclick = () => saveServerTag(true);
   $("pet-save").onclick = () => savePet(false);
-  $("pet-release").onclick = () => savePet(true);
+  $("pet-release").onclick = () => petTalkConnected() ? confirmPetGoodbye() : savePet(true);
   $("pet-name").addEventListener("input", () => paintPetEditor());
   $("file-store-save").onclick = () => saveFileStore(false);
   $("sync-host-save").onclick = () => moveSyncHost(false);
@@ -17492,6 +17560,7 @@ function decorateAuthor(node, authorId) {
   if (member.home && showsHomeInChat(member.home, myHome(), homeStateOf(member))) node.after(homeChip(member));
   if (member.server_tag) node.after(serverTagChip(member.server_tag));
   if (member.tag) node.after(roleTagChip(member.tag, member.tag_color));
+  if (petVoiceIn(state.currentServer, member.id)) node.after(aiTag());
   if (member.bot) node.after(botTag());
 }
 
@@ -18409,8 +18478,8 @@ function wireModerationModal() {
     hideModals();
     if (!run) return;
     try {
-      await run();
-      if (!$("server-settings").classList.contains("hidden")) openServerSettings();
+      const stays = await run();
+      if (stays !== true && !$("server-settings").classList.contains("hidden")) openServerSettings();
     } catch (e) {
       toast(String(e));
     }

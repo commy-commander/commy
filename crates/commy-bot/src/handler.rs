@@ -77,6 +77,8 @@ pub enum Act {
     StopPlaying,
     SetVolume { percent: u8 },
     SetVoiceStatus { text: String },
+    Rename { name: String },
+    Typing { channel: ChannelId },
     Leave,
 }
 

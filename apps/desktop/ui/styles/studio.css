@@ -636,6 +636,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .role-tag::first-letter { text-t
 html[data-look="studio"]:not([data-fit="slim"]) .role-tag.emoji { background: none; padding: 0; }
 html[data-look="studio"]:not([data-fit="slim"]) .bot-tag { display: inline-block; background: var(--bg-active); color: var(--text-normal); text-transform: lowercase; }
 html[data-look="studio"]:not([data-fit="slim"]) .bot-tag::first-letter { text-transform: uppercase; }
+html[data-look="studio"]:not([data-fit="slim"]) .ai-tag { text-transform: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .msg { letter-spacing: -.003em; }
 html[data-look="studio"]:not([data-fit="slim"]) .msg-content { font-size: max(12px, calc(var(--chat-font-size) * .9375)); line-height: calc(var(--chat-font-size) * 1.375); }
 html[data-look="studio"]:not([data-fit="slim"]) .msg-content strong { font-weight: 700; color: var(--header-primary); }
@@ -840,8 +841,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .pet-widget {
 }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-figure { width: 56px; height: 56px; }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-info { gap: 0; }
-html[data-look="studio"]:not([data-fit="slim"]) .pet-head { align-items: center; gap: 8px; padding-right: 28px; }
-html[data-look="studio"]:not([data-fit="slim"]) .pet-name { color: var(--header-primary); font: 700 19px/24px var(--font-display); letter-spacing: -.015em; }
+html[data-look="studio"]:not([data-fit="slim"]) .pet-head { align-items: center; gap: 6px; padding-right: 22px; }
+html[data-look="studio"]:not([data-fit="slim"]) .pet-name { color: var(--header-primary); font: 700 18px/24px var(--font-display); letter-spacing: -.015em; }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-level {
   height: 18px;
   padding: 0 7px;
@@ -869,6 +870,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .pet-bar {
   box-shadow: 0 1px 0 rgb(var(--lamp) / .09);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-bar span { border-radius: 4px; background: var(--accent-2); }
+html[data-look="studio"]:not([data-fit="slim"]) .pet-talk-budget .pet-bar { margin: 8px 0 0; background: var(--bg-active); box-shadow: none; }
+html[data-look="studio"]:not([data-fit="slim"]) .pet-talk-budget .pet-bar span { background: var(--accent); }
 html[data-look="studio"]:not([data-fit="slim"]) .pet-actions {
   position: absolute;
   right: 18px;

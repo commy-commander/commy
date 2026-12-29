@@ -346,7 +346,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(
   padding: 0 18px;
   font: 600 14px/1 var(--font);
 }
-html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .btn-primary:not(#rename-save, #server-tag-save, #tip-jar-save, #pet-save, #new-channel-save, #invite-custom-create, #discovery-list, #discovery-update, #ob-save, #rules-save, #automod-save, #file-store-save, #server-gif-save, #channel-edit-save, #channel-access-save, #account-save, #your-voice-done) {
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .btn-primary:not(#rename-save, #server-tag-save, #tip-jar-save, #pet-save, .pet-talk-key, #new-channel-save, #invite-custom-create, #discovery-list, #discovery-update, #ob-save, #rules-save, #automod-save, #file-store-save, #server-gif-save, #channel-edit-save, #channel-access-save, #account-save, #your-voice-done) {
   --k-ink: var(--header-primary);
   background: var(--k-plain);
   -webkit-backdrop-filter: var(--k-plain-fx);
@@ -426,6 +426,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .emo
 }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .emoji-slot-field > input[type="text"]:focus { box-shadow: none; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .pet-editor { margin-top: 0; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .pet-looks { max-width: none; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .setting-row:has(> .set-pick, > select) > div:first-child { flex: 1 0 100%; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .setting-row > select { flex: 1 1 100%; min-width: 0; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .inline-row > :is(select, .set-pick) { flex: 1 0 100%; margin-top: 12px; }

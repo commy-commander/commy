@@ -76,6 +76,10 @@ impl Upstream {
     }
 }
 
+fn thinking(acts: &[Act]) -> bool {
+    matches!(acts, [Act::Typing { .. }])
+}
+
 fn room() -> Room {
     Room::new("buddy", Permissions::NONE, Permissions::MANAGE_SERVER)
 }
@@ -104,7 +108,8 @@ async fn it_answers_a_mention_as_a_reply() {
     let upstream = Upstream::answering("Hey Member 1!").await;
     let (mut room, mut buddy) = (room(), upstream.buddy());
     let member = room.member;
-    assert!(room.post(&mut buddy, member, "hi @Buddy, how are you?", Utc::now()).is_empty(), "the answer comes later");
+    let channel = room.channel;
+    assert_eq!(room.post(&mut buddy, member, "hi @Buddy, how are you?", Utc::now()), [Act::Typing { channel }], "the answer comes later");
     let asked = last_message(&room, member).id;
     assert_eq!(finish(&mut buddy).await, vec![Act::Send { channel: room.channel, content: "Hey loud!".into(), reply_to: Some(asked) }]);
     let heard = upstream.heard();
@@ -125,7 +130,7 @@ async fn it_answers_a_reply_to_itself_and_the_ask_command() {
     room.state.apply(ServerEvent::MessageCreate { message: reply.clone() }).unwrap();
     room.event(&mut buddy, BotEvent::MessageCreate(reply));
     assert_eq!(replies(&finish(&mut buddy).await), ["Sure."]);
-    assert!(room.by(&mut buddy, member, "ask", &[("question", "why is the sky blue?".into())]).is_empty());
+    assert!(thinking(&room.by(&mut buddy, member, "ask", &[("question", "why is the sky blue?".into())])));
     assert_eq!(replies(&finish(&mut buddy).await), ["Sure."]);
     assert_eq!(upstream.last_words(), ["Member 1: yes please", "Sure.", "Member 1: why is the sky blue?"]);
 }
@@ -232,10 +237,10 @@ async fn one_member_cannot_spend_it_all() {
     let (member, moderator) = (room.member, room.moderator);
     let start = Utc::now();
     for _ in 0..ASKS_PER_MEMBER_AN_HOUR {
-        assert!(room.post(&mut buddy, member, "@buddy again", start).is_empty());
+        assert!(thinking(&room.post(&mut buddy, member, "@buddy again", start)));
         assert_eq!(finish(&mut buddy).await.len(), 1);
     }
-    assert_eq!(room.post(&mut buddy, member, "@buddy again", start).len(), 1, "they are told once");
+    assert_eq!(replies(&room.post(&mut buddy, member, "@buddy again", start)).len(), 1, "they are told once");
     assert!(room.post(&mut buddy, member, "@buddy again", start).is_empty());
     assert!(buddy.errands().is_empty());
     room.post(&mut buddy, moderator, "@buddy my turn", start);
@@ -251,11 +256,11 @@ async fn it_thinks_about_a_few_things_at_once_and_frees_up_again() {
     let (mut room, mut buddy) = (room(), upstream.buddy());
     let member = room.member;
     for _ in 0..ANSWERS_AT_ONCE {
-        assert!(room.post(&mut buddy, member, "@buddy hm", Utc::now()).is_empty());
+        assert!(thinking(&room.post(&mut buddy, member, "@buddy hm", Utc::now())));
     }
-    assert_eq!(room.post(&mut buddy, member, "@buddy hm", Utc::now()).len(), 1);
+    assert_eq!(replies(&room.post(&mut buddy, member, "@buddy hm", Utc::now())).len(), 1);
     drop(buddy.errands());
-    assert!(room.post(&mut buddy, member, "@buddy hm", Utc::now()).is_empty(), "a dropped answer frees its place");
+    assert!(thinking(&room.post(&mut buddy, member, "@buddy hm", Utc::now())), "a dropped answer frees its place");
 }
 
 #[tokio::test]

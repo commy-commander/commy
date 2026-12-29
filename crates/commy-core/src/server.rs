@@ -553,6 +553,10 @@ pub struct Server {
     pub addons: std::collections::BTreeSet<String>,
     #[serde(default, with = "crate::wire_layout::later::server_expression_switches")]
     pub expression_switches: crate::expression_switches::ExpressionSwitches,
+    #[serde(default, with = "crate::wire_layout::later::server_pet_look")]
+    pub pet_look: crate::pet::PetLook,
+    #[serde(default, with = "crate::wire_layout::later::server_pet_voice")]
+    pub pet_voice: Option<UserId>,
 }
 
 pub const MEMBER_DEFAULTS_VERSION: u32 = 1;
@@ -659,6 +663,8 @@ impl Server {
             bot_scopes: std::collections::BTreeMap::new(),
             addons: std::collections::BTreeSet::new(),
             expression_switches: Default::default(),
+            pet_look: Default::default(),
+            pet_voice: None,
         }
     }
 

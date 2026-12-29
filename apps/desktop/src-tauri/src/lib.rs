@@ -622,6 +622,14 @@ async fn set_pet(app: tauri::State<'_, App>, handle: tauri::AppHandle, server_id
 }
 
 #[tauri::command]
+async fn set_pet_look(app: tauri::State<'_, App>, handle: tauri::AppHandle, server_id: String, look: commy_core::pet::PetLook) -> CmdResult<()> {
+    let sid: ServerId = server_id.parse().map_err(err_to_string)?;
+    let me = current_profile(&app)?;
+    let event = managed(&app, sid, me.id, |state, perms| view::pet::set_look(state, perms, look))?;
+    apply_and_broadcast(&app, &handle, sid, event).await
+}
+
+#[tauri::command]
 async fn care_for_pet(app: tauri::State<'_, App>, handle: tauri::AppHandle, server_id: String, kind: String) -> CmdResult<()> {
     let sid: ServerId = server_id.parse().map_err(err_to_string)?;
     let kind: commy_core::pet::Care = serde_json::from_value(serde_json::Value::String(kind)).map_err(|_| "unknown kind of care")?;
@@ -4218,6 +4226,12 @@ fn structure_announcements(app: &App, sid: ServerId, me: UserId) -> Vec<ServerEv
         }
         if state.server.pet.is_some() {
             events.push(ServerEvent::PetSet { server: sid, pet: state.server.pet.clone() });
+        }
+        if state.server.pet_look != Default::default() {
+            events.push(ServerEvent::PetLookSet { server: sid, look: state.server.pet_look });
+        }
+        if state.server.pet_voice.is_some() {
+            events.push(ServerEvent::PetVoiceSet { server: sid, bot: state.server.pet_voice });
         }
     }
     if state.server.rules_accepted.contains(&me) {
@@ -9763,6 +9777,9 @@ pub fn run() {
             set_upload_limit,
             set_tts_allowed,
             set_pet,
+            set_pet_look,
+            bot_store::set_pet_voice,
+            bot_store::pet_talk,
             care_for_pet,
             wear_server_tag,
             set_activities_enabled,

@@ -248,6 +248,9 @@ struct Args {
     send_roles: Option<Vec<String>>,
     permissions: Option<Vec<String>>,
     color: Option<String>,
+    look: Option<commy_core::pet::PetLook>,
+    ask: Option<String>,
+    model: Option<String>,
     tag: Option<String>,
     self_assignable: Option<bool>,
     hoist: Option<bool>,
@@ -630,7 +633,7 @@ impl Session {
             "get_attachment_preview" => self.file_command(cmd, args).await,
             "account_server_info" => self.invite_command(cmd, args).await,
             "get_invite" => self.invite_command(cmd, args).await,
-            "store_crew" => self.bot_store_command(cmd, args).await,
+            "store_crew" | "pet_talk" => self.bot_store_command(cmd, args).await,
             "add_store_bot" => self.bot_store_command(cmd, args).await,
             "store_listings" | "add_listed_bot" | "report_listed_bot" => self.listing_command(cmd, args).await,
             "create_invite_link" => self.invite_command(cmd, args).await,
@@ -666,7 +669,7 @@ impl Session {
             "set_role_access" => self.server_command(cmd, args).await,
             "kick_member" => self.server_command(cmd, args).await,
             "set_join_approval" | "answer_join_request" | "set_day_keys" => self.server_command(cmd, args).await,
-            "set_tip_jar" | "set_pet" | "care_for_pet" => self.server_command(cmd, args).await,
+            "set_tip_jar" | "set_pet" | "set_pet_look" | "set_pet_voice" | "care_for_pet" => self.server_command(cmd, args).await,
             "set_file_store" => {
                 let server: ServerId = parse(args.server_id.as_ref(), "server")?;
                 self.pair_file_store(server, args.url.as_deref(), args.setup_code.as_deref()).await?;

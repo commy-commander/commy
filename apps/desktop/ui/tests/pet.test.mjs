@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { PET_SUITS, PET_NAME_MAX, PET_CARES, petMood, petCareWait, petCareDone, petProgress, petCleanName, petSvg } = require("../scripts/pet.js");
+const { PET_SUITS, PET_LOOKS, PET_NAME_MAX, PET_CARES, petMood, petCareWait, petCareDone, petProgress, petCleanName, petSvg, petHeadSvg } = require("../scripts/pet.js");
 
 const core = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "crates", "commy-core", "src", "pet.rs"), "utf8");
 const HOUR = 3600 * 1000;
@@ -17,6 +17,8 @@ test("the app and core agree on suits, the name limit and kinds of care", () => 
   const suits = /SUITS: &\[&str\] = &\[([^\]]+)\]/.exec(core)[1].split(",").map(s => s.trim().replace(/"/g, ""));
   assert.deepEqual(PET_SUITS.map(s => s.id), suits);
   assert.match(core, new RegExp(`MAX_PET_NAME: usize = ${PET_NAME_MAX};`));
+  const looks = /enum PetLook \{([^}]+)\}/.exec(core)[1].match(/[A-Z]\w+/g).map(s => s.toLowerCase());
+  assert.deepEqual(PET_LOOKS.map(l => l.id), looks);
   for (const care of PET_CARES) assert.match(core, new RegExp(`Care::\\w+ => "${care.kind}"`));
 });
 
@@ -55,4 +57,19 @@ test("names are cleaned like core does and the drawing only uses known colours a
   const svg = petSvg("purple", "<script>");
   assert.ok(svg.includes("#9b7bff") && svg.includes("mood-content") && !svg.includes("<script>"));
   assert.ok(petSvg("gold", "happy").includes(PET_SUITS[0].color));
+});
+
+test("a pet draws as the character its server picked and an unknown one draws as the astronaut", () => {
+  const moon = petSvg("purple", "happy", "moon");
+  assert.ok(moon.includes("astro-orbit") && moon.includes("#9b7bff") && moon.includes("mood-happy"));
+  assert.ok(!petSvg("purple", "happy", "astronaut").includes("astro-orbit"));
+  assert.equal(petSvg("purple", "happy", "<comet>"), petSvg("purple", "happy", "astronaut"));
+  assert.equal(petSvg("purple", "happy"), petSvg("purple", "happy", "astronaut"));
+});
+
+test("a pet's head fills its picture in chat", () => {
+  for (const look of PET_LOOKS) {
+    const head = petHeadSvg("orange", look.id);
+    assert.ok(head.includes(`viewBox="${look.head}"`) && !head.includes("0 0 64 64"), look.id);
+  }
 });

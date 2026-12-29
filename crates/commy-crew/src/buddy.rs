@@ -1,5 +1,6 @@
 use crate::kit::{command, option, text_of};
 use crate::openrouter::{Line, OpenRouter, Refusal, Speaker};
+use crate::talk_book::TalkBook;
 use chrono::{DateTime, Duration, Utc};
 use commy_bot::actions::MAX_CONTENT_BYTES;
 use commy_bot::{Act, BotEvent, CommandInvoked, Ctx, Errand, Handler};
@@ -9,7 +10,7 @@ use commy_core::{ChannelId, Message, MessageId, ServerId, UserId};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-pub const NAME: &str = "Buddy";
+pub const NAME: &str = commy_core::pet_talk::TALKER;
 pub const REMEMBERED_TURNS: usize = 12;
 pub const FORGOTTEN_AFTER_MINUTES: i64 = 60;
 pub const MAX_QUESTION_CHARS: usize = 2000;
@@ -133,8 +134,52 @@ fn lock(memory: &Mutex<Memory>) -> MutexGuard<'_, Memory> {
     memory.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+enum Source {
+    Own(Option<Box<OpenRouter>>),
+    Book(Arc<TalkBook>),
+}
+
+enum Silence {
+    NotConnected,
+    Resting,
+}
+
+impl Source {
+    fn router(&self, ctx: &Ctx) -> Result<OpenRouter, Silence> {
+        match self {
+            Self::Own(router) => router.as_deref().cloned().ok_or(Silence::NotConnected),
+            Self::Book(book) => {
+                let page = book.page(ctx.server).ok_or(Silence::NotConnected)?;
+                if !page.on || ctx.state.server.pet.is_none() {
+                    return Err(Silence::Resting);
+                }
+                book.router(&page).map_err(|_| Silence::NotConnected)
+            }
+        }
+    }
+
+    fn keeper(&self) -> &'static str {
+        match self {
+            Self::Own(_) => "Whoever runs me",
+            Self::Book(_) => "Someone who manages this server",
+        }
+    }
+
+    fn excuse(&self, silence: Silence) -> String {
+        match (self, silence) {
+            (_, Silence::Resting) => "I'm resting. Someone who manages this server can wake me in Server settings > Server Pet.".into(),
+            (Self::Own(_), Silence::NotConnected) => {
+                "I'm not connected to OpenRouter yet, so I can't answer. Whoever runs me can fix that with `commy-crew connect`.".into()
+            }
+            (Self::Book(_), Silence::NotConnected) => {
+                "I'm not connected to OpenRouter yet, so I can't answer. Someone who manages this server can connect me in Server settings > Server Pet.".into()
+            }
+        }
+    }
+}
+
 pub struct Buddy {
-    router: Option<OpenRouter>,
+    source: Source,
     memory: Arc<Mutex<Memory>>,
     members: HashMap<(ServerId, UserId), Allowance>,
     servers: HashMap<ServerId, Allowance>,
@@ -143,7 +188,15 @@ pub struct Buddy {
 
 impl Buddy {
     pub fn new(router: Option<OpenRouter>) -> Self {
-        Self { router, memory: Arc::default(), members: HashMap::new(), servers: HashMap::new(), errands: Vec::new() }
+        Self::from(Source::Own(router.map(Box::new)))
+    }
+
+    pub fn for_pets(book: Arc<TalkBook>) -> Self {
+        Self::from(Source::Book(book))
+    }
+
+    fn from(source: Source) -> Self {
+        Self { source, memory: Arc::default(), members: HashMap::new(), servers: HashMap::new(), errands: Vec::new() }
     }
 
     pub fn remembers(&self, server: ServerId, channel: ChannelId) -> usize {
@@ -162,8 +215,11 @@ impl Buddy {
     }
 
     fn about(&self, ctx: &Ctx) -> String {
-        let me = ctx.name_of(ctx.me);
-        let Some(router) = &self.router else { return not_connected() };
+        let me = my_name(ctx);
+        let router = match self.source.router(ctx) {
+            Ok(router) => router,
+            Err(silence) => return self.source.excuse(silence),
+        };
         format!(
             "I'm {me}, an AI. Mention me, reply to me or use /ask, and I'll answer.\n\
              What you send me and my answers go to OpenRouter and a company that runs the {} model. Nothing else in this server is sent. \
@@ -176,7 +232,7 @@ impl Buddy {
 
     fn heard(&mut self, ctx: &Ctx, message: &Message) -> Vec<Act> {
         let from_a_person = message.author != ctx.me && !ctx.state.is_bot(message.author);
-        if !from_a_person || message.command_use().is_some() || !spoken_to(ctx, message) {
+        if !from_a_person || message.command_use().is_some() || !spoken_to(ctx, message) || matches!(self.source.router(ctx), Err(Silence::Resting)) {
             return Vec::new();
         }
         let question: String = message.content.trim().chars().take(MAX_QUESTION_CHARS).collect();
@@ -185,7 +241,11 @@ impl Buddy {
 
     fn ask(&mut self, ctx: &Ctx, message: &Message, question: &str) -> Vec<Act> {
         let reply = |text: String| vec![Act::Send { channel: message.channel, content: text, reply_to: Some(message.id) }];
-        let Some(router) = self.router.clone() else { return reply(not_connected()) };
+        let router = match self.source.router(ctx) {
+            Ok(router) => router,
+            Err(silence) => return reply(self.source.excuse(silence)),
+        };
+        let keeper = self.source.keeper();
         if only_my_name(ctx, question) {
             return reply("Hi! Ask me anything in the same message as my name. /buddy says what I do.".into());
         }
@@ -211,7 +271,7 @@ impl Buddy {
         let names: Vec<String> = talk.people.iter().map(|user| ctx.name_of(*user).to_string()).collect();
         drop(memory);
         let thinking = Thinking { memory: self.memory.clone(), server: ctx.server };
-        let rules = rules(ctx.name_of(ctx.me));
+        let rules = rules(my_name(ctx));
         let (channel, question) = (message.channel, message.id);
         self.errands.push((
             ctx.server,
@@ -227,7 +287,7 @@ impl Buddy {
                     Err(refusal) => {
                         tracing::warn!("no answer from OpenRouter: {refusal}");
                         talk.drop_question(question);
-                        apology(refusal).to_string()
+                        apology(refusal, keeper)
                     }
                 });
                 drop(memory);
@@ -235,7 +295,7 @@ impl Buddy {
                 content.map(|content| Act::Send { channel, content, reply_to: Some(question) }).into_iter().collect()
             }),
         ));
-        Vec::new()
+        vec![Act::Typing { channel }]
     }
 
     fn spend(&mut self, ctx: &Ctx, member: UserId) -> Spend {
@@ -268,6 +328,14 @@ impl Buddy {
         }
     }
 
+    fn take_the_pets_name(&self, ctx: &Ctx) -> Option<Act> {
+        let Source::Book(book) = &self.source else { return None };
+        book.page(ctx.server)?;
+        let pet = &ctx.state.server.pet.as_ref()?.name;
+        let allowed = ctx.state.server.permissions_for(ctx.me).can_change_own_nickname();
+        (allowed && my_name(ctx) != pet).then(|| Act::Rename { name: pet.clone() })
+    }
+
     fn sweep(&mut self, now: DateTime<Utc>) {
         lock(&self.memory).talks.retain(|_, talk| !forgotten(talk, now));
         self.members.retain(|_, allowance| {
@@ -284,7 +352,7 @@ impl Buddy {
 impl Handler for Buddy {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
         match event {
-            BotEvent::Ready => vec![Act::SetCommands { commands: commands() }],
+            BotEvent::Ready => std::iter::once(Act::SetCommands { commands: commands() }).chain(self.take_the_pets_name(ctx)).collect(),
             BotEvent::CommandInvoked(used) if !ctx.is_late(&used.message) => self.run(ctx, used),
             BotEvent::MessageCreate(message) if !ctx.is_late(message) => self.heard(ctx, message),
             BotEvent::MessageUpdate(message) => {
@@ -297,7 +365,7 @@ impl Handler for Buddy {
             }
             BotEvent::Tick => {
                 self.sweep(ctx.now);
-                Vec::new()
+                self.take_the_pets_name(ctx).into_iter().collect()
             }
             _ => Vec::new(),
         }
@@ -313,6 +381,11 @@ impl Handler for Buddy {
 
     fn forget(&mut self, server: ServerId) {
         lock(&self.memory).talks.retain(|(of, _), _| *of != server);
+        if let Source::Book(book) = &self.source {
+            if let Err(e) = book.tear_out(server) {
+                tracing::error!("the key for {server} is still here: {e:#}");
+            }
+        }
     }
 }
 
@@ -327,19 +400,19 @@ fn forgotten(talk: &Talk, now: DateTime<Utc>) -> bool {
     now - talk.last >= Duration::minutes(FORGOTTEN_AFTER_MINUTES)
 }
 
-fn not_connected() -> String {
-    "I'm not connected to OpenRouter yet, so I can't answer. Whoever runs me can fix that with `commy-crew connect`.".into()
+fn apology(refusal: Refusal, keeper: &str) -> String {
+    match refusal {
+        Refusal::KeyRefused => format!("OpenRouter didn't accept my key. {keeper} needs to connect me again."),
+        Refusal::OutOfCredit => format!("I've used up my OpenRouter budget. {keeper} can raise it on OpenRouter."),
+        Refusal::NoPrivateProvider => format!("No company that keeps messages private runs my model right now. {keeper} can pick another one."),
+        Refusal::Declined => "I can't help with that one.".into(),
+        Refusal::Busy => "I couldn't get through just now. Try again in a minute.".into(),
+        Refusal::NoAnswer => "I couldn't come up with an answer. Try asking another way.".into(),
+    }
 }
 
-fn apology(refusal: Refusal) -> &'static str {
-    match refusal {
-        Refusal::KeyRefused => "OpenRouter didn't accept my key. Whoever runs me needs to connect me again.",
-        Refusal::OutOfCredit => "I've used up my OpenRouter budget. Whoever runs me can raise it on OpenRouter.",
-        Refusal::NoPrivateProvider => "No company that keeps messages private runs my model right now. Whoever runs me can pick another one.",
-        Refusal::Declined => "I can't help with that one.",
-        Refusal::Busy => "I couldn't get through just now. Try again in a minute.",
-        Refusal::NoAnswer => "I couldn't come up with an answer. Try asking another way.",
-    }
+fn my_name<'a>(ctx: &'a Ctx) -> &'a str {
+    ctx.state.server.member(ctx.me).and_then(|me| me.nickname.as_deref()).unwrap_or_else(|| ctx.name_of(ctx.me))
 }
 
 fn rules(me: &str) -> String {
@@ -409,7 +482,7 @@ fn worded(ctx: &Ctx, talk: &mut Talk, author: UserId, question: &str) -> String 
         match names.iter().find_map(|(name, user)| length_of_name(after, name).map(|length| (length, *user))) {
             Some((length, user)) => {
                 if user == ctx.me {
-                    words.push_str(ctx.name_of(ctx.me));
+                    words.push_str(my_name(ctx));
                 } else {
                     words.push_str(&talk.stand_in(user));
                 }

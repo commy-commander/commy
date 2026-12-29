@@ -103,6 +103,23 @@ test("a refusal keeps the crew's reason, and anything that is not the crew answe
   assert.equal(odd.status, 400);
 });
 
+test("a pet's settings pass through locked, and only known answers come back", async () => {
+  const talk = (answer) => server(CREW, fakeCrew({ "/talk": answer })).call("POST", "/commy/crew/talk", { sealed: "b".repeat(300), readable: "x" });
+  const page = "https://openrouter.ai/auth?callback_url=x&state=y";
+  assert.deepEqual((await talk([200, { status: "ok", page }])).json, { status: "ok", page });
+  assert.equal((await talk([200, { status: "ok", page: "https://elsewhere.test/auth" }])).status, 502, "only OpenRouter's own page is passed on");
+  const look = { status: "ok", connected: true, talking: true, account: "ok", model: "a/b", by: "u-1", used: 0.5, limit: 5, left: 4.5, choices: [{ id: "a/b", name: "B", about: "Quick" }] };
+  assert.deepEqual((await talk([200, { ...look, key: "sk-or-secret", choices: [...look.choices, { name: "no id" }] }])).json, look);
+  assert.equal((await talk([409, { status: "joining" }])).status, 409);
+  assert.deepEqual((await talk([403, { error: "this needs Manage Server" }])).json, { error: "this needs Manage Server" });
+  assert.equal((await talk([404, { error: "not found" }])).status, 502);
+  assert.equal((await talk(new Error("down"))).status, 502);
+  const { call, crew } = server(CREW, fakeCrew({ "/talk": [200, look] }));
+  await call("POST", "/commy/crew/talk", { sealed: "abc", readable: "x" });
+  assert.deepEqual(crew.asked.at(-1).body, { sealed: "abc" });
+  assert.equal((await call("POST", "/commy/crew/talk", { sealed: "b".repeat(2001) })).status, 400);
+});
+
 test("without CREW_URL there is no crew route", async () => {
   const { call, crew } = server(BASE);
   assert.equal((await call("GET", "/commy/crew/bots")).status, 404);

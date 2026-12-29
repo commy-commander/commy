@@ -13,6 +13,8 @@ pub mod orbit_fm;
 pub mod patches;
 pub mod service;
 pub mod supply_drop;
+pub mod talk_book;
+pub mod talk_desk;
 pub mod telemetry;
 
 use commy_bot::{Act, BotEvent, Ctx, Errand, Handler};
@@ -76,6 +78,7 @@ pub type Departures = std::collections::BTreeMap<String, chrono::DateTime<chrono
 pub struct Crewmate {
     handler: Box<dyn Handler>,
     removed: kit::Kept<Departures>,
+    forgets_at_once: bool,
 }
 
 impl Crewmate {
@@ -119,6 +122,9 @@ impl Handler for Crewmate {
     }
 
     fn forget(&mut self, server: ServerId) {
+        if self.forgets_at_once {
+            return self.handler.forget(server);
+        }
         self.note_removal(server, chrono::Utc::now());
     }
 }
@@ -139,7 +145,11 @@ pub fn hire(name: &str, folder: Option<&Path>) -> anyhow::Result<Crewmate> {
         Some(buddy::NAME) => Box::new(buddy::Buddy::new(folder.map(openrouter::connection_in).transpose()?.flatten())),
         _ => anyhow::bail!("{name} is not one of the crew ({})", runnable_names().collect::<Vec<_>>().join(", ")),
     };
-    Ok(Crewmate { handler, removed: kit::Kept::open(path("removed").map(kit::JsonFile::new))? })
+    Ok(Crewmate { handler, removed: kit::Kept::open(path("removed").map(kit::JsonFile::new))?, forgets_at_once: false })
+}
+
+pub fn hire_for_pets(book: std::sync::Arc<talk_book::TalkBook>) -> anyhow::Result<Crewmate> {
+    Ok(Crewmate { handler: Box::new(buddy::Buddy::for_pets(book)), removed: kit::Kept::open(None)?, forgets_at_once: true })
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use commy_core::bot_install::{BotInstall, InstallLetter, InstallRefused, INSTALL
 use commy_core::ServerId;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{HeaderValue, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_TYPE, ORIGIN, VARY};
+use hyper::header::{HeaderValue, CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_TYPE, ORIGIN, VARY};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
@@ -14,8 +14,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::convert::Infallible;
+use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
@@ -162,15 +164,74 @@ pub fn take(bots: &[Listed], body: &[u8], now_ms: i64) -> Result<Taken, String> 
     Ok(Taken::Joining { bot, server: ticket.server_id })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Call {
+    pub post: bool,
+    pub path: String,
+    pub query: String,
+    pub body: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    pub status: u16,
+    pub page: bool,
+    pub body: String,
+}
+
+pub type Replying = Pin<Box<dyn Future<Output = Reply> + Send>>;
+
+pub trait Counter: Send + Sync {
+    fn takes(&self, path: &str) -> bool;
+    fn serve(&self, call: Call) -> Replying;
+}
+
+pub const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+fn dressed(reply: Reply) -> Response<Full<Bytes>> {
+    let mut response = Response::new(Full::new(Bytes::from(reply.body)));
+    *response.status_mut() = StatusCode::from_u16(reply.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let headers = response.headers_mut();
+    let kind = if reply.page { "text/html; charset=utf-8" } else { "application/json" };
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    if reply.page {
+        headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(PAGE_POLICY));
+    }
+    response
+}
+
 pub struct Desk {
     bots: Vec<Listed>,
     origins: Vec<String>,
     recent: Mutex<VecDeque<Instant>>,
+    counter: Option<Arc<dyn Counter>>,
 }
 
 impl Desk {
     pub fn new(bots: Vec<Listed>, origins: Vec<String>) -> Self {
-        Self { bots, origins, recent: Mutex::new(VecDeque::new()) }
+        Self { bots, origins, recent: Mutex::new(VecDeque::new()), counter: None }
+    }
+
+    pub fn with_counter(mut self, counter: Arc<dyn Counter>) -> Self {
+        self.counter = Some(counter);
+        self
+    }
+
+    async fn at_the_counter(counter: Arc<dyn Counter>, request: Request<Incoming>) -> Response<Full<Bytes>> {
+        let post = match *request.method() {
+            Method::GET => false,
+            Method::POST => true,
+            _ => return dressed(Reply { status: 405, page: false, body: json!({ "error": "not allowed" }).to_string() }),
+        };
+        let path = request.uri().path().to_string();
+        let query = request.uri().query().unwrap_or_default().to_string();
+        let Ok(body) = Limited::new(request.into_body(), MAX_BODY_BYTES).collect().await else {
+            return dressed(Reply { status: 413, page: false, body: json!({ "error": "that request is too large" }).to_string() });
+        };
+        dressed(counter.serve(Call { post, path, query, body: body.to_bytes().to_vec() }).await)
     }
 
     pub fn roster(&self) -> Value {
@@ -227,6 +288,9 @@ impl Desk {
     }
 
     async fn answer(&self, request: Request<Incoming>) -> Response<Full<Bytes>> {
+        if let Some(counter) = self.counter.as_ref().filter(|c| c.takes(request.uri().path())) {
+            return Self::at_the_counter(counter.clone(), request).await;
+        }
         let origin = self.origin_for(&request);
         let (status, body) = match (request.method(), request.uri().path()) {
             (&Method::OPTIONS, _) => (StatusCode::NO_CONTENT, Value::Null),

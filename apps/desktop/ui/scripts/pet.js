@@ -76,11 +76,13 @@ const PET_FACES = {
   bored: { eyes: "M24.5 22.5 H28.5M35.5 22.5 H39.5", mouth: "M29.5 28.5 H34.5" },
 };
 
-function petSvg(suit, mood) {
-  const face = PET_FACES[mood] || PET_FACES.content;
-  const color = petSuitColor(suit);
-  return `<svg viewBox="0 0 64 64" class="astro mood-${mood in PET_FACES ? mood : "content"}" aria-hidden="true">`
-    + `<g class="astro-float">`
+function petFace(face, ink, transform) {
+  return `<g fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"${transform ? ` transform="${transform}"` : ""}>`
+    + `<path d="${face.eyes}" fill="${ink}"/><path d="${face.mouth}"/></g>`;
+}
+
+function astronautArt(color, face) {
+  return `<g class="astro-float">`
     + `<rect x="15" y="33" width="8" height="16" rx="3" fill="${color}" opacity=".75"/>`
     + `<rect x="11" y="37" width="11" height="6" rx="3" fill="${color}"/>`
     + `<rect x="42" y="37" width="11" height="6" rx="3" fill="${color}"/>`
@@ -92,12 +94,40 @@ function petSvg(suit, mood) {
     + `<circle class="astro-light" cx="32" cy="3.5" r="2.5" fill="#ff4d4d"/>`
     + `<circle cx="32" cy="23" r="15" fill="#f2efe6" stroke="${color}" stroke-width="3"/>`
     + `<rect x="21" y="15" width="22" height="16" rx="8" fill="#0b0d17"/>`
-    + `<path d="${face.eyes}" fill="#f2efe6" stroke="#f2efe6" stroke-width="1.6" stroke-linecap="round"/>`
-    + `<path d="${face.mouth}" fill="none" stroke="#f2efe6" stroke-width="1.6" stroke-linecap="round"/>`
+    + petFace(face, "#f2efe6")
     + `<path d="M24 18 Q27 16 30 16.5" fill="none" stroke="#f2efe6" stroke-width="1.2" stroke-linecap="round" opacity=".45"/>`
-    + `</g></svg>`;
+    + `</g>`;
+}
+
+function moonArt(color, face) {
+  return `<g class="astro-float">`
+    + `<circle cx="32" cy="33" r="19" fill="${color}"/>`
+    + `<circle cx="32" cy="33" r="19" fill="#ffffff" opacity=".4"/>`
+    + `<path d="M45 19.2A19 19 0 1 1 18.2 46 22 22 0 0 0 45 19.2Z" fill="${color}"/>`
+    + `<g fill="#0b0d17" opacity=".14"><circle cx="22" cy="20.5" r="2.6"/><circle cx="44" cy="43" r="3.2"/><circle cx="35" cy="17.8" r="1.6"/></g>`
+    + petFace(face, "#1b1740", "translate(-6.4 3.6) scale(1.2)")
+    + `</g>`
+    + `<g class="astro-orbit"><circle class="astro-light" cx="57" cy="20" r="3" fill="${color}"/></g>`;
+}
+
+const PET_LOOKS = [
+  { id: "astronaut", get label() { return t("ui.astronaut"); }, get tint() { return t("ui.suit"); }, get tints() { return t("ui.suit-colour"); }, get name() { return t("ui.cosmo"); }, head: "12 3 40 40", art: astronautArt },
+  { id: "moon", get label() { return t("ui.moon"); }, get tint() { return t("ui.colour"); }, get tints() { return t("ui.colour"); }, get name() { return t("ui.buddy"); }, head: "8 9 48 48", art: moonArt },
+];
+
+function petLook(id) {
+  return PET_LOOKS.find(look => look.id === id) || PET_LOOKS[0];
+}
+
+function petSvg(suit, mood, look) {
+  const face = PET_FACES[mood] || PET_FACES.content;
+  return `<svg viewBox="0 0 64 64" class="astro mood-${mood in PET_FACES ? mood : "content"}" aria-hidden="true">${petLook(look).art(petSuitColor(suit), face)}</svg>`;
+}
+
+function petHeadSvg(suit, look) {
+  return petSvg(suit, "content", look).replace('viewBox="0 0 64 64"', `viewBox="${petLook(look).head}"`);
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { PET_SUITS, PET_NAME_MAX, PET_CARES, petSuitColor, petMood, petCareWait, petCareDone, petLevelLabel, petProgress, petCleanName, petSvg };
+  module.exports = { PET_SUITS, PET_LOOKS, PET_NAME_MAX, PET_CARES, petSuitColor, petMood, petCareWait, petCareDone, petLevelLabel, petProgress, petCleanName, petLook, petSvg, petHeadSvg };
 }

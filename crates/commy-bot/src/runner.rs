@@ -186,6 +186,7 @@ pub async fn run_with(
     let mut redial = tokio::time::interval(REDIAL_EVERY);
     let mut tending = tokio::time::interval(TEND_SYNC);
     let mut dirty = BTreeSet::new();
+    let mut arriving = BTreeSet::new();
     let mut errands = JoinSet::new();
     tokio::pin!(stop);
     loop {
@@ -212,6 +213,7 @@ pub async fn run_with(
                 let added = pick_up_new_servers(data, &store);
                 for ticket in added {
                     sync.mark_stale();
+                    arriving.insert(ticket.server_id);
                     match node.rejoin_server(&ticket).await {
                         Ok(_) => tracing::info!("connecting to {}", ticket.server_name),
                         Err(e) => tracing::warn!("could not join {}: {e:#}", ticket.server_name),
@@ -279,6 +281,14 @@ pub async fn run_with(
         for (server, errand) in store.bot().take_errands() {
             errands.spawn(async move { (server, errand.await) });
         }
+        arriving.retain(|server| {
+            let bot = store.bot();
+            let here = bot.replica(*server).is_none_or(|r| r.state.is_some());
+            if here {
+                save(data, &bot, *server);
+            }
+            !here
+        });
         let voice_jobs = store.bot().take_voice_jobs();
         if !voice_jobs.is_empty() {
             rooms.run(&node, &store, voice_jobs);

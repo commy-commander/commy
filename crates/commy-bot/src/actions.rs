@@ -2,7 +2,7 @@ use crate::handler::Act;
 use crate::Bot;
 use chrono::{DateTime, Duration, Utc};
 use commy_core::channel_key::{self, Keyring};
-use commy_core::server::valid_reaction;
+use commy_core::server::{clean_nickname, valid_reaction};
 use commy_core::command::{valid_commands, MAX_COMMANDS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_OPTIONS};
 use commy_core::persona::{Persona, MAX_PERSONA_NAME_CHARS};
 use commy_core::server::{Channel, ChannelKind, Role, EVERYONE_ROLE_POSITION};
@@ -78,6 +78,7 @@ impl Act {
     fn needs(&self) -> &'static str {
         match self {
             Act::Send { .. } | Act::Post { .. } | Act::Edit { .. } | Act::SendAs { .. } => "Send Messages in that channel",
+            Act::Typing { .. } => "Send Messages in that channel",
             Act::React { .. } => "Add Reactions",
             Act::Remove { .. } => "Manage Messages",
             Act::Kick { .. } => "Kick Members",
@@ -86,6 +87,7 @@ impl Act {
             Act::AddRole { .. } | Act::RemoveRole { .. } | Act::CreateRole { .. } | Act::DeleteRole { .. } => "Manage Roles",
             Act::CreateChannel { .. } | Act::DeleteChannel { .. } => "Manage Channels",
             Act::SetCommands { .. } | Act::Leave => "membership",
+            Act::Rename { .. } => "Change Nickname",
             Act::KeepPicture { .. } | Act::ForgetPicture { .. } => "nothing",
             Act::JoinVoice { .. } | Act::SetVoiceStatus { .. } => "Connect and Speak in that voice channel",
             Act::LeaveVoice | Act::Play { .. } | Act::Pause { .. } | Act::StopPlaying | Act::SetVolume { .. } => "nothing",
@@ -208,6 +210,17 @@ impl Bot {
                 signed(ServerEvent::ReactionSet { channel, message, emoji, user: me, active })
             }
             Act::Kick { user } => signed(ServerEvent::MemberLeave { server, user: removable(state, me, user)? }),
+            Act::Typing { channel } => {
+                state.server.channel(channel).ok_or(ActError::UnknownChannel)?;
+                if !state.server.can_post_in(channel, me) {
+                    return Err(ActError::Missing(needs));
+                }
+                return Ok(WirePayload::Event(ServerEvent::TypingStart { channel, user: me }));
+            }
+            Act::Rename { name } => {
+                let nickname = Some(clean_nickname(&name).ok_or(ActError::BadName)?);
+                signed(ServerEvent::MemberNickname { server, user: me, nickname })
+            }
             Act::Leave => signed(ServerEvent::MemberLeave { server, user: me }),
             Act::Ban { user } => signed(ServerEvent::MemberBan { server, user: removable(state, me, user)? }),
             Act::BanFor { user, until } => signed(ServerEvent::MemberBanUntil {

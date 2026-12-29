@@ -222,6 +222,8 @@ later_fields! {
     screen_video_codecs = 31,
     call_screen = 32,
     server_expression_switches = 33,
+    server_pet_look = 34,
+    server_pet_voice = 35,
 }
 
 pub fn last_key() -> u16 {

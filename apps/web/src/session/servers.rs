@@ -399,6 +399,14 @@ impl Session {
                     None => commy_view::pet::release(state, me.perms),
                 })?]
             }
+            "set_pet_look" => {
+                let look = args.look.unwrap_or_default();
+                vec![client().act(server, |state, me, _, _| commy_view::pet::set_look(state, me.perms, look))?]
+            }
+            "set_pet_voice" => {
+                let bot = args.bot.as_deref().map(str::parse::<UserId>).transpose().map_err(|_| "unknown bot".to_string())?;
+                vec![client().act(server, |state, me, _, _| commy_view::pet::set_voice(state, me.perms, bot))?]
+            }
             "care_for_pet" => {
                 let kind: commy_core::pet::Care = serde_json::from_value(serde_json::Value::String(args.kind.clone().unwrap_or_default())).map_err(|_| "unknown kind of care".to_string())?;
                 let now = Utc::now().timestamp_millis();

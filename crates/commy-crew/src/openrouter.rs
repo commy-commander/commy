@@ -17,7 +17,7 @@ pub const KEY_FILE: &str = "openrouter.key";
 pub const KEY_LABEL: &str = "Commy buddy";
 pub const SUGGESTED_LIMIT_USD: u32 = 5;
 pub const DEFAULT_MODEL: &str = "anthropic/claude-haiku-5.5";
-pub const MAX_ANSWER_TOKENS: u32 = 500;
+pub const MAX_ANSWER_TOKENS: u32 = 2000;
 pub const MAX_REPLY_BYTES: usize = 256 * 1024;
 pub const MAX_MODEL_CHARS: usize = 100;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,7 +33,7 @@ impl Key {
         plain.then(|| Self(text.to_string()))
     }
 
-    fn secret(&self) -> &str {
+    pub(crate) fn secret(&self) -> &str {
         &self.0
     }
 }
@@ -105,23 +105,41 @@ pub fn connection_in(folder: &Path) -> Result<Option<OpenRouter>> {
     key.map(|key| OpenRouter::new(API, key, &settings_in(folder).load()?.model)).transpose()
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct Return {
+    pub address: String,
+    pub state: String,
+}
+
 pub struct SignIn {
     verifier: String,
+    back: Option<Return>,
 }
 
 impl Default for SignIn {
     fn default() -> Self {
-        Self { verifier: BASE64URL_NOPAD.encode(&rand::random::<[u8; 32]>()) }
+        Self { verifier: random_text(), back: None }
     }
 }
 
+pub fn random_text() -> String {
+    BASE64URL_NOPAD.encode(&rand::random::<[u8; 32]>())
+}
+
 impl SignIn {
+    pub fn coming_back_to(back: Return) -> Self {
+        Self { back: Some(back), ..Self::default() }
+    }
+
     pub fn challenge(&self) -> String {
         BASE64URL_NOPAD.encode(&Sha256::digest(self.verifier.as_bytes()))
     }
 
     pub fn page(&self) -> String {
         let mut page = reqwest::Url::parse(SIGN_IN_PAGE).expect("the sign-in page is a valid address");
+        if let Some(back) = &self.back {
+            page.query_pairs_mut().append_pair("callback_url", &back.address).append_pair("state", &back.state);
+        }
         page.query_pairs_mut()
             .append_pair("code_challenge", &self.challenge())
             .append_pair("code_challenge_method", "S256")
@@ -222,8 +240,19 @@ impl OpenRouter {
             "model": self.model,
             "messages": messages,
             "max_tokens": MAX_ANSWER_TOKENS,
+            "reasoning": { "effort": "low", "exclude": true },
             "provider": { "zdr": true, "data_collection": "deny" },
         })
+    }
+
+    pub async fn budget(&self) -> Result<Budget, Refusal> {
+        let response = self.http.get(format!("{}/key", self.api)).bearer_auth(self.key.secret()).timeout(CONNECT_TIMEOUT).send().await.map_err(|_| Refusal::Busy)?;
+        let status = response.status().as_u16();
+        let bytes = read_capped(response).await?;
+        if !(200..300).contains(&status) {
+            return Err(refusal(status, &Value::Null));
+        }
+        Ok(read_budget(&bytes))
     }
 
     pub async fn answer(&self, rules: &str, lines: &[Line]) -> Result<String, Refusal> {
@@ -240,6 +269,21 @@ impl OpenRouter {
         let bytes = read_capped(response).await?;
         read_answer(status, &bytes)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Budget {
+    pub used: Option<f64>,
+    pub limit: Option<f64>,
+    pub left: Option<f64>,
+}
+
+fn read_budget(bytes: &[u8]) -> Budget {
+    let body: Value = serde_json::from_slice(bytes).unwrap_or(Value::Null);
+    let amount = |name: &str| body.pointer(&format!("/data/{name}")).and_then(Value::as_f64).filter(|n| n.is_finite());
+    let (limit, left) = (amount("limit"), amount("limit_remaining"));
+    let used = limit.zip(left).map(|(limit, left)| (limit - left).max(0.0)).or_else(|| amount("usage"));
+    Budget { used, limit, left }
 }
 
 fn http() -> Result<reqwest::Client> {
@@ -302,13 +346,23 @@ mod tests {
 
     #[test]
     fn the_sign_in_page_carries_the_challenge_and_never_the_verifier() {
-        let sign_in = SignIn { verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".into() };
+        let sign_in = SignIn { verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".into(), back: None };
         assert_eq!(sign_in.challenge(), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         let page = sign_in.page();
         assert!(page.starts_with("https://openrouter.ai/auth?code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"), "{page}");
         assert!(page.contains("limit=5") && !page.contains(&sign_in.verifier));
         assert_ne!(SignIn::default().verifier, SignIn::default().verifier);
         assert_eq!(SignIn::default().verifier.len(), 43);
+        let page = SignIn::coming_back_to(Return { address: "https://chat.example/crew/talk/back".into(), state: "abc".into() }).page();
+        assert!(page.contains("callback_url=https%3A%2F%2Fchat.example%2Fcrew%2Ftalk%2Fback&state=abc&"), "{page}");
+    }
+
+    #[test]
+    fn the_budget_counts_what_the_limit_has_seen() {
+        let read = |data: Value| read_budget(json!({ "data": data }).to_string().as_bytes());
+        assert_eq!(read(json!({ "usage": 7.5, "limit": 5, "limit_remaining": 3.75 })), Budget { used: Some(1.25), limit: Some(5.0), left: Some(3.75) });
+        assert_eq!(read(json!({ "usage": 0.5, "limit": null, "limit_remaining": null })), Budget { used: Some(0.5), limit: None, left: None });
+        assert_eq!(read_budget(b"<html>"), Budget::default());
     }
 
     #[test]
@@ -361,6 +415,7 @@ mod tests {
         let request = router.request("be kind", &lines);
         assert_eq!(request["provider"], json!({ "zdr": true, "data_collection": "deny" }));
         assert_eq!(request["max_tokens"], MAX_ANSWER_TOKENS);
+        assert_eq!(request["reasoning"], json!({ "effort": "low", "exclude": true }), "long thinking would use up the answer");
         let roles: Vec<&str> = request["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
         assert_eq!(roles, ["system", "user", "assistant"]);
         assert!(request.get("user").is_none() && request.get("metadata").is_none());

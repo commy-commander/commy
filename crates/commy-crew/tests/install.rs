@@ -95,8 +95,8 @@ fn the_doorman_leaves_when_the_asker_may_not_add_bots() {
 #[test]
 fn the_desk_lists_the_crew_and_limits_requests() {
     let root = scratch();
-    prepare(&root).unwrap();
-    let desk = desk(&root, vec!["https://app.commy.chat".into()]);
+    prepare(&root, false).unwrap();
+    let desk = desk(&root, vec!["https://app.commy.chat".into()], None);
     let roster = desk.roster();
     let bots = roster["bots"].as_array().unwrap();
     assert_eq!(bots.len(), commy_crew::CREW.len());

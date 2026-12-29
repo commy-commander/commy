@@ -147,7 +147,7 @@ function describeAudit(entry) {
     }
     case "join_sounds": return [detail === "on" ? t("ui.turned-on-join-sounds-in-voice-channels") : t("ui.turned-off-join-sounds-in-voice-channels")];
     case "server_tag": return detail ? ["set the server tag to ", auditStrong(detail)] : ["removed the server tag"];
-    case "server_pet": return detail ? ["named the server astronaut ", auditStrong(detail)] : ["said goodbye to the server astronaut"];
+    case "server_pet": return detail ? ["named the server pet ", auditStrong(detail)] : ["said goodbye to the server pet"];
     case "upload_limit": return detail ? ["limited files to ", auditStrong(detail)] : ["removed the file size limit"];
     case "text_to_speech": return [detail === "on" ? "turned on text-to-speech messages" : t("ui.turned-off-text-to-speech-messages")];
     case "tip_jar": return detail ? ["set the tip jar to ", auditStrong(tipJarText(detail))] : ["removed the tip jar"];

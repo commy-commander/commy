@@ -497,6 +497,20 @@ docker compose up -d auth
 curl -fs https://<domain>/crew/healthz
 ```
 
+Pets that talk are off until this environment also has `CREW_KEYS_SECRET` (32
+characters or more, `openssl rand -hex 32`). Each server owner connects their
+own OpenRouter account in **Server settings > Server Pet**, and the crew keeps
+that key locked with this secret in its data volume. Never store the secret
+next to a backup of that volume. Changing it makes every owner connect again.
+OpenRouter sends the owner back to `CREW_URL`, so `<CREW_URL>/talk/back` has to
+open in a browser:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<domain>/crew/talk/back
+```
+
+It answers 400 when talking is on and 404 when it is off.
+
 The bots save to and read from the sync service, the same way the apps do, so
 a bot joins and answers while no member is online. They use this stack's sync
 service (`ws://sync:3002/sync`) unless `CREW_SYNC_URL` names another one, and a

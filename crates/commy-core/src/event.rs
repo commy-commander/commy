@@ -539,6 +539,14 @@ pub enum ServerEvent {
         switch: crate::expression_switches::ExpressionSwitch,
         on: bool,
     },
+    PetLookSet {
+        server: ServerId,
+        look: crate::pet::PetLook,
+    },
+    PetVoiceSet {
+        server: ServerId,
+        bot: Option<UserId>,
+    },
 }
 
 #[cfg(test)]
@@ -671,6 +679,8 @@ mod tests {
         let grant = crate::bot_keys::BotKey { key: crate::channel_key::KeyId::random(), days: None, check: [0; 8], ephemeral: [0; 32], nonce: [0; 12], sealed: vec![] };
         assert_eq!(wire_tag(ServerEvent::BotKeyGrant { server, bot: user, lane: None, grant }), 118);
         assert_eq!(wire_tag(ServerEvent::ExpressionSwitchSet { server, switch: crate::expression_switches::ExpressionSwitch::Soundboard, on: false }), 119);
+        assert_eq!(wire_tag(ServerEvent::PetLookSet { server, look: crate::pet::PetLook::Moon }), 120);
+        assert_eq!(wire_tag(ServerEvent::PetVoiceSet { server, bot: Some(user) }), 121);
     }
 
     #[test]
