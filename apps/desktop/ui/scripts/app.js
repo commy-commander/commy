@@ -3022,7 +3022,7 @@ function applyAccessibility(prefs) {
     else html.setAttribute(name, value);
   }
   html.style.setProperty("--saturation", saturationCss(resolved));
-  html.lang = setLanguage(resolved.language);
+  html.lang = currentLanguageCode();
   applyTranslations(document);
   renderAccessibilitySettings(prefs, resolved);
   return resolved;
@@ -9966,7 +9966,7 @@ function openChannelSettings(channelId, tab = "overview") {
   const retention = String(channel.retention_days || 0);
   const select = $("channel-edit-retention");
   if (![...select.options].some(o => o.value === retention)) {
-    select.appendChild(new Option(`${retention} days`, retention));
+    select.appendChild(new Option(durationText(channel.retention_days, "day"), retention));
   }
   select.value = retention;
   $("channel-limit-row").classList.toggle("hidden", !voice);
@@ -10228,7 +10228,7 @@ function syncSlowMode() {
 
 function syncLimitLabel() {
   const n = Number($("channel-limit").value) || 0;
-  $("channel-limit-label").textContent = n ? t(n === 1 ? "ui.n.people.one" : "ui.n.people.many", { count: n }) : t("ui.no-limit");
+  $("channel-limit-label").textContent = n ? tn("ui.n.people", n) : t("ui.no-limit");
 }
 
 function openDeleteChannel() {
@@ -11355,7 +11355,7 @@ function buildGroupIntro(server) {
   intro.appendChild(mark);
   intro.appendChild(el("h2", null, shownServerName(server)));
   const others = server.members.filter(m => !state.user || m.id !== state.user.id).map(m => m.name);
-  const who = others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others[others.length - 1]}` : others[0] || t("ui.just-you-so-far");
+  const who = others.length ? listText(others) : t("ui.just-you-so-far");
   intro.appendChild(el("p", null, t(inBrowserApp() ? "ui.group-start-browser" : "ui.group-start-desktop", { who })));
   return intro;
 }
@@ -11567,7 +11567,7 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
   const pills = reactionPills(message);
   if (pills) body.appendChild(pills);
   if (replies && !inThread) {
-    const link = el("button", "thread-link", t(replies === 1 ? "ui.n.replies.one" : "ui.n.replies.many", { count: replies }));
+    const link = el("button", "thread-link", tn("ui.n.replies", replies));
     link.prepend(svgIcon("thread", 14));
     link.onclick = () => openThread(message.id);
     body.appendChild(link);
@@ -11808,7 +11808,7 @@ async function renderServerPins() {
   }
   list.innerHTML = "";
   $("pins-modal-sub").textContent = pins.length
-    ? t(pins.length === 1 ? "ui.server-pins.one" : "ui.server-pins.many", { count: pins.length })
+    ? tn("ui.server-pins", pins.length)
     : t("ui.nothing-is-pinned-in-this-server-yet");
   for (const group of groupPinsByChannel(pins)) {
     markPinsSeen(group.channel, group.pins);
@@ -12802,7 +12802,7 @@ function threadRow(thread) {
   row.appendChild(tile);
   const body = el("div", "thread-row-body");
   body.appendChild(el("div", "thread-row-name", thread.name));
-  const meta = [t(thread.replies === 1 ? "ui.n.replies.one" : "ui.n.replies.many", { count: thread.replies })];
+  const meta = [tn("ui.n.replies", thread.replies)];
   if (thread.locked) meta.push(t("ui.locked"));
   meta.push(formatShortTime(new Date(thread.lastAt).toISOString()));
   body.appendChild(el("div", "thread-row-meta", meta.join(" · ")));
@@ -12838,7 +12838,7 @@ function renderThread() {
     box.appendChild(row);
     if (i === 0) {
       const n = items.length - 1;
-      box.appendChild(el("div", "thread-divider", n ? t(n === 1 ? "ui.n.replies.one" : "ui.n.replies.many", { count: n }) : t("ui.no-replies-yet")));
+      box.appendChild(el("div", "thread-divider", n ? tn("ui.n.replies", n) : t("ui.no-replies-yet")));
     }
   });
   box.scrollTop = box.scrollHeight;
@@ -13170,9 +13170,9 @@ async function deleteMessage(message) {
 
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return t("ui.kb", { value: (bytes / 1024).toFixed(1) });
-  if (bytes < 1024 ** 3) return t("ui.mb", { value: (bytes / 1024 ** 2).toFixed(1) });
-  return t("ui.gb", { value: (bytes / 1024 ** 3).toFixed(2) });
+  if (bytes < 1024 * 1024) return t("ui.kb", { value: decimalText(bytes / 1024, 1) });
+  if (bytes < 1024 ** 3) return t("ui.mb", { value: decimalText(bytes / 1024 ** 2, 1) });
+  return t("ui.gb", { value: decimalText(bytes / 1024 ** 3, 2) });
 }
 
 const voiceClips = new Map();
@@ -13646,7 +13646,7 @@ function renderOverlaySettings() {
   $("overlay-chat-key").value = s.chat_hotkey;
   invoke("overlay_hotkey_problems").then(taken => {
     const warn = $("overlay-hotkey-warning");
-    warn.textContent = taken.length ? t("ui.already-used-by-another-app-pick-a", { value: taken.join(" and "), value2: taken.length === 1 ? "is" : "are" }) : "";
+    warn.textContent = taken.length ? tn("ui.keys-taken", taken.length, { keys: listText(taken) }) : "";
     warn.classList.toggle("hidden", !taken.length);
   }).catch(() => {});
 }
@@ -13806,7 +13806,7 @@ function renderVoiceInputSettings() {
   renderUserPanel();
   invoke("voice_hotkey_problems").then(taken => {
     const warn = $("voice-hotkey-warning");
-    warn.textContent = taken.length ? t("ui.already-used-by-another-app-pick-a", { value: taken.join(" and "), value2: taken.length === 1 ? "is" : "are" }) : "";
+    warn.textContent = taken.length ? tn("ui.keys-taken", taken.length, { keys: listText(taken) }) : "";
     warn.classList.toggle("hidden", !taken.length);
   }).catch(() => {});
 }
@@ -14094,7 +14094,7 @@ function readVoiceLinks(stats) {
 
 function formatRate(bytesPerSec) {
   const kbps = (bytesPerSec * 8) / 1000;
-  return kbps >= 1000 ? t("ui.mbps", { value: (kbps / 1000).toFixed(1) }) : `${Math.round(kbps)} kbps`;
+  return kbps >= 1000 ? t("ui.mbps", { value: decimalText(kbps / 1000, 1) }) : `${Math.round(kbps)} kbps`;
 }
 
 async function refreshConnPop() {
@@ -15172,7 +15172,7 @@ function renderServerExtras(list, server) {
     if (server.can_invite) list.appendChild(sidebarInviteLink());
     const events = el("div", "channel sidebar-link");
     events.appendChild(el("span", "channel-icon")).appendChild(svgIcon("calendar", 18));
-    events.appendChild(el("span", "channel-label", upcoming ? t("ui.event", { upcoming, value: upcoming === 1 ? "" : "s" }) : t("ui.events")));
+    events.appendChild(el("span", "channel-label", upcoming ? tn("ui.events-count", upcoming) : t("ui.events")));
     events.onclick = () => openEvents();
     list.appendChild(events);
     if (server.rules) {
@@ -26096,7 +26096,7 @@ function serverControlRows(server) {
   const events = upcomingEventCount(server);
   const rows = [
     el("div", "narrow-menu-title", shownServerName(server)),
-    narrowMenuRow(events ? t(events === 1 ? "ui.events-count.one" : "ui.events-count.many", { count: events }) : t("ui.events"), narrowGlyph("calendar"), () => openEvents()),
+    narrowMenuRow(events ? tn("ui.events-count", events) : t("ui.events"), narrowGlyph("calendar"), () => openEvents()),
   ];
   if (server.rules) rows.push(narrowMenuRow(t("ui.server-rules"), narrowGlyph("book"), () => openRules()));
   if (selfAssignableRoles(server).length) rows.push(narrowMenuRow(t("ui.roles"), narrowGlyph("roles"), () => openChooseRoles()));
@@ -26709,7 +26709,7 @@ function paintGroupHeader() {
   const count = server.members.length;
   $("chat-hash").replaceChildren(svgIcon("people", 22));
   $("channel-name").textContent = server.name;
-  $("channel-topic").textContent = t(count === 1 ? "ui.n.members.one" : "ui.n.members.many", { count: count });
+  $("channel-topic").textContent = tn("ui.n.members", count);
   $("message-input").placeholder = t("ui.message-3", { name: server.name });
   $("group-add-btn").title = t("ui.add-people");
   $("group-leave-btn").title = t("ui.leave-group");
@@ -27521,7 +27521,7 @@ function buildDmIntro() {
   intro.appendChild(line);
   if (person && person.servers.length) {
     const n = person.servers.length;
-    intro.appendChild(el("div", "dm-intro-mutual", t("ui.mutual-server", { n, value: n === 1 ? "" : "s" })));
+    intro.appendChild(el("div", "dm-intro-mutual", tn("ui.n.mutual-servers", n)));
   }
   return intro;
 }
@@ -28944,12 +28944,12 @@ function startOwnPreview() {
       if (own.jpeg && performance.now() - ownFrameAt > 2000) {
         showOwnFrame(own);
       }
-      $("vp-viewers").textContent = t(own.viewers === 1 ? "ui.n.watching.one" : "ui.n.watching.many", { count: own.viewers });
+      $("vp-viewers").textContent = tn("ui.n.watching", own.viewers);
       $("vp-viewers").classList.toggle("hidden", !own.viewers);
       voiceRoom.viewers = Number(own.viewers) || 0;
       paintVoiceRoomMine();
       if (state.stageMode === "self") {
-        $("stage-viewers").textContent = t(own.viewers === 1 ? "ui.n.watching.one" : "ui.n.watching.many", { count: own.viewers });
+        $("stage-viewers").textContent = tn("ui.n.watching", own.viewers);
         $("stage-viewers").classList.toggle("hidden", !own.viewers);
       }
       if (typeof own.ink === "boolean" && own.ink !== state.shareInk) {
@@ -30165,7 +30165,7 @@ function wireEvents() {
     const minutes = Number(e.target.value) || null;
     try {
       await invoke("set_server_afk_timeout", { serverId: state.currentServer.id, minutes });
-      toast(minutes ? t("ui.idle-members-are-moved-after-minute", { minutes, value: minutes === 1 ? "" : "s" }) : t("ui.server-afk-limit-turned-off"));
+      toast(minutes ? tn("ui.idle-members-moved", minutes) : t("ui.server-afk-limit-turned-off"));
       await refreshCurrentServer();
     } catch (err) {
       toast(String(err));
@@ -30425,7 +30425,7 @@ function wireEvents() {
     try {
       state.voice = await invoke("set_afk_timeout", { minutes: Number(e.target.value) });
       const m = state.voice.afk_timeout_minutes;
-      toast(m ? t("ui.you-ll-go-afk-after-of-inactivity", { value: m === 60 ? t("ui.1-hour") : t(m === 1 ? "ui.n.minutes.one" : "ui.n.minutes.many", { count: m }) }) : t("ui.automatic-afk-turned-off"));
+      toast(m ? t("ui.you-ll-go-afk-after-of-inactivity", { value: m === 60 ? t("ui.1-hour") : tn("ui.n.minutes", m) }) : t("ui.automatic-afk-turned-off"));
     } catch (err) {
       toast(String(err));
     }
@@ -32431,7 +32431,7 @@ function openServerInfo(server) {
   paintServerIcon($("si-icon"), server);
   $("si-title").textContent = shownServerName(server);
   const count = server.members.length;
-  $("si-sub").textContent = [t(count === 1 ? "ui.n.members.one" : "ui.n.members.many", { count: count }), online ? t("ui.n-online", { count: online }) : "", server.public ? t("ui.public-server") : ""].filter(Boolean).join(" \u00b7 ");
+  $("si-sub").textContent = [tn("ui.n.members", count), online ? t("ui.n-online", { count: online }) : "", server.public ? t("ui.public-server") : ""].filter(Boolean).join(" \u00b7 ");
   const banner = $("si-banner");
   banner.style.backgroundImage = "";
   banner.classList.toggle("hidden", !server.banner);
@@ -33078,7 +33078,7 @@ function inviteRow(invite) {
   row.appendChild(text);
   const left = el("span", "invite-row-left", inviteTimeLeft(invite.expires_at));
   left.dataset.expires = invite.expires_at == null ? "" : String(invite.expires_at);
-  if (invite.expires_at != null) left.title = t("ui.expires", { value: new Date(invite.expires_at).toLocaleString() });
+  if (invite.expires_at != null) left.title = t("ui.expires", { value: new Date(invite.expires_at).toLocaleString(dateLocale()) });
   row.appendChild(left);
   const copy = el("button", "btn-secondary btn-small invite-row-copy", inviteKeyLabels().row);
   copy.onclick = () => copyTrackedInvite(invite, copy);
@@ -33339,7 +33339,7 @@ function renderRoleSettings(server) {
     if (role.hoist) label.appendChild(el("span", "kind", "own group"));
     const granted = grantedNames(role.permissions);
     const count = granted.length;
-    const perms = el("span", "kind", count ? (t(count === 1 ? "ui.n.permissions.one" : "ui.n.permissions.many", { count: count })) : t("ui.no-permissions"));
+    const perms = el("span", "kind", count ? (tn("ui.n.permissions", count)) : t("ui.no-permissions"));
     if (count) perms.title = granted.map(p => (PERMISSION_LABELS.find(([v]) => v === p) || [p, p])[1]).join(", ");
     label.appendChild(perms);
     row.appendChild(label);

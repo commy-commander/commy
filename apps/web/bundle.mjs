@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 
 export const ASSETS_DIR = "assets";
+export const LANGUAGE_LOADER = "scripts/i18n-start.js";
 
 const LINK_TAG = /<link rel="stylesheet"[^>]*\/>/g;
 const SCRIPT_BLOCK = /(?:<script src="[^"]+"><\/script>\s*)+/g;
@@ -139,7 +140,17 @@ export function bundleStylesheets(html, assets, read) {
   return replaceRanges(html, replacements);
 }
 
-export function bundleScripts(html, assets, read) {
+export function languageLoaderTag(assets, localePaths) {
+  const addresses = localePaths.map(path => ` data-locale-${posix.basename(path, ".js")}="${assets.hashFile(path)}"`);
+  return `<script src="${assets.hashFile(LANGUAGE_LOADER)}"${addresses.join("")}></script>`;
+}
+
+export function aroundLanguageLoader(scripts) {
+  const at = scripts.findIndex(script => script.src === LANGUAGE_LOADER);
+  return at < 0 ? { before: scripts, after: [], loads: false } : { before: scripts.slice(0, at), after: scripts.slice(at + 1), loads: true };
+}
+
+export function bundleScripts(html, assets, read, localePaths = []) {
   const replacements = [...html.matchAll(SCRIPT_BLOCK)].map(match => {
     const block = match[0];
     const scripts = [...block.matchAll(SCRIPT_SRC)].map(([, src]) => {
@@ -147,10 +158,12 @@ export function bundleScripts(html, assets, read) {
       return { src, code: rewriteRelativeImports(read(src).toString("utf8"), src, assets.moved) };
     });
     const trailing = /\s*$/.exec(block)[0];
-    const tags = strictnessRuns(scripts).map(run => {
+    const joined = list => strictnessRuns(list).map(run => {
       const name = assets.put(`scripts/${run.strict ? "strict" : "scripts"}.js`, Buffer.from(joinScripts(run.scripts.map(script => script.code))));
       return `<script src="${name}"></script>`;
     });
+    const { before, after, loads } = aroundLanguageLoader(scripts);
+    const tags = [...joined(before), ...(loads ? [languageLoaderTag(assets, localePaths)] : []), ...joined(after)];
     return { start: match.index, end: match.index + block.length, text: tags.join("\n  ") + trailing };
   });
   return replaceRanges(html, replacements);
@@ -164,14 +177,14 @@ export function scriptPreloadTags(html) {
   return [...html.matchAll(SCRIPT_SRC)].map(([, src]) => `<link rel="preload" href="${src}" as="script" />`);
 }
 
-export function bundleWebPage(html, { read, write, remove, wasmPackage }) {
+export function bundleWebPage(html, { read, write, remove, wasmPackage, localePaths = [] }) {
   const assets = createAssetStore({ read, write });
   const pkg = hashWasmPackage(wasmPackage.js, wasmPackage.wasm, assets, { read, remove });
   const firstStylesheet = html.search(LINK_TAG);
   if (firstStylesheet < 0) throw new Error("the web page has no stylesheet to bundle");
   const tags = preloadTags(pkg);
   const preloaded = html.slice(0, firstStylesheet) + tags.join("\n  ") + "\n  " + html.slice(firstStylesheet);
-  const bundled = bundleScripts(bundleStylesheets(preloaded, assets, read), assets, read);
+  const bundled = bundleScripts(bundleStylesheets(preloaded, assets, read), assets, read, localePaths);
   const last = tags.at(-1);
   return bundled.replace(last, [last, ...scriptPreloadTags(bundled)].join("\n  "));
 }

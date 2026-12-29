@@ -207,7 +207,7 @@ function searchExcerpt(text, terms, max = SEARCH_EXCERPT_CHARS) {
 function searchSummary(total, shown) {
   const n = Number(total) || 0;
   if (n === 0) return t("ui.no-messages-found");
-  const label = t(n === 1 ? "ui.n.results.one" : "ui.n.results.many", { count: n });
+  const label = tn("ui.n.results", n);
   return n > shown ? t("ui.showing-the-newest", { label, shown }) : label;
 }
 

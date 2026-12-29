@@ -161,7 +161,7 @@ function storeByLine(bot) {
 
 function storeCardCategory(bot) {
   const category = storeCategoryName(bot.category);
-  return bot.addon ? t("store.addon-in", { category, lower: category.toLocaleLowerCase() }) : category;
+  return bot.addon ? t("store.addon-in", { category, lower: category.toLocaleLowerCase(currentLanguageCode()) }) : category;
 }
 
 function storeCardNote(bot) {

@@ -1,11 +1,11 @@
 function agoWords(secs, nowMs = Date.now()) {
   const mins = Math.max(0, Math.floor((nowMs / 1000 - Number(secs || 0)) / 60));
   if (mins < 1) return t("ui.just-now");
-  if (mins < 60) return t(mins === 1 ? "ui.n.minutes-ago.one" : "ui.n.minutes-ago.many", { count: mins });
+  if (mins < 60) return tn("ui.n.minutes-ago", mins);
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return t(hours === 1 ? "ui.n.hours-ago.one" : "ui.n.hours-ago.many", { count: hours });
+  if (hours < 24) return tn("ui.n.hours-ago", hours);
   const days = Math.floor(hours / 24);
-  return t(days === 1 ? "ui.n.days-ago.one" : "ui.n.days-ago.many", { count: days });
+  return tn("ui.n.days-ago", days);
 }
 
 function updateStatusText(status, nowMs = Date.now()) {

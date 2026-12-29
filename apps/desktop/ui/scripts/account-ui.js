@@ -26,7 +26,7 @@ function unclaimedProfileLine(profile, t) {
   if (!profile) return "";
   const name = profile.display_name || profile.username || t("claim.unnamed");
   const handle = profile.username && profile.display_name ? ` (@${profile.username})` : "";
-  const servers = t(profile.servers === 1 ? "claim.servers.one" : "claim.servers.many", { count: profile.servers || 0 });
+  const servers = tn("claim.servers", profile.servers || 0);
   return `${name}${handle} · ${servers}`;
 }
 

@@ -103,7 +103,7 @@ function forumPostViews(posts, messages, nameOf) {
 function replyCountLabel(n) {
   const count = Number(n) || 0;
   if (count === 0) return t("ui.no-replies");
-  return t(count === 1 ? "ui.n.replies.one" : "ui.n.replies.many", { count: count });
+  return tn("ui.n.replies", count);
 }
 
 function activityLabel(at, now = Date.now()) {

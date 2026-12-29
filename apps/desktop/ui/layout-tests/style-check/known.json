@@ -74,6 +74,10 @@
       "key": "contrast|android|span#pt-chat-sub.pt-chat-sub|day"
     },
     {
+      "key": "contrast|androidTablet|button#mic-test-btn.btn-primary.btn-small",
+      "count": 1
+    },
+    {
       "key": "contrast|androidTablet|button#rename-save.btn-primary.btn-small"
     },
     {
@@ -136,6 +140,14 @@
       "key": "contrast|androidTablet|div#server-list.server-list > div.rail-item > span.count-badge"
     },
     {
+      "key": "contrast|androidTablet|div#voice-filter.segmented.voice-filters > button.key.latch > strong",
+      "count": 1
+    },
+    {
+      "key": "contrast|androidTablet|div#voice-filter.segmented.voice-filters > button.key.latch > strong|day",
+      "count": 1
+    },
+    {
       "key": "contrast|androidTablet|footer.user-panel > div.user-actions > button.key.sm"
     },
     {
@@ -143,6 +155,10 @@
     },
     {
       "key": "contrast|androidTablet|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|desktop|button#mic-test-btn.btn-primary.btn-small",
+      "count": 1
     },
     {
       "key": "contrast|desktop|button#rename-save.btn-primary.btn-small"
@@ -213,6 +229,10 @@
       "key": "contrast|desktop|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|desktopNarrow|button#mic-test-btn.btn-primary.btn-small",
+      "count": 1
+    },
+    {
       "key": "contrast|desktopNarrow|button#rename-save.btn-primary.btn-small"
     },
     {
@@ -275,6 +295,10 @@
       "key": "contrast|desktopNarrow|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|duo|button#mic-test-btn.btn-primary.btn-small",
+      "count": 1
+    },
+    {
       "key": "contrast|duo|button#rename-save.btn-primary.btn-small"
     },
     {
@@ -329,6 +353,10 @@
     },
     {
       "key": "contrast|duo|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|ipad|button#mic-test-btn.btn-primary.btn-small",
+      "count": 1
     },
     {
       "key": "contrast|ipad|button#rename-save.btn-primary.btn-small"
@@ -391,6 +419,14 @@
     },
     {
       "key": "contrast|ipad|div#server-list.server-list > div.rail-item > span.count-badge"
+    },
+    {
+      "key": "contrast|ipad|div#voice-filter.segmented.voice-filters > button.key.latch > strong",
+      "count": 1
+    },
+    {
+      "key": "contrast|ipad|div#voice-filter.segmented.voice-filters > button.key.latch > strong|day",
+      "count": 1
     },
     {
       "key": "contrast|ipad|footer.user-panel > div.user-actions > button.key.sm"
@@ -472,6 +508,10 @@
     },
     {
       "key": "contrast|iphone|span#pt-chat-sub.pt-chat-sub|day"
+    },
+    {
+      "key": "contrast|web|button#mic-test-btn.btn-primary.btn-small",
+      "count": 1
     },
     {
       "key": "contrast|web|button#rename-save.btn-primary.btn-small"

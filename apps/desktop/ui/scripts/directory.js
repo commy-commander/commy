@@ -31,14 +31,14 @@ function memberBucketLabel(bucket) {
   const b = memberBucket(bucket);
   if (b === DIRECTORY_BUCKETS[0]) return t("ui.under-members", { shown: String(DIRECTORY_BUCKETS[1]) });
   const top = DIRECTORY_BUCKETS[DIRECTORY_BUCKETS.length - 1];
-  const shown = b >= top ? top.toLocaleString("en-US") : String(b);
+  const shown = b >= top ? numberText(top) : String(b);
   return t("ui.members-2", { shown });
 }
 
 function listingMembersLabel(entry) {
   const count = entry ? entry.member_count : null;
   if (!Number.isInteger(count) || count < 0) return memberBucketLabel(entry ? entry.members : 0);
-  return count === 1 ? t("ui.one-member") : t("ui.member-count", { count: count.toLocaleString("en-US") });
+  return count === 1 ? t("ui.one-member") : t("ui.member-count", { count: numberText(count) });
 }
 
 function normalizeDirectorySearch(text) {

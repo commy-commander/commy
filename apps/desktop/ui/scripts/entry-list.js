@@ -13,7 +13,7 @@ function renderEntryStatus(status) {
   if (!status || !$("entry-state")) return;
   const title = ENTRY_STATES[status.state] || ENTRY_STATES.error;
   $("entry-state").textContent = status.state === "synced"
-    ? t(status.servers === 1 ? "ui.up-to-date-servers.one" : "ui.up-to-date-servers.many", { count: status.servers })
+    ? tn("ui.up-to-date-servers", status.servers)
     : title;
   $("entry-detail").textContent = status.detail || "";
   $("entry-show-code").classList.toggle("hidden", !status.has_key);
@@ -103,7 +103,7 @@ function earlierWhen(view) {
 function earlierRow(view) {
   const row = el("li", "entry-earlier-row");
   const text = el("div");
-  const count = t(view.servers === 1 ? "ui.earlier-servers.one" : "ui.earlier-servers.many", { count: view.servers });
+  const count = tn("ui.earlier-servers", view.servers);
   text.append(el("div", "setting-title", `${earlierWhen(view)}, ${count}`));
   if (view.writer) text.append(el("div", "setting-sub", t("ui.saved-by", { name: view.writer })));
   const back = view.brings_back.filter(Boolean);
@@ -125,7 +125,7 @@ async function bringBack(view, button) {
     const joined = result.joined.length;
     $("entry-earlier-status").textContent = result.failed.length
       ? t("ui.rejoined-some", { count: joined, names: result.failed.join(", ") })
-      : t(joined === 1 ? "ui.rejoined.one" : "ui.rejoined.many", { count: joined });
+      : tn("ui.rejoined", joined);
     await openEarlierLists(false);
   } catch (e) {
     $("entry-earlier-status").textContent = String(e);

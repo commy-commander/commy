@@ -104,9 +104,9 @@ test("the web page loads a handful of hashed files instead of every script and s
   const html = bundleWebPage(realPage(), { ...dist, wasmPackage });
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
   const sheets = [...html.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+)"/g)].map(m => m[1]);
-  assert.ok(scripts.length > 0 && scripts.length <= 20, `${scripts.length} scripts`);
+  assert.ok(scripts.length > 0 && scripts.length <= 22, `${scripts.length} scripts`);
   assert.equal(sheets.length, 2);
-  for (const src of [...scripts, ...sheets]) assert.match(src, /^assets\/[a-z-]+-[0-9a-f]{16}\.(?:js|css)$/);
+  for (const src of [...scripts, ...sheets]) assert.match(src, /^assets\/[a-z0-9-]+-[0-9a-f]{16}\.(?:js|css)$/);
   assert.match(html, /<link rel="stylesheet" id="studio-[a-z-]+" href="assets\/[^"]+" media="not all" \/>/);
   assert.ok(html.indexOf("Content-Security-Policy") < html.indexOf('rel="modulepreload"'));
   assert.deepEqual([...dist.removed].sort(), Object.keys(FAKE_PACKAGE).sort());
@@ -146,4 +146,18 @@ test("fonts named by the stylesheets get hashed copies next to the bundle", () =
   const css = [...dist.written].filter(([path]) => path.endsWith(".css")).map(([, bytes]) => bytes.toString("utf8")).join("");
   assert.doesNotMatch(css, /url\(["']?\.\.\//);
   assert.ok([...dist.written.keys()].some(path => /^assets\/figtree-latin-[0-9a-f]{16}\.woff2$/.test(path)));
+});
+
+test("the web page loads English only, and names a hashed file for every other language", () => {
+  const dist = repoDist();
+  const html = bundleWebPage(realPage(), { ...dist, wasmPackage, localePaths: ["scripts/locales/es.js"] });
+  const [loader, source, spanish] = /<script src="([^"]+)" data-locale-es="([^"]+)"><\/script>/.exec(html);
+  assert.match(source, /^assets\/i18n-start-[0-9a-f]{16}\.js$/);
+  assert.match(spanish, /^assets\/es-[0-9a-f]{16}\.js$/);
+  assert.ok(dist.written.get(spanish).toString("utf8").includes('"language.name": "Español"'));
+  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => ({ at: m.index, code: dist.written.get(m[1]).toString("utf8") }));
+  assert.ok(scripts.every(({ code }) => !code.includes('"language.name": "Español"')));
+  const holds = words => scripts.find(({ code }) => code.includes(words)).at;
+  assert.ok(holds('"language.name": "English"') < html.indexOf(loader), "English is there before the loader");
+  assert.ok(html.indexOf(loader) < holds("function applyAccessibility("), "the app runs after the chosen language");
 });

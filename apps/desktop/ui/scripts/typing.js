@@ -32,7 +32,7 @@ class TypingTracker {
 }
 
 function othersCount(count) {
-  return t(count === 1 ? "ui.n.others.one" : "ui.n.others.many", { count: count });
+  return tn("ui.n.others", count);
 }
 
 function typingLine(names) {

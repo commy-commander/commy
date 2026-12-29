@@ -136,7 +136,7 @@ function isRecent(atSecs, nowSecs) {
 function caughtUpNotice({ count, author_name, channel_name, server_name, content, has_attachments, voice_message }, plain) {
   const text = noticeText(content, has_attachments, plain, voice_message);
   const rest = count - 1;
-  const more = rest > 0 ? t("ui.more-message", { rest, value: rest === 1 ? "" : "s" }) : "";
+  const more = rest > 0 ? tn("ui.n.more-messages", rest) : "";
   return {
     title: noticeTitle(author_name, channel_name, server_name),
     body: [text, more].filter(Boolean).join(" · "),
@@ -181,8 +181,7 @@ function pausedLine(names) {
   const shown = names.filter(Boolean);
   if (!shown.length) return "";
   if (shown.length === 1) return t("ui.has-notifications-paused", { value: shown[0] });
-  const listed = shown.length === 2 ? `${shown[0]} and ${shown[1]}` : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
-  return t("ui.have-notifications-paused", { listed });
+  return t("ui.have-notifications-paused", { listed: listText(shown) });
 }
 
 function playsAppSound(way, onPhone) {

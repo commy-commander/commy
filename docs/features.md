@@ -92,10 +92,9 @@
 - **Accessibility.** Settings > Accessibility has reduced motion (on by
   default when your system asks for it), a colour saturation slider for role
   and status colours, and high contrast. Settings > Appearance has a light
-  theme or follow-system theme and a language picker. Settings, navigation and sign-in are translated
-  into Spanish so far; the dictionaries live in
-  `apps/desktop/ui/scripts/locales/`, one file per language, and the rest of
-  the app can be translated the same way. Everything here is per device.
+  theme or follow-system theme and a language picker. The app is translated into Spanish; the
+  dictionaries live in `apps/desktop/ui/scripts/locales/`, one file per
+  language, and only the chosen one is loaded. Everything here is per device.
 - **Safety tools.** Block and report people, an audit log of server changes,
   and invite links that expire or can be revoked. Choose who can see your
   profile details (everyone, friends and the servers you share, or friends

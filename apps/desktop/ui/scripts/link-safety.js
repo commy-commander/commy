@@ -98,7 +98,7 @@ function openLinkInNewTab(win, url) {
 function allowedLinksSummary(domains) {
   const count = (domains || []).length;
   if (count === 0) return t("ui.every-site-outside-commy-asks-before-it");
-  return t("ui.without-asking-on-this-device", { count, value: count === 1 ? "site opens" : "sites open" });
+  return tn("ui.sites-open-without-asking", count);
 }
 
 if (typeof module !== "undefined" && module.exports) {

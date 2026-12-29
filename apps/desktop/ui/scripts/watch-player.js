@@ -89,8 +89,8 @@ function watchSourceWord(sourceKind) {
 }
 
 function watchersLine(count, listening) {
-  if (listening) return count === 1 ? t("ui.watch.listening.one") : t("ui.watch.listening.many", { count });
-  return count === 1 ? t("ui.watch.watching.one") : t("ui.watch.watching.many", { count });
+  if (listening) return tn("ui.watch.listening", count);
+  return tn("ui.watch.watching", count);
 }
 
 function watchPlayWord(playing) {

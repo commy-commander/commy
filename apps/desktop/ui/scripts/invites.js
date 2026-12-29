@@ -50,11 +50,11 @@ function inviteTimeLeft(expiresAt, now = Date.now()) {
   if (left <= 0) return t("ui.expired");
   const minutes = Math.floor(left / 60e3);
   if (minutes < 1) return t("ui.less-than-a-minute-left");
-  const unit = (n, one) => `${n} ${one}${n === 1 ? "" : "s"} left`;
-  if (minutes < 60) return unit(minutes, "minute");
+  const timeLeft = (n, unit) => t("ui.time-left", { time: durationText(n, unit) });
+  if (minutes < 60) return timeLeft(minutes, "minute");
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return minutes % 60 && hours < 6 ? `${hours}h ${minutes % 60}m left` : unit(hours, "hour");
-  return unit(Math.floor(hours / 24), "day");
+  if (hours < 24) return minutes % 60 && hours < 6 ? t("ui.hours-and-minutes-left", { hours, minutes: minutes % 60 }) : timeLeft(hours, "hour");
+  return timeLeft(Math.floor(hours / 24), "day");
 }
 
 function inviteLabel(invite) {

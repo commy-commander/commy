@@ -22,6 +22,7 @@ const decode = text => text
   .replace(/&([a-z]+);/g, (whole, name) => ENTITIES[name] ?? whole);
 const flat = text => decode(text).replace(/\s+/g, " ").trim();
 const SAME_IN_EVERY_LANGUAGE = new Set(["Commy", "GIPHY", "Tenor", "KLIPY", "YouTube", "Twitch", "Google", "Apple", "Ctrl", "Alt", "Shift", "OK"]);
+const LARGEST_GAP_SHARE = 0.02;
 const NEEDS_WORDS = /[A-Za-z]{2}/;
 const VOID_TAGS = new Set(["input", "img", "br", "hr", "meta", "link", "source", "area", "col", "embed", "wbr", "track", "param", "base"]);
 const UNTRANSLATED_TAGS = new Set(["script", "style", "svg", "template", "title", "code", "kbd"]);
@@ -79,11 +80,15 @@ function untaggedPageText(page) {
   return loose;
 }
 
-test("English is the default and every shipped locale names itself", () => {
+test("English is the default, and the picker offers every shipped locale under its own name", () => {
   assert.equal(DEFAULT_LANGUAGE, "en");
   assert.ok(hasLanguage("en") && hasLanguage("es"));
   assert.deepEqual(availableLanguages().map(l => l.code).sort(), Object.keys(locales).sort());
-  for (const { label } of availableLanguages()) assert.ok(label.length > 0);
+  for (const { code, label } of availableLanguages()) assert.equal(label, locales[code]["language.name"]);
+});
+
+test("every language code is one the browser can format dates, numbers and plurals for", () => {
+  for (const { code } of availableLanguages()) assert.deepEqual(Intl.PluralRules.supportedLocalesOf([code]), [code]);
 });
 
 test("t falls back to English, then to the key itself", () => {
@@ -117,11 +122,72 @@ test("every account server address problem the backend reports has a message", (
   }
 });
 
-test("every shipped language covers every English key and adds none of its own", () => {
+test("Spanish covers every English key and adds none of its own", () => {
+  assert.deepEqual(missingKeys("es"), []);
+  assert.deepEqual(missingKeys("en", "es"), []);
+});
+
+test("every other language stays within a small gap of English, and the gap shows English", () => {
+  const largestGap = Math.floor(Object.keys(locales.en).length * LARGEST_GAP_SHARE);
   for (const code of Object.keys(locales)) {
-    assert.deepEqual(missingKeys(code), [], `${code} is missing keys`);
-    assert.deepEqual(missingKeys("en", code), [], `${code} has keys English lacks`);
+    const gap = [...missingKeys(code), ...missingKeys("en", code)];
+    assert.ok(gap.length <= largestGap, `${code} is ${gap.length} keys away from English; run node apps/desktop/tools/language-gaps.mjs`);
   }
+});
+
+test("a translation keeps the placeholders English has", () => {
+  const EITHER_CASE = new Map([["lower", "category"]]);
+  const names = text => [...new Set([...String(text).matchAll(/\{(\w+)\}/g)].map(m => EITHER_CASE.get(m[1]) ?? m[1]))].sort();
+  const wrong = [];
+  for (const [code, strings] of Object.entries(locales)) {
+    for (const [key, text] of Object.entries(strings)) {
+      if (!(key in locales.en)) continue;
+      const wanted = names(locales.en[key]);
+      const found = names(text);
+      const mayCount = /\.(?:one|many)$/.test(key) ? ["count"] : [];
+      const lost = wanted.filter(name => !found.includes(name) && !mayCount.includes(name));
+      const added = found.filter(name => !wanted.includes(name) && !mayCount.includes(name));
+      if (lost.length || added.length) wrong.push(`${code} ${key}: lost ${lost}, added ${added}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("a language that counts zero as one says the number in its singular", () => {
+  for (const [code, strings] of Object.entries(locales)) {
+    if (new Intl.PluralRules(code).select(0) !== "one") continue;
+    for (const [key, text] of Object.entries(strings)) {
+      const many = strings[key.replace(/\.one$/, ".many")];
+      if (key.endsWith(".one") && String(many).includes("{count}")) assert.ok(text.includes("{count}"), `${code} ${key} would hide a zero`);
+    }
+  }
+});
+
+test("counts, numbers and lists follow the app language", () => {
+  registerLocale("fr", { "ui.n.replies.one": "{count} réponse", "ui.n.replies.many": "{count} réponses" });
+  setLanguage("en");
+  assert.equal(i18n.tn("ui.n.replies", 0), "0 replies");
+  assert.equal(i18n.tn("ui.n.replies", 1), "1 reply");
+  assert.equal(i18n.tn("ui.keys-taken", 2, { keys: "F1 and F2" }), "F1 and F2 are already used by another app. Pick a different combination.");
+  assert.equal(i18n.listText(["Admins", "Mods", "Donators"]), "Admins, Mods and Donators");
+  assert.equal(i18n.listText(["Mods"]), "Mods");
+  assert.equal(i18n.listText([]), "");
+  assert.equal(i18n.numberText(12345), "12,345");
+  assert.equal(i18n.decimalText(1023.25, 1), (1023.25).toFixed(1));
+  setLanguage("es");
+  assert.equal(i18n.tn("ui.n.replies", 2), "2 respuestas");
+  assert.equal(i18n.listText(["Mods", "Donators"]), "Mods y Donators");
+  assert.equal(i18n.decimalText(1.5, 1), "1,5");
+  setLanguage("fr");
+  assert.equal(i18n.tn("ui.n.replies", 0), "0 réponse");
+  assert.equal(i18n.tn("ui.n.replies", 2), "2 réponses");
+  setLanguage("en");
+});
+
+test("no sentence glues an English plural or verb onto a translated string", () => {
+  const scripts = readdirSync(join(ui, "scripts")).filter(f => f.endsWith(".js"));
+  const glued = scripts.filter(f => /=== 1 \? "(?:s|is|)" : "(?:s|are|)"/.test(readFileSync(join(ui, "scripts", f), "utf8")));
+  assert.deepEqual(glued, []);
 });
 
 test("every data-i18n key in the page exists in English and its markup text matches the English string", () => {
@@ -158,13 +224,32 @@ test("a retranslation only replaces text that still shows a dictionary string", 
   assert.equal(i18n.isShownTranslation("settings.tab.appearance", ""), false);
 });
 
-test("the page loads i18n before the locales and both before the app", () => {
+test("the page loads English and the language loader before the app, and no other language", () => {
   const order = [...html.matchAll(/<script src="scripts\/([^"]+)"><\/script>/g)].map(m => m[1]);
-  const at = name => order.indexOf(name);
-  assert.ok(at("i18n.js") >= 0);
-  for (const f of localeFiles) assert.ok(at(`locales/${f}`) > at("i18n.js"), `${f} loads before i18n.js`);
-  assert.ok(at("accessibility.js") > at("i18n.js") && at("app.js") > at("accessibility.js"));
-  for (const f of localeFiles) assert.ok(at(`locales/${f}`) < at("app.js"));
+  assert.deepEqual(order.filter(name => name.startsWith("locales/")), ["locales/en.js"]);
+  assert.ok(order.indexOf("accessibility.js") > order.indexOf("i18n-start.js"));
+  assert.ok(order.indexOf("app.js") > order.indexOf("accessibility.js"));
+});
+
+test("only the chosen language is written into the page, right after the loader", () => {
+  const { loadLocaleBeforeNextScript } = require("../scripts/i18n-start.js");
+  const written = [];
+  const page = attributes => ({ currentScript: { getAttribute: name => attributes[name] ?? null }, write: text => written.push(text) });
+  loadLocaleBeforeNextScript(page({}), "es");
+  loadLocaleBeforeNextScript(page({ "data-locale-es": "assets/es-1a2b.js" }), "es");
+  assert.deepEqual(written, ['<script src="scripts/locales/es.js"></script>', '<script src="assets/es-1a2b.js"></script>']);
+});
+
+test("the app speaks the awaited language as soon as its words arrive, and English until then", () => {
+  setLanguage("en");
+  i18n.awaitLanguage("late-test");
+  assert.equal(t("settings.tab.appearance"), "Appearance");
+  registerLocale("es", {});
+  assert.equal(i18n.currentLanguageCode(), "en");
+  registerLocale("late-test", { "settings.tab.appearance": "Late" });
+  assert.equal(t("settings.tab.appearance"), "Late");
+  i18n.awaitLanguage(null);
+  setLanguage("en");
 });
 
 test("dates follow the app language, and English keeps the system's own format", () => {
@@ -182,9 +267,10 @@ test("changing the language reloads the app so every screen switches, but never 
 });
 
 test("the saved language is chosen before any other script builds words", () => {
-  const order = [...html.matchAll(/<script src="scripts\/([^"]+)"><\/script>/g)].map(m => m[1]);
-  const start = order.indexOf("i18n-start.js");
-  assert.deepEqual(order.slice(0, start + 1), ["i18n.js", ...localeFiles.map(f => `locales/${f}`), "i18n-start.js"]);
+  for (const page of [html, readFileSync(join(ui, "overlay.html"), "utf8")]) {
+    const order = [...page.matchAll(/<script src="scripts\/([^"]+)"><\/script>/g)].map(m => m[1]);
+    assert.deepEqual(order.slice(0, 3), ["i18n.js", "locales/en.js", "i18n-start.js"]);
+  }
   const { startingLanguage } = require("../scripts/i18n-start.js");
   assert.equal(startingLanguage('{"language":"es","theme":"dark"}'), "es");
   assert.equal(startingLanguage(null), "en");
@@ -193,7 +279,7 @@ test("the saved language is chosen before any other script builds words", () => 
   assert.ok(source.includes(`localStorage.getItem(${JSON.stringify(require("../scripts/accessibility.js").ACCESSIBILITY_KEY)})`));
 });
 
-test("the settings language picker lists the languages that were loaded", () => {
+test("the settings language picker lists every language on offer", () => {
   const app = readFileSync(join(ui, "scripts", "app.js"), "utf8");
   assert.match(app, /availableLanguages\(\)\.map\(l => new Option\(l\.label, l\.code\)\)/);
 });

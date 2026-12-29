@@ -54,6 +54,8 @@ run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", join(dis
 
 const index = join(dist, "index.html");
 const inDist = path => join(dist, ...path.split("/"));
+const ENGLISH_IN_THE_BUNDLE = "en.js";
+const localePaths = readdirSync(inDist("scripts/locales")).filter(file => file !== ENGLISH_IN_THE_BUNDLE).sort().map(file => `scripts/locales/${file}`);
 const shell = injectWebShell(readFileSync(index, "utf8"), { relays, base });
 writeFileSync(
   index,
@@ -64,6 +66,7 @@ writeFileSync(
       writeFileSync(inDist(path), bytes);
     },
     remove: path => rmSync(inDist(path)),
+    localePaths,
     wasmPackage: { js: "scripts/pkg/commy_web_client.js", wasm: "scripts/pkg/commy_web_client_bg.wasm" },
   }),
 );

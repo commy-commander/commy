@@ -14,7 +14,7 @@ The rules in machine-readable form are in `apps/desktop/ui/layout-tests/style-ch
 | 02 | Touch, not hover | `hover-only`, `hover-needs-focus`, `desktop-words` |
 | 03 | Phone patterns | `phone-sheets`, `phone-edges` (by eye) |
 | 04 | Keyboard | `keyboard-cover` |
-| 05 | Fit | `fits-screen` |
+| 05 | Fit | `fits-screen`, `whole-words` |
 | 06 | Four keys | `four-keys` |
 | 07 | Reach | the feature journeys, not this check |
 | 08 | Gestures | `gesture-button` (by eye) |
@@ -45,9 +45,10 @@ npm ci
 node style-check/run.mjs                      # every layout, about a minute and a half
 node style-check/run.mjs --layout iphone,android
 node style-check/run.mjs --rule tap-target,hover-only
+node style-check/run.mjs --language others    # every language but English
 ```
 
-Options: `--screen` (some screens, by name from `style-check/screens.mjs`), `--jobs N` (layouts side by side, default 4), `--out DIR` (default `style-check/out`), `--no-css` (skip the stylesheet checks), `--strict` (exit 1 on anything new), `--record` (write the current findings as the known list).
+Options: `--language` (codes such as `es`, or `others`; default English), `--screen` (some screens, by name from `style-check/screens.mjs`), `--jobs N` (layouts side by side, default 4), `--out DIR` (default `style-check/out`), `--no-css` (skip the stylesheet checks), `--strict` (exit 1 on anything new), `--record` (write the current findings as the known list).
 
 The report is `style-check/out/report.md`, with `findings.json` beside it. In CI the summary goes to the job summary.
 
@@ -66,6 +67,14 @@ CI runs the check with `--strict` on every UI change: a finding that is not on t
 | phone | `iphone` 390 x 844, `android` 412 x 915 |
 | touch | the phones plus `duo` 1108 x 720, `ipad` 834 x 1194, `androidTablet` 800 x 1280 |
 | desktop | `desktop` 1440 x 900, `desktopNarrow` 940 x 700, `web` 1280 x 800 |
+
+## Languages
+
+Rules marked `perLanguage` in `rules.json` (`tap-target`, `fits-screen` and `whole-words`) also run in every other language, at night, on the layouts in `languageLayouts`. The rest do not depend on the words.
+
+- Interface text goes in `scripts/locales/en.js` and in every other file beside it, in the same change. `node apps/desktop/tools/language-gaps.mjs` lists what each language still lacks; a missing line shows in English.
+- Use `tn` for anything counted, and `numberText`, `durationText`, `agoText` and `listText` for numbers, times and lists. Never build a sentence by joining pieces: word order changes between languages.
+- A new language is one file in `scripts/locales/` and one line in `LANGUAGES` in `scripts/i18n.js`. The picker, the web build and the checks find it from there.
 
 ## Rules the check measures
 
@@ -100,6 +109,10 @@ With the keyboard up, the field being typed in is fully visible above it and not
 ### `fits-screen` Nothing runs off the screen
 
 The page never scrolls sideways and no control sits past the screen edge unless a list scrolls to it.
+
+### `whole-words` Interface words are never cut
+
+Commy's own words show in full: no key, title or label ends in dots, loses its last line or spills out of its key. Names people type may shorten. Most languages run longer than English, so give a label room to wrap onto a second line before you give it a fixed width.
 
 ### `network-words` No network words in the interface
 

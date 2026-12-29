@@ -26,7 +26,7 @@ function plexRuntime(ms) {
 }
 
 function plexClockTime(date) {
-  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return date.toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" });
 }
 
 function plexTitleCount(count) {
@@ -649,7 +649,7 @@ function plexEpisodeExtras(button, item) {
   const meta = button.querySelector(".activity-plex-episode-meta");
   const extra = [];
   const aired = item.aired ? new Date(`${item.aired}T12:00:00`) : null;
-  if (aired && !Number.isNaN(aired.getTime())) extra.push(aired.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }));
+  if (aired && !Number.isNaN(aired.getTime())) extra.push(aired.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: "numeric" }));
   if (left) extra.push(t("ui.plex-time-left", { left: plexRuntime(left) }));
   if (meta && extra.length) meta.textContent = [meta.textContent, ...extra].filter(Boolean).join(" · ");
   if (!left && plexWatchState(item) === "watched") button.appendChild(plexWatchedWord());

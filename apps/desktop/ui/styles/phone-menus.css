@@ -131,7 +131,7 @@ html[data-look="studio"][data-fit="slim"] #room-member-menu > .arow > .i { flex:
 html[data-look="studio"][data-fit="slim"] #server-menu > .arow > .l,
 html[data-look="studio"][data-fit="slim"] #channel-menu > .arow > .l,
 html[data-look="studio"][data-fit="slim"] #fp-menu > .arow > .l,
-html[data-look="studio"][data-fit="slim"] #room-member-menu > .arow > .l { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.2; }
+html[data-look="studio"][data-fit="slim"] #room-member-menu > .arow > .l { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; line-height: 1.2; }
 html[data-look="studio"][data-fit="slim"] #server-menu > .arow > .tick,
 html[data-look="studio"][data-fit="slim"] #channel-menu > .arow > .tick,
 html[data-look="studio"][data-fit="slim"] #fp-menu > .arow > .tick,

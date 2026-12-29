@@ -86,6 +86,31 @@ export function inspectScreen(options) {
     return Boolean(parent && [...parent.childNodes].some(child => child.nodeType === 3 && child.textContent.trim().length > 0));
   }
 
+  function wordsBox(node) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect();
+  }
+
+  function runsPast(words, box, halfLine) {
+    const r = box.getBoundingClientRect();
+    if (r.width <= 2 || r.height <= 2) return false;
+    return words.right > r.right + 1 || words.left < r.left - 1 || words.bottom > r.bottom + halfLine;
+  }
+
+  function cutBy(node) {
+    const words = wordsBox(node);
+    const halfLine = parseFloat(getComputedStyle(node).fontSize) / 2;
+    for (let box = node; box && box !== document.body; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      if (/(auto|scroll)/.test(`${style.overflowX} ${style.overflowY}`)) return null;
+      const clips = style.overflowX !== "visible" || style.overflowY !== "visible";
+      if ((clips || box.matches(CONTROLS)) && style.display !== "inline" && runsPast(words, box, halfLine)) return box;
+      if (box.matches(CONTROLS)) return null;
+    }
+    return null;
+  }
+
   function controls() {
     const all = [...document.querySelectorAll(CONTROLS)].filter(node => !node.disabled && node.getAttribute("aria-disabled") !== "true");
     return all.filter(node => !node.parentElement.closest(CONTROLS) && shown(node));
@@ -241,6 +266,16 @@ export function inspectScreen(options) {
         if (getComputedStyle(box).overflowX !== "visible") { clipped = true; break; }
       }
       if (!clipped) add("fits-screen", node, `sits ${r.right > screenWidth ? Math.round(r.right - screenWidth) : Math.round(-r.left)} px past the screen edge`);
+    }
+  }
+
+  if (on("whole-words")) {
+    const words = new Set(Object.values(locales[currentLanguageCode()]));
+    const typedNames = ((options.limits["whole-words"] || {}).typedNames || []).join(", ");
+    for (const { node, text } of textNodesOwners()) {
+      if (!words.has(text) || (typedNames && node.closest(typedNames))) continue;
+      const edge = cutBy(node);
+      if (edge) add("whole-words", node, `the words are cut: "${text.slice(0, 60)}"`);
     }
   }
 

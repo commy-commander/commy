@@ -1706,7 +1706,7 @@ html[data-look="studio"][data-fit="slim"] .pt-tray :is(.sb-sound, .pt-tray-add) 
   letter-spacing: -.005em;
   color: var(--header-primary);
 }
-html[data-look="studio"][data-fit="slim"] .pt-tray :is(.sb-sound, .pt-tray-add) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-look="studio"][data-fit="slim"] .pt-tray :is(.sb-sound, .pt-tray-add) > span:not(.sound-emoji) { min-width: 0; display: -webkit-box; overflow: hidden; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: center; }
 html[data-look="studio"][data-fit="slim"] .pt-tray .sb-sound > svg { display: none; }
 html[data-look="studio"][data-fit="slim"] .pt-tray .sb-sound { position: relative; }
 html[data-look="studio"][data-fit="slim"] .pt-tray .sb-sound::after { content: ""; position: absolute; left: 24px; right: 24px; bottom: 6px; height: 3px; border-radius: 2px; background: var(--green); transform: scaleX(0); transform-origin: 0 50%; }
@@ -1748,7 +1748,7 @@ html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-prefs {
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref { gap: 12px; min-height: 60px; padding: 8px 16px; }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref + .sb-pref { border-top: 1px solid var(--line); }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref-title { color: var(--header-primary); font: 600 15px/1.25 var(--font); }
-html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref-sub { overflow: hidden; color: var(--text-muted); font: 400 13px/1.3 var(--font); text-overflow: ellipsis; white-space: nowrap; }
+html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref-sub { color: var(--text-muted); font: 400 13px/1.3 var(--font); }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref-cue { gap: 8px; min-height: 0; padding: 12px 16px 14px; }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref-key { height: 44px; padding: 0 16px; background: var(--float-key, var(--bg-active)); color: var(--header-primary); font: 600 14px/1 var(--font); }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-pref-play { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--float-key, var(--bg-active)); color: var(--header-primary); }
@@ -1766,7 +1766,7 @@ html[data-look="studio"][data-fit="slim"] .soundboard-pop .join-cue {
   box-shadow: inset 0 1px 2px rgb(var(--dark) / .6), 0 1px 0 rgb(var(--lamp) / .14);
 }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .join-cue > button { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 44px; min-height: 44px; padding: 0 4px; border-radius: var(--radius-pill); color: var(--text-muted); }
-html[data-look="studio"][data-fit="slim"] .soundboard-pop .join-cue > button > strong { font: 600 13.5px/1 var(--font); white-space: nowrap; }
+html[data-look="studio"][data-fit="slim"] .soundboard-pop .join-cue > button > strong { font: 600 13.5px/1.15 var(--font); text-align: center; }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .join-cue > button.active { background: var(--pillow-top), var(--bg-raised); box-shadow: var(--pillow-sm); color: var(--header-primary); }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-muted { margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: rgb(var(--lamp) / .04); font: 400 13.5px/1.4 var(--font); color: var(--text-normal); }
 html[data-look="studio"][data-fit="slim"] .soundboard-pop .sb-nothing { margin: 12px 0 0; padding: 0 4px; font: 400 14px/1.3 var(--font); color: var(--text-muted); }
@@ -1970,6 +1970,7 @@ html[data-look="studio"][data-fit="slim"] .soundboard-pop:not(.pt-tray) .sb-soun
   font: 600 14.5px/1 var(--font);
   color: var(--header-primary);
 }
+html[data-look="studio"][data-fit="slim"] .soundboard-pop:not(.pt-tray) .sb-sound > span:not(.sound-emoji) { display: -webkit-box; overflow: hidden; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: center; }
 
 html[data-look="studio"][data-fit="slim"] .app:is([data-pane="chat"], [data-pane="people"]) {
   gap: 0;

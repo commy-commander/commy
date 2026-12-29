@@ -104,7 +104,7 @@ function createRelayLog({ limit = RELAY_LOG_LIMIT } = {}) {
 }
 
 function relayClock(at) {
-  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" });
 }
 
 function relayEntryWhen(entry) {
@@ -114,7 +114,7 @@ function relayEntryWhen(entry) {
 }
 
 function connectionReportText({ view = null, reason = null, entries = [], at = Date.now(), app = "" } = {}) {
-  const lines = [t("ui.relay-report.title"), t("ui.relay-report.made", { when: new Date(at).toLocaleString() })];
+  const lines = [t("ui.relay-report.title"), t("ui.relay-report.made", { when: new Date(at).toLocaleString(dateLocale()) })];
   if (app) lines.push(app);
   lines.push("");
   if (view) {

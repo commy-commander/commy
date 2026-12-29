@@ -1,10 +1,10 @@
 const TIMEOUT_CHOICES = [
-  { id: "60s", label: "60 seconds", seconds: 60 },
-  { id: "5m", label: "5 minutes", seconds: 5 * 60 },
-  { id: "10m", label: "10 minutes", seconds: 10 * 60 },
-  { id: "1h", label: "1 hour", seconds: 60 * 60 },
-  { id: "1d", label: "1 day", seconds: 24 * 60 * 60 },
-  { id: "1w", label: "1 week", seconds: 7 * 24 * 60 * 60 },
+  { id: "60s", get label() { return durationText(60, "second"); }, seconds: 60 },
+  { id: "5m", get label() { return durationText(5, "minute"); }, seconds: 5 * 60 },
+  { id: "10m", get label() { return durationText(10, "minute"); }, seconds: 10 * 60 },
+  { id: "1h", get label() { return durationText(1, "hour"); }, seconds: 60 * 60 },
+  { id: "1d", get label() { return durationText(1, "day"); }, seconds: 24 * 60 * 60 },
+  { id: "1w", get label() { return durationText(1, "week"); }, seconds: 7 * 24 * 60 * 60 },
 ];
 
 const MAX_TIMEOUT_SECS = 28 * 24 * 60 * 60;
@@ -73,7 +73,7 @@ function timeoutActionLabel(member, nowMs = Date.now()) {
 
 function timeoutSummary(name, seconds) {
   const choice = TIMEOUT_CHOICES.find(c => c.seconds === seconds);
-  const length = choice ? choice.label : `${Math.round(seconds / 60)} minutes`;
+  const length = choice ? choice.label : durationText(Math.round(seconds / 60), "minute");
   return t("ui.is-timed-out-for", { name, count: length });
 }
 

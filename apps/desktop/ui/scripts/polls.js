@@ -4,11 +4,11 @@ const MAX_POLL_QUESTION_CHARS = 300;
 const MAX_POLL_OPTION_CHARS = 100;
 
 const POLL_DURATIONS = [
-  { hours: 1, label: "1 hour" },
-  { hours: 8, label: "8 hours" },
-  { hours: 24, label: "1 day" },
-  { hours: 72, label: "3 days" },
-  { hours: 168, label: "1 week" },
+  { hours: 1, get label() { return durationText(1, "hour"); } },
+  { hours: 8, get label() { return durationText(8, "hour"); } },
+  { hours: 24, get label() { return durationText(1, "day"); } },
+  { hours: 72, get label() { return durationText(3, "day"); } },
+  { hours: 168, get label() { return durationText(1, "week"); } },
   { hours: null, get label() { return t("ui.no-end"); } },
 ];
 
@@ -58,7 +58,7 @@ function pollShares(poll) {
 function pollVoteCount(total) {
   const n = Math.max(0, Number(total) || 0);
   if (n === 0) return t("ui.no-votes-yet");
-  return t(n === 1 ? "ui.n.votes.one" : "ui.n.votes.many", { count: n });
+  return tn("ui.n.votes", n);
 }
 
 function pollTimeLeft(closesAt, now = Date.now()) {
@@ -68,11 +68,11 @@ function pollTimeLeft(closesAt, now = Date.now()) {
   if (left <= 0) return t("ui.poll-ended");
   const minutes = Math.round(left / 60e3);
   if (minutes < 1) return t("ui.ending-now");
-  if (minutes < 60) return t(minutes === 1 ? "ui.ends-in-minutes.one" : "ui.ends-in-minutes.many", { count: minutes });
+  if (minutes < 60) return tn("ui.ends-in-minutes", minutes);
   const hours = Math.round(left / 3600e3);
-  if (hours < 24) return t(hours === 1 ? "ui.ends-in-hours.one" : "ui.ends-in-hours.many", { count: hours });
+  if (hours < 24) return tn("ui.ends-in-hours", hours);
   const days = Math.round(left / 86400e3);
-  return t(days === 1 ? "ui.ends-in-days.one" : "ui.ends-in-days.many", { count: days });
+  return tn("ui.ends-in-days", days);
 }
 
 function pollFooter(poll, now = Date.now()) {

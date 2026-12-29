@@ -10,7 +10,7 @@ export function reportMarkdown({ rules, findings, fresh, fixed, failures, second
     lines.push("");
     lines.push("## Screens that did not open");
     lines.push("");
-    for (const failure of failures) lines.push(`- ${failure.layout}, ${failure.screen}: ${failure.error}`);
+    for (const failure of failures) lines.push(`- ${failure.language ? `${failure.language}, ` : ""}${failure.layout}, ${failure.screen}: ${failure.error}`);
   }
   if (fresh.length) {
     lines.push("");
@@ -44,6 +44,6 @@ export function reportMarkdown({ rules, findings, fresh, fixed, failures, second
 function table(list, title) {
   const rows = ["| Rule | Layout | Screen | Where | What |", "|---|---|---|---|---|"];
   const cell = text => String(text ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
-  for (const f of list) rows.push(`| ${cell(title.get(f.rule) || f.rule)} | ${cell(f.layout)}${f.theme && f.theme !== "night" ? ` (${f.theme})` : ""} | ${cell(f.screen)} | ${cell(f.where || f.node)} | ${cell(f.what)} |`);
+  for (const f of list) rows.push(`| ${cell(title.get(f.rule) || f.rule)} | ${f.language ? `${cell(f.language)}, ` : ""}${cell(f.layout)}${f.theme && f.theme !== "night" ? ` (${f.theme})` : ""} | ${cell(f.screen)} | ${cell(f.where || f.node)} | ${cell(f.what)} |`);
   return rows;
 }

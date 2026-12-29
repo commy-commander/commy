@@ -1,15 +1,32 @@
 const DEFAULT_LANGUAGE = "en";
 
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "es", label: "Español" },
+];
+
+const ENGLISH_LIST_STYLE = "en-GB";
+
 const locales = {};
 let currentLanguage = DEFAULT_LANGUAGE;
+let awaitedLanguage = null;
 let currentPlatform = null;
 
 function registerLocale(code, strings) {
   locales[code] = { ...(locales[code] || {}), ...strings };
+  if (code === awaitedLanguage) setLanguage(code);
 }
 
 function availableLanguages() {
-  return Object.keys(locales).map(code => ({ code, label: locales[code]["language.name"] || code }));
+  return LANGUAGES.map(language => ({ ...language }));
+}
+
+function isOffered(code) {
+  return LANGUAGES.some(language => language.code === code);
+}
+
+function awaitLanguage(code) {
+  awaitedLanguage = code;
 }
 
 function hasLanguage(code) {
@@ -36,6 +53,34 @@ function keysFor(key) {
 
 function dateLocale() {
   return currentLanguage === DEFAULT_LANGUAGE ? [] : currentLanguage;
+}
+
+function pluralForm(count) {
+  return new Intl.PluralRules(currentLanguage).select(count) === "one" ? "one" : "many";
+}
+
+function tn(key, count, vars) {
+  return t(`${key}.${pluralForm(count)}`, { count, ...vars });
+}
+
+function numberText(value, options) {
+  return new Intl.NumberFormat(currentLanguage, options).format(value);
+}
+
+function decimalText(value, digits) {
+  return numberText(value, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+}
+
+function durationText(count, unit) {
+  return numberText(count, { style: "unit", unit, unitDisplay: "long" });
+}
+
+function agoText(count, unit) {
+  return new Intl.RelativeTimeFormat(currentLanguage, { numeric: "always" }).format(-count, unit);
+}
+
+function listText(items) {
+  return new Intl.ListFormat(currentLanguage === DEFAULT_LANGUAGE ? ENGLISH_LIST_STYLE : currentLanguage, { type: "conjunction" }).format(items);
 }
 
 function interpolate(template, vars) {
@@ -95,5 +140,5 @@ function missingKeys(code, reference = DEFAULT_LANGUAGE) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { DEFAULT_LANGUAGE, registerLocale, availableLanguages, hasLanguage, setLanguage, currentLanguageCode, setPlatform, dateLocale, interpolate, t, englishFor, isShownTranslation, missingKeys };
+  module.exports = { DEFAULT_LANGUAGE, registerLocale, availableLanguages, isOffered, awaitLanguage, pluralForm, tn, numberText, decimalText, durationText, agoText, listText, hasLanguage, setLanguage, currentLanguageCode, setPlatform, dateLocale, interpolate, t, englishFor, isShownTranslation, missingKeys };
 }

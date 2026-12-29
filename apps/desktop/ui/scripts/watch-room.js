@@ -311,7 +311,7 @@ function paintWatchPlayback() {
 }
 
 function watchCarriesOnWord(left) {
-  return left === 1 ? t("ui.watch.carries-on.one") : t("ui.watch.carries-on.many", { count: left });
+  return tn("ui.watch.carries-on", left);
 }
 
 function watchStatusWord(status) {

@@ -55,12 +55,12 @@ function badgeText(count) {
 function roomLine(count, connected) {
   if (connected) return t("ui.you-re-connected");
   if (count <= 0) return "";
-  return count === 1 ? t("ui.room.people.one") : t("ui.room.people.many", { count });
+  return tn("ui.room.people", count);
 }
 
 function liveSummary(streams, rooms) {
-  if (streams > 0) return streams === 1 ? t("ui.live.streams.one") : t("ui.live.streams.many", { count: streams });
-  if (rooms > 0) return rooms === 1 ? t("ui.live.rooms.one") : t("ui.live.rooms.many", { count: rooms });
+  if (streams > 0) return tn("ui.live.streams", streams);
+  if (rooms > 0) return tn("ui.live.rooms", rooms);
   return "";
 }
 
@@ -143,7 +143,7 @@ function waitCards(count, open, max = WAIT_CARDS) {
 }
 
 function waitMoreWords(more) {
-  return more === 1 ? t("ui.requests.more.one") : t("ui.requests.more.many", { count: more });
+  return tn("ui.requests.more", more);
 }
 
 function listAge(iso, now, locale) {
@@ -354,7 +354,7 @@ function duoTiles(name, me = {}) {
 
 function roomHeading({ serverName, count, call, video }) {
   if (call) return video ? t("ui.video-call") : t("ui.voice-call");
-  const here = count === 1 ? t("ui.room.here.one") : t("ui.room.here.many", { count });
+  const here = tn("ui.room.here", count);
   return serverName ? `${serverName} \u00B7 ${here}` : here;
 }
 

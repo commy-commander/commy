@@ -4,16 +4,13 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { accessJoin, accessWho, channelIsPrivate, channelAccessLock, toggleAccessRole, sameAccess, accessSummary } =
+const { accessWho, channelIsPrivate, channelAccessLock, toggleAccessRole, sameAccess, accessSummary } =
   require("../scripts/channel-access.js");
 
 const server = { roles: [{ id: "a", name: "Admins" }, { id: "d", name: "Donators" }, { id: "m", name: "Mods" }] };
 
 test("role lists read as plain English", () => {
-  assert.equal(accessJoin([]), "");
-  assert.equal(accessJoin(["Mods"]), "Mods");
-  assert.equal(accessJoin(["Mods", "Donators"]), "Mods and Donators");
-  assert.equal(accessJoin(["Admins", "Mods", "Donators"]), "Admins, Mods and Donators");
+  assert.equal(accessWho(server, ["a", "m", "d"]), "Admins, Mods and Donators");
   assert.equal(accessWho(server, ["m", "gone"]), "Mods");
   assert.equal(accessWho(server, ["gone"]), "admins");
   assert.equal(accessSummary(server, []), "Everyone");

@@ -86,7 +86,7 @@ function pageWindow(total, offset, size = SEARCH_PAGE_SIZE) {
 function pageCount(total) {
   const n = Math.max(0, Math.floor(Number(total) || 0));
   if (!n) return t("ui.no-messages-found");
-  return t(n === 1 ? "ui.n.results.one" : "ui.n.results.many", { count: n });
+  return tn("ui.n.results", n);
 }
 
 function pageLabel(total, offset, size = SEARCH_PAGE_SIZE) {

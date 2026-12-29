@@ -125,8 +125,8 @@ function savedSummary(saved, reminders, nowMs) {
   const upcoming = (reminders || []).filter(r => Number(r.due) > nowMs).length;
   if (!messages && !upcoming) return t("ui.nothing-saved-yet");
   const parts = [];
-  if (messages) parts.push(t(messages === 1 ? "ui.n.messages.one" : "ui.n.messages.many", { count: messages }));
-  if (upcoming) parts.push(t(upcoming === 1 ? "ui.n.reminders.one" : "ui.n.reminders.many", { count: upcoming }));
+  if (messages) parts.push(tn("ui.n.messages", messages));
+  if (upcoming) parts.push(tn("ui.n.reminders", upcoming));
   return parts.join(" · ");
 }
 

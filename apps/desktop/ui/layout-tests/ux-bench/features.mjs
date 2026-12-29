@@ -42,6 +42,7 @@ const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profi
 const TWIN_CLOSE = [{ on: "twin", press: "Escape" }];
 const SYNC = 60000;
 const ABOUT_ME = [{ tap: "About Me" }, { type: "Reach {stamp}" }, { press: "Tab" }, { see: "About Me saved" }];
+const SWITCH_LANGUAGE = (...spanishSettings) => [{ tap: "Appearance" }, { choose: "Español", from: "Language" }, { wait: 6000 }, { tap: "Continuar", optional: true }, ...spanishSettings, { tap: "Apariencia" }, { choose: "English", from: "Idioma" }, { wait: 6000 }, { tap: "Continue", optional: true }];
 const PHONE_ABOUT_ME = [{ tap: "About me" }, { type: "Reach {stamp}" }, { tap: "Save" }, { see: "About Me saved" }];
 const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wait: 800 }];
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
@@ -251,6 +252,13 @@ export const FEATURES = [
     about: "Pick the phone or midsize layout for tall screens",
     only: ["wide"],
     wide: [{ tap: "Settings" }, { tap: "Appearance" }, { see: "Tall Screen Layout" }],
+  },
+  {
+    id: "language-picker",
+    prs: [1089],
+    about: "Pick another language in Appearance, the whole app comes back in it, and pick English again",
+    phone: [{ tap: "You" }, { tap: "All settings" }, ...SWITCH_LANGUAGE({ tap: "Tú" }, { tap: "Todos los ajustes" })],
+    wide: [{ tap: "Settings" }, ...SWITCH_LANGUAGE({ tap: "Ajustes" })],
   },
   {
     id: "phone-invite",

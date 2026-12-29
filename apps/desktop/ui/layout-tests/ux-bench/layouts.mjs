@@ -50,6 +50,7 @@ export async function openOn(browser, url, layout, engine = "chromium") {
     }
     navigator.share = async () => { note("share"); };
   }, Boolean(layout.web));
+  if (layout.language) await page.addInitScript(rememberLanguage, layout.language);
   if (layout.keyboard && layout.keyboardResizes) {
     await page.exposeBinding("__uxKeyboardResize", async (source, up) => {
       await source.page.setViewportSize({ width: layout.viewport.width, height: layout.viewport.height - (up ? layout.keyboard : 0) });
@@ -65,6 +66,10 @@ export async function openOn(browser, url, layout, engine = "chromium") {
   await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
   await page.evaluate(() => hideModals());
   return page;
+}
+
+export function rememberLanguage(language) {
+  if (!localStorage.getItem("commy.accessibility")) localStorage.setItem("commy.accessibility", JSON.stringify({ language }));
 }
 
 export function resizeForKeyboardOnFocus(height) {

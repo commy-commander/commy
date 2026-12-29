@@ -26,16 +26,11 @@ function botPermissions(server, member) {
   return granted;
 }
 
-function joinWords(words) {
-  if (words.length <= 1) return words.join("");
-  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-}
-
 function botAbilityText(permissions) {
   if (permissions.has("administrator")) return t("ui.can-do-anything-in-this-server");
   const can = BOT_ABILITIES.filter(([key]) => permissions.has(key)).map(([, words]) => words);
   if (!can.length) return t("ui.can-read-and-post-like-a-member-give-it");
-  const text = t("ui.can", { value: joinWords(can) });
+  const text = t("ui.can", { value: listText(can) });
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -55,7 +50,7 @@ function botLimitFor(server, botId) {
   }
   const older = Number(limit.older_apps) || 0;
   if (limit.kept === "updating" && older > 0) {
-    const note = older === 1 ? t("bots.limit-updating.one") : t("bots.limit-updating.many", { count: older });
+    const note = tn("bots.limit-updating", older);
     return { limited: true, channels, note, tone: "wait" };
   }
   return { limited: true, channels, note: t("bots.limit-keys"), tone: "ok" };

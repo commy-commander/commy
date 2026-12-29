@@ -24,17 +24,13 @@ function templateGroups(template) {
   return groups.filter(g => g.channels.length);
 }
 
-function plural(count, word) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
 function templateSummary(template) {
   const channels = (template.channels || []).filter(c => c.kind !== "category");
   const voice = channels.filter(c => c.kind === "voice" || c.kind === "stage").length;
-  const parts = [plural(channels.length - voice, "text channel"), plural(voice, "voice channel")];
+  const parts = [tn("ui.n.text-channels", channels.length - voice), tn("ui.n.voice-channels", voice)];
   const roles = (template.roles || []).length;
-  if (roles) parts.push(plural(roles, "role"));
-  if (template.has_rules) parts.push("rules");
+  if (roles) parts.push(tn("ui.n.roles", roles));
+  if (template.has_rules) parts.push(t("ui.rules-too"));
   return parts.join(", ");
 }
 

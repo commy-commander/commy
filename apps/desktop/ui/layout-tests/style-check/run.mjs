@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { launchBrowser } from "../browser.mjs";
 import { serveUi } from "../serve.mjs";
 import { LAYOUTS, openOn } from "../ux-bench/layouts.mjs";
@@ -11,6 +12,9 @@ import { inspectSource, keyboardCover } from "./page.mjs";
 import { reportMarkdown } from "./report.mjs";
 import { SCREENS, screensFor } from "./screens.mjs";
 
+const { DEFAULT_LANGUAGE, availableLanguages } = createRequire(import.meta.url)("../../scripts/i18n.js");
+const EVERY_OTHER_LANGUAGE = "others";
+
 const HERE = new URL("./", import.meta.url);
 const UI_ROOT = new URL("../../", import.meta.url);
 const NIGHT_GROUND = "#0b0e24";
@@ -19,15 +23,24 @@ const SETTLE_MS = 350;
 const LONGEST_SETTLE_MS = 2000;
 const OUTSIDE_THE_PAGE = ["keyboard-cover", "spoken-names"];
 const NO_TRANSITIONS = "*, *::before, *::after { transition: none !important; }";
+const TOAST_LETS_TAPS_THROUGH = "#toast, #toast * { pointer-events: none !important; }";
+
+function languagesNamed(text) {
+  const offered = availableLanguages().map(language => language.code);
+  const wanted = text === EVERY_OTHER_LANGUAGE ? offered.filter(code => code !== DEFAULT_LANGUAGE) : text.split(",").map(s => s.trim());
+  for (const code of wanted) if (!offered.includes(code)) throw new Error(`unknown language ${code}; known: ${offered.join(", ")}`);
+  return wanted;
+}
 
 function options(argv) {
-  const out = { jobs: 4, out: fileURLToPath(new URL("out/", HERE)), known: fileURLToPath(new URL("known.json", HERE)), strict: false, record: false, css: true };
+  const out = { jobs: 4, out: fileURLToPath(new URL("out/", HERE)), known: fileURLToPath(new URL("known.json", HERE)), strict: false, record: false, css: true, languages: [DEFAULT_LANGUAGE] };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const next = () => argv[++i];
     if (flag === "--layout") out.layouts = next().split(",").map(s => s.trim());
     else if (flag === "--screen") out.screens = next().split(",").map(s => s.trim());
     else if (flag === "--rule") out.only = next().split(",").map(s => s.trim());
+    else if (flag === "--language") out.languages = languagesNamed(next());
     else if (flag === "--jobs") out.jobs = Number(next());
     else if (flag === "--out") out.out = next();
     else if (flag === "--known") out.known = next();
@@ -79,7 +92,7 @@ async function freshStart(page, reload) {
     await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
     await page.evaluate(() => hideModals());
   }
-  await page.addStyleTag({ content: NO_TRANSITIONS });
+  await page.addStyleTag({ content: `${NO_TRANSITIONS} ${TOAST_LETS_TAPS_THROUGH}` });
 }
 
 async function reset(page) {
@@ -90,8 +103,10 @@ async function reset(page) {
   });
 }
 
-async function checkLayout(browser, url, layoutName, config) {
-  const layout = LAYOUTS[layoutName];
+async function checkLayout(browser, url, { layoutName, language }, config) {
+  const layout = { ...LAYOUTS[layoutName], language };
+  const translated = language !== DEFAULT_LANGUAGE;
+  const inLanguage = translated ? { language } : {};
   const touch = Boolean(layout.touch);
   const phone = Boolean(layout.phone);
   const findings = [];
@@ -110,8 +125,8 @@ async function checkLayout(browser, url, layoutName, config) {
       },
     },
   ];
-  for (const pass of passes) {
-    const ruleIds = rulesFor(config.rules, config.groups, layoutName, pass.theme, config.only);
+  for (const pass of translated ? passes.slice(0, 1) : passes) {
+    const ruleIds = rulesFor(translated ? config.rules.filter(rule => rule.perLanguage) : config.rules, config.groups, layoutName, pass.theme, config.only);
     const keyboard = pass.theme === "night" && touch && ruleIds.includes("keyboard-cover");
     const names = ruleIds.includes("spoken-names");
     const pageRules = ruleIds.filter(id => !OUTSIDE_THE_PAGE.includes(id));
@@ -130,12 +145,12 @@ async function checkLayout(browser, url, layoutName, config) {
         const found = await page.evaluate(`(() => {\n${source}\nreturn inspectScreen(${JSON.stringify({ rules: pageRules, touch, phone, width: layout.viewport.width, ground, limits: config.limits })});\n})()`);
         if (names) found.push(...await spokenNames(page));
         if (keyboard && screen.keyboard !== false) found.push(...await keyboardCover(page));
-        for (const finding of found) findings.push({ ...finding, layout: layoutName, screen: screen.name, theme: pass.theme });
+        for (const finding of found) findings.push({ ...finding, ...inLanguage, layout: layoutName, screen: screen.name, theme: pass.theme });
         if (screen.close) await page.evaluate(`(${screen.close.toString()})()`);
       } catch (error) {
-        failures.push({ layout: layoutName, screen: screen.name, error: String(error.message || error).split("\n")[0] });
+        failures.push({ ...inLanguage, layout: layoutName, screen: screen.name, error: String(error.message || error).split("\n")[0] });
       }
-      if (page.uxErrors.length > before) failures.push({ layout: layoutName, screen: screen.name, error: `page error: ${page.uxErrors.slice(before).join("; ").slice(0, 200)}` });
+      if (page.uxErrors.length > before) failures.push({ ...inLanguage, layout: layoutName, screen: screen.name, error: `page error: ${page.uxErrors.slice(before).join("; ").slice(0, 200)}` });
     }
   }
   await page.context().close();
@@ -159,16 +174,17 @@ async function main() {
   const args = options(process.argv.slice(2));
   const spec = JSON.parse(readFileSync(new URL("rules.json", HERE), "utf8"));
   const limits = Object.fromEntries(spec.rules.filter(rule => rule.limits).map(rule => [rule.id, rule.limits]));
-  const layoutNames = args.layouts || spec.layouts.all;
-  for (const name of layoutNames) if (!LAYOUTS[name]) throw new Error(`unknown layout ${name}`);
+  for (const name of args.layouts || []) if (!LAYOUTS[name]) throw new Error(`unknown layout ${name}`);
+  const layoutsFor = language => args.layouts || (language === DEFAULT_LANGUAGE ? spec.layouts.all : spec.languageLayouts);
+  const visits = args.languages.flatMap(language => layoutsFor(language).map(layoutName => ({ layoutName, language })));
   const config = { rules: spec.rules, groups: spec.layouts, limits, only: args.only, screens: args.screens };
   const findings = [];
   const failures = [];
-  if (args.css) findings.push(...staticFindings(UI_ROOT).filter(f => !args.only || args.only.includes(f.rule)));
+  if (args.css && args.languages.includes(DEFAULT_LANGUAGE)) findings.push(...staticFindings(UI_ROOT).filter(f => !args.only || args.only.includes(f.rule)));
   const ui = await serveUi();
   const browser = await launchBrowser();
   try {
-    const results = await inPool(layoutNames, args.jobs, name => checkLayout(browser, ui.url, name, config));
+    const results = await inPool(visits, args.jobs, visit => checkLayout(browser, ui.url, visit, config));
     for (const result of results) {
       findings.push(...result.findings);
       failures.push(...result.failures);
@@ -180,7 +196,9 @@ async function main() {
   findings.sort((a, b) => `${a.rule}|${a.layout}|${a.screen}|${a.node || a.key}`.localeCompare(`${b.rule}|${b.layout}|${b.screen}|${b.node || b.key}`));
   let known = { findings: [] };
   try { known = JSON.parse(readFileSync(args.known, "utf8")); } catch {}
-  const { fresh, fixed } = compareWithKnown(findings, known);
+  const compared = args.languages.map(language => compareWithKnown(findings.filter(finding => (finding.language || DEFAULT_LANGUAGE) === language), known));
+  const fresh = compared.flatMap(result => result.fresh);
+  const fixed = compared.filter((_, i) => args.languages[i] === DEFAULT_LANGUAGE).flatMap(result => result.fixed);
   const seconds = Math.round((Date.now() - started) / 1000);
   mkdirSync(args.out, { recursive: true });
   const markdown = reportMarkdown({ rules: spec.rules, findings, fresh, fixed, failures, seconds, strict: args.strict });
@@ -191,9 +209,9 @@ async function main() {
   }
   if (args.record) writeFileSync(args.known, JSON.stringify(knownFrom(findings, spec.guide), null, 2) + "\n");
   console.log(`style check: ${findings.length} findings, ${fresh.length} new, ${fixed.length} fixed, ${failures.length} screens failed, ${seconds} s`);
-  for (const finding of fresh.slice(0, 40)) console.log(`  new ${finding.rule} ${finding.layout} ${finding.screen}: ${finding.node || finding.where} ${finding.what}`);
+  for (const finding of fresh.slice(0, 40)) console.log(`  new ${finding.rule} ${finding.language ? `${finding.language} ` : ""}${finding.layout} ${finding.screen}: ${finding.node || finding.where} ${finding.what}`);
   if (fresh.length > 40) console.log(`  and ${fresh.length - 40} more in ${join(args.out, "report.md")}`);
-  for (const failure of failures) console.log(`  failed ${failure.layout} ${failure.screen}: ${failure.error}`);
+  for (const failure of failures) console.log(`  failed ${failure.language ? `${failure.language} ` : ""}${failure.layout} ${failure.screen}: ${failure.error}`);
   console.log(`report: ${join(args.out, "report.md")}`);
   if (args.strict && (fresh.length || failures.length)) process.exitCode = 1;
 }

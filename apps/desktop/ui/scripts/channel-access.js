@@ -3,14 +3,9 @@ function accessRoleNames(server, ids) {
   return (ids || []).map(id => roles.find(r => r.id === id)).filter(Boolean).map(r => r.name);
 }
 
-function accessJoin(names) {
-  if (names.length <= 1) return names[0] || "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 function accessWho(server, ids) {
   const names = accessRoleNames(server, ids);
-  return names.length ? accessJoin(names) : "admins";
+  return names.length ? listText(names) : "admins";
 }
 
 function channelIsPrivate(channel) {
@@ -56,5 +51,5 @@ function accessSummary(server, ids) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { accessRoleNames, accessJoin, accessWho, channelIsPrivate, channelAccessLock, toggleAccessRole, sameAccess, accessSummary };
+  module.exports = { accessRoleNames, accessWho, channelIsPrivate, channelAccessLock, toggleAccessRole, sameAccess, accessSummary };
 }

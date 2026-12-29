@@ -97,14 +97,14 @@ function threadStatusLine({ meta, replies } = {}) {
   if (meta && meta.locked) parts.push(t("ui.thread-locked"));
   if (meta && meta.archived) parts.push(t("ui.thread-archived"));
   const n = Number(replies) || 0;
-  parts.push(n ? t(n === 1 ? "ui.thread-replies.one" : "ui.thread-replies.many", { count: n }) : t("ui.no-replies-yet"));
+  parts.push(n ? tn("ui.thread-replies", n) : t("ui.no-replies-yet"));
   return parts.join(" · ");
 }
 
 function threadsButtonState({ view, channel, count } = {}) {
   const visible = view === "server" && Boolean(channel) && (channel.kind === "text" || channel.kind === "announcement");
   const n = Math.max(0, Number(count) || 0);
-  return { visible, count: n, title: n ? t(n === 1 ? "ui.n.active-threads.one" : "ui.n.active-threads.many", { count: n }) : t("ui.threads") };
+  return { visible, count: n, title: n ? tn("ui.n.active-threads", n) : t("ui.threads") };
 }
 
 if (typeof module !== "undefined" && module.exports) {

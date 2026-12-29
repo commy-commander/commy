@@ -21,7 +21,7 @@ function joinWaitStatus(wait) {
 
 function joinWaitMembers(count) {
   const n = Number(count) || 0;
-  return t(n === 1 ? "ui.n.members.one" : "ui.n.members.many", { count: n });
+  return tn("ui.n.members", n);
 }
 
 function newJoinRequests(before, after) {

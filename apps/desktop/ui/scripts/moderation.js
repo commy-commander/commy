@@ -1,12 +1,12 @@
 const BAN_LENGTHS = [
-  { id: "1h", label: "1 hour", hours: 1 },
-  { id: "5h", label: "5 hours", hours: 5 },
-  { id: "1d", label: "1 day", hours: 24 },
-  { id: "3d", label: "3 days", hours: 72 },
-  { id: "1w", label: "1 week", hours: 168 },
-  { id: "2w", label: "2 weeks", hours: 336 },
-  { id: "1mo", label: "1 month", hours: 720 },
-  { id: "3mo", label: "3 months", hours: 2160 },
+  { id: "1h", get label() { return durationText(1, "hour"); }, hours: 1 },
+  { id: "5h", get label() { return durationText(5, "hour"); }, hours: 5 },
+  { id: "1d", get label() { return durationText(1, "day"); }, hours: 24 },
+  { id: "3d", get label() { return durationText(3, "day"); }, hours: 72 },
+  { id: "1w", get label() { return durationText(1, "week"); }, hours: 168 },
+  { id: "2w", get label() { return durationText(2, "week"); }, hours: 336 },
+  { id: "1mo", get label() { return durationText(1, "month"); }, hours: 720 },
+  { id: "3mo", get label() { return durationText(3, "month"); }, hours: 2160 },
   { id: "forever", get label() { return t("ui.until-unbanned"); }, hours: null },
 ];
 
@@ -24,7 +24,7 @@ function uploadRefusal(server, sizeBytes) {
   return t("ui.this-server-allows-files-up-to", { value: uploadLimitLabel(mb) });
 }
 
-function spanWords(ms, up = false) {
+function wholeSpan(ms, up = false) {
   const minutes = Math.max(1, (up ? Math.ceil : Math.round)(Number(ms) / 60000));
   const units = [["week", 7 * 1440], ["day", 1440], ["hour", 60], ["minute", 1]];
   let at = units.findIndex(([, size]) => minutes >= size);
@@ -33,14 +33,17 @@ function spanWords(ms, up = false) {
     at -= 1;
     n = Math.ceil(minutes / units[at][1]);
   }
-  const name = units[at][0];
-  return `${n} ${name}${n === 1 ? "" : "s"}`;
+  return [n, units[at][0]];
+}
+
+function spanWords(ms, up = false) {
+  return durationText(...wholeSpan(ms, up));
 }
 
 function sinceWords(at, now) {
   if (!at) return null;
   const ms = Number(now) - Number(at);
-  return ms < 60000 ? t("ui.just-now") : `${spanWords(ms)} ago`;
+  return ms < 60000 ? t("ui.just-now") : agoText(...wholeSpan(ms));
 }
 
 function banLine(ban, now = Date.now()) {

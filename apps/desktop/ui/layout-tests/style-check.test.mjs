@@ -141,7 +141,9 @@ body { margin: 0; font: 16px "Commy Flags", sans-serif; background: #0b0e24; col
 .wide { position: absolute; left: 0; width: 800px; height: 10px; }
 .amber { background: #f3b53b; color: #000; }
 .mono { font-family: monospace; }
+.short { width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style></head><body>
+<script>const locales = { en: { "ui.cut": "Words that need more room", "ui.whole": "Whole" } }; const currentLanguageCode = () => "en";</script>
 <div class="row"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button></div>
 <button class="tiny">x</button>
 <div class="card"><p>Card</p><button class="act">Act</button></div>
@@ -153,6 +155,9 @@ body { margin: 0; font: 16px "Commy Flags", sans-serif; background: #0b0e24; col
 <p class="mono">code words</p>
 <p>Connected through a relay</p>
 <div class="conn-test"><p>Relay round trip</p></div>
+<p class="short">Words that need more room</p>
+<p class="short">Whole</p>
+<p class="short">A name somebody typed</p>
 <div class="wide"></div>
 </body></html>`;
 
@@ -162,11 +167,12 @@ test("each page check finds its rule broken on a page made to break it", async (
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const tab = await context.newPage();
     await tab.setContent(SYNTHETIC);
-    const options = { rules: ["tap-target", "hover-only", "phone-sheets", "desktop-words", "network-words", "four-keys", "fits-screen", "text-size", "flag-face", "contrast", "no-yellow"], touch: true, phone: true, width: 390, ground: "#0b0e24", limits };
+    const options = { rules: ["tap-target", "hover-only", "phone-sheets", "desktop-words", "network-words", "four-keys", "fits-screen", "whole-words", "text-size", "flag-face", "contrast", "no-yellow"], touch: true, phone: true, width: 390, ground: "#0b0e24", limits };
     const found = await tab.evaluate(`(() => {\n${inspectSource()}\nreturn inspectScreen(${JSON.stringify(options)});\n})()`);
     const broken = new Set(found.map(f => f.rule));
     for (const rule of options.rules) assert.ok(broken.has(rule), `${rule} found nothing: ${JSON.stringify(found.map(f => [f.rule, f.what]))}`);
     assert.ok(found.some(f => f.rule === "four-keys" && /6 keys/.test(f.what)));
+    assert.deepEqual(found.filter(f => f.rule === "whole-words").map(f => f.what), ['the words are cut: "Words that need more room"']);
     assert.ok(found.some(f => f.rule === "tap-target" && /tiny/.test(f.node)));
     assert.ok(!found.some(f => f.rule === "tap-target" && /row/.test(f.node)), "44 px keys are big enough");
     assert.ok(found.some(f => f.rule === "network-words" && /through a relay/.test(f.what)), "relay outside its two places is found");

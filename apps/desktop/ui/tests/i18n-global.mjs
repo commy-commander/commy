@@ -2,11 +2,17 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const i18n = require("../scripts/i18n.js");
-i18n.registerLocale("en", require("../scripts/locales/en.js"));
-i18n.registerLocale("es", require("../scripts/locales/es.js"));
+for (const { code } of i18n.availableLanguages()) i18n.registerLocale(code, require(`../scripts/locales/${code}.js`));
 i18n.setLanguage("en");
 Object.assign(globalThis, {
+  awaitLanguage: i18n.awaitLanguage,
   t: i18n.t,
+  tn: i18n.tn,
+  numberText: i18n.numberText,
+  decimalText: i18n.decimalText,
+  durationText: i18n.durationText,
+  agoText: i18n.agoText,
+  listText: i18n.listText,
   englishFor: i18n.englishFor,
   isShownTranslation: i18n.isShownTranslation,
   currentLanguageCode: i18n.currentLanguageCode,

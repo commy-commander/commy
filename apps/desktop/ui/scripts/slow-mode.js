@@ -11,9 +11,9 @@ function slowModeLabel(seconds) {
 function slowModeOptionText(seconds) {
   const s = Number(seconds) || 0;
   if (s <= 0) return t("ui.off");
-  if (s < 60) return `${s} seconds`;
-  if (s < 3600) return s === 60 ? "1 minute" : `${Math.round(s / 60)} minutes`;
-  return s === 3600 ? "1 hour" : `${Math.round(s / 3600)} hours`;
+  if (s < 60) return durationText(s, "second");
+  if (s < 3600) return durationText(Math.round(s / 60), "minute");
+  return durationText(Math.round(s / 3600), "hour");
 }
 
 function slowModeWait(sentAt, seconds, now) {

@@ -12,11 +12,24 @@ function wordingPlatform(nav) {
   return mac ? "mac" : null;
 }
 
+function localeAddress(loader, code) {
+  return (loader && loader.getAttribute(`data-locale-${code}`)) || `scripts/locales/${code}.js`;
+}
+
+function loadLocaleBeforeNextScript(page, code) {
+  awaitLanguage(code);
+  page.write(`<script src="${localeAddress(page.currentScript, code)}"></script>`);
+}
+
 if (typeof document !== "undefined") {
   setPlatform(wordingPlatform(navigator));
   let raw = null;
   try { raw = localStorage.getItem("commy.accessibility"); } catch {}
-  document.documentElement.lang = setLanguage(startingLanguage(raw));
+  const language = startingLanguage(raw);
+  if (language !== DEFAULT_LANGUAGE && isOffered(language)) {
+    document.documentElement.lang = language;
+    loadLocaleBeforeNextScript(document, language);
+  }
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { startingLanguage, wordingPlatform };
+if (typeof module !== "undefined" && module.exports) module.exports = { startingLanguage, wordingPlatform, localeAddress, loadLocaleBeforeNextScript };

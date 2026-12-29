@@ -2262,8 +2262,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue {
   background: var(--input-bg);
   box-shadow: inset 0 1px 2px rgb(var(--dark) / .6), 0 1px 0 rgb(var(--lamp) / .14);
 }
-html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 30px; padding: 0 6px; border-radius: var(--radius-pill); color: var(--text-muted); }
-html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button > strong { font: 600 12.5px/1 var(--font); white-space: nowrap; }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 30px; height: auto; padding: 1px 6px; border-radius: var(--radius-pill); color: var(--text-muted); }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button > strong { font: 600 12.5px/1.1 var(--font); text-align: center; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button:hover { color: var(--header-primary); }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button.active { background: var(--pillow-top), var(--bg-raised); box-shadow: var(--pillow-sm); color: var(--header-primary); }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .join-cue > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -2307,7 +2307,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound {
   text-align: center;
   transition: background var(--t-hover) var(--ease-out), filter var(--t-hover) var(--ease-out);
 }
-html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > span { min-width: 0; }
+html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > span:not(.sound-emoji) { min-width: 0; display: -webkit-box; overflow: hidden; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--k-plain-hover); filter: var(--k-plain-hover-filter); }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > .custom-emoji { flex: none; width: 16px; height: 16px; }
 html[data-look="studio"]:not([data-fit="slim"]) .soundboard-pop .sb-sound > .sound-emoji { flex: none; font-size: 16px; line-height: 1; }

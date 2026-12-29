@@ -7,6 +7,7 @@
     "desktop": ["desktop", "desktopNarrow", "web"],
     "all": ["iphone", "android", "duo", "ipad", "androidTablet", "desktop", "desktopNarrow", "web"]
   },
+  "languageLayouts": ["iphone", "android", "ipad", "desktopNarrow"],
   "rules": [
     {
       "id": "tap-target",
@@ -15,7 +16,8 @@
       "guide": "16 Rule 01 Touch targets; 15 Sizes and access; 02 Touch first",
       "on": "touch",
       "check": "page",
-      "limits": { "min": 44 }
+      "limits": { "min": 44 },
+      "perLanguage": true
     },
     {
       "id": "hover-only",
@@ -73,7 +75,18 @@
       "rule": "The page never scrolls sideways and no control sits past the screen edge unless it is inside a list that scrolls to it.",
       "guide": "16 Rule 05 Fit; 03 Layouts",
       "on": "all",
-      "check": "page"
+      "check": "page",
+      "perLanguage": true
+    },
+    {
+      "id": "whole-words",
+      "title": "Interface words are never cut",
+      "rule": "Commy's own words show in full in every language: no key, title or label ends in dots, loses its last line or spills out of its key. Names people type may shorten.",
+      "guide": "16 Rule 05 Fit; 03 Layouts",
+      "on": "all",
+      "check": "page",
+      "limits": { "typedNames": [".pet-name"] },
+      "perLanguage": true
     },
     {
       "id": "network-words",
