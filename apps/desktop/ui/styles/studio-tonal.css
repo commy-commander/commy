@@ -254,9 +254,22 @@ html[data-look="studio"]:root .rail-home.active,
 html[data-look="studio"]:root .discover-chip[aria-pressed="true"],
 html[data-look="studio"]:root .forum-chip.picked,
 html[data-look="studio"]:root .access-chip.picked,
-html[data-look="studio"]:root .catalog-chip.active,
-html[data-look="studio"]:root .role-pick.held,
 html[data-look="studio"]:root .role-chip.held:not(.readonly),
+html[data-look="studio"]:root .catalog-chip.active {
+  background: var(--on-fill) !important;
+  color: var(--on-ink) !important;
+  box-shadow: var(--on-lift) !important;
+  outline: none !important;
+  filter: none !important;
+}
+html[data-look="studio"]:root .stage-btn.key.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
+html[data-look="studio"]:root .rail-home.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
+html[data-look="studio"]:root .discover-chip[aria-pressed="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
+html[data-look="studio"]:root .forum-chip.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
+html[data-look="studio"]:root .access-chip.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
+html[data-look="studio"]:root .role-chip.held:not(.readonly) :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
+html[data-look="studio"]:root .catalog-chip.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash) { color: inherit !important; } { color: rgba(255, 255, 255, .82) !important; }
+html[data-look="studio"]:root .role-pick.held,
 html[data-look="studio"]:root .report-reasons > label:has(> input:checked),
 html[data-look="studio"]:root .ob-answer.picked,
 html[data-look="studio"]:root .person-row.picked,
@@ -270,33 +283,26 @@ html[data-look="studio"]:root .set-theme[aria-checked="true"],
 html[data-look="studio"]:root .look-option[aria-checked="true"],
 html[data-look="studio"]:root .pt-profile .look.on,
 html[data-look="studio"]:root .srow.pick[aria-checked="true"] {
-  background: var(--on-fill) !important;
-  color: var(--on-ink) !important;
-  box-shadow: var(--on-lift) !important;
+  background: var(--pick) !important;
+  color: var(--pick-ink) !important;
+  box-shadow: inset 0 0 0 1.5px var(--accent-lit) !important;
   outline: none !important;
   filter: none !important;
 }
-html[data-look="studio"]:root .stage-btn.key.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .rail-home.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .discover-chip[aria-pressed="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .forum-chip.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .access-chip.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .catalog-chip.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .role-pick.held :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .role-chip.held:not(.readonly) :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .report-reasons > label:has(> input:checked) :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .ob-answer.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .person-row.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .kind-option.active :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .template-tile[aria-checked="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .catalog-tile.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .notify-level.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .activity-card[aria-checked="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .share-card.picked :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .set-theme[aria-checked="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .look-option[aria-checked="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .pt-profile .look.on :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash),
-html[data-look="studio"]:root .srow.pick[aria-checked="true"] :is(b, strong, span, small, p, em, label, .i, svg, .tick, .hash) { color: inherit !important; }
+html[data-look="studio"]:root .role-pick.held :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .report-reasons > label:has(> input:checked) :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .ob-answer.picked :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .person-row.picked :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .kind-option.active :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .template-tile[aria-checked="true"] :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .catalog-tile.picked :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .notify-level.picked :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .activity-card[aria-checked="true"] :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .share-card.picked :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .set-theme[aria-checked="true"] :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .look-option[aria-checked="true"] :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .pt-profile .look.on :is(b, strong, span, label, .i, svg, .hash),
+html[data-look="studio"]:root .srow.pick[aria-checked="true"] :is(b, strong, span, label, .i, svg, .hash) { color: inherit !important; }
 html[data-look="studio"]:root .role-pick.held :is(small, p, .sub, .meta, .desc, .hint),
 html[data-look="studio"]:root .report-reasons > label:has(> input:checked) :is(small, p, .sub, .meta, .desc, .hint),
 html[data-look="studio"]:root .ob-answer.picked :is(small, p, .sub, .meta, .desc, .hint),
@@ -310,7 +316,7 @@ html[data-look="studio"]:root .share-card.picked :is(small, p, .sub, .meta, .des
 html[data-look="studio"]:root .set-theme[aria-checked="true"] :is(small, p, .sub, .meta, .desc, .hint),
 html[data-look="studio"]:root .look-option[aria-checked="true"] :is(small, p, .sub, .meta, .desc, .hint),
 html[data-look="studio"]:root .pt-profile .look.on :is(small, p, .sub, .meta, .desc, .hint),
-html[data-look="studio"]:root .srow.pick[aria-checked="true"] :is(small, p, .sub, .meta, .desc, .hint) { color: rgba(255, 255, 255, .82) !important; }
+html[data-look="studio"]:root .srow.pick[aria-checked="true"] :is(small, p, .sub, .meta, .desc, .hint) { color: var(--text-muted) !important; }
 html[data-look="studio"]:root .template-tile[aria-checked="true"],
 html[data-look="studio"]:root .catalog-tile.picked,
 html[data-look="studio"]:root .activity-card[aria-checked="true"],
@@ -331,7 +337,7 @@ html[data-look="studio"]:root .pt-profile .look.on::after {
   width: 20px !important;
   height: 20px !important;
   border-radius: 50% !important;
-  background: #ffffff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235466f0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='m5 12.5 4.5 4.5L19 7.5'/></svg>") center / 13px no-repeat !important;
+  background: var(--accent-strong) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='m5 12.5 4.5 4.5L19 7.5'/></svg>") center / 13px no-repeat !important;
   box-shadow: 0 1px 3px rgba(10, 14, 50, .35) !important;
   -webkit-mask: none !important;
   mask: none !important;

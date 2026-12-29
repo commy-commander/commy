@@ -147,3 +147,11 @@ test("a role a member does not hold reads as a plain key and a held role as a fi
   assert.ok(app.includes('chip.setAttribute("aria-pressed", String(held));'));
   assert.equal((app.match(/(= |\()roleChip\(role, /g) || []).length, 3);
 });
+
+test("picked rows and cards wear the soft periwinkle tint with an accent edge, and High contrast fills them deep", () => {
+  const soft = line(`${T} .srow.pick[aria-checked="true"]`);
+  assert.match(soft, /background: var\(--pick\) !important;/);
+  assert.match(soft, /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\) !important;/);
+  assert.ok(css.includes(`${T} .notify-level.picked,\n`));
+  assert.match(highContrast, /\[data-high-contrast\] \.srow\.pick\[aria-checked="true"\] \{\n {2}background: var\(--accent-strong\) !important;\n {2}color: var\(--accent-ink\) !important;/);
+});

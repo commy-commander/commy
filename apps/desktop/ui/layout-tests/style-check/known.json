@@ -32,12 +32,6 @@
       "key": "contrast|android|div.msg-content > pre.md-code > span.md-code-lang|day"
     },
     {
-      "key": "contrast|android|div.picks > button.srow.pick > span.l"
-    },
-    {
-      "key": "contrast|android|div.picks > button.srow.pick > span.l|day"
-    },
-    {
       "key": "contrast|android|div.seg > button.key.tap > span"
     },
     {
@@ -466,12 +460,6 @@
     },
     {
       "key": "contrast|iphone|div.msg-content > pre.md-code > span.md-code-lang|day"
-    },
-    {
-      "key": "contrast|iphone|div.picks > button.srow.pick > span.l"
-    },
-    {
-      "key": "contrast|iphone|div.picks > button.srow.pick > span.l|day"
     },
     {
       "key": "contrast|iphone|div.seg > button.key.tap > span"
@@ -1362,7 +1350,7 @@
     },
     {
       "key": "token-colours|css|styles/studio-tonal.css",
-      "count": 18
+      "count": 17
     },
     {
       "key": "token-colours|css|styles/studio-watch.css",
