@@ -116,7 +116,7 @@ async fn it_answers_a_mention_as_a_reply() {
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].path, "/chat/completions");
     assert_eq!(heard[0].authorization.as_deref(), Some("Bearer sk-or-test-secret"));
-    assert_eq!(heard[0].body["provider"], json!({ "zdr": true, "data_collection": "deny" }));
+    assert_eq!(heard[0].body["provider"], json!({ "zdr": true, "data_collection": "deny", "sort": "price" }));
     assert_eq!(upstream.last_words(), ["Member 1: hi buddy, how are you?"]);
 }
 

@@ -20,11 +20,13 @@ pub struct Choice {
 }
 
 pub const CHOICES: &[Choice] = &[
-    Choice { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", about: "Quick and low cost" },
-    Choice { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", about: "Better at hard questions, costs more" },
-    Choice { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", about: "Quick" },
-    Choice { id: "mistralai/mistral-5-flash", name: "Mistral 5 Flash", about: "Quick and low cost" },
+    Choice { id: "z-ai/glm-5.3-flash", name: "GLM 5.3 Flash", about: "Quick and low cost" },
     Choice { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", about: "Quick and low cost" },
+    Choice { id: "openai/gpt-6-luna", name: "GPT-6 Luna", about: "Quick and low cost" },
+    Choice { id: "mistralai/mistral-5-flash", name: "Mistral 5 Flash", about: "Quick and low cost" },
+    Choice { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", about: "Quick and low cost" },
+    Choice { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", about: "Quick" },
+    Choice { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", about: "Better at hard questions, costs more" },
 ];
 
 pub fn is_choice(model: &str) -> bool {
@@ -46,6 +48,7 @@ pub struct Page {
     pub model: String,
     pub on: bool,
     pub by: UserId,
+    pub manner: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,6 +57,8 @@ struct Written {
     model: String,
     on: bool,
     by: UserId,
+    #[serde(default)]
+    manner: String,
 }
 
 pub struct TalkBook {
@@ -95,7 +100,7 @@ impl TalkBook {
         let written: Written = serde_json::from_slice(&plain).map_err(|_| anyhow::anyhow!("a server's page is damaged"))?;
         let key = Key::new(&written.key).context("a server's page has no key")?;
         anyhow::ensure!(is_model_name(&written.model), "a server's page names no model");
-        Ok(Some(Page { key, model: written.model, on: written.on, by: written.by }))
+        Ok(Some(Page { key, model: written.model, on: written.on, by: written.by, manner: written.manner }))
     }
 
     pub fn page(&self, server: ServerId) -> Option<Page> {
@@ -113,7 +118,7 @@ impl TalkBook {
     pub fn keep(&self, server: ServerId, page: Page) -> Result<()> {
         let mut pages = self.pages();
         std::fs::create_dir_all(&self.folder).with_context(|| format!("could not create {}", self.folder.display()))?;
-        let written = Written { key: page.key.secret().to_string(), model: page.model.clone(), on: page.on, by: page.by };
+        let written = Written { key: page.key.secret().to_string(), model: page.model.clone(), on: page.on, by: page.by, manner: page.manner.clone() };
         let sealed = at_rest::seal_with(&self.lock_for(server), &serde_json::to_vec(&written)?);
         let (path, fresh) = (self.path(server), self.path(server).with_extension("new"));
         gone(std::fs::remove_file(&fresh))?;
@@ -161,7 +166,7 @@ mod tests {
     }
 
     fn page(key: &str) -> Page {
-        Page { key: Key::new(key).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: UserId::new() }
+        Page { key: Key::new(key).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: UserId::new(), manner: String::new() }
     }
 
     #[test]
@@ -213,8 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_choice_is_the_one_used_until_someone_picks() {
-        assert_eq!(CHOICES[0].id, DEFAULT_MODEL);
+    fn the_model_used_until_someone_picks_is_a_choice() {
         assert!(CHOICES.iter().all(|choice| is_model_name(choice.id)));
         assert!(is_choice(DEFAULT_MODEL) && !is_choice("maker/other"));
     }

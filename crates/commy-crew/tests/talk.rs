@@ -5,7 +5,7 @@ use commy_bot::installs::{listen, Call, Counter, Reply};
 use commy_bot::storage::DataDir;
 use commy_bot::{Act, BotEvent, Handler};
 use commy_core::pet::Pet;
-use commy_core::pet_talk::{TalkAsk, TalkRequest, GOOD_FOR_MS};
+use commy_core::pet_talk::{TalkAsk, TalkRequest, GOOD_FOR_MS, MAX_MANNER_CHARS};
 use commy_core::test_support::identity_for;
 use commy_core::{Permissions, ServerEvent, ServerId, UserId};
 use commy_crew::buddy::{self, Buddy};
@@ -47,6 +47,7 @@ async fn openrouter() -> (String, Arc<Mutex<Vec<String>>>) {
                         "/auth/keys" if sent["code"] == "good" => (200, json!({ "key": SECRET })),
                         "/auth/keys" => (403, json!({ "error": { "code": 403 } })),
                         "/key" if known => (200, json!({ "data": { "usage": 9.0, "limit": 5.0, "limit_remaining": 4.5 } })),
+                        "/endpoints/zdr" => (200, json!({ "data": [{ "model_id": CHOICES[0].id, "pricing": { "prompt": "0.000001", "completion": "0.000004" } }] })),
                         "/chat/completions" if known => (200, json!({ "choices": [{ "message": { "content": "Hi!" } }] })),
                         _ => (401, json!({ "error": { "code": 401 } })),
                     };
@@ -144,7 +145,7 @@ impl Shop {
     }
 
     fn keep_a_key(&self) {
-        let page = Page { key: Key::new(SECRET).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: self.room.owner };
+        let page = Page { key: Key::new(SECRET).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: self.room.owner, manner: String::new() };
         self.book.keep(self.server(), page).unwrap();
     }
 }
@@ -271,7 +272,47 @@ async fn the_pet_answers_with_its_servers_own_key_and_name() {
         acts.extend(errand.await);
     }
     assert_eq!(replies(&acts), ["Hi!"]);
-    assert!(shop.heard.lock().unwrap().last().unwrap().contains("You are Cosmo"));
+    let heard = shop.heard.lock().unwrap().last().unwrap().clone();
+    assert!(heard.contains("You are Cosmo") && heard.contains("kind, playful friend") && !heard.contains("how_to_act"), "{heard}");
+}
+
+#[tokio::test]
+async fn the_pet_acts_the_way_its_server_asked() {
+    let mut shop = Shop::open().await;
+    shop.keep_a_key();
+    assert_eq!(shop.ask(TalkAsk::Look).await["manner"], "");
+    let said = shop.ask(TalkAsk::Manner("  You are a grumpy space pirate.\n".into())).await;
+    assert_eq!(said["manner"], "You are a grumpy space pirate.");
+    assert_eq!(shop.ask_as(shop.room.member, TalkAsk::Manner("Be rude".into())).await.0, 403);
+    assert_eq!(shop.ask_as(shop.room.owner, TalkAsk::Manner("x".repeat(MAX_MANNER_CHARS + 1))).await.0, 400);
+    let mut pet = Buddy::for_pets(shop.book.clone());
+    let member = shop.room.member;
+    let about = replies(&shop.room.by(&mut pet, member, "buddy", &[])).remove(0);
+    assert!(about.contains("wrote how I should act"), "{about}");
+    shop.room.post(&mut pet, member, "@Buddy hi there", Utc::now());
+    for (_, errand) in pet.errands() {
+        errand.await;
+    }
+    let heard = shop.heard.lock().unwrap().last().unwrap().clone();
+    let (manner, firm) = (heard.find("grumpy space pirate").unwrap(), heard.find("Say you are an AI if anyone asks").unwrap());
+    assert!(manner < firm && !heard.contains("playful friend"), "{heard}");
+    let state = shop.sign_in_state().await;
+    assert_eq!(shop.finish(format!("state={state}&code=good")).await.status, 200);
+    assert_eq!(shop.ask(TalkAsk::Look).await["manner"], "You are a grumpy space pirate.", "connecting again keeps it");
+    assert_eq!(shop.ask(TalkAsk::Manner(String::new())).await["manner"], "");
+}
+
+#[tokio::test]
+async fn every_model_shows_what_it_costs() {
+    let shop = Shop::open().await;
+    for _ in 0..2 {
+        let look = shop.ask(TalkAsk::Look).await;
+        let choices = look["choices"].as_array().unwrap();
+        assert!((choices[0]["price"].as_f64().unwrap() - 1.9).abs() < 1e-9, "{look}");
+        assert_eq!(choices[1]["price"], Value::Null);
+    }
+    let asked = shop.heard.lock().unwrap().iter().filter(|h| h.starts_with("/endpoints/zdr")).count();
+    assert_eq!(asked, 1, "the price list is kept for a while");
 }
 
 #[tokio::test]

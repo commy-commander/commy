@@ -120,9 +120,9 @@ pub async fn set_pet_voice(app: tauri::State<'_, App>, handle: tauri::AppHandle,
 }
 
 #[tauri::command]
-pub async fn pet_talk(app: tauri::State<'_, App>, server_id: String, ask: String, model: Option<String>, bot_key: Option<String>) -> CmdResult<Value> {
+pub async fn pet_talk(app: tauri::State<'_, App>, server_id: String, ask: String, words: Option<String>, bot_key: Option<String>) -> CmdResult<Value> {
     let server: ServerId = server_id.parse().map_err(|_| "unknown server".to_string())?;
-    let ask = commy_core::pet_talk::TalkAsk::named(&ask, model.as_deref()).ok_or("unknown ask")?;
+    let ask = commy_core::pet_talk::TalkAsk::named(&ask, words.as_deref()).ok_or("unknown ask")?;
     let url = crew_url(&app).await.ok_or(commy_view::pet::NOT_ANSWERING)?;
     let me = current_profile(&app)?;
     let now = chrono::Utc::now().timestamp_millis();

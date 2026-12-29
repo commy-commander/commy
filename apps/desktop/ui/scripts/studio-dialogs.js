@@ -109,9 +109,9 @@ const MAKING_FIELD_ICONS = {
 
 const MAKING_SELECTS = ["event-channel", "poll-duration"];
 
-const SERVER_DIALOGS = ["modal-server-notify", "modal-join-sound", "modal-activities", "modal-pins", "modal-share"];
+const SERVER_DIALOGS = ["modal-server-notify", "modal-join-sound", "modal-pet-model", "modal-pet-manner", "modal-activities", "modal-pins", "modal-share"];
 
-const SERVER_LISTS = ["server-notify-levels", "join-sound-list", "pins-modal-list"];
+const SERVER_LISTS = ["server-notify-levels", "join-sound-list", "pet-model-list", "pins-modal-list"];
 
 const LATCH_ROWS = ["invite-expiry", "share-quality"];
 
@@ -327,7 +327,7 @@ function studioLatchRow(row) {
 
 function studioServerParts() {
   if (typeof studioIconMarkup !== "function") return;
-  for (const row of document.querySelectorAll("#server-notify-levels > .notify-level, #join-sound-list > .notify-level")) {
+  for (const row of document.querySelectorAll("#server-notify-levels > .notify-level, #join-sound-list > .notify-level, #pet-model-list > .notify-level")) {
     if (!row.querySelector(":scope > .tick")) row.insertAdjacentHTML("beforeend", studioIconMarkup("check", "tick"));
   }
   for (const by of document.querySelectorAll("#pins-modal-list .pin-by")) {

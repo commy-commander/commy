@@ -11,6 +11,7 @@ pub mod moonrock;
 pub mod openrouter;
 pub mod orbit_fm;
 pub mod patches;
+pub mod prices;
 pub mod service;
 pub mod supply_drop;
 pub mod talk_book;

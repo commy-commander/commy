@@ -1578,6 +1578,31 @@
       </div>
     </div>
 
+    <div class="modal modal-notify hidden" id="modal-pet-model" role="dialog" aria-labelledby="pet-model-title">
+      <div class="notify-head">
+        <h2 id="pet-model-title" data-i18n="pet.model-pick">Choose a Model</h2>
+        <p data-i18n="pet.model-prices">Prices are what OpenRouter charges for about 1,000 short answers. Long chats cost more.</p>
+      </div>
+      <div class="notify-levels pet-model-list" id="pet-model-list" role="radiogroup" aria-labelledby="pet-model-title"></div>
+      <div class="modal-actions">
+        <button class="btn-primary" id="pet-model-done" data-i18n="settings.done">Done</button>
+      </div>
+    </div>
+
+    <div class="modal modal-notify hidden" id="modal-pet-manner" role="dialog" aria-labelledby="pet-manner-title">
+      <div class="notify-head">
+        <h2 id="pet-manner-title"></h2>
+        <p id="pet-manner-about"></p>
+      </div>
+      <div class="pet-manner-starts" id="pet-manner-starts" role="group" aria-label="Start from" data-i18n-aria-label="pet.manner-starts"></div>
+      <textarea id="pet-manner-words" rows="6" maxlength="1000" aria-labelledby="pet-manner-title" placeholder="Leave this empty for a friendly, playful pet" data-i18n-placeholder="pet.manner-empty"></textarea>
+      <div class="setting-sub" id="pet-manner-count"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="pet-manner-cancel" data-i18n="signin.cancel">Cancel</button>
+        <button class="btn-primary" id="pet-manner-save" data-i18n="ui.save">Save</button>
+      </div>
+    </div>
+
     <div class="modal modal-notify hidden" id="modal-server-notify" role="dialog" aria-labelledby="server-notify-title">
       <div class="notify-head">
         <h2 id="server-notify-title" data-i18n="ui.notification-settings">Notification Settings</h2>

@@ -241,7 +241,7 @@ impl OpenRouter {
             "messages": messages,
             "max_tokens": MAX_ANSWER_TOKENS,
             "reasoning": { "effort": "low", "exclude": true },
-            "provider": { "zdr": true, "data_collection": "deny" },
+            "provider": { "zdr": true, "data_collection": "deny", "sort": "price" },
         })
     }
 
@@ -286,7 +286,7 @@ fn read_budget(bytes: &[u8]) -> Budget {
     Budget { used, limit, left }
 }
 
-fn http() -> Result<reqwest::Client> {
+pub(crate) fn http() -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
@@ -413,7 +413,7 @@ mod tests {
         let router = OpenRouter::new(API, Key::new("k").unwrap(), DEFAULT_MODEL).unwrap();
         let lines = [Line { speaker: Speaker::People, words: "hi".into() }, Line { speaker: Speaker::Buddy, words: "hello".into() }];
         let request = router.request("be kind", &lines);
-        assert_eq!(request["provider"], json!({ "zdr": true, "data_collection": "deny" }));
+        assert_eq!(request["provider"], json!({ "zdr": true, "data_collection": "deny", "sort": "price" }));
         assert_eq!(request["max_tokens"], MAX_ANSWER_TOKENS);
         assert_eq!(request["reasoning"], json!({ "effort": "low", "exclude": true }), "long thinking would use up the answer");
         let roles: Vec<&str> = request["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();

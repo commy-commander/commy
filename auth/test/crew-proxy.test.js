@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { sealedAtRest } from "../src/at-rest.js";
-import { crewNodeLookup } from "../src/crew-proxy.js";
+import { crewNodeLookup, MAX_TALK_CHARS } from "../src/crew-proxy.js";
 import { anyOf } from "../src/relay-access.js";
 import { buildAuthOptions } from "../src/auth.js";
 import { discoveryDocument, loadConfig } from "../src/config.js";
@@ -108,7 +108,7 @@ test("a pet's settings pass through locked, and only known answers come back", a
   const page = "https://openrouter.ai/auth?callback_url=x&state=y";
   assert.deepEqual((await talk([200, { status: "ok", page }])).json, { status: "ok", page });
   assert.equal((await talk([200, { status: "ok", page: "https://elsewhere.test/auth" }])).status, 502, "only OpenRouter's own page is passed on");
-  const look = { status: "ok", connected: true, talking: true, account: "ok", model: "a/b", by: "u-1", used: 0.5, limit: 5, left: 4.5, choices: [{ id: "a/b", name: "B", about: "Quick" }] };
+  const look = { status: "ok", connected: true, talking: true, account: "ok", model: "a/b", manner: "Talk like a pirate.\n".repeat(20), by: "u-1", used: 0.5, limit: 5, left: 4.5, choices: [{ id: "a/b", name: "B", about: "Quick", price: 0.21 }] };
   assert.deepEqual((await talk([200, { ...look, key: "sk-or-secret", choices: [...look.choices, { name: "no id" }] }])).json, look);
   assert.equal((await talk([409, { status: "joining" }])).status, 409);
   assert.deepEqual((await talk([403, { error: "this needs Manage Server" }])).json, { error: "this needs Manage Server" });
@@ -117,7 +117,7 @@ test("a pet's settings pass through locked, and only known answers come back", a
   const { call, crew } = server(CREW, fakeCrew({ "/talk": [200, look] }));
   await call("POST", "/commy/crew/talk", { sealed: "abc", readable: "x" });
   assert.deepEqual(crew.asked.at(-1).body, { sealed: "abc" });
-  assert.equal((await call("POST", "/commy/crew/talk", { sealed: "b".repeat(2001) })).status, 400);
+  assert.equal((await call("POST", "/commy/crew/talk", { sealed: "b".repeat(MAX_TALK_CHARS + 1) })).status, 400);
 });
 
 test("without CREW_URL there is no crew route", async () => {

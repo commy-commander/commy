@@ -148,23 +148,29 @@ function mockAddStoreBot(serverId, name) {
 }
 
 const MOCK_PET_MODELS = [
-  { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", about: "Quick and low cost" },
-  { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", about: "Better at hard questions, costs more" },
+  { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", about: "Quick and low cost", price: 0.215 },
+  { id: "z-ai/glm-5.3-flash", name: "GLM 5.3 Flash", about: "Quick and low cost", price: 0.084 },
+  { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", about: "Quick and low cost", price: 0.105 },
+  { id: "openai/gpt-6-luna", name: "GPT-6 Luna", about: "Quick and low cost", price: 0.215 },
+  { id: "mistralai/mistral-5-flash", name: "Mistral 5 Flash", about: "Quick and low cost", price: 0.17 },
+  { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", about: "Quick", price: 1.613 },
+  { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", about: "Better at hard questions, costs more", price: 4.3 },
 ];
 
-function mockPetTalk({ serverId, ask, model }) {
+function mockPetTalk({ serverId, ask, words }) {
   const server = mock.servers[serverId];
   if (!server.members.some(m => m.id === mockStoreBotUser("buddy"))) return { status: "joining" };
   mock.petTalk ||= {};
   const now = mock.petTalk[serverId];
   if (ask === "connect") {
-    setTimeout(() => { mock.petTalk[serverId] = { connected: true, talking: true, account: "ok", model: MOCK_PET_MODELS[0].id, by: "me", used: 0.42, limit: 5, left: 4.58 }; }, mock.petSignInMs || 2000);
+    setTimeout(() => { mock.petTalk[serverId] = { connected: true, talking: true, account: "ok", model: MOCK_PET_MODELS[0].id, manner: "", by: "me", used: 0.42, limit: 5, left: 4.58 }; }, mock.petSignInMs || 2000);
     return { status: "ok", page: "https://openrouter.ai/auth" };
   }
   if (ask === "disconnect") delete mock.petTalk[serverId];
   else if (now && ask === "pause") now.talking = false;
   else if (now && ask === "resume") now.talking = true;
-  else if (now && ask === "model") now.model = model;
+  else if (now && ask === "model") now.model = words;
+  else if (now && ask === "manner") now.manner = words.trim();
   return { status: "ok", connected: false, talking: false, choices: MOCK_PET_MODELS, ...mock.petTalk[serverId] };
 }
 
@@ -30836,6 +30842,7 @@ function wireEvents() {
     if (server) openServerNotify(server);
   };
   $("join-sound-done").onclick = leaveJoinSoundPicker;
+  initPetTalk();
   $("my-join-sound-pick").onclick = () => {
     if (state.currentServer) openJoinSoundPicker(state.currentServer.id);
   };

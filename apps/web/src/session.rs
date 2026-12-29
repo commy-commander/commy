@@ -250,7 +250,7 @@ struct Args {
     color: Option<String>,
     look: Option<commy_core::pet::PetLook>,
     ask: Option<String>,
-    model: Option<String>,
+    words: Option<String>,
     tag: Option<String>,
     self_assignable: Option<bool>,
     hoist: Option<bool>,

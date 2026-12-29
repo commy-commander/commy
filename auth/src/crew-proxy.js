@@ -14,7 +14,8 @@ const NOT_ANSWERING = "The Store isn't answering right now. Try again in a minut
 
 export const MAX_SEALED_CHARS = 24000;
 export const UPDATE_APP = "Update Commy to add bots from the Store.";
-export const MAX_TALK_CHARS = 2000;
+export const MAX_TALK_CHARS = 6000;
+export const MAX_MANNER_CHARS = 1000;
 const PET_NOT_ANSWERING = "The pet service isn't answering right now. Try again in a minute.";
 const OPENROUTER_PAGE = "https://openrouter.ai/";
 const BOT_KEY = /^[0-9a-f]{64}$/;
@@ -38,11 +39,12 @@ function talkAnswer(body) {
     talking: body.talking === true,
     account: text(body.account),
     model: text(body.model),
+    manner: typeof body.manner === "string" ? [...body.manner].slice(0, MAX_MANNER_CHARS).join("") : null,
     by: text(body.by),
     used: amount(body.used),
     limit: amount(body.limit),
     left: amount(body.left),
-    choices: choices.filter((choice) => typeof choice?.id === "string").map((choice) => ({ id: text(choice.id), name: text(choice.name), about: text(choice.about) })),
+    choices: choices.filter((choice) => typeof choice?.id === "string").map((choice) => ({ id: text(choice.id), name: text(choice.name), about: text(choice.about), price: amount(choice.price) })),
   };
 }
 

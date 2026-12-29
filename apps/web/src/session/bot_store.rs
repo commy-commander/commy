@@ -34,7 +34,7 @@ impl Session {
         }
         let server: ServerId = parse(args.server_id.as_ref(), "server")?;
         if cmd == "pet_talk" {
-            let ask = args.ask.as_deref().and_then(|ask| TalkAsk::named(ask, args.model.as_deref())).ok_or("unknown ask")?;
+            let ask = args.ask.as_deref().and_then(|ask| TalkAsk::named(ask, args.words.as_deref())).ok_or("unknown ask")?;
             let (me, identity) = self.client.borrow().me.lock().unwrap().clone().ok_or("Your servers are not unlocked yet")?;
             let letter = pet::ask_talker(server, me.id, &identity, args.bot_key.as_deref().unwrap_or_default(), ask, Utc::now().timestamp_millis())?;
             let reply = self.request("POST", &format!("{path}/talk"), Some(letter)).await.map_err(|_| pet::NOT_ANSWERING.to_string())?;

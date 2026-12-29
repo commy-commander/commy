@@ -4,6 +4,9 @@ const PET_TALK_JOIN_TRIES = 40;
 const PET_TALK_SIGN_IN_MS = 15 * 60 * 1000;
 const PET_TALK_KEYS_PAGE = "https://openrouter.ai/settings/keys";
 
+const PET_LOW_COST = 0.5;
+const PET_MANNER_STARTS = ["cheerful", "host", "calm", "pirate"];
+
 const petTalk = { serverId: null, talker: null, look: null, step: "", page: null, timer: null, until: 0 };
 
 function petTalkerIn(roster) {
@@ -36,6 +39,27 @@ function petModelChoices(look) {
   return [...choices, { id: look.model, name: look.model, about: "" }];
 }
 
+function petPrice(choice) {
+  return choice && typeof choice.price === "number" ? petMoney(choice.price) : null;
+}
+
+function petModelGroups(choices) {
+  const priced = choices.filter(petPrice).sort((a, b) => a.price - b.price);
+  const unpriced = choices.filter(choice => !petPrice(choice));
+  if (!priced.length) return [{ title: null, choices: unpriced }];
+  return [
+    { title: "pet.models-cheap", choices: priced.filter(choice => choice.price < PET_LOW_COST) },
+    { title: "pet.models-more", choices: priced.filter(choice => choice.price >= PET_LOW_COST) },
+    { title: "pet.models-unknown", choices: unpriced },
+  ].filter(group => group.choices.length);
+}
+
+function petMannerFrom(written, start, starts) {
+  const own = written.trim();
+  if (!own || starts.includes(own)) return start;
+  return own.includes(start) ? own : `${own}\n${start}`;
+}
+
 function petVoiceIn(server, userId) {
   return Boolean(server && server.pet && server.pet.voice && server.pet.voice === userId);
 }
@@ -56,8 +80,8 @@ function petTalkServer() {
   return server && server.id === petTalk.serverId ? server : null;
 }
 
-function petTalkAsk(ask, model = null) {
-  return invoke("pet_talk", { serverId: petTalk.serverId, ask, model, botKey: petTalk.talker.key });
+function petTalkAsk(ask, words = null) {
+  return invoke("pet_talk", { serverId: petTalk.serverId, ask, words, botKey: petTalk.talker.key });
 }
 
 function petTalkStop() {
@@ -162,14 +186,17 @@ function petTalkWatch(serverId) {
   }, PET_TALK_AGAIN_MS);
 }
 
-async function petTalkChange(ask, model = null) {
+async function petTalkChange(ask, words = null) {
+  let done = false;
   try {
-    const said = await petTalkAsk(ask, model);
-    if (said.status === "ok") petTalk.look = said;
+    const said = await petTalkAsk(ask, words);
+    done = said.status === "ok";
+    if (done) petTalk.look = said;
   } catch (err) {
     toast(String(err));
   }
   renderPetTalk();
+  return done;
 }
 
 async function petTalkEnd(server) {
@@ -269,7 +296,7 @@ function petTalkSettings(name) {
     talking.onchange = () => petTalkChange(talking.checked ? "resume" : "pause");
     const row = el("label", "setting-row");
     row.append(petTalkFact(t("pet.talking"), t(look.talking ? "pet.talking-on" : "pet.talking-off", { name })), talking);
-    parts.push(row, petTalkBudget(name, look), petTalkModel(look));
+    parts.push(row, petTalkBudget(name, look), petTalkModel(look), petTalkManner(name, look));
   }
   const by = petTalkServer().members.find(member => member.id === look.by);
   const mine = !by || (state.user && by.id === state.user.id);
@@ -297,27 +324,103 @@ function petTalkBudget(name, look) {
 }
 
 function petTalkModel(look) {
-  const choices = petModelChoices(look);
-  const pick = el("select", "compact-select");
-  pick.setAttribute("aria-label", t("pet.model"));
-  for (const choice of choices) {
-    const option = el("option", null, choice.name);
-    option.value = choice.id;
-    option.selected = choice.id === look.model;
-    pick.appendChild(option);
-  }
-  pick.onchange = () => petTalkChange("model", pick.value);
-  const current = PET_MODEL_NOTES[look.model];
-  return petTalkRow(t("pet.model"), current ? t(current) : t("pet.model-text"), pick);
+  const choice = petModelChoices(look).find(choice => choice.id === look.model);
+  const price = petPrice(choice);
+  const line = price ? t("pet.model-now", { model: choice.name, price }) : choice ? choice.name : t("pet.model-text");
+  return petTalkRow(t("pet.model"), line, petTalkChangeKey("pet.model", openPetModels));
 }
 
-const PET_MODEL_NOTES = {
-  "anthropic/claude-haiku-5.5": "pet.model-quick-cheap",
-  "anthropic/claude-sonnet-5.6": "pet.model-smart",
-  "google/gemini-3.8-flash": "pet.model-quick",
-  "mistralai/mistral-5-flash": "pet.model-quick-cheap",
-  "deepseek/deepseek-v4.1-flash": "pet.model-quick-cheap",
-};
+function petTalkManner(name, look) {
+  const row = petTalkRow(t("pet.manner", { name }), look.manner || t("pet.manner-usual"), petTalkChangeKey("pet.manner", openPetManner));
+  row.classList.add("pet-talk-manner");
+  return row;
+}
+
+function petTalkChangeKey(title, open) {
+  const key = petTalkButton(t("pet.change"), "btn-secondary", open);
+  key.setAttribute("aria-label", t("pet.change-what", { what: t(title, { name: petTalkServer().pet.name }) }));
+  return key;
+}
+
+const PET_MODEL_MAKERS = { "z-ai": "Z.ai", deepseek: "DeepSeek", openai: "OpenAI", mistralai: "Mistral", anthropic: "Anthropic", google: "Google" };
+const PET_SMART_MODELS = ["anthropic/claude-sonnet-5.6"];
+
+function petModelNote(id) {
+  const maker = PET_MODEL_MAKERS[id.split("/")[0]];
+  if (!maker) return null;
+  return t(PET_SMART_MODELS.includes(id) ? "pet.model-by-smart" : "pet.model-by", { maker });
+}
+
+function openPetModels() {
+  if (!petTalkConnected()) return;
+  renderPetModels();
+  showModal("modal-pet-model");
+}
+
+function renderPetModels() {
+  const look = petTalk.look;
+  $("pet-model-list").replaceChildren(...petModelGroups(petModelChoices(look)).flatMap(group => {
+    const rows = group.choices.map(choice => petModelRow(choice, choice.id === look.model));
+    return group.title ? [el("div", "notify-label", t(group.title)), ...rows] : rows;
+  }));
+}
+
+function petModelRow(choice, picked) {
+  const row = el("button", `notify-level${picked ? " picked" : ""}`);
+  row.type = "button";
+  row.setAttribute("role", "radio");
+  row.setAttribute("aria-checked", String(picked));
+  const words = el("span");
+  words.append(el("span", "notify-level-name", choice.name));
+  const note = petModelNote(choice.id);
+  if (note) words.append(el("span", "notify-level-sub", note));
+  row.append(el("span", "notify-mark"), words);
+  const price = petPrice(choice);
+  if (price) row.append(el("strong", "pet-model-price", price));
+  row.onclick = async () => {
+    if (picked) return;
+    await petTalkChange("model", choice.id);
+    if (petTalkConnected()) renderPetModels();
+  };
+  return row;
+}
+
+function openPetManner() {
+  if (!petTalkConnected()) return;
+  const name = petTalkServer().pet.name;
+  const words = $("pet-manner-words");
+  $("pet-manner-title").textContent = t("pet.manner", { name });
+  $("pet-manner-about").textContent = t("pet.manner-about", { name });
+  words.value = petTalk.look.manner || "";
+  $("pet-manner-starts").replaceChildren(...PET_MANNER_STARTS.map(start => {
+    return petTalkButton(t(`pet.start-${start}`), "btn-secondary", () => {
+      words.value = petMannerFrom(words.value, t(`pet.start-${start}-words`), PET_MANNER_STARTS.map(other => t(`pet.start-${other}-words`))).slice(0, words.maxLength);
+      renderPetMannerCount();
+    });
+  }));
+  renderPetMannerCount();
+  showModal("modal-pet-manner");
+}
+
+function renderPetMannerCount() {
+  const words = $("pet-manner-words");
+  $("pet-manner-count").textContent = t("pet.manner-count", { used: words.value.length, limit: words.maxLength });
+}
+
+async function savePetManner() {
+  const save = $("pet-manner-save");
+  save.disabled = true;
+  const done = await petTalkChange("manner", $("pet-manner-words").value);
+  save.disabled = false;
+  if (done) hideModals();
+}
+
+function initPetTalk() {
+  $("pet-model-done").onclick = hideModals;
+  $("pet-manner-cancel").onclick = hideModals;
+  $("pet-manner-save").onclick = savePetManner;
+  $("pet-manner-words").oninput = renderPetMannerCount;
+}
 
 function renderPetTalk() {
   const server = petTalkServer();
@@ -334,5 +437,5 @@ function renderPetTalk() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { petTalkerIn, petCanTalk, petMoney, petBudget, petModelChoices, petVoiceIn };
+  module.exports = { petTalkerIn, petCanTalk, petMoney, petBudget, petModelChoices, petModelGroups, petMannerFrom, petModelNote, PET_MANNER_STARTS, petVoiceIn };
 }

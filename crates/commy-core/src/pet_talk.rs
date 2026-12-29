@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 const REQUEST_DOMAIN: &str = "commy-pet-talk/v1";
 const LETTER_DOMAIN: &[u8] = b"commy-pet-talk-letter/v1";
 pub const TALKER: &str = "Buddy";
-pub const MAX_LETTER_CHARS: usize = 2_000;
+pub const MAX_LETTER_CHARS: usize = 6_000;
 pub const MAX_MODEL_CHARS: usize = 100;
+pub const MAX_MANNER_CHARS: usize = 1_000;
 pub const GOOD_FOR_MS: i64 = 5 * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +22,7 @@ pub enum TalkAsk {
     Resume,
     Model(String),
     Disconnect,
+    Manner(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,14 +51,15 @@ pub enum TalkRefused {
 }
 
 impl TalkAsk {
-    pub fn named(name: &str, model: Option<&str>) -> Option<Self> {
+    pub fn named(name: &str, words: Option<&str>) -> Option<Self> {
         Some(match name {
             "look" => Self::Look,
             "connect" => Self::Connect,
             "pause" => Self::Pause,
             "resume" => Self::Resume,
             "disconnect" => Self::Disconnect,
-            "model" => Self::Model(model.filter(|m| !m.is_empty() && m.len() <= MAX_MODEL_CHARS)?.to_string()),
+            "model" => Self::Model(words.filter(|m| !m.is_empty() && m.len() <= MAX_MODEL_CHARS)?.to_string()),
+            "manner" => Self::Manner(tidy_manner(words?)?),
             _ => return None,
         })
     }
@@ -64,6 +67,11 @@ impl TalkAsk {
     pub fn changes_something(&self) -> bool {
         *self != Self::Look
     }
+}
+
+pub fn tidy_manner(text: &str) -> Option<String> {
+    let tidy: String = text.trim().chars().filter(|c| !c.is_control() || *c == '\n').collect();
+    (tidy.chars().count() <= MAX_MANNER_CHARS).then_some(tidy)
 }
 
 impl TalkRequest {
@@ -130,6 +138,18 @@ mod tests {
         assert!(!TalkRequest { server: ServerId::new(), ..request.clone() }.is_from(&owner.public()));
         assert!(request.is_fresh(1_000 + GOOD_FOR_MS) && !request.is_fresh(1_001 + GOOD_FOR_MS));
         assert!(!TalkRequest { at: i64::MIN, ..request }.is_fresh(1_000));
+    }
+
+    #[test]
+    fn how_a_pet_acts_is_tidied_and_always_fits_in_a_letter() {
+        assert_eq!(TalkAsk::named("manner", Some("  Be kind.\r\nBe\u{0} brief. ")), Some(TalkAsk::Manner("Be kind.\nBe brief.".into())));
+        assert_eq!(TalkAsk::named("manner", Some("")), Some(TalkAsk::Manner(String::new())));
+        assert_eq!(TalkAsk::named("manner", None), None);
+        assert_eq!(TalkAsk::named("manner", Some(&"x".repeat(MAX_MANNER_CHARS + 1))), None);
+        let longest = TalkAsk::named("manner", Some(&"\u{1f319}".repeat(MAX_MANNER_CHARS))).unwrap();
+        let (owner, talker) = (Identity::generate(), Identity::generate());
+        let request = TalkRequest::sign(ServerId::new(), UserId::new(), i64::MAX, longest, &owner);
+        assert!(TalkRequest::open(&request.seal(&talker.public()).unwrap(), &talker).is_some());
     }
 
     #[test]

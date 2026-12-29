@@ -1,9 +1,10 @@
 use crate::openrouter::{random_text, Budget, Refusal, Return, SignIn, DEFAULT_MODEL};
+use crate::prices::Prices;
 use crate::talk_book::{is_choice, Page, TalkBook, CHOICES};
 use commy_bot::installs::{Call, Counter, Reply, Replying};
 use commy_bot::storage::DataDir;
 use commy_core::identity::Signature;
-use commy_core::pet_talk::{TalkAsk, TalkRequest, GOOD_FOR_MS};
+use commy_core::pet_talk::{tidy_manner, TalkAsk, TalkRequest, GOOD_FOR_MS, MAX_MANNER_CHARS};
 use commy_core::{ServerId, ServerState};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -85,6 +86,7 @@ struct Inner {
     book: Arc<TalkBook>,
     address: String,
     notes: Mutex<Notes>,
+    prices: Prices,
 }
 
 struct Names {
@@ -96,7 +98,7 @@ struct Names {
 impl TalkDesk {
     pub fn new(bot_folder: &Path, book: Arc<TalkBook>, public_address: &str) -> Self {
         let address = public_address.trim_end_matches('/').to_string();
-        Self { inner: Arc::new(Inner { folder: bot_folder.to_path_buf(), book, address, notes: Mutex::default() }) }
+        Self { inner: Arc::new(Inner { folder: bot_folder.to_path_buf(), book, address, notes: Mutex::default(), prices: Prices::default() }) }
     }
 
     pub async fn answer(&self, call: Call, now: i64) -> Reply {
@@ -213,6 +215,10 @@ impl Inner {
             TalkAsk::Resume => self.book.change(server, |page| page.on = true).map(drop),
             TalkAsk::Model(model) if is_choice(model) => self.book.change(server, |page| page.model = model.clone()).map(drop),
             TalkAsk::Model(_) => return refused(400, "that model isn't one of the choices"),
+            TalkAsk::Manner(words) => match tidy_manner(words) {
+                Some(manner) => self.book.change(server, |page| page.manner = manner).map(drop),
+                None => return refused(400, &format!("that's longer than {MAX_MANNER_CHARS} characters")),
+            },
             TalkAsk::Disconnect => {
                 self.notes().waiting.retain(|_, waiting| waiting.request.server != server);
                 self.book.tear_out(server).map(drop)
@@ -226,13 +232,17 @@ impl Inner {
     }
 
     async fn look(&self, server: ServerId) -> Reply {
-        let choices: Vec<Value> = CHOICES.iter().map(|c| json!({ "id": c.id, "name": c.name, "about": c.about })).collect();
-        let Some(page) = self.book.page(server) else {
-            return data(200, json!({ "status": "ok", "connected": false, "talking": false, "choices": choices }));
+        let page = self.book.page(server);
+        let budget = async {
+            match page.as_ref().map(|page| self.book.router(page)) {
+                Some(Ok(router)) => router.budget().await,
+                _ => Err(Refusal::KeyRefused),
+            }
         };
-        let budget = match self.book.router(&page) {
-            Ok(router) => router.budget().await,
-            Err(_) => Err(Refusal::KeyRefused),
+        let (prices, budget) = tokio::join!(self.prices.of_a_thousand_answers(self.book.api()), budget);
+        let choices: Vec<Value> = CHOICES.iter().map(|c| json!({ "id": c.id, "name": c.name, "about": c.about, "price": prices.get(c.id) })).collect();
+        let Some(page) = page else {
+            return data(200, json!({ "status": "ok", "connected": false, "talking": false, "choices": choices }));
         };
         let account = match &budget {
             Ok(_) => "ok",
@@ -243,7 +253,7 @@ impl Inner {
         data(
             200,
             json!({
-                "status": "ok", "connected": true, "talking": page.on, "model": page.model, "by": page.by,
+                "status": "ok", "connected": true, "talking": page.on, "model": page.model, "manner": page.manner, "by": page.by,
                 "account": account, "used": used, "limit": limit, "left": left, "choices": choices,
             }),
         )
@@ -312,8 +322,9 @@ impl Inner {
             }
         };
         let request = waiting.request;
-        let model = self.book.page(request.server).map(|page| page.model).filter(|model| is_choice(model)).unwrap_or_else(|| DEFAULT_MODEL.into());
-        if let Err(e) = self.book.keep(request.server, Page { key, model, on: true, by: request.by }) {
+        let (model, manner) = self.book.page(request.server).map(|page| (page.model, page.manner)).unwrap_or_default();
+        let model = if is_choice(&model) { model } else { DEFAULT_MODEL.into() };
+        if let Err(e) = self.book.keep(request.server, Page { key, model, on: true, by: request.by, manner }) {
             tracing::error!("a pet's key was not saved: {e:#}");
             return start_again(500, "That couldn't be saved");
         }
