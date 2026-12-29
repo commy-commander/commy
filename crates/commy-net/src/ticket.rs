@@ -18,11 +18,11 @@ const CARRIED_KEY_LEN: usize = 16 + 32;
 
 #[derive(Debug, Error, PartialEq)]
 pub enum TicketError {
-    #[error("not a commy invite")]
+    #[error("That is not a Commy invite link.")]
     BadPrefix,
-    #[error("unsupported invite version {0}")]
+    #[error("This invite needs a newer version of Commy. Update the app, then try again.")]
     BadVersion(u8),
-    #[error("invite is corrupt")]
+    #[error("Part of this invite is missing or damaged. Ask whoever sent it to copy it again.")]
     Corrupt,
 }
 
@@ -241,6 +241,16 @@ mod tests {
             ServerTicket::decode("otherappabcdef"),
             Err(TicketError::BadPrefix)
         );
+    }
+
+    #[test]
+    fn every_refusal_reads_as_a_sentence() {
+        for refusal in [TicketError::BadPrefix, TicketError::BadVersion(9), TicketError::Corrupt] {
+            let words = refusal.to_string();
+            assert!(words.starts_with(|c: char| c.is_ascii_uppercase()), "{words}");
+            assert!(words.ends_with('.'), "{words}");
+        }
+        assert_eq!(ServerTicket::decode("https://example.com/hello").unwrap_err().to_string(), "That is not a Commy invite link.");
     }
 
     #[test]

@@ -6,7 +6,7 @@ use commy_core::server::ImageRef;
 use commy_core::{Permissions, ServerId};
 use commy_net::invite::{self, BackgroundResponse, ClaimResponse, CreateRequest, CreateResponse, InviteLink, OpenResponse, ResolveResponse};
 use commy_net::invite_key::InviteSecrets;
-use commy_net::{KnockReply, ServerTicket};
+use commy_net::{KnockReply, ServerTicket, TicketError};
 use commy_view::ServerSummary;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -317,7 +317,7 @@ impl Session {
     }
 
     async fn join_invited(self: &Rc<Self>, raw: &str, note: &str) -> Result<Value, String> {
-        let (ticket, carried) = ServerTicket::decode_with_key(raw.trim()).map_err(|_| "That invite is damaged".to_string())?;
+        let (ticket, carried) = ServerTicket::decode_with_key(raw.trim()).map_err(unreadable_invite_words)?;
         let server = ticket.server_id;
         if let Some(summary) = self.client.borrow().summary(server) {
             return to_json(&summary);
@@ -408,5 +408,25 @@ impl Session {
         self.publish(server, &payload);
         self.emit("server-event", json!(server.to_string()));
         Ok(())
+    }
+}
+
+const RELOAD_FOR_NEWER_INVITE: &str = "This invite needs a newer version of Commy. Reload the page, then try again.";
+
+fn unreadable_invite_words(refusal: TicketError) -> String {
+    match refusal {
+        TicketError::BadVersion(_) => RELOAD_FOR_NEWER_INVITE.into(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_newer_invite_asks_for_a_reload_and_other_refusals_keep_their_words() {
+        assert_eq!(unreadable_invite_words(TicketError::BadVersion(9)), RELOAD_FOR_NEWER_INVITE);
+        assert_eq!(unreadable_invite_words(TicketError::BadPrefix), "That is not a Commy invite link.");
     }
 }
