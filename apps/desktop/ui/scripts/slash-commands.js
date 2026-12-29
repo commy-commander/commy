@@ -131,7 +131,7 @@ function parseSlashOptions(entry, rest, { members = [], channels = [] } = {}) {
     }
   }
   if (tokens.length > slots.length && !(slots.length && slots[slots.length - 1].kind === "string")) {
-    return { options, problem: `/${entry.name} takes ${slots.length === 1 ? "one option" : `${slots.length} options`}: ${slashUsage(entry)}` };
+    return { options, problem: tn("ui.command-takes-options", slots.length, { command: `/${entry.name}`, usage: slashUsage(entry) }) };
   }
   return { options, problem: null };
 }

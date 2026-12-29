@@ -2,8 +2,8 @@ html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hi
 html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .app::before,
 html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .app::after { visibility: hidden; }
 
-html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .user-panel { padding-right: 79px; }
-html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .user-actions { top: 9px; right: 9px; }
+html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .user-panel { padding-right: 9px; }
+html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .user-actions { position: static; flex: none; margin-left: 6px; }
 html[data-look="studio"]:not([data-fit="slim"]) body:has(.settings-layer:not(.hidden)) .user-actions > :not(.set-done) { display: none; }
 html[data-look="studio"] .user-actions > .set-done { display: none; }
 html[data-look="studio"]:has(.settings-layer:not(.hidden)) .profile-pop { z-index: 160; }

@@ -6,7 +6,8 @@ html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog {
   border: 0;
   border-radius: var(--radius-xl);
   color: var(--text-normal);
-  overflow: visible;
+  max-height: calc(100% - 24px);
+  overflow: hidden auto;
 }
 html[data-look="studio"]:not(.mobile-app) .modal > .modal-close {
   position: absolute;
@@ -1400,6 +1401,7 @@ html[data-look="studio"] .modal.dialog.make .template-tile-title {
   font: 600 14px/1.2 var(--font);
   white-space: normal;
 }
+html[data-look="studio"] .modal.dialog.make .template-tile[aria-checked="true"] .template-tile-title { padding-right: 12px; }
 html[data-look="studio"] .modal.dialog.make .template-tile-blurb {
   align-self: start;
   color: var(--text-muted);

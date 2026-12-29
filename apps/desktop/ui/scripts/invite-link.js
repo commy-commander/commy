@@ -18,8 +18,7 @@ async function openInviteLink(link, password = null, fail = toast) {
     hero.style.backgroundImage = invite.background ? `url("${invite.background}")` : "";
     $("modal-invite-link").classList.toggle("has-hero", Boolean(invite.background));
     const expires = invite.expires_at ? new Date(invite.expires_at) : null;
-    $("invite-link-host").textContent = t("ui.invite-from", { host: invite.host }) +
-      (!expires ? ", never expires" : isNaN(expires) ? "" : `, expires ${expires.toLocaleDateString(dateLocale(), { month: "long", day: "numeric" })}`);
+    $("invite-link-host").textContent = inviteFromText(invite.host, expires);
     const warning = $("invite-link-warning");
     const warningText = inviteWarningText(invite);
     warning.classList.toggle("hidden", !warningText);
@@ -67,7 +66,7 @@ function sendInvitePassword() {
 }
 
 function inviteJoinLabel(invite) {
-  return inviteAsksTrust(invite) ? TRUST_AND_JOIN : t("ui.join-server");
+  return inviteAsksTrust(invite) ? t("ui.trust-and-join") : t("ui.join-server");
 }
 
 function showIdentitySettling(settling) {
@@ -132,10 +131,16 @@ function inviteLinkCard(link) {
   return card;
 }
 
-const INVITE_EXPIRY_NAMES = { "15m": "15 minutes", "1h": "1 hour", "4h": "4 hours", "12h": "12 hours", "1d": "1 day", "7d": "7 days", "30d": "30 days" };
+const INVITE_EXPIRY_NAMES = { "15m": [15, "minute"], "1h": [1, "hour"], "4h": [4, "hour"], "12h": [12, "hour"], "1d": [1, "day"], "7d": [7, "day"], "30d": [30, "day"] };
 const ONE_PERSON = 1;
 let inviteExpiry = "7d";
 let inviteLinkShown = false;
+
+function inviteFromText(host, expires) {
+  if (!expires) return t("ui.invite-from-never-expires", { host });
+  if (isNaN(expires)) return t("ui.invite-from", { host });
+  return t("ui.invite-from-expires", { host, date: expires.toLocaleDateString(dateLocale(), { month: "long", day: "numeric" }) });
+}
 
 function inviteExpiryText(expiresAt) {
   if (!expiresAt) return t("ui.this-link-never-expires");
@@ -179,7 +184,7 @@ function renderInviteExpiry() {
   if (!inviteLinkShown) {
     $("invite-expiry-note").textContent = inviteExpiry === "never"
       ? t("ui.invite-key-never-expires", { key })
-      : t("ui.invite-key-lasts", { key, value: INVITE_EXPIRY_NAMES[inviteExpiry] });
+      : t("ui.invite-key-lasts", { key, value: durationText(...INVITE_EXPIRY_NAMES[inviteExpiry]) });
   }
 }
 

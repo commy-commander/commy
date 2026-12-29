@@ -8,6 +8,7 @@ Object.assign(globalThis, {
   awaitLanguage: i18n.awaitLanguage,
   t: i18n.t,
   tn: i18n.tn,
+  pluralForm: i18n.pluralForm,
   numberText: i18n.numberText,
   decimalText: i18n.decimalText,
   durationText: i18n.durationText,

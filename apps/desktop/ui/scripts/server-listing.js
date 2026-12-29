@@ -1,5 +1,3 @@
-const TRUST_AND_JOIN = "Trust and Join";
-
 function inviteAsksTrust(invite) {
   return Boolean(invite && invite.community_host && invite.community_host.ask);
 }
@@ -38,5 +36,5 @@ function signInServerNote(choice, account) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { TRUST_AND_JOIN, inviteAsksTrust, inviteWarningText, communityHostWarning, listedHomeLabel, listedHomeOptions, signInServerNote };
+  module.exports = { inviteAsksTrust, inviteWarningText, communityHostWarning, listedHomeLabel, listedHomeOptions, signInServerNote };
 }

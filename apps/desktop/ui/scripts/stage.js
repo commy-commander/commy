@@ -70,8 +70,8 @@ function stageMenuAction(channel, memberId, canManage = false) {
   if (!canManage || !isStageChannel(channel) || !(channel.voice_user_ids || []).includes(memberId)) return null;
   const speaker = isStageSpeaker(channel, memberId);
   return speaker
-    ? { speaker: false, label: t("ui.move-to-audience"), done: "moved to the audience" }
-    : { speaker: true, label: t("ui.invite-to-speak"), done: "invited to speak" };
+    ? { speaker: false, label: t("ui.move-to-audience"), done: "ui.moved-to-the-audience" }
+    : { speaker: true, label: t("ui.invite-to-speak"), done: "ui.invited-to-speak-done" };
 }
 
 function stageCreateHint(kind) {

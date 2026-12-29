@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  SENSITIVE_PREVIEW, isSensitiveChannel, readConfirmed, writeConfirmed, sensitiveGated, showsSensitiveBadge,
+  sensitiveText, isSensitiveChannel, readConfirmed, writeConfirmed, sensitiveGated, showsSensitiveBadge,
   sensitivePreview, sensitiveNotice, sensitiveGateText, fallbackChannel,
 } = require("../scripts/sensitive.js");
 
@@ -45,7 +45,7 @@ test("a sensitive channel is gated until confirmed on this device, and only in s
 
 test("previews from a gated channel say so instead of showing the text", () => {
   const none = new Set();
-  assert.equal(sensitivePreview({ channel: adult, confirmed: none, text: "secret" }), SENSITIVE_PREVIEW);
+  assert.equal(sensitivePreview({ channel: adult, confirmed: none, text: "secret" }), sensitiveText());
   assert.equal(sensitivePreview({ channel: adult, confirmed: new Set(["a"]), text: "secret" }), "secret");
   assert.equal(sensitivePreview({ channel: plain, confirmed: none, text: "hello" }), "hello");
   assert.equal(sensitivePreview({ channel: null, confirmed: none, text: "hello" }), "hello");
@@ -54,7 +54,7 @@ test("previews from a gated channel say so instead of showing the text", () => {
 test("notification payloads from a gated channel hide the message and its attachments", () => {
   const info = { sensitive: true, content: "secret", has_attachments: true, author_name: "nova" };
   const hidden = sensitiveNotice(info, "a", new Set());
-  assert.equal(hidden.content, SENSITIVE_PREVIEW);
+  assert.equal(hidden.content, sensitiveText());
   assert.equal(hidden.has_attachments, false);
   assert.equal(hidden.author_name, "nova");
   assert.equal(sensitiveNotice(info, "a", new Set(["a"])), info);

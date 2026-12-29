@@ -1,5 +1,3 @@
-const NOT_CONNECTED = "(not connected)";
-const SAVED_CAMERA_LABEL = "Your camera";
 
 function audioDeviceIdentity(name) {
   return String(name || "").trim().replace(/\(\d+- /g, "(").toLowerCase();
@@ -23,7 +21,7 @@ function audioDevicePicks(names, saved) {
   if (!wanted) return { options, value: "" };
   const connected = connectedAudioDevice(list, wanted);
   if (connected) return { options, value: connected };
-  options.push({ value: wanted, label: `${wanted} ${NOT_CONNECTED}` });
+  options.push({ value: wanted, label: t("ui.device-not-connected", { name: wanted }) });
   return { options, value: wanted };
 }
 
@@ -58,7 +56,7 @@ function cameraPicks(cameras, choice) {
   if (!choice) return { options, value: "" };
   const found = findCamera(list, choice);
   if (found) return { options, value: found.deviceId };
-  options.push({ value: choice.id, label: `${choice.label || SAVED_CAMERA_LABEL} ${NOT_CONNECTED}` });
+  options.push({ value: choice.id, label: t("ui.device-not-connected", { name: choice.label || t("ui.your-camera") }) });
   return { options, value: choice.id };
 }
 
@@ -116,7 +114,6 @@ function cameraForFacing(cameras, facing) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    NOT_CONNECTED,
     audioDeviceIdentity, sameAudioDevice, connectedAudioDevice, audioDevicePicks,
     readCameraChoice, cameraChoiceText, findCamera, cameraPicks, cameraChoiceFor, cameraMove,
     CAMERA_FACING_PICKS, readCameraFacing, facingPicks, otherFacing, cameraFacing, cameraForFacing,

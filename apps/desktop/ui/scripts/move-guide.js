@@ -26,7 +26,7 @@ function movePlan(to) {
       t("ui.you-sign-in-or-create-an-account-on", { host }),
       t("ui.commy-brings-back-your-servers-and"),
     ],
-    others: `People you talk to don't need to do anything. Their apps find you on ${host}, and people on other account servers see "Signed in through ${host}" by your name.`,
+    others: t("ui.people-you-talk-to-don-t-need", { host }),
     note: t("ui.your-old-account-server-keeps-a-short", { host }),
   };
 }

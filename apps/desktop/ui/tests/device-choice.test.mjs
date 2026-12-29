@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const {
-  NOT_CONNECTED,
   audioDeviceIdentity, sameAudioDevice, connectedAudioDevice, audioDevicePicks,
   readCameraChoice, cameraChoiceText, findCamera, cameraPicks, cameraChoiceFor, cameraMove,
   CAMERA_FACING_PICKS, readCameraFacing, facingPicks, otherFacing, cameraFacing, cameraForFacing,
@@ -32,7 +31,7 @@ test("a mic or speaker the system renumbers is still the one you chose", () => {
 test("a chosen mic that is unplugged stays chosen in the picker", () => {
   const picks = audioDevicePicks(["Speakers"], "Headset");
   assert.equal(picks.value, "Headset");
-  assert.deepEqual(picks.options.at(-1), { value: "Headset", label: `Headset ${NOT_CONNECTED}` });
+  assert.deepEqual(picks.options.at(-1), { value: "Headset", label: "Headset (not connected)" });
   assert.deepEqual(audioDevicePicks(["Speakers", "Headset"], "Headset").options.map(o => o.value), ["", "Speakers", "Headset"]);
   assert.equal(audioDevicePicks(["Speakers", "Headset (2- USB)"], "Headset (USB)").value, "Headset (2- USB)");
   assert.equal(audioDevicePicks(["Speakers"], null).value, "");
@@ -60,8 +59,8 @@ test("a camera is found by its id, or by its name when the id changed", () => {
 test("an unplugged camera stays chosen in the picker", () => {
   const picks = cameraPicks([laptop], { id: "cam-usb", label: "USB Webcam" });
   assert.equal(picks.value, "cam-usb");
-  assert.deepEqual(picks.options.at(-1), { value: "cam-usb", label: `USB Webcam ${NOT_CONNECTED}` });
-  assert.equal(cameraPicks([laptop], { id: "cam-usb", label: "" }).options.at(-1).label, `Your camera ${NOT_CONNECTED}`);
+  assert.deepEqual(picks.options.at(-1), { value: "cam-usb", label: "USB Webcam (not connected)" });
+  assert.equal(cameraPicks([laptop], { id: "cam-usb", label: "" }).options.at(-1).label, "Your camera (not connected)");
   assert.equal(cameraPicks([laptop, webcam], { id: "cam-usb", label: "USB Webcam" }).value, "cam-usb");
   assert.deepEqual(cameraPicks([{ deviceId: "x", label: "" }], null).options, [{ value: "", label: "Default" }, { value: "x", label: "Camera 1" }]);
 });

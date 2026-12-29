@@ -106,14 +106,18 @@ function replyCountLabel(n) {
   return tn("ui.n.replies", count);
 }
 
+function shortAgo(count, unit) {
+  return new Intl.RelativeTimeFormat(currentLanguageCode(), { numeric: "always", style: "narrow" }).format(-count, unit);
+}
+
 function activityLabel(at, now = Date.now()) {
   const ms = Number(at) || 0;
   if (!ms) return "";
   const seconds = Math.max(0, Math.round((now - ms) / 1000));
   if (seconds < 60) return t("ui.just-now");
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)}d ago`;
+  if (seconds < 3600) return shortAgo(Math.floor(seconds / 60), "minute");
+  if (seconds < 86400) return shortAgo(Math.floor(seconds / 3600), "hour");
+  if (seconds < 7 * 86400) return shortAgo(Math.floor(seconds / 86400), "day");
   return new Date(ms).toLocaleDateString(dateLocale(), { month: "short", day: "numeric" });
 }
 

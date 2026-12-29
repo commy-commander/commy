@@ -158,7 +158,7 @@ const YourVoice = (() => {
   async function toggle(event) {
     try {
       status = await invokeFn("set_your_voice_only", { enabled: event.target.checked });
-      toastFn(t("ui.only-my-voice-toast", { value: status.on ? "on" : "off" }));
+      toastFn(t(status.on ? "ui.only-my-voice-on" : "ui.only-my-voice-off"));
     } catch (e) {
       toastFn(String(e));
     }

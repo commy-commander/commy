@@ -13,7 +13,7 @@ function deleteConfirmView(start) {
     mode,
     canUsePassword: byEmail && hasPassword,
     sentLine: byEmail
-      ? t("ui.we-emailed-a-digit-code-to-it-expires-in", { DELETE_CODE_LENGTH, value: answer.email || "your address" })
+      ? t("ui.we-emailed-a-digit-code-to-it-expires-in", { DELETE_CODE_LENGTH, value: answer.email || t("ui.your-email-address") })
       : mode === "password"
         ? t("ui.enter-your-password-to-confirm")
         : t("ui.your-account-server-does-not-send-email"),

@@ -7,13 +7,13 @@ const BOT_DEFAULT_NAME = "Helper";
 const MAX_BOT_NAME_CHARS = 32;
 
 const BOT_ABILITIES = [
-  ["manage_messages", "remove messages"],
-  ["kick_members", "kick members"],
-  ["ban_members", "ban members"],
-  ["time_out_members", "time out members"],
-  ["manage_roles", "change roles"],
-  ["manage_channels", "manage channels"],
-  ["manage_server", "change server settings"],
+  ["manage_messages", "ui.can-remove-messages"],
+  ["kick_members", "ui.can-kick-members"],
+  ["ban_members", "ui.can-ban-members"],
+  ["time_out_members", "ui.can-time-out-members"],
+  ["manage_roles", "ui.can-change-roles"],
+  ["manage_channels", "ui.can-manage-channels"],
+  ["manage_server", "ui.can-change-server-settings"],
 ];
 
 function botPermissions(server, member) {
@@ -28,7 +28,7 @@ function botPermissions(server, member) {
 
 function botAbilityText(permissions) {
   if (permissions.has("administrator")) return t("ui.can-do-anything-in-this-server");
-  const can = BOT_ABILITIES.filter(([key]) => permissions.has(key)).map(([, words]) => words);
+  const can = BOT_ABILITIES.filter(([key]) => permissions.has(key)).map(([, words]) => t(words));
   if (!can.length) return t("ui.can-read-and-post-like-a-member-give-it");
   const text = t("ui.can", { value: listText(can) });
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -261,10 +261,16 @@ test("a soundboard pad is its name, with the sound's own emoji when it has one, 
   assert.ok(css.includes(`${DESK} .soundboard-pop .sb-grid.sb-one .sb-section,`));
 });
 
-test("in the narrow chat the hint drops the channel name when it does not fit, and cards stack", () => {
-  assert.equal(voiceRoomHint("Message #welcome", 118, 110), "Message");
-  assert.equal(voiceRoomHint("Message #welcome", 118, 118), "Message #welcome");
-  assert.match(app, /if \(voiceRoom\.hint !== null && input\.placeholder === "Message"\) input\.placeholder = voiceRoom\.hint;/);
+test("in the narrow chat the hint takes the longest wording that fits, and cards stack", () => {
+  const hints = ["Message #welcome", "Message", "Chat"];
+  const widthOf = hint => hint.length * 8;
+  assert.equal(voiceRoomHint(hints, widthOf, 128), "Message #welcome");
+  assert.equal(voiceRoomHint(hints, widthOf, 127), "Message");
+  assert.equal(voiceRoomHint(hints, widthOf, 55), "Chat");
+  assert.equal(voiceRoomHint(hints, widthOf, 10), "Chat");
+  assert.match(app, /if \(voiceRoom\.hint !== null && shorter\.includes\(input\.placeholder\)\) input\.placeholder = voiceRoom\.hint;/);
+  assert.match(app, /function setMessageHint\(words\) \{\n  \$\("message-input"\)\.placeholder = words;\n  fitVoiceRoomHint\(\);\n\}/);
+  assert.equal(app.match(/\$\("message-input"\)\.placeholder = /g).length, 1);
   assert.ok(!css.includes("#app.vr-open .main .invite-card"));
   assert.match(css, /#app\.vr-open \.main \.msg [^{]*> \.chat-image \{ max-width: 100%; max-height: 160px; border-radius: 14px; \}/);
 });

@@ -73,7 +73,7 @@ function discoverySettingsState({ server, listing }) {
 }
 
 function discoverEmptyView({ loading = false, error = "", unavailable = false, host = "", filtered = false } = {}) {
-  const where = host ? t("ui.your-account-server", { host }) : "Your account server";
+  const where = host ? t("ui.your-account-server", { host }) : t("ui.your-account-server-unnamed");
   if (loading) return { icon: "search", title: t("ui.looking-for-servers"), text: t("ui.loading-the-public-server-list"), retry: false };
   if (unavailable) {
     return { icon: "clock", title: t("ui.discover-is-not-available-yet"), text: t("ui.does-not-list-public-servers-yet-check", { where }), retry: true };

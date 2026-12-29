@@ -12,7 +12,7 @@ const PET_SKEW = 5 * 60 * 1000;
 const PET_CARES = [
   { kind: "feed", get label() { return t("ui.feed"); }, field: "fed", done: "munches a space snack" },
   { kind: "pat", get label() { return t("ui.pat"); }, field: "patted", done: "does a happy wiggle" },
-  { kind: "play", get label() { return t("ui.play"); }, field: "played", done: "chases a floating ball" },
+  { kind: "play", get label() { return t("ui.pet-play"); }, field: "played", done: "chases a floating ball" },
 ];
 
 function petSuitColor(suit) {

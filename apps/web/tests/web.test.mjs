@@ -500,7 +500,7 @@ test("the browser shares its screen and camera with the voice channel like the d
   const bridge = read("apps", "web", "ui", "web-bridge.js");
   assert.ok(bridge.includes('if (cmd === "start_screen_share") return startScreenShare(args);'));
   assert.ok(bridge.includes('emit("screen-share-ended");'));
-  assert.match(read("apps", "desktop", "ui", "scripts", "app.js"), /if \(inBrowserApp\(\)\) return startShareWith\(\{ kind: "monitor", id: 0, name: "your screen" \}, shareQuality\(\), false\);/);
+  assert.match(read("apps", "desktop", "ui", "scripts", "app.js"), /if \(inBrowserApp\(\)\) return startShareWith\(\{ kind: "monitor", id: 0, name: t\("ui\.your-screen-inline"\) \}, shareQuality\(\), false\);/);
   assert.doesNotMatch(read("apps", "web", "build.mjs"), /vendor\/mediapipe|vendor\/three/);
   assert.ok(read("apps", "web", "src", "session", "calls.rs").includes("self.end_shares();"));
 });

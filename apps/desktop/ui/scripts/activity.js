@@ -33,7 +33,7 @@ function gameFromActivity(activity) {
 
 function shownActivity(activity) {
   const game = gameFromActivity(activity);
-  return game ? `${PLAYING_PREFIX}${game}` : activity;
+  return game ? t("ui.playing-game", { game }) : activity;
 }
 
 function steamStoreUrl(appId) {

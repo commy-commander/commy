@@ -330,7 +330,7 @@ test("while the keyboard is up a drag moves only a list that can still scroll th
 
 test("a ResizeObserver loop note is not shown as an error", () => {
   assert.match(app, /const HARMLESS_UI_ERRORS = \/\^ResizeObserver loop\/;/);
-  assert.match(app, /if \(HARMLESS_UI_ERRORS\.test\(String\(e\.message \|\| ""\)\)\) return;\n  try \{ toast\(`UI error: \$\{e\.message\}`\); \}/);
+  assert.match(app, /if \(HARMLESS_UI_ERRORS\.test\(String\(e\.message \|\| ""\)\)\) return;\n  try \{ toast\(t\("ui\.something-went-wrong", \{ reason: e\.message \}\)\); \}/);
 });
 
 test("a field the keyboard brings up moves clear of a sheet's sticky keys and title", () => {

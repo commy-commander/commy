@@ -146,7 +146,7 @@ export function tightRows(boxes, tightGap) {
 }
 
 export function desktopWordsIn(text) {
-  const found = String(text).match(/\b(right[- ]?click|double[- ]?click|click|hover over|hover|mouse pointer|ctrl\s*\+|cmd\s*\+)|⌘/i);
+  const found = String(text).match(/\b(right[- ]?click|double[- ]?click|click|hover over|hover|mouse pointer|press enter|ctrl\s*\+|cmd\s*\+)|⌘/i);
   return found ? found[0] : null;
 }
 

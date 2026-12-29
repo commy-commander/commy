@@ -69,6 +69,7 @@ test("desktop words are found in touch copy", () => {
   assert.equal(desktopWordsIn("Click to join voice"), "Click");
   assert.equal(desktopWordsIn("Right-click a server"), "Right-click");
   assert.equal(desktopWordsIn("Press Ctrl+K"), "Ctrl+");
+  assert.equal(desktopWordsIn("Add a game and press Enter"), "press Enter");
   assert.equal(desktopWordsIn("Tap to join voice"), null);
   assert.equal(desktopWordsIn("mouse trap"), null);
 });

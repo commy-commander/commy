@@ -23,7 +23,7 @@ function newsWords(items) {
   const names = items.map(item => serverShownName(item.server.name));
   if (names.length > 2) return t("ui.news.many", { first: names[0], second: names[1], count: names.length - 2 });
   if (names.length === 2) return t("ui.news.two", { first: names[0], second: names[1] });
-  return t("ui.news.one", { name: names[0] });
+  return t("ui.news.single", { name: names[0] });
 }
 
 function switcherOn() {

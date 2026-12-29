@@ -17,8 +17,7 @@ function alertSoundId(name, taken) {
 }
 
 function builtInSoundLabel(name) {
-  const words = name.replace(/[-_]+/g, " ");
-  return words[0].toUpperCase() + words.slice(1);
+  return t(`ui.sound-${name}`);
 }
 
 function voiceToggleCue(before, after) {

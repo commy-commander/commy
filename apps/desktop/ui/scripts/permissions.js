@@ -49,7 +49,6 @@ const EVERYONE_CHAT_ACCESS = [
 ];
 
 const RESTRICTION_NAMES = ["embed_links", "read_message_history", "create_threads", "send_polls", "create_events", "use_voice_filters"];
-const HISTORY_NOTICE = "You can see new messages only";
 const LINK_EMBED_OFF = { get title() { return t("ui.link-previews-are-off-for-you-here"); }, get sub() { return t("ui.your-link-posts-as-plain-text"); } };
 
 function permissionHint(name) {
@@ -169,7 +168,7 @@ function matchedPresets(onNames) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, HISTORY_NOTICE, LINK_EMBED_OFF,
+    PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, LINK_EMBED_OFF,
     permissionHint, isRestriction, switchOn, namesToSave, grantedNames, everyoneLacks, canEmbedLinks, canReadHistory, canCreateThreads, canSendPolls, canCreateEvents,
     showsEmbeds, threadEntryShown, historyWindow,
     PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets, memberRoleSplit,

@@ -81,9 +81,9 @@ function automodSummary(rules) {
   const parts = [];
   const terms = (rules.blocked_terms || []).length;
   if (terms) parts.push(terms === 1 ? t("ui.1-blocked-word") : t("ui.blocked-words-2", { terms }));
-  if (rules.block_links) parts.push("links blocked");
-  if (rules.max_mentions) parts.push(`mention limit ${rules.max_mentions}`);
-  if (rules.burst) parts.push(`flood limit ${rules.burst.messages} in ${rules.burst.seconds}s`);
+  if (rules.block_links) parts.push(t("ui.links-blocked"));
+  if (rules.max_mentions) parts.push(t("ui.mention-limit-of", { count: rules.max_mentions }));
+  if (rules.burst) parts.push(t("ui.flood-limit-of", { count: rules.burst.messages, seconds: rules.burst.seconds }));
   return parts.length ? parts.join(", ") : t("ui.off");
 }
 

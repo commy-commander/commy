@@ -98,7 +98,7 @@ function pageLabel(total, offset, size = SEARCH_PAGE_SIZE) {
 function dmHitKey(hit) {
   if (!hit) return { key: "", label: "" };
   if (hit.kind === "group") return { key: `group:${hit.server}`, label: hit.name || t("ui.group") };
-  return { key: `dm:${hit.user}`, label: `@${hit.name || "Unknown User"}` };
+  return { key: `dm:${hit.user}`, label: `@${hit.name || t("ui.unknown-user")}` };
 }
 
 function groupHits(hits, keyOf = dmHitKey) {

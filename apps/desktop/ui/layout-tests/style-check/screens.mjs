@@ -100,6 +100,7 @@ export const SCREENS = [
         placeVoiceRoom();
       }
       await toggleSoundboardPop();
+      document.getElementById("toast").classList.add("hidden");
     },
     close: async () => {
       document.getElementById("soundboard-pop").classList.add("hidden");

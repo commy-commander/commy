@@ -6253,7 +6253,7 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
   color: var(--text-muted);
   cursor: default;
 }
-.msg-held svg { color: var(--text-faint); }
+.msg-held svg { flex: none; color: var(--text-faint); }
 .msg-tts {
   display: inline-flex;
   align-items: center;
@@ -6270,7 +6270,8 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
   overflow: hidden;
 }
 .msg-tts svg { color: var(--accent); flex-shrink: 0; }
-.msg-head:has(> .msg-persona) { flex-wrap: wrap; row-gap: 2px; }
+.msg-head:has(> :is(.msg-persona, .msg-held)) { flex-wrap: wrap; row-gap: 2px; }
+.msg-head > .msg-held { flex: 0 1 auto; min-width: 0; white-space: normal; }
 .msg-head > .msg-persona { flex: 0 1 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-muted); cursor: default; }
 .tts-preview-row { padding-top: 10px; margin-top: 8px; border-top: 1px solid var(--line); }
 .tts-voice-row { padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }

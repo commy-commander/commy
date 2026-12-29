@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { FILE_STORE_MAX_CHARS, FILE_STORE_INVALID, cleanFileStore } = require("../scripts/file-store.js");
+const { FILE_STORE_MAX_CHARS, cleanFileStore } = require("../scripts/file-store.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
 const core = readFileSync(join(repo, "crates", "commy-core", "src", "file_store.rs"), "utf8");
@@ -14,7 +14,7 @@ const view = readFileSync(join(repo, "crates", "commy-view", "src", "file_store.
 
 test("the app and core agree on what a file storage address is", () => {
   assert.match(core, new RegExp(`MAX_FILE_STORE_CHARS: usize = ${FILE_STORE_MAX_CHARS};`));
-  assert.ok(view.includes(`"${FILE_STORE_INVALID}"`));
+  assert.ok(view.includes(`"${t("ui.use-the-address-of-your-file-storage")}"`));
   for (const input of [" https://commy-files.rockets.workers.dev ", "https://commy-files.rockets.workers.dev/", "https://Commy-Files.Rockets.workers.dev"]) {
     assert.equal(cleanFileStore(input), "https://commy-files.rockets.workers.dev", input);
   }

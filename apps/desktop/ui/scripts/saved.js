@@ -72,8 +72,8 @@ function messageEntry(message, context) {
 
 function savedOrigin(entry) {
   if (!entry) return "";
-  if (entry.dm) return t("ui.direct-message-with", { value: entry.dm_name || "someone" });
-  const server = entry.server_name || "a server";
+  if (entry.dm) return t("ui.direct-message-with", { value: entry.dm_name || t("ui.some-person") });
+  const server = entry.server_name || t("ui.some-server");
   return entry.channel_name ? `${server} · #${entry.channel_name}` : server;
 }
 

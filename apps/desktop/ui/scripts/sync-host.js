@@ -1,6 +1,5 @@
 const SYNC_HOST_MAX_CHARS = 200;
 const SYNC_HOST_HOME = "Commy.chat";
-const SYNC_HOST_INVALID = "Use the address of a Commy sync server on a public domain, like sync.yourcommunity.org";
 
 function syncHostOk(host) {
   const check = typeof storeHostOk === "function" ? storeHostOk : require("./file-store.js").storeHostOk;
@@ -60,5 +59,5 @@ function syncHostAppNotice(release) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { SYNC_HOST_MAX_CHARS, SYNC_HOST_HOME, SYNC_HOST_INVALID, cleanSyncHost, syncHostHomeLabel, syncHostHomeButton, syncHostNow, syncHostReady, syncHostAppNotice };
+  module.exports = { SYNC_HOST_MAX_CHARS, SYNC_HOST_HOME, cleanSyncHost, syncHostHomeLabel, syncHostHomeButton, syncHostNow, syncHostReady, syncHostAppNotice };
 }

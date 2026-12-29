@@ -10,10 +10,10 @@ const HARMLESS_UI_ERRORS = /^ResizeObserver loop/;
 
 window.addEventListener("error", e => {
   if (HARMLESS_UI_ERRORS.test(String(e.message || ""))) return;
-  try { toast(`UI error: ${e.message}`); } catch (_) {}
+  try { toast(t("ui.something-went-wrong", { reason: e.message })); } catch (_) {}
 });
 window.addEventListener("unhandledrejection", e => {
-  try { toast(`UI error: ${e.reason}`); } catch (_) {}
+  try { toast(t("ui.something-went-wrong", { reason: e.reason })); } catch (_) {}
 });
 
 const state = {
@@ -2021,7 +2021,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
     }
     case "set_file_store": {
       const url = args.url ? cleanFileStore(args.url) : null;
-      if (args.url && !url) throw FILE_STORE_INVALID;
+      if (args.url && !url) throw t("ui.use-the-address-of-your-file-storage");
       if (url) {
         mock.pairedStores = mock.pairedStores || {};
         const code = (args.setupCode || "").trim();
@@ -5196,6 +5196,12 @@ function channelHeaderMark(channel) {
   return document.createTextNode("#");
 }
 
+const CHANNEL_KIND_WORDS = { text: "ui.kind-text", voice: "ui.kind-voice", stage: "ui.kind-stage", announcement: "ui.kind-announcement", forum: "ui.kind-forum", drive: "ui.kind-drive" };
+
+function channelKindWord(kind) {
+  return CHANNEL_KIND_WORDS[kind] ? t(CHANNEL_KIND_WORDS[kind]) : kind;
+}
+
 function channelKindMark(kind, size = 16) {
   if (kind === "voice") return svgIcon("speaker", size);
   if (kind === ACTIVITY_CREATE_KIND) return svgIcon("movie", size);
@@ -7746,20 +7752,26 @@ function voiceRoomHasChat() {
   return Boolean(state.currentChannel) && ["forum-view", "drive-view", "discover"].every(id => $(id).classList.contains("hidden"));
 }
 
+function setMessageHint(words) {
+  $("message-input").placeholder = words;
+  fitVoiceRoomHint();
+}
+
 function fitVoiceRoomHint() {
   const input = $("message-input");
+  const shorter = [t("ui.message"), t("ui.message-tiny")];
   if (!voiceRoom.open) {
-    if (voiceRoom.hint !== null && input.placeholder === t("ui.message")) input.placeholder = voiceRoom.hint;
+    if (voiceRoom.hint !== null && shorter.includes(input.placeholder)) input.placeholder = voiceRoom.hint;
     voiceRoom.hint = null;
     return;
   }
-  if (voiceRoom.hint === null || input.placeholder !== t("ui.message")) voiceRoom.hint = input.placeholder;
+  if (voiceRoom.hint === null || !shorter.includes(input.placeholder)) voiceRoom.hint = input.placeholder;
   const style = getComputedStyle(input);
   const room = input.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
   if (room <= 0) return;
   if (!voiceRoom.ruler) voiceRoom.ruler = document.createElement("canvas").getContext("2d");
   voiceRoom.ruler.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  input.placeholder = voiceRoomHint(voiceRoom.hint, voiceRoom.ruler.measureText(voiceRoom.hint).width + 2, room);
+  input.placeholder = voiceRoomHint([voiceRoom.hint, ...shorter], hint => voiceRoom.ruler.measureText(hint).width + 2, room);
 }
 
 function dressSoundboardPop(pop) {
@@ -8131,7 +8143,7 @@ function voiceRoomCardNode(person) {
   eq.setAttribute("aria-hidden", "true");
   eq.append(el("i"), el("i"), el("i"), el("i"));
   const line = el("span", "vr-st");
-  line.append(el("span", "live-badge vr-live", t("ui.live-2")), eq, el("span", "vr-talk", "speaking"), el("span", "vr-mark"), el("span", "vr-word"), el("span", "vr-you", t("settings.group.you")));
+  line.append(el("span", "live-badge vr-live", t("ui.live-2")), eq, el("span", "vr-talk", t("ui.speaking")), el("span", "vr-mark"), el("span", "vr-word"), el("span", "vr-you", t("settings.group.you")));
   card.append(face, el("b", "vr-who", person.name), line);
   card.onclick = card.oncontextmenu = e => {
     e.preventDefault();
@@ -9348,7 +9360,7 @@ function appendComposerAddPrompt(b, groups) {
   if (!b.opts.composer || !canAddHere("emojis") || groups.some(g => g.local)) return;
   const here = serverHere();
   const cells = emojiSection(b, `server:${here.id}`, here.name, { server: here, addKind: "emojis" });
-  cells.appendChild(el("div", "picker-empty", t("ui.no-here-yet", { many: EXPRESSION_KINDS.emojis.many })));
+  cells.appendChild(el("div", "picker-empty", EXPRESSION_KINDS.emojis.empty));
 }
 
 function appendCatalogBrowserSection(b, q) {
@@ -9576,7 +9588,7 @@ async function serverEmojiFromPicture(picture) {
   const server = state.currentServer;
   const spec = CATALOG_SIZES.emojis;
   const taken = (server.emojis || []).map(e => e.name);
-  if (taken.length >= spec.max) throw new Error(t("ui.this-server-already-has", { max: spec.max, kind: "emojis" }));
+  if (taken.length >= spec.max) throw new Error(t("ui.this-server-already-has.emoji", { max: spec.max }));
   const name = freeExpressionName(expressionName(picture.name, "emoji"), taken);
   const prepared = await prepareEmojiImage(picture.src, spec);
   if (prepared.flattened) toast(t("ui.that-gif-is-over-kb-so-it-was-saved-as-a", { value: spec.maxGif / 1024 }));
@@ -10993,7 +11005,7 @@ function openForumComposer(post = null) {
   $("forum-post-title").value = post ? post.title : "";
   $("forum-post-body").value = "";
   $("forum-post-body-label").classList.toggle("hidden", Boolean(post));
-  $("forum-post-save").textContent = post ? t("ui.save") : t("ui.post");
+  $("forum-post-save").textContent = post ? t("ui.save") : t("ui.post-now");
   paintForumPostTags();
   syncForumDraft();
   showModal("modal-forum-post");
@@ -11432,7 +11444,7 @@ function historyNotice() {
   const row = el("div", "history-notice");
   row.setAttribute("role", "status");
   row.appendChild(svgIcon("eyeOff", 16));
-  row.appendChild(el("span", null, HISTORY_NOTICE));
+  row.appendChild(el("span", null, t("ui.you-can-see-new-messages-only")));
   return row;
 }
 
@@ -11456,13 +11468,12 @@ function isBareImageLink(content) {
   return /^https:\/\/\S+$/i.test(text) && imageLinks(text).length === 1;
 }
 
-const PENDING_TIP = "Waiting for someone to come online";
 
 function pendingMark() {
   const mark = el("span", "msg-pending");
-  mark.title = PENDING_TIP;
+  mark.title = t("ui.waiting-for-someone-to-come-online");
   mark.setAttribute("role", "img");
-  mark.setAttribute("aria-label", PENDING_TIP);
+  mark.setAttribute("aria-label", t("ui.waiting-for-someone-to-come-online"));
   mark.appendChild(svgIcon("clock", 14));
   return mark;
 }
@@ -11542,7 +11553,7 @@ function blockedHomeRow(message) {
   row.dataset.id = message.id;
   row.appendChild(el("div", "avatar spacer", ""));
   const body = row.appendChild(el("div", "msg-body"));
-  body.appendChild(el("div", "msg-content msg-sealed", BLOCKED_HOME_HIDDEN));
+  body.appendChild(el("div", "msg-content msg-sealed", t("home.hidden")));
   return row;
 }
 
@@ -11583,7 +11594,7 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
   } else if (message.content) {
     if (!isBareImageLink(message.content)) {
       const content = buildMessageContent(message.content, message.author_id);
-      if (message.edited) appendAfterText(content, el("span", "edited", " (edited)"));
+      if (message.edited) appendAfterText(content, el("span", "edited", ` ${t("ui.edited-mark")}`));
       if (inlineMark) appendAfterText(content, pendingMark());
       inlineMark = false;
       body.appendChild(content);
@@ -11775,7 +11786,7 @@ function pinRow(pin, { jump, showChannel = false } = {}) {
   const pinChannel = state.currentServer && state.currentServer.channels.find(c => c.id === pin.channel);
   const text = sensitivePreview({ channel: pinChannel, confirmed: sensitiveConfirmed(), text: pinExcerpt(message, plainText) });
   const excerpt = el("div", "pin-text");
-  if (!text || text === SENSITIVE_PREVIEW) {
+  if (!text || text === sensitiveText()) {
     excerpt.textContent = text;
     excerpt.classList.add("muted");
   } else {
@@ -12032,7 +12043,7 @@ function renderSearchHints() {
       onSearchInput();
     });
   });
-  const tips = [["\"exact words\"", "words in this order"], ["@name", "same as mentions:"]].map(([key, hint]) => {
+  const tips = [[`"${t("ui.search-tip-exact-words")}"`, t("ui.search-tip-words-in-order")], [`@${t("ui.search-tip-name")}`, t("ui.search-tip-mentions")]].map(([key, hint]) => {
     const row = el("div", "mention-row search-tip-row");
     row.append(el("span", "search-filter-key", key), el("span", "mention-hint", hint));
     return row;
@@ -12092,7 +12103,7 @@ function searchRow(message, terms, label, gated, onPick) {
   const author = el("span", "pin-author", messageAuthorName(message));
   decorateAuthor(author, message.author_id);
   head.append(author, el("span", "pin-time", formatTime(message.created_at)), el("span", "pin-channel", label));
-  body.append(head, gated ? el("div", "pin-text search-text muted", SENSITIVE_PREVIEW) : highlightedExcerpt(message, terms));
+  body.append(head, gated ? el("div", "pin-text search-text muted", sensitiveText()) : highlightedExcerpt(message, terms));
   row.appendChild(body);
   return pickableRow(row, onPick);
 }
@@ -12133,7 +12144,7 @@ function searchPersonRow(person) {
 function withSearchPeople(query, rows) {
   const people = searchPeople(query, searchContext().members.filter(m => !state.user || m.id !== state.user.id));
   if (!people.length) return rows;
-  return [el("div", "mention-head", state.view === "dm" ? "People" : "Members"), ...people.map(searchPersonRow), el("div", "mention-head", "Messages"), ...rows];
+  return [el("div", "mention-head", state.view === "dm" ? t("ui.people") : t("ui.members")), ...people.map(searchPersonRow), el("div", "mention-head", t("ui.messages")), ...rows];
 }
 
 function searchTerms(query) {
@@ -13086,7 +13097,7 @@ function messageActionList(message, inThread = false, replies = 0) {
   }
   if (canDeleteMessage(message)) {
     const own = isOwnMessage(message);
-    add("delete", "trash", own ? "Delete" : t("ui.delete-moderator"), (anchor, e) => {
+    add("delete", "trash", own ? t("ui.delete") : t("ui.delete-moderator"), (anchor, e) => {
       if (e && e.shiftKey) deleteMessage(message);
       else openDeleteMessage(message);
     }, { label: own ? t("ui.delete-message") : t("ui.delete-message-moderator"), tail: true, danger: true });
@@ -14178,7 +14189,7 @@ function connTab(entry, active) {
   tab.type = "button";
   tab.setAttribute("role", "tab");
   tab.setAttribute("aria-selected", String(active));
-  tab.title = `${entry.self ? "You" : entry.name}: ${entry.chip.label}`;
+  tab.title = `${entry.self ? t("settings.group.you") : entry.name}: ${entry.chip.label}`;
   tab.dataset.quality = entry.quality;
   tab.classList.toggle("active", active);
   tab.appendChild(makeAvatar(entry.user, entry.name, "avatar avatar-xs"));
@@ -14805,8 +14816,12 @@ function renderPlayingGroup(list, playing) {
 
 function syncServerGifHelp() {
   const help = $("server-gif-help");
-  help.innerHTML = GIF_HELP[$("server-gif-provider").value] || "";
-  for (const a of help.querySelectorAll("a[data-href]")) wireExternalLink(a, a.dataset.href);
+  const from = GIF_KEY_SITES[$("server-gif-provider").value];
+  if (!from) return help.replaceChildren();
+  const link = el("a", null, from.site);
+  wireExternalLink(link, from.url);
+  const [before, after] = t(from.help, { site: "\n" }).split("\n");
+  help.replaceChildren(before, link, after);
 }
 
 const integrationChecks = createIntegrationChecks();
@@ -15161,6 +15176,7 @@ function renderGameTagEditor(server) {
   gameTagMetaDraft = [...(server.game_tag_meta || [])];
   const editable = Boolean(server.can_manage_server);
   $("game-tag-input").classList.toggle("hidden", !editable || gameTagDraft.length >= 5);
+  $("game-tag-input").placeholder = touchOnly() ? t("ui.add-a-game") : t("ui.add-a-game-and-press-enter");
   paintGameTagChips(editable);
 }
 
@@ -15383,11 +15399,9 @@ function awaitedText(count) {
 
 let awaitedSeq = 0;
 
-const HOST_REMOVED_TEXT = "This server's sync server removed it, so new messages here no longer reach anyone.";
-
 function hostTroubleText(server) {
   if (!server) return null;
-  if (server.host_removed) return HOST_REMOVED_TEXT;
+  if (server.host_removed) return t("ui.sync-server-removed-this-server");
   if (server.host_blocked) return hostBlockedText(server.sync_host);
   return null;
 }
@@ -16305,7 +16319,7 @@ async function sectionMoves(server, sections, order) {
   const moves = [];
   for (const section of loose) {
     const category = made.get(section.key);
-    if (!category) throw new Error(t("ui.could-not-turn") + section.title + " into a category");
+    if (!category) throw new Error(t("ui.could-not-turn", { title: section.title }));
     ids.set(section.key, category.id);
     moves.push(...sectionChannelMoves(section.channels, category.id));
   }
@@ -16594,7 +16608,7 @@ async function savePet(release) {
     if (release && petTalk.talker && petTalk.serverId === server.id) await petTalkEnd(server);
     if (!release && (!server.pet || petLookPick !== petLook(server.pet.look).id)) await invoke("set_pet_look", { serverId: server.id, look: petLookPick });
     await invoke("set_pet", { serverId: server.id, name, color: petSuitPick });
-    toast(release ? t("ui.said-goodbye-to", { value: server.pet ? server.pet.name : t("ui.server-pet") }) : server.pet ? t("ui.is-all-set", { name }) : t("ui.moved-in", { name }));
+    toast(release ? t("ui.said-goodbye-to", { value: server.pet ? server.pet.name : t("ui.the-server-pet") }) : server.pet ? t("ui.is-all-set", { name }) : t("ui.moved-in", { name }));
     await refreshCurrentServer();
     renderPetEditor(state.currentServer);
   } catch (err) {
@@ -16660,7 +16674,7 @@ async function moveSyncHost(home) {
   const save = $("sync-host-save");
   const target = home ? null : cleanSyncHost($("sync-host-input").value);
   if (!home && !target) {
-    status.textContent = SYNC_HOST_INVALID;
+    status.textContent = t("ui.use-the-address-of-a-sync-server");
     return;
   }
   const label = target || syncHostHomeLabel(account && account.server_host);
@@ -16700,7 +16714,7 @@ async function saveFileStore(remove) {
   if (!server) return;
   const typed = $("file-store-input").value.trim();
   const url = remove || !typed ? null : cleanFileStore(typed);
-  if (!remove && typed && !url) return toast(FILE_STORE_INVALID);
+  if (!remove && typed && !url) return toast(t("ui.use-the-address-of-your-file-storage"));
   const save = $("file-store-save");
   save.disabled = true;
   try {
@@ -16762,7 +16776,7 @@ function wireServerTagEditor() {
     swatch.type = "button";
     swatch.dataset.color = color;
     swatch.setAttribute("role", "radio");
-    swatch.setAttribute("aria-label", color[0].toUpperCase() + color.slice(1));
+    swatch.setAttribute("aria-label", TEXT_STYLE_LABELS[color]);
     swatch.onclick = () => {
       serverTagEdit.color = color;
       paintServerTagEditor();
@@ -17987,7 +18001,7 @@ function isBlocked(userId) {
   return Boolean(userId) && safety.blocked.some(b => b.id === userId);
 }
 
-const KEEP_LABELS = { 30: "30 days", 90: "90 days", 180: "6 months", 365: "1 year", get forever() { return t("ui.forever"); } };
+const KEEP_LABELS = { get 30() { return t("ui.30-days"); }, get 90() { return t("ui.90-days"); }, get 180() { return t("ui.6-months"); }, get 365() { return t("ui.1-year"); }, get forever() { return t("ui.forever"); } };
 let storageSettings = { keep: "90", servers: {}, store_for_others_mb: 25 };
 
 async function loadStorageSettings() {
@@ -18078,7 +18092,7 @@ async function loadStorageUsage() {
 }
 
 function renderStorageUsage(usage) {
-  $("storage-total").textContent = `${usage.totalText} used`;
+  $("storage-total").textContent = t("ui.storage-used", { size: usage.totalText });
   $("storage-free").textContent = usage.freeText;
   const bar = $("storage-bar");
   bar.replaceChildren();
@@ -18529,7 +18543,7 @@ async function setStageSpeaker(channel, member, action) {
   if (!channel || !state.currentServer) return;
   try {
     await invoke("set_stage_speaker", { serverId: state.currentServer.id, channelId: channel.id, userId: member.id, speaker: action.speaker });
-    toast(`${member.name} ${action.done}`);
+    toast(t(action.done, { name: member.name }));
     await refreshCurrentServer();
   } catch (e) {
     toast(String(e));
@@ -18611,12 +18625,11 @@ function currentTimeoutOf(member) {
   return fresh ? fresh.timeout_until : member.timeout_until;
 }
 
-const NEEDS_KEY_TITLE = "Not secured yet: ask them to open the latest Commy once";
 
 function needsKeyBadge() {
   const badge = el("span", "timeout-badge needs-key-badge");
-  badge.title = NEEDS_KEY_TITLE;
-  badge.setAttribute("aria-label", NEEDS_KEY_TITLE);
+  badge.title = t("ui.not-secured-yet");
+  badge.setAttribute("aria-label", t("ui.not-secured-yet"));
   badge.appendChild(svgIcon("warning", 12));
   return badge;
 }
@@ -18965,7 +18978,7 @@ async function renderReportSettings(server) {
 function onReportReceived(report) {
   const server = state.servers.find(s => s.id === report.server);
   invoke("notify", {
-    title: t("ui.new-report", { value: server ? ` in ${shownServerName(server)}` : "" }),
+    title: server ? t("ui.new-report-in", { server: shownServerName(server) }) : t("ui.new-report"),
     body: `${report.reporter_name} reported ${report.reported_name}`,
     target: null,
   }).catch(() => {});
@@ -19044,7 +19057,7 @@ async function setStatusExpiry(changes) {
 function openDurations(mode, anchor) {
   durationMode = mode;
   $("pp-durations-title").textContent = mode.kind === "presence"
-    ? `${({ invisible: "Appear Offline", ...PRESENCE_LABELS })[mode.presence] || "Status"} for how long?`
+    ? t("ui.status-for-how-long", { status: mode.presence === "invisible" ? t("ui.appear-offline") : PRESENCE_LABELS[mode.presence] || t("ui.status") })
     : t("ui.clear-custom-status-after");
   $("pp-durations-never").textContent = mode.kind === "presence" ? t("ui.until-i-turn-it-off") : t("ui.don-t-clear");
   $("pp-durations-note").textContent = mode.kind === "presence" && mode.presence === "do_not_disturb"
@@ -19255,7 +19268,7 @@ function pickerSection(grid, title, { other = false, addKind = null } = {}) {
   if (addKind) {
     const add = el("button", "emoji-section-add");
     add.type = "button";
-    add.title = t("ui.add-to-this-server", { value: EXPRESSION_KINDS[addKind].one });
+    add.title = EXPRESSION_KINDS[addKind].add;
     add.append(svgIcon("plus", 12), el("span", null, t("ui.add")));
     add.onclick = e => {
       e.stopPropagation();
@@ -19277,7 +19290,7 @@ function appendExpressionGroups(grid, kind, query, renderItem, { localOnly = fal
   const addable = add && canAddHere(kind) && !query;
   if (addable && !groups.some(g => g.local)) {
     pickerSection(grid, serverHere().name, { addKind: kind });
-    grid.appendChild(el("div", "picker-empty", t("ui.no-here-yet-2", { value: EXPRESSION_KINDS[kind].many })));
+    grid.appendChild(el("div", "picker-empty", EXPRESSION_KINDS[kind].empty));
   }
   let any = false;
   for (const group of groups) {
@@ -19354,7 +19367,7 @@ function appendCatalogSection(grid, q, kind, use = CATALOG_PICKER[kind].use) {
       const item = results[i];
       if (!item) return;
       slot.disabled = false;
-      slot.title = `${item.title} from ${spec.label}`;
+      slot.title = t("ui.picture-from", { title: item.title, source: spec.label });
       const img = el("img");
       img.loading = "lazy";
       img.alt = item.title;
@@ -19540,7 +19553,7 @@ function expressionDeleteButton(label, onDelete) {
   return del;
 }
 
-function renderImageExpressions(server, { kind, listId, countId, max, removeCommand, previewClass, label }) {
+function renderImageExpressions(server, { kind, listId, countId, max, removeCommand, previewClass, empty }) {
   const items = server[kind] || [];
   $(countId).textContent = t("ui.of-slots-used", { count: items.length, max });
   const list = $(listId);
@@ -19554,7 +19567,7 @@ function renderImageExpressions(server, { kind, listId, countId, max, removeComm
     }
     list.appendChild(row);
   }
-  if (!items.length) list.appendChild(el("div", "manage-empty", t("ui.no-yet", { label })));
+  if (!items.length) list.appendChild(el("div", "manage-empty", empty));
 }
 
 function renderEmojiSettings(server) {
@@ -19566,7 +19579,7 @@ function renderEmojiSettings(server) {
   renderRoleAccess(server, "emojis");
   renderImageExpressions(server, {
     kind: "emojis", listId: "emoji-list", countId: "emoji-count", max: MAX_EMOJIS,
-    removeCommand: "remove_emoji", previewClass: "custom-emoji expr-preview", label: t("ui.custom-emojis"),
+    removeCommand: "remove_emoji", previewClass: "custom-emoji expr-preview", empty: t("ui.no-custom-emojis-yet"),
   });
 }
 
@@ -19579,7 +19592,7 @@ function renderStickerSettings(server) {
   renderRoleAccess(server, "stickers");
   renderImageExpressions(server, {
     kind: "stickers", listId: "sticker-list", countId: "sticker-count", max: MAX_STICKERS,
-    removeCommand: "remove_sticker", previewClass: "sticker-img expr-preview sticker-preview", label: "stickers",
+    removeCommand: "remove_sticker", previewClass: "sticker-img expr-preview sticker-preview", empty: t("ui.no-stickers-yet"),
   });
 }
 
@@ -19806,7 +19819,7 @@ function renderSoundboardSettings(server) {
   renderMyJoinSoundRow(server);
   $("sound-upload").classList.toggle("hidden", !server.can_upload_sounds);
   $("sound-upload").disabled = sounds.length >= MAX_SOUNDS;
-  $("sound-count").textContent = `${sounds.length} of ${MAX_SOUNDS} sounds`;
+  $("sound-count").textContent = t("ui.of-sounds", { count: sounds.length, max: MAX_SOUNDS });
   const list = $("sound-list");
   list.replaceChildren();
   for (const sound of sounds) list.appendChild(soundRow(server, sound, server.can_manage_expressions));
@@ -20748,7 +20761,7 @@ function buildMessageContent(text, authorId = null) {
 function renderCommandUse(message) {
   const used = message.command;
   const line = el("div", "cmd-use");
-  line.append(el("span", "cmd-use-badge", "/"), el("span", "cmd-use-label", "used"), el("span", "cmd-use-name", `/${used.name}`));
+  line.append(el("span", "cmd-use-badge", "/"), el("span", "cmd-use-label", t("ui.command-used")), el("span", "cmd-use-name", `/${used.name}`));
   const entry = slashCatalogHere().find(c => c.name === used.name && c.bot === used.bot) || null;
   const channelName = id => ((state.currentServer && state.currentServer.channels) || []).find(c => c.id === id)?.name || null;
   for (const chip of slashChips(used, entry, { memberName: id => avatarNameFor(id), channelName })) {
@@ -20757,7 +20770,7 @@ function renderCommandUse(message) {
     pill.title = `${chip.name}: ${chip.value}`;
     line.appendChild(pill);
   }
-  line.appendChild(el("span", "cmd-use-bot", `to ${used.bot_name || "a bot"}`));
+  line.appendChild(el("span", "cmd-use-bot", used.bot_name ? t("ui.command-to", { name: used.bot_name }) : t("ui.command-to-a-bot")));
   line.title = message.content || `/${used.name}`;
   return line;
 }
@@ -20768,7 +20781,7 @@ function jumpCard(target) {
   const known = state.servers.find(s => s.id === target.server);
   const here = state.currentServer && state.currentServer.id === target.server ? state.currentServer.channels.find(c => c.id === target.channel) : null;
   const gated = sensitiveGated({ view: "server", channel: here, confirmed: sensitiveConfirmed() });
-  card.appendChild(el("span", "jump-card-text", gated ? `${SENSITIVE_PREVIEW} in ${known.name}` : known ? t("ui.message-in", { name: known.name }) : t("ui.message-in-a-server-you-are-not-in")));
+  card.appendChild(el("span", "jump-card-text", gated ? t("ui.age-restricted-channel-in", { name: known.name }) : known ? t("ui.message-in", { name: known.name }) : t("ui.message-in-a-server-you-are-not-in")));
   const go = el("button", "btn-primary btn-small", t("ui.jump"));
   go.disabled = !known;
   go.onclick = () => openMessageLink(target);
@@ -22008,7 +22021,7 @@ function renderVoicePanel() {
   $("vp-live-title").textContent = t("ui.live-in", { channelName: vs.channelName });
 
   $("vp-watch").classList.toggle("hidden", !state.watchingUser);
-  $("vp-watch-label").textContent = state.watchingUser ? t("ui.watching", { value: state.watchingName || "a stream" }) : "";
+  $("vp-watch-label").textContent = state.watchingUser ? t("ui.watching", { value: state.watchingName || t("ui.a-stream") }) : "";
 
   const streams = $("vp-streams");
   streams.innerHTML = "";
@@ -22066,8 +22079,6 @@ const ACTIVITY_DRIFT_CHECK_MS = 2000;
 const YOUTUBE_SETTLE_MS = 1500;
 const YOUTUBE_GREET_MS = 250;
 const YOUTUBE_GREET_TRIES = 40;
-const YOUTUBE_NOTICE = "This video plays from YouTube. Loading it connects you to YouTube, which can see your IP address and may store data under Google's privacy policy.";
-const WEB_DIRECT_LINK_NOTE = "Direct video links play in the Commy desktop app. YouTube links and attached videos work here.";
 
 const ACTIVITY_DUCK_KEY = "commy.activity-duck";
 const PLEX_REPORT_MS = 10000;
@@ -22205,7 +22216,7 @@ function inBrowserApp() {
 }
 
 function webDirectNote(listening) {
-  return listening ? t("ui.direct-song-links-play-in-the-commy-desktop") : WEB_DIRECT_LINK_NOTE;
+  return listening ? t("ui.direct-song-links-play-in-the-commy-desktop") : t("ui.direct-video-links-play-in-the-commy-desktop");
 }
 
 function freshYouTubeView() {
@@ -23594,7 +23605,7 @@ function renderActivityYouTube(run, me) {
   if (joined && allowed && video && yt.video !== video) mountYouTube(video);
   else if ((!joined || !allowed) && yt.frame) releaseYouTube();
   if (!joined) showActivityScreenNote(t("ui.join-to-watch-this-video-plays-from"), false);
-  else if (!allowed) showActivityScreenNote(YOUTUBE_NOTICE, true);
+  else if (!allowed) showActivityScreenNote(t("ui.this-video-plays-from-youtube"), true);
   else showActivityScreenNote(yt.error || "", false);
 }
 
@@ -25654,14 +25665,14 @@ function pickedWatch(now, id) {
     const youtube = youtubeVideoId(url);
     if (youtube) return makeActivity("watch", activityMe(), now, id, watchYouTubeSource(youtube));
     if (!isVideoLink(url)) throw new Error(t("ui.paste-a-youtube-link-or-a-direct-https"));
-    if (inBrowserApp()) throw new Error(WEB_DIRECT_LINK_NOTE);
+    if (inBrowserApp()) throw new Error(t("ui.direct-video-links-play-in-the-commy-desktop"));
     return makeActivity("watch", activityMe(), now, id, watchLinkSource(url));
   }
   const shared = activityUi.ytPick;
   if (shared && shared.kind === "youtube") return makeActivity("watch", activityMe(), now, id, watchYouTubeSource(shared.video));
   if (shared && shared.kind === "attachment") return makeActivity("watch", activityMe(), now, id, watchAttachmentSource(shared.att));
   if (shared && shared.kind === "link") {
-    if (inBrowserApp()) throw new Error(WEB_DIRECT_LINK_NOTE);
+    if (inBrowserApp()) throw new Error(t("ui.direct-video-links-play-in-the-commy-desktop"));
     return makeActivity("watch", activityMe(), now, id, watchLinkSource(shared.url));
   }
   throw new Error(t("ui.paste-a-link-or-pick-a-video"));
@@ -26785,7 +26796,7 @@ function paintGroupHeader() {
   $("chat-hash").replaceChildren(svgIcon("people", 22));
   $("channel-name").textContent = server.name;
   $("channel-topic").textContent = tn("ui.n.members", count);
-  $("message-input").placeholder = t("ui.message-3", { name: server.name });
+  setMessageHint(t("ui.message-3", { name: server.name }));
   $("group-add-btn").title = t("ui.add-people");
   $("group-leave-btn").title = t("ui.leave-group");
   renderCallButton();
@@ -26951,7 +26962,7 @@ function renderDmHome() {
   $("chat-presence").classList.add("hidden");
   $("dm-profile").classList.add("hidden");
   $("dm-profile-btn").classList.add("hidden");
-  $("message-input").placeholder = t("ui.pick-a-conversation-to-start-chatting");
+  setMessageHint(t("ui.pick-a-conversation-to-start-chatting"));
   const box = $("messages");
   box.innerHTML = "";
   if (!railServers().length) {
@@ -27198,7 +27209,7 @@ async function selectDm(userId, name) {
   $("channel-name").textContent = name;
   renderDmHeader(userId, name);
   renderDmPrivacy(userId, name);
-  $("message-input").placeholder = t("ui.message-2", { name });
+  setMessageHint(t("ui.message-2", { name }));
   renderWaitingFiles();
   $("dm-profile-btn").classList.remove("hidden");
   renderCallButton();
@@ -27813,7 +27824,7 @@ async function selectChannel(channel) {
   $("channel-name").replaceChildren(channel ? channelNameNode(channel) : document.createTextNode(t("ui.no-channel")));
   $("chat-hash").replaceChildren(channelHeaderMark(channel));
   $("channel-topic").textContent = (channel && channel.topic) || "";
-  $("message-input").placeholder = channel ? t("ui.message-4", { value: channelPlainName(channel) }) : t("ui.select-a-channel");
+  setMessageHint(channel ? t("ui.message-4", { value: channelPlainName(channel) }) : t("ui.select-a-channel"));
   syncPinButton();
   syncSlowMode();
   renderTypingStrip();
@@ -28034,9 +28045,9 @@ async function previewUrlFor(content) {
 }
 
 const GIF_KEY = "commy.gif";
-const GIF_HELP = {
-  klipy: 'To get a key, sign in at <a data-href="https://partner.klipy.com/api-keys">partner.klipy.com</a>, open API Keys, choose Add Platform, then Create API Key and copy it. Test keys are rate limited; use Request Production in the key menu for more.',
-  giphy: 'To get a key, sign in at <a data-href="https://developers.giphy.com/dashboard/">developers.giphy.com</a>, choose Create an App, pick API, and copy the key.',
+const GIF_KEY_SITES = {
+  klipy: { help: "ui.klipy-key-help", site: "partner.klipy.com", url: "https://partner.klipy.com/api-keys" },
+  giphy: { help: "ui.giphy-key-help", site: "developers.giphy.com", url: "https://developers.giphy.com/dashboard/" },
 };
 const GIF_PROVIDERS = new Set(["klipy", "giphy"]);
 
@@ -28094,7 +28105,7 @@ async function searchGifs(query, settings = gifSettings()) {
     const body = await res.json().catch(() => ({}));
     if (!res.ok || body.result === false) {
       const reason = body?.errors?.message?.[0];
-      throw new Error(reason || `KLIPY answered ${res.status}`);
+      throw new Error(reason || t("ui.gif-service-answered", { service: "KLIPY", status: res.status }));
     }
     const items = Array.isArray(body?.data) ? body.data : body?.data?.data || [];
     return items.map(item => ({
@@ -28109,7 +28120,7 @@ async function searchGifs(query, settings = gifSettings()) {
     ? `${base}/search?api_key=${encodeURIComponent(settings.key)}&q=${q}&limit=24&rating=pg-13`
     : `${base}/trending?api_key=${encodeURIComponent(settings.key)}&limit=24&rating=pg-13`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`GIPHY answered ${res.status}`);
+  if (!res.ok) throw new Error(t("ui.gif-service-answered", { service: "GIPHY", status: res.status }));
   const data = await res.json();
   return (data.data || []).map(g => ({
     preview: g.images?.fixed_width?.url,
@@ -28633,14 +28644,13 @@ async function sendGif(url) {
 const MIC_ASK_WAIT_MS = 4000;
 let microphoneAllowedOnPhone = false;
 
-const MIC_NEEDED_NOTE = "Commy needs the microphone for voice. You can allow it in your phone's settings.";
 
 async function askForMicrophoneOnPhones() {
   if (microphoneAllowedOnPhone || !document.body.classList.contains("mobile-app")) return true;
   const answer = await invoke("ask_for_microphone").catch(() => null);
   if (typeof answer === "boolean") {
     microphoneAllowedOnPhone = answer;
-    if (!answer) toast(MIC_NEEDED_NOTE);
+    if (!answer) toast(t("ui.commy-needs-the-microphone-for-voice"));
     return answer;
   }
   await askWebViewForMicrophone();
@@ -28656,7 +28666,7 @@ async function askWebViewForMicrophone() {
   try {
     await Promise.race([asked, new Promise(done => setTimeout(done, MIC_ASK_WAIT_MS))]);
   } catch {
-    toast(MIC_NEEDED_NOTE);
+    toast(t("ui.commy-needs-the-microphone-for-voice"));
   }
 }
 
@@ -28763,8 +28773,8 @@ async function stopSharing() {
 async function toggleShare() {
   if (!state.voiceServer || !state.voiceChannelId) return;
   if (state.sharing) return stopSharing();
-  if (document.body.classList.contains("mobile-app")) return startShareWith({ kind: "monitor", id: 0, name: "your screen" }, "balanced", false);
-  if (inBrowserApp()) return startShareWith({ kind: "monitor", id: 0, name: "your screen" }, shareQuality(), false);
+  if (document.body.classList.contains("mobile-app")) return startShareWith({ kind: "monitor", id: 0, name: t("ui.your-screen-inline") }, "balanced", false);
+  if (inBrowserApp()) return startShareWith({ kind: "monitor", id: 0, name: t("ui.your-screen-inline") }, shareQuality(), false);
   await openSharePicker();
 }
 
@@ -28867,7 +28877,7 @@ function renderShareTabs() {
   for (const tab of $("share-tabs").querySelectorAll(".share-tab")) {
     const count = sharePicker.sources.filter(s => s.kind === tab.dataset.kind).length;
     tab.classList.toggle("active", tab.dataset.kind === sharePicker.kind);
-    tab.textContent = `${tab.dataset.kind === "monitor" ? "Screens" : "Applications"}${count ? ` (${count})` : ""}`;
+    tab.textContent = `${tab.dataset.kind === "monitor" ? t("ui.screens") : t("ui.applications")}${count ? ` (${count})` : ""}`;
   }
 }
 
@@ -28895,8 +28905,8 @@ function renderShareGrid() {
     card.appendChild(thumb);
     const label = el("div", "share-card-label");
     label.appendChild(el("span", "share-card-name", source.name));
-    if (source.is_primary) label.appendChild(el("span", "kind", "primary"));
-    if (source.game) label.appendChild(el("span", "kind playing", "playing"));
+    if (source.is_primary) label.appendChild(el("span", "kind", t("ui.kind-main-screen")));
+    if (source.game) label.appendChild(el("span", "kind playing", t("ui.kind-playing")));
     card.appendChild(label);
     card.title = source.name;
     card.onclick = () => {
@@ -29075,7 +29085,7 @@ setInterval(() => {
       invoke("stop_watching", { userId: user }).catch(() => {}).then(() => watchScreen(user, name, { retry: true }));
       return;
     }
-    toast(t("ui.couldn-t-reach-stream-try-again-in-a", { value: name ? `${name}'s` : "the" }));
+    toast(name ? t("ui.couldn-t-reach-stream-try-again-in-a", { value: name }) : t("ui.couldnt-reach-the-stream"));
     stopWatching();
     return;
   }
@@ -29705,7 +29715,7 @@ async function watchScreen(userId, name, { retry = false } = {}) {
 function showWatchedStream() {
   if (!state.watchingUser) return;
   if (state.stageMode !== "watch") {
-    openStage("watch", t("ui.s-screen", { value: state.watchingName || "Their" }));
+    openStage("watch", t("ui.s-screen", { value: state.watchingName || t("ui.someone") }));
     if (stageStats.lastAt) $("stage-wait").classList.add("hidden");
   }
   phoneShowChat();
@@ -30340,18 +30350,18 @@ function wireEvents() {
 
   $("nc-toggle").onchange = async e => {
     state.voice = await invoke("set_noise_cancellation", { enabled: e.target.checked });
-    toast(t("ui.noise-cancellation-2", { value: state.voice.noise_cancellation ? "on" : "off" }));
+    toast(t(state.voice.noise_cancellation ? "ui.noise-cancellation-on" : "ui.noise-cancellation-off"));
     renderVoicePanel();
   };
 
   $("ec-toggle").onchange = async e => {
     state.voice = await invoke("set_echo_cancellation", { enabled: e.target.checked });
-    toast(t("ui.echo-cancellation-2", { value: state.voice.echo_cancellation ? "on" : "off" }));
+    toast(t(state.voice.echo_cancellation ? "ui.echo-cancellation-on" : "ui.echo-cancellation-off"));
   };
 
   $("agc-toggle").onchange = async e => {
     state.voice = await invoke("set_auto_level", { enabled: e.target.checked });
-    toast(t("ui.automatic-mic-level-2", { value: state.voice.auto_level ? "on" : "off" }));
+    toast(t(state.voice.auto_level ? "ui.automatic-mic-level-on" : "ui.automatic-mic-level-off"));
   };
 
   $("mute-btn").onclick = async () => {
@@ -31376,7 +31386,7 @@ function wireEvents() {
     try {
       state.voice = await invoke("set_noise_cancellation", { enabled: e.target.checked });
       $("nc-toggle").checked = state.voice.noise_cancellation;
-      toast(t("ui.noise-cancellation-2", { value: state.voice.noise_cancellation ? "on" : "off" }));
+      toast(t(state.voice.noise_cancellation ? "ui.noise-cancellation-on" : "ui.noise-cancellation-off"));
     } catch (err) {
       e.target.checked = Boolean(state.voice.noise_cancellation);
       toast(String(err));
@@ -31591,14 +31601,14 @@ function wireEvents() {
     });
     window.__TAURI__.event.listen("owner-changed", event => {
       const { name, who, mine } = event.payload;
-      toast(mine ? t("ui.you-now-own", { value: name || "a server" }) : t("ui.now-owns-2", { value: who || t("ui.someone-else"), value2: name || "a server" }));
+      toast(mine ? t("ui.you-now-own", { value: name || t("ui.some-server") }) : t("ui.now-owns-2", { value: who || t("ui.someone-else"), value2: name || t("ui.some-server") }));
     });
     window.__TAURI__.event.listen("server-deleted", async event => {
       toast(t("ui.was-deleted-by-its-owner", { value: event.payload.name || t("ui.a-server") }));
       await leaveServerView(event.payload.server);
     });
     const putOut = (say) => async event => {
-      toast(say(event.payload.name || "a server"));
+      toast(say(event.payload.name || t("ui.some-server")));
       if (state.voiceServer && state.voiceServer.id === event.payload.server) {
         state.voiceChannelId = null;
         state.voiceServer = null;
@@ -31614,7 +31624,7 @@ function wireEvents() {
     window.__TAURI__.event.listen("kicked", putOut(name => t("ui.you-were-removed-from", { name })));
     window.__TAURI__.event.listen("home-blocked", putOut(name => t("ui.you-were-removed-from-because-it-no", { name })));
     window.__TAURI__.event.listen("host-removed", async event => {
-      toast(`${event.payload.name || t("ui.a-server")}: ${HOST_REMOVED_TEXT}`);
+      toast(`${event.payload.name || t("ui.a-server")}: ${t("ui.sync-server-removed-this-server")}`);
       await refreshServers();
       if (state.currentServer && state.currentServer.id === event.payload.server) {
         await refreshCurrentServer();
@@ -31720,7 +31730,7 @@ function wireEvents() {
         clearSpeaking();
         playSound("leave");
       } else {
-        toast(t("ui.a-moderator-moved-you-to", { value: name || "another channel" }));
+        toast(t("ui.a-moderator-moved-you-to", { value: name || t("audit.another-voice-channel") }));
         state.voiceChannelId = channel;
         if (state.voiceServer && state.voiceServer.id === server && name) state.voiceServer.channelName = name;
         turnCameraOffForAfk();
@@ -31820,9 +31830,9 @@ async function stopMicTest() {
 }
 
 const EXPRESSION_KINDS = {
-  emojis: { one: "an emoji", many: "emojis", get search() { return t("ui.search-emojis"); } },
-  stickers: { one: "a sticker", many: "stickers", get search() { return t("ui.search-stickers"); } },
-  emoticons: { one: "an emoticon", many: "emoticons", get search() { return t("ui.search-emoticons"); } },
+  emojis: { get add() { return t("ui.add-an-emoji-to-this-server"); }, get empty() { return t("ui.no-emojis-here-yet"); }, get search() { return t("ui.search-emojis"); } },
+  stickers: { get add() { return t("ui.add-a-sticker-to-this-server"); }, get empty() { return t("ui.no-stickers-here"); }, get search() { return t("ui.search-stickers"); } },
+  emoticons: { get add() { return t("ui.add-an-emoticon-to-this-server"); }, get empty() { return t("ui.no-emoticons-here-yet"); }, get search() { return t("ui.search-emoticons"); } },
 };
 let pickerKind = "emojis";
 
@@ -32101,7 +32111,7 @@ async function addFromCatalog() {
   }
   if (exists && !(await confirm(t("ui.replace-the-existing-2", { name })))) return;
   if (!exists && items.length >= spec.max) {
-    toast(t("ui.this-server-already-has", { max: spec.max, kind: catalog.kind }));
+    toast(t(`ui.this-server-already-has.${catalog.kind}`, { max: spec.max }));
     return;
   }
   catalog.busy = true;
@@ -32281,7 +32291,7 @@ function buildTextStylePop() {
     el("div", "ts-label", t("ui.colour")), colors,
     el("div", "ts-label", t("ui.font")), fonts,
     el("div", "ts-label", t("ui.effect")), effects,
-    el("div", "ts-hint", "Or type {red:text}. Mix up to three, like {blue+wave:text}."),
+    el("div", "ts-hint", t("ui.or-type-a-style", { one: "{red:text}", mixed: "{blue+wave:text}" })),
   );
 }
 
@@ -32560,9 +32570,15 @@ async function openCreateServer(code = "") {
   else focusFieldUnlessTouch($("create-name-input"));
 }
 
+function templateTile(template) {
+  const key = `ui.template.${template.id}`;
+  const known = englishFor(t(key)) !== key;
+  return { id: template.id, title: known ? t(key) : template.title, blurb: known ? t(`${key}.sub`) : template.blurb };
+}
+
 function renderTemplateGrid() {
   const tiles = [
-    ...templatePicker.list.map(t => ({ id: t.id, title: t.title, blurb: t.blurb })),
+    ...templatePicker.list.map(templateTile),
     { id: "code", title: t("ui.use-a-template-code"), blurb: t("ui.copy-another-server-s-layout") },
   ];
   $("template-grid").replaceChildren(...tiles.map(tile => {
@@ -32844,7 +32860,7 @@ function manageSectionRow(section, keys) {
   const icon = el("span", "channel-icon");
   icon.appendChild(channelKindMark("category", 18));
   label.append(icon, section.category ? channelNameNode(section.category) : el("span", null, section.title));
-  if (section.category) label.appendChild(el("span", "kind", "category"));
+  if (section.category) label.appendChild(el("span", "kind", t("ui.kind-category")));
   row.appendChild(label);
   const name = section.category ? channelShownName(section.category) : section.title;
   if (channelOrderMode) row.appendChild(orderKeys(`s:${section.key}`, name, dir => Boolean(sectionStep(keys, section.key, dir)), dir => stepSectionOrder(section.key, dir)));
@@ -32857,7 +32873,7 @@ function manageChannelRow(channel, sections, nested) {
   const label = el("span", "manage-row-label");
   const icon = el("span", "channel-icon");
   icon.appendChild(channelKindMark(channel.kind, 18));
-  label.append(icon, channelNameNode(channel), el("span", "kind", pinnedActivity(channel) ? t("ui.activity") : channel.kind));
+  label.append(icon, channelNameNode(channel), el("span", "kind", pinnedActivity(channel) ? t("ui.activity") : channelKindWord(channel.kind)));
   row.appendChild(label);
   const movable = nested && channelOrderMode;
   if (movable) row.appendChild(orderKeys(`c:${channel.id}`, channelShownName(channel), dir => Boolean(channelStep(sections, channel.id, dir, CHANNEL_STEP_RULES)), dir => stepChannelOrder(channel.id, dir)));
@@ -33150,7 +33166,7 @@ function inviteRow(invite) {
   label.title = inviteLabel(invite);
   text.appendChild(label);
   const made = new Date(invite.created_at);
-  text.appendChild(el("div", "invite-row-meta", `${invite.custom ? "Custom link" : "Invite"} by ${invite.creator_name} on ${made.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" })}`));
+  text.appendChild(el("div", "invite-row-meta", t(invite.custom ? "ui.custom-link-by" : "ui.invite-by", { name: invite.creator_name, date: made.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }) })));
   row.appendChild(text);
   const left = el("span", "invite-row-left", inviteTimeLeft(invite.expires_at));
   left.dataset.expires = invite.expires_at == null ? "" : String(invite.expires_at);
@@ -33350,7 +33366,7 @@ function renderEveryoneChatAccess(server) {
   const box = $("chat-access");
   box.replaceChildren();
   box.appendChild(el("div", "setting-title", t("ui.everyone-can")));
-  box.appendChild(el("div", "setting-sub", "What every member may do. Switching one off applies to every role; turn it back on in a role's form to let that role through. The owner and administrators are never held back."));
+  box.appendChild(el("div", "setting-sub", t("ui.what-every-member-may-do")));
   const save = async (access, restricted, ids) => {
     try {
       await invoke("set_role_access", { serverId: server.id, access, restricted, roleIds: ids });
@@ -33410,9 +33426,9 @@ function renderRoleSettings(server) {
     paintRole(name, role.color);
     label.appendChild(name);
     if (role.tag) label.appendChild(roleTagChip(role.tag, role.color));
-    if (role.self_assignable) label.appendChild(el("span", "kind pickable", "pickable"));
+    if (role.self_assignable) label.appendChild(el("span", "kind pickable", t("ui.kind-pickable")));
     if (role.mentionable) label.appendChild(el("span", "kind", t("ui.anyone-can-mention")));
-    if (role.hoist) label.appendChild(el("span", "kind", "own group"));
+    if (role.hoist) label.appendChild(el("span", "kind", t("ui.kind-own-group")));
     const granted = grantedNames(role.permissions);
     const count = granted.length;
     const perms = el("span", "kind", count ? (tn("ui.n.permissions", count)) : t("ui.no-permissions"));
@@ -33579,7 +33595,7 @@ function renderMemberSettings(server) {
     const name = el("span", null, member.name);
     paintRole(name, member.color);
     who.appendChild(name);
-    if (member.id === server.owner) who.appendChild(el("span", "kind", "owner"));
+    if (member.id === server.owner) who.appendChild(el("span", "kind", t("ui.kind-owner")));
     top.appendChild(who);
     const isSelf = state.user && member.id === state.user.id;
     const isOwner = member.id === server.owner;
@@ -35876,7 +35892,7 @@ function renderAccountSettings() {
   paintAccountMoveNow();
   $("acct-device-line").textContent = account.device_linked
     ? t("ui.this-device-is-linked-to-your-account")
-    : "This device is not linked yet; it links automatically on sign-in.";
+    : t("ui.this-device-is-not-linked-yet");
   if (typeof refreshEntryStatus === "function") refreshEntryStatus();
 }
 

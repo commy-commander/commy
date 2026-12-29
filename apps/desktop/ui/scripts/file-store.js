@@ -1,6 +1,5 @@
 const FILE_STORE_MAX_CHARS = 200;
 const FILE_STORE_GUIDE = "https://github.com/commy-commander/commy/tree/main/apps/file-store";
-const FILE_STORE_INVALID = "Use the https address of your file storage, like https://commy-files.yourname.workers.dev";
 
 function privateStoreHost(host) {
   return host === "localhost"
@@ -34,5 +33,5 @@ function cleanFileStore(input) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { FILE_STORE_MAX_CHARS, FILE_STORE_GUIDE, FILE_STORE_INVALID, cleanFileStore, storeHostOk };
+  module.exports = { FILE_STORE_MAX_CHARS, FILE_STORE_GUIDE, cleanFileStore, storeHostOk };
 }

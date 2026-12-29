@@ -1,11 +1,11 @@
 const APP_LOCK_HINT_KEY = "commy.appLockOn";
 const APP_LOCK_CHANGED_EVENT = "app-lock-changed";
 const APP_LOCK_AFTER_CHOICES = [
-  { secs: 0, label: "Immediately" },
-  { secs: 60, label: "After 1 minute" },
-  { secs: 300, label: "After 5 minutes" },
-  { secs: 900, label: "After 15 minutes" },
-  { secs: 3600, label: "After 1 hour" },
+  { secs: 0, get label() { return t("ui.lock-immediately"); } },
+  { secs: 60, get label() { return t("ui.lock-after-1-minute"); } },
+  { secs: 300, get label() { return t("ui.lock-after-5-minutes"); } },
+  { secs: 900, get label() { return t("ui.lock-after-15-minutes"); } },
+  { secs: 3600, get label() { return t("ui.lock-after-1-hour"); } },
 ];
 const APP_LOCK_WAYS = {
   face: { get button() { return t("ui.unlock-with-face-id"); }, setting: "Face ID" },

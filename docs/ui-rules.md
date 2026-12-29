@@ -96,7 +96,7 @@ On a phone a menu or dialog rises from the bottom edge, full width, or is a full
 
 ### `desktop-words` Touch layouts speak touch
 
-On a touch layout no text, label, title or placeholder says click, right-click, double-click or hover, and no keyboard shortcut hint shows. Say tap, hold or swipe, or just say what happens.
+On a touch layout no text, label, title or placeholder says click, right-click, double-click, hover or press Enter, and no keyboard shortcut hint shows. Say tap, hold or swipe, or just say what happens.
 
 ### `four-keys` At most four keys in a tight row
 

@@ -1,5 +1,7 @@
 const SENSITIVE_KEY = "commy.sensitiveConfirmed";
-const SENSITIVE_PREVIEW = "Age-restricted channel";
+function sensitiveText() {
+  return t("ui.age-restricted-channel");
+}
 
 function isSensitiveChannel(channel) {
   return Boolean(channel && channel.sensitive && (channel.kind === "text" || channel.kind === "announcement"));
@@ -28,12 +30,12 @@ function showsSensitiveBadge(channel) {
 }
 
 function sensitivePreview({ channel, confirmed, text }) {
-  return sensitiveGated({ view: "server", channel, confirmed }) ? SENSITIVE_PREVIEW : text;
+  return sensitiveGated({ view: "server", channel, confirmed }) ? sensitiveText() : text;
 }
 
 function sensitiveNotice(info, channelId, confirmed) {
   if (!info || !info.sensitive || (confirmed && confirmed.has(channelId))) return info;
-  return { ...info, content: SENSITIVE_PREVIEW, has_attachments: false };
+  return { ...info, content: sensitiveText(), has_attachments: false };
 }
 
 function sensitiveGateText(channelName) {
@@ -52,7 +54,7 @@ function fallbackChannel({ channels, previous, confirmed }) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    SENSITIVE_KEY, SENSITIVE_PREVIEW, isSensitiveChannel, readConfirmed, writeConfirmed, sensitiveGated,
+    SENSITIVE_KEY, sensitiveText, isSensitiveChannel, readConfirmed, writeConfirmed, sensitiveGated,
     showsSensitiveBadge, sensitivePreview, sensitiveNotice, sensitiveGateText, fallbackChannel,
   };
 }

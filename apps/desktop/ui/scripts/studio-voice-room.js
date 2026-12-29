@@ -187,16 +187,17 @@ function voiceRoomItems(tiles, people) {
 }
 
 const VOICE_ROOM_QUALITY = {
-  smooth: "best for games",
-  balanced: "a good default",
-  sharp: "best for text",
+  smooth: "ui.smooth-best-for-games",
+  balanced: "ui.balanced-a-good-default",
+  sharp: "ui.sharp-best-for-text",
 };
 
 function voiceRoomQuality({ quality, lines, fps }) {
   const known = Object.prototype.hasOwnProperty.call(VOICE_ROOM_QUALITY, quality) ? quality : "balanced";
-  const word = known[0].toUpperCase() + known.slice(1);
+  const word = t(`ui.${known}`);
+  const label = t(VOICE_ROOM_QUALITY[known]);
   const readout = [word, lines > 0 ? `${Math.round(lines)}p` : "", fps > 0 ? `${Math.round(fps)} fps` : ""].filter(Boolean).join(", ");
-  return { word, rest: `: ${VOICE_ROOM_QUALITY[known]}`, label: `${word}: ${VOICE_ROOM_QUALITY[known]}`, readout };
+  return { word, rest: label.startsWith(word) ? label.slice(word.length) : ` ${label}`, label, readout };
 }
 
 function voiceRoomSub({ status, server }) {
@@ -313,8 +314,8 @@ function voiceRoomDockRoom(edges, gaps = VOICE_ROOM_DOCK) {
   };
 }
 
-function voiceRoomHint(full, textWidth, room) {
-  return textWidth <= room ? full : t("ui.message");
+function voiceRoomHint(hints, widthOf, room) {
+  return hints.find(hint => widthOf(hint) <= room) ?? hints.at(-1);
 }
 
 if (typeof document !== "undefined") {

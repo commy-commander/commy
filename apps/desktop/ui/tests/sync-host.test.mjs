@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { SYNC_HOST_MAX_CHARS, SYNC_HOST_INVALID, cleanSyncHost, syncHostHomeButton, syncHostNow, syncHostReady, syncHostAppNotice } = require("../scripts/sync-host.js");
+const { SYNC_HOST_MAX_CHARS, cleanSyncHost, syncHostHomeButton, syncHostNow, syncHostReady, syncHostAppNotice } = require("../scripts/sync-host.js");
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
 const core = readFileSync(join(repo, "crates", "commy-core", "src", "sync_host.rs"), "utf8");
@@ -16,7 +16,7 @@ const OFFICIAL = "Right now this server syncs through Commy.chat, Commy's offici
 
 test("the app and core agree on what a sync server address is", () => {
   assert.match(core, new RegExp(`MAX_SYNC_HOST_CHARS: usize = ${SYNC_HOST_MAX_CHARS};`));
-  assert.ok(view.includes(`"${SYNC_HOST_INVALID}"`));
+  assert.ok(view.includes(`"${t("ui.use-the-address-of-a-sync-server")}"`));
   for (const input of ["sync.example.org", " Sync.Example.org ", "https://sync.example.org/", "wss://sync.example.org/sync", "https://sync.example.org/sync/"]) {
     assert.equal(cleanSyncHost(input), "sync.example.org", input);
   }

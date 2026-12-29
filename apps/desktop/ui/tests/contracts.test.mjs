@@ -58,7 +58,7 @@ test("confirm boxes wait for an answer, since the phone apps answer them later a
 
 test("the removed-by-sync-server notice reads the same as the refusal the backend sends", () => {
   const quoted = (source, pattern) => new RegExp(pattern).exec(source)[1];
-  const ui = quoted(appSource, 'const HOST_REMOVED_TEXT = "([^"]+)";');
+  const ui = t("ui.sync-server-removed-this-server");
   const backend = quoted(read("crates", "commy-view", "src", "sync_host.rs"), 'pub const HOST_REMOVED: &str = "([^"]+)";');
   assert.equal(ui, backend);
 });

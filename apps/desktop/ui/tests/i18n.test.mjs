@@ -190,6 +190,17 @@ test("no sentence glues an English plural or verb onto a translated string", () 
   assert.deepEqual(glued, []);
 });
 
+test("text asked for without values has no blanks to fill", () => {
+  const open = [];
+  for (const file of readdirSync(join(ui, "scripts")).filter(f => f.endsWith(".js"))) {
+    const source = readFileSync(join(ui, "scripts", file), "utf8");
+    for (const [, key] of source.matchAll(/\bt\("([\w.-]+)"\)/g)) {
+      if (/\{\w+\}/.test(locales.en[key] ?? "")) open.push(`${file}: ${key}`);
+    }
+  }
+  assert.deepEqual(open, []);
+});
+
 test("every data-i18n key in the page exists in English and its markup text matches the English string", () => {
   const used = [...html.matchAll(/<([a-z0-9]+)[^>]*\sdata-i18n="([^"]+)"[^>]*>([^<]*)</g)];
   assert.ok(used.length > 40);

@@ -78,6 +78,7 @@ test("a dialog gets one bright key: cream beside red, plain glass beside blue", 
 
 test("the dialog is the guide's slab with its answers inside, on the last row", () => {
   assert.match(rule(`${R} .modal.dialog`), /width: min\(400px, calc\(100vw - 48px\)\);\n  padding: 26px 28px 24px;\n  border: 0;\n  border-radius: var\(--radius-xl\);/);
+  assert.match(rule(`${R} .modal.dialog`), /max-height: calc\(100% - 24px\);\n  overflow: hidden auto;/);
   assert.match(rule(`${P} .modal.dialog > h2`), /font: 700 21px\/1\.2 var\(--font-display\);/);
   const answers = rule(`${R} .modal.dialog > .modal-actions.answers`);
   assert.match(answers, /display: flex;\n  flex: none;\n  justify-content: flex-end;\n  gap: 8px;\n  margin: 10px 0 0;/);

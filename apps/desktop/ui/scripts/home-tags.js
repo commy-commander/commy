@@ -1,18 +1,8 @@
-const HOME_TAG_TEXT = {
-  official: "Signed in through {home}, the official Commy server",
-  verified: "Signed in through {home}",
-  checking: "Signed in through {home} (checking)",
-  unverified: "Says it signs in through {home}, but that server does not vouch for this person",
-  lookalike: "{home} looks like another server's address. Be careful who you trust.",
-  blocked: "{home} is on Commy's list of blocked servers",
-  expired: "This person's home card for {home} has run out",
-};
+const HOME_TAG_STATES = ["official", "verified", "checking", "unverified", "lookalike", "blocked", "expired"];
 const MAX_BLOCKED_HOMES = 200;
-const BLOCKED_HOME_HIDDEN = "Hidden because this person's server is blocked by Commy";
-const HOST_BLOCKED_TEXT = "This server syncs through {host}, which is on Commy's list of blocked servers, so it no longer syncs.";
 
 function hostBlockedText(host) {
-  return HOST_BLOCKED_TEXT.replace("{host}", host || "a server");
+  return t("home.host-blocked", { host: host || t("ui.some-server") });
 }
 
 function homeTagState(tag, status) {
@@ -25,7 +15,7 @@ function homeTagState(tag, status) {
 }
 
 function homeTagTitle(tag, state) {
-  return (HOME_TAG_TEXT[state] || HOME_TAG_TEXT.checking).replace("{home}", tag.shown);
+  return t(`home.${HOME_TAG_STATES.includes(state) ? state : "checking"}`, { home: tag.shown });
 }
 
 function homeTagOfficial(tag, state) {
@@ -76,7 +66,7 @@ function withoutBlockedHome(homes, home) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    HOME_TAG_TEXT, MAX_BLOCKED_HOMES, BLOCKED_HOME_HIDDEN, HOST_BLOCKED_TEXT,
+    MAX_BLOCKED_HOMES,
     hostBlockedText, homeTagState, homeTagTitle, homeTagOfficial, accountServerParts, homeTagWarns, showsHomeInChat, homesToAsk, cleanHomeInput, withBlockedHome, withoutBlockedHome,
   };
 }

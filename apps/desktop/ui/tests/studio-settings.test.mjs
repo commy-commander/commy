@@ -109,8 +109,8 @@ test("the window keeps the chat window's place, list and lit pill", () => {
 test("Done takes the gear's place while a settings window is open, and Esc still closes", () => {
   assert.match(css, /html\[data-look="studio"\] \.user-actions > \.set-done \{ display: none; \}/);
   assert.match(css, /body:has\(\.settings-layer:not\(\.hidden\)\) \.user-actions > \.set-done \{ display: inline-flex; \}/);
-  assert.match(css, /body:has\(\.settings-layer:not\(\.hidden\)\) \.user-panel \{ padding-right: 79px; \}/);
-  assert.match(css, /body:has\(\.settings-layer:not\(\.hidden\)\) \.user-actions \{ top: 9px; right: 9px; \}/);
+  assert.match(css, /body:has\(\.settings-layer:not\(\.hidden\)\) \.user-panel \{ padding-right: 9px; \}/);
+  assert.match(css, /body:has\(\.settings-layer:not\(\.hidden\)\) \.user-actions \{ position: static; flex: none; margin-left: 6px; \}/);
   assert.match(rule(`${ROOMY} .settings-close-wrap`), /display: none;/);
   const shell = read("../scripts/studio-settings.js");
   assert.match(shell, /done\.className = "key sm cream set-done";/);

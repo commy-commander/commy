@@ -28,9 +28,6 @@ const DIRECT_DETAILS = {
   get unchecked() { return t("ui.commy-couldn-t-check-direct-connections"); },
 };
 
-const BROWSER_DIRECT = "Browsers always use the relay";
-const BROWSER_DETAIL = "Browsers can't connect straight to other people, so the web app always goes through Commy's relay. The desktop app can often connect directly.";
-
 function relayRoundTripText(check) {
   if (Number.isFinite(check.relay_rtt_ms)) return `${Math.round(check.relay_rtt_ms)} ms`;
   return check.relay_reachable ? t("ui.not-measured") : t("ui.not-reachable");
@@ -46,9 +43,9 @@ function describeConnectionCheck(check, { browser = false } = {}) {
     badge: badge.label,
     tone: badge.tone,
     summary: CONNECTION_SUMMARIES[quality],
-    direct: offline ? "-" : inBrowser ? BROWSER_DIRECT : DIRECT_ANSWERS[direct],
+    direct: offline ? "-" : inBrowser ? t("ui.browsers-always-use-the-relay") : DIRECT_ANSWERS[direct],
     relay: relayRoundTripText(check || {}),
-    detail: offline ? "" : inBrowser ? BROWSER_DETAIL : DIRECT_DETAILS[direct],
+    detail: offline ? "" : inBrowser ? t("ui.browsers-can-t-connect-straight") : DIRECT_DETAILS[direct],
   };
 }
 

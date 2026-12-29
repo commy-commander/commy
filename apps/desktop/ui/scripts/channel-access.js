@@ -5,7 +5,7 @@ function accessRoleNames(server, ids) {
 
 function accessWho(server, ids) {
   const names = accessRoleNames(server, ids);
-  return names.length ? listText(names) : "admins";
+  return names.length ? listText(names) : t("ui.admins-only");
 }
 
 function channelIsPrivate(channel) {

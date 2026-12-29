@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, HISTORY_NOTICE, LINK_EMBED_OFF,
+  PERMISSION_HINTS, EVERYONE_CHAT_ACCESS, RESTRICTION_NAMES, LINK_EMBED_OFF,
   permissionHint, isRestriction, switchOn, namesToSave, grantedNames, everyoneLacks, canEmbedLinks, canReadHistory, canCreateThreads, canSendPolls, canCreateEvents,
   showsEmbeds, threadEntryShown, historyWindow,
   PERMISSION_CATEGORIES, PERMISSION_PRESETS, categorizedPermissions, heldCount, groupState, toggledGroup, matchedPresets, memberRoleSplit,
@@ -121,7 +121,6 @@ test("without history only messages from after the channel was opened remain", (
   assert.deepEqual(historyWindow(messages, 1_700_000_000_000 + 9_001), []);
   assert.deepEqual(historyWindow(messages, null), [], "a channel never opened shows nothing");
   assert.deepEqual(historyWindow(null, 1), []);
-  assert.equal(HISTORY_NOTICE, "You can see new messages only");
   assert.ok(LINK_EMBED_OFF.title && LINK_EMBED_OFF.sub);
 });
 

@@ -181,7 +181,7 @@ function spokenText(authorName, content, plain) {
   const text = (plain ? plain(content || "") : String(content || "")).replace(/\s+/g, " ").trim();
   if (!text) return null;
   const clipped = text.length > TTS_MAX_SPOKEN_CHARS ? t("ui.and-more", { value: text.slice(0, TTS_MAX_SPOKEN_CHARS).trim() }) : text;
-  return t("ui.said", { value: authorName || "Someone", clipped });
+  return t("ui.said", { value: authorName || t("ui.someone"), clipped });
 }
 
 function ttsCommandHint(item) {

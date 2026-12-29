@@ -92,8 +92,8 @@ test("moderators get an invite or a move for members sitting in a stage", () => 
   assert.equal(stageChannelOf(server, "m7"), channel);
   assert.equal(stageChannelOf(server, "m1"), null);
   assert.equal(stageChannelOf(server, null), null);
-  assert.deepEqual(stageMenuAction(channel, "m7", true), { speaker: true, label: "Invite to speak", done: "invited to speak" });
-  assert.deepEqual(stageMenuAction(channel, "m2", true), { speaker: false, label: "Move to audience", done: "moved to the audience" });
+  assert.deepEqual(stageMenuAction(channel, "m7", true), { speaker: true, label: "Invite to speak", done: "ui.invited-to-speak-done" });
+  assert.deepEqual(stageMenuAction(channel, "m2", true), { speaker: false, label: "Move to audience", done: "ui.moved-to-the-audience" });
   assert.equal(stageMenuAction(channel, "m7", false), null, "plain members see nothing");
   assert.equal(stageMenuAction(channel, "m1", true), null, "not in the room");
   assert.equal(stageMenuAction({ kind: "voice", voice_user_ids: ["m7"] }, "m7", true), null);

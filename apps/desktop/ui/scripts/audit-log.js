@@ -96,19 +96,17 @@ const AUDIT_GROUP_OF = {
   bot_commands: "server",
 };
 
-const CHANNEL_KIND_WORDS = { get text() { return t("ui.text-channel"); }, voice: "voice channel", stage: "stage channel", announcement: "announcement channel", category: "category", forum: "forum channel" };
-
-const VOICE_MODERATION_WORDS = {
-  muted: "server-muted",
-  deafened: "server-deafened",
-  "muted and deafened": "server-muted and deafened",
-};
+const AUDIT_CHANNEL_KINDS = ["text", "voice", "stage", "announcement", "category", "forum"];
+const AUDIT_IMAGES = { icon: "icon", banner: "banner", "icon and banner": "both" };
+const AUDIT_SHARED = { stickers: "stickers", emoticons: "emoticons", "stickers and emoticons": "both" };
+const AUDIT_VOICE_MODERATION = { muted: "muted", deafened: "deafened", "muted and deafened": "both" };
+const AUDIT_LENGTH = /^(\d+) (week|day|hour|minute|second)s?$/;
 
 function auditGroup(kind) {
   return AUDIT_GROUP_OF[kind] || "server";
 }
 
-function tipJarText(url) {
+function withoutScheme(url) {
   return String(url).replace(/^https:\/\//, "");
 }
 
@@ -116,111 +114,138 @@ function auditStrong(text) {
   return { text, strong: true };
 }
 
-function auditCount(n, one, many) {
-  return `${n} ${n === 1 ? one : many}`;
+function auditLine(name, words = {}) {
+  return t(`audit.${name}`).split(/\{(\w+)\}/).map((piece, at) => (at % 2 ? words[piece] : piece)).filter(piece => piece !== "");
+}
+
+function auditCounted(name, count, words) {
+  return auditLine(`${name}.${pluralForm(count)}`, { ...words, count: numberText(count) });
+}
+
+function auditSwitch(name, detail) {
+  return auditLine(`${name}.${detail === "on" ? "on" : "off"}`);
+}
+
+function auditUpdated(name, detail, words) {
+  return auditLine(`${name}.${detail === "removed" ? "removed" : "set"}`, words);
+}
+
+function auditEither(name, given, words) {
+  return auditLine(`${name}.${given ? "set" : "removed"}`, words);
+}
+
+function auditLength(detail) {
+  const [, count, unit] = AUDIT_LENGTH.exec(detail) || [];
+  return unit ? durationText(Number(count), unit) : detail;
+}
+
+function auditChannelKind(name, detail, channel) {
+  return auditLine(`${name}.${AUDIT_CHANNEL_KINDS.includes(detail) ? detail : "channel"}`, { channel });
 }
 
 function describeAudit(entry) {
   const label = entry.label || null;
   const detail = entry.detail || null;
-  const member = auditStrong(label || "a member");
-  const channel = auditStrong(label || "a channel");
-  const role = auditStrong(label || "a role");
-  const named = fallback => auditStrong(label || fallback);
+  const named = fallback => auditStrong(label || t(`audit.${fallback}`));
+  const detailed = fallback => auditStrong(detail || t(`audit.${fallback}`));
+  const given = { value: auditStrong(detail || "") };
+  const member = named("a-member");
+  const channel = named("a-channel");
+  const role = named("a-role");
   const count = Number(detail);
   switch (entry.kind) {
-    case "owner_transfer": return ["handed the server to ", member];
-    case "server_rename": return label ? ["renamed the server from ", auditStrong(label), " to ", auditStrong(detail || "")] : ["renamed the server to ", auditStrong(detail || "")];
-    case "server_images": return [`changed the server ${detail || "images"}`];
-    case "server_public": return [detail === "on" ? t("ui.made-the-server-public") : t("ui.made-the-server-private")];
-    case "game_tags": return detail ? ["set the server's games to ", auditStrong(detail)] : ["cleared the server's games"];
-    case "rules": return [detail === "removed" ? t("ui.removed-the-server-rules") : t("ui.updated-the-server-rules")];
-    case "onboarding": return [detail === "removed" ? t("ui.removed-the-onboarding-questions") : t("ui.updated-the-onboarding-questions")];
-    case "auto_mod": return ["changed the auto moderation rules"];
-    case "afk_channel": return label ? ["set the AFK channel to ", channel] : ["turned off the AFK channel"];
-    case "afk_timeout": return detail ? [`set the server AFK timer to ${auditCount(count, "minute", "minutes")}`] : ["turned off the server AFK timer"];
-    case "expressions": return ["changed who can share emoji and upload sounds"];
-    case "sound_sharing": return [detail === "on" ? t("ui.let-members-play-this-server-s-sounds-in") : t("ui.stopped-sharing-this-server-s-sounds")];
+    case "owner_transfer": return auditLine("owner-transfer", { member });
+    case "server_rename": return auditLine(label ? "server-rename-from" : "server-rename", { from: auditStrong(label), to: auditStrong(detail || "") });
+    case "server_images": return auditLine(`server-images.${AUDIT_IMAGES[detail] || "images"}`);
+    case "server_public": return auditSwitch("server-public", detail);
+    case "game_tags": return auditEither("game-tags", detail, given);
+    case "rules": return auditUpdated("rules", detail);
+    case "onboarding": return auditUpdated("onboarding", detail);
+    case "auto_mod": return auditLine("auto-mod");
+    case "afk_channel": return auditEither("afk-channel", label, { channel });
+    case "afk_timeout": return detail ? auditCounted("afk-timeout", count) : auditLine("afk-timeout.removed");
+    case "expressions": return auditLine("expressions");
+    case "sound_sharing": return auditSwitch("sound-sharing", detail);
     case "expression_switch": {
       const what = t(`ui.audit-switch-${String(entry.target || "").replace(/_/g, "-")}`);
       return [t(detail === "on" ? "ui.turned-on-switch" : "ui.turned-off-switch", { what })];
     }
-    case "join_sounds": return [detail === "on" ? t("ui.turned-on-join-sounds-in-voice-channels") : t("ui.turned-off-join-sounds-in-voice-channels")];
-    case "server_tag": return detail ? ["set the server tag to ", auditStrong(detail)] : ["removed the server tag"];
-    case "server_pet": return detail ? ["named the server pet ", auditStrong(detail)] : ["said goodbye to the server pet"];
-    case "upload_limit": return detail ? ["limited files to ", auditStrong(detail)] : ["removed the file size limit"];
-    case "text_to_speech": return [detail === "on" ? "turned on text-to-speech messages" : t("ui.turned-off-text-to-speech-messages")];
-    case "tip_jar": return detail ? ["set the tip jar to ", auditStrong(tipJarText(detail))] : ["removed the tip jar"];
-    case "blocked_homes": return detail ? ["blocked people from ", auditStrong(String(detail))] : ["unblocked every server"];
-    case "day_keys": return detail === "off" ? ["turned off daily keys"] : ["turned on daily keys, with new members reading back ", auditStrong(auditCount(Number(detail), "day", "days"))];
-    case "sync_host": return detail ? ["moved syncing to ", auditStrong(String(detail).replace(/^https:\/\//, ""))] : ["moved syncing back to Commy.chat"];
-    case "file_store": return detail ? ["turned on file backup at ", auditStrong(String(detail).replace(/^https:\/\//, ""))] : ["turned off file backup"];
-    case "gif_key": return detail ? ["gave GIF search a ", auditStrong(detail === "giphy" ? "GIPHY" : "KLIPY"), " key"] : ["removed the GIF search key"];
-    case "game_db": return detail === "set" ? ["connected the IGDB game database"] : ["disconnected the IGDB game database"];
-    case "join_approval": return [detail === "on" ? t("ui.asked-new-people-to-wait-until-a") : t("ui.let-new-people-join-straight-away")];
-    case "join_admit": return ["let ", member, " in"];
-    case "join_turn_away": return ["turned away ", member];
-    case "activities": return [detail === "on" ? t("ui.turned-on-activities-in-voice-channels") : t("ui.turned-off-activities-in-voice-channels")];
-    case "channel_create": return [`created the ${CHANNEL_KIND_WORDS[detail] || "channel"} `, channel];
-    case "channel_delete": return label ? ["deleted the channel ", channel] : ["deleted a channel"];
-    case "channel_rename": return ["renamed the channel ", channel, " to ", auditStrong(detail || "")];
-    case "channel_retention": return detail ? ["set messages in ", channel, ` to disappear after ${auditCount(count, "day", "days")}`] : ["turned off disappearing messages in ", channel];
-    case "channel_move": return ["moved the channel ", channel];
-    case "channel_limit": return count > 0 ? [`set a limit of ${auditCount(count, "person", "people")} in `, channel] : ["removed the people limit in ", channel];
-    case "channel_slow_mode": return count > 0 ? [`set slow mode to ${auditCount(count, "second", "seconds")} in `, channel] : ["turned off slow mode in ", channel];
-    case "channel_banner": return [detail === "removed" ? t("ui.removed-the-banner-of") : t("ui.changed-the-banner-of"), channel];
-    case "channel_color": return [detail ? "changed the color of " : "removed the color of ", channel];
-    case "channel_kind": return ["turned ", channel, ` into a ${CHANNEL_KIND_WORDS[detail] || "channel"}`];
-    case "channel_activity": return detail === "plex" ? ["made ", channel, " a Plex channel"] : detail === "watch" ? ["made ", channel, " a Watch together channel"] : ["made ", channel, " a plain voice channel"];
-    case "forum_tags": return count > 0 ? [`set ${auditCount(count, "post tag", "post tags")} in `, channel] : ["removed the post tags in ", channel];
-    case "forum_post_edit": return ["changed the post ", auditStrong(detail || "a post"), " in ", channel];
-    case "channel_access": return detail === "private" ? ["made ", channel, " private"] : detail === "send" ? ["limited who can send in ", channel] : ["opened ", channel, " to everyone"];
-    case "channel_sensitive": return detail === "on" ? ["made ", channel, " age-restricted"] : ["removed the age restriction from ", channel];
-    case "voice_status_set": return detail ? ["set the status of ", channel, " to ", auditStrong(detail)] : ["cleared the status of ", channel];
-    case "role_create": return ["created the role ", role];
-    case "role_update": return ["updated the role ", role];
-    case "role_delete": return label ? ["deleted the role ", role] : ["deleted a role"];
-    case "role_assign": return ["gave ", member, " the ", auditStrong(detail || "a"), " role"];
-    case "role_unassign": return ["took the ", auditStrong(detail || "a"), " role from ", member];
-    case "member_kick": return ["kicked ", member];
-    case "member_ban": return detail ? ["banned ", member, ` for ${detail}`] : ["banned ", member];
-    case "member_unban": return ["unbanned ", member];
-    case "voice_move": return ["moved ", member, " to ", auditStrong(detail || "another voice channel")];
-    case "voice_disconnect": return ["disconnected ", member, " from voice"];
-    case "voice_moderate": return VOICE_MODERATION_WORDS[detail] ? [`${VOICE_MODERATION_WORDS[detail]} `, member] : ["lifted the server mute on ", member];
-    case "stage_speaker": return detail === "speaker" ? ["invited ", member, " to speak on the stage"] : ["moved ", member, " to the stage audience"];
-    case "member_timeout": return detail ? ["timed out ", member, ` for ${detail}`] : ["timed out ", member];
-    case "member_timeout_clear": return ["removed the timeout on ", member];
-    case "member_nickname": return detail ? ["changed ", member, "'s nickname to ", auditStrong(detail)] : ["cleared ", member, "'s nickname"];
-    case "emoji_add": return ["added the emoji ", auditStrong(`:${label || "emoji"}:`)];
-    case "emoji_remove": return ["removed the emoji ", auditStrong(`:${label || "emoji"}:`)];
-    case "sticker_add": return ["added the sticker ", named("a sticker")];
-    case "sticker_remove": return ["removed the sticker ", named("a sticker")];
-    case "emoticon_add": return ["added the emoticon ", auditStrong(`:${label || "emoticon"}`)];
-    case "emoticon_remove": return ["removed the emoticon ", auditStrong(`:${label || "emoticon"}`)];
-    case "expression_sharing": return [detail ? `let members use this server's ${detail} in other servers and DMs` : "stopped sharing this server's stickers and emoticons"];
-    case "sound_add": return ["added the sound ", named("a sound")];
-    case "sound_remove": return ["removed the sound ", named("a sound")];
-    case "event_create": return ["scheduled the event ", named("an event")];
-    case "event_update": return ["updated the event ", named("an event")];
-    case "event_delete": return ["cancelled the event ", named("an event")];
-    case "message_pin": return ["pinned a message in ", channel];
-    case "message_unpin": return ["unpinned a message in ", channel];
-    case "poll_close": return ["closed a poll in ", channel];
-    case "message_delete": return detail ? ["deleted a message by ", member, " in ", auditStrong(detail)] : ["deleted a message by ", member];
-    case "thread_rename": return detail ? ["named a thread in ", channel, " ", auditStrong(detail)] : ["cleared a thread's name in ", channel];
-    case "thread_archive": return [detail === "on" ? t("ui.archived-a-thread-in") : t("ui.reopened-a-thread-in"), channel];
-    case "thread_lock": return [detail === "on" ? t("ui.locked-a-thread-in") : t("ui.unlocked-a-thread-in"), channel];
-    case "invite_create": return ["created the invite ", named("a link")];
-    case "invite_revoke": return detail ? ["revoked the invite ", named("a link"), " made by ", auditStrong(detail)] : ["revoked the invite ", named("a link")];
-    case "invite_background": return [detail === "removed" ? t("ui.removed-the-invite-background") : t("ui.changed-the-invite-background")];
-    case "bot_commands": return count > 0 ? [`registered ${auditCount(count, "slash command", "slash commands")}`] : ["removed its slash commands"];
-    default: return ["made a change"];
+    case "join_sounds": return auditSwitch("join-sounds", detail);
+    case "server_tag": return auditEither("server-tag", detail, given);
+    case "server_pet": return auditEither("server-pet", detail, given);
+    case "upload_limit": return auditEither("upload-limit", detail, given);
+    case "text_to_speech": return auditSwitch("text-to-speech", detail);
+    case "tip_jar": return auditEither("tip-jar", detail, { value: auditStrong(withoutScheme(detail)) });
+    case "blocked_homes": return auditEither("blocked-homes", detail, given);
+    case "day_keys": return detail === "off" ? auditLine("day-keys.off") : auditLine("day-keys.on", { length: auditStrong(durationText(count, "day")) });
+    case "sync_host": return auditEither("sync-host", detail, { value: auditStrong(withoutScheme(detail)) });
+    case "file_store": return auditEither("file-store", detail, { value: auditStrong(withoutScheme(detail)) });
+    case "gif_key": return auditEither("gif-key", detail, { value: auditStrong(detail === "giphy" ? "GIPHY" : "KLIPY") });
+    case "game_db": return auditEither("game-db", detail === "set");
+    case "join_approval": return auditSwitch("join-approval", detail);
+    case "join_admit": return auditLine("join-admit", { member });
+    case "join_turn_away": return auditLine("join-turn-away", { member });
+    case "activities": return auditSwitch("activities", detail);
+    case "channel_create": return auditChannelKind("channel-create", detail, channel);
+    case "channel_delete": return auditLine(label ? "channel-delete" : "channel-delete-unnamed", { channel });
+    case "channel_rename": return auditLine("channel-rename", { channel, ...given });
+    case "channel_retention": return detail ? auditLine("channel-retention.set", { channel, length: durationText(count, "day") }) : auditLine("channel-retention.removed", { channel });
+    case "channel_move": return auditLine("channel-move", { channel });
+    case "channel_limit": return count > 0 ? auditCounted("channel-limit", count, { channel }) : auditLine("channel-limit.removed", { channel });
+    case "channel_slow_mode": return count > 0 ? auditLine("channel-slow-mode.set", { channel, length: durationText(count, "second") }) : auditLine("channel-slow-mode.removed", { channel });
+    case "channel_banner": return auditUpdated("channel-banner", detail, { channel });
+    case "channel_color": return auditEither("channel-color", detail, { channel });
+    case "channel_kind": return auditChannelKind("channel-kind", detail, channel);
+    case "channel_activity": return auditLine(`channel-activity.${detail === "plex" || detail === "watch" ? detail : "voice"}`, { channel });
+    case "forum_tags": return count > 0 ? auditCounted("forum-tags", count, { channel }) : auditLine("forum-tags.removed", { channel });
+    case "forum_post_edit": return auditLine("forum-post-edit", { channel, post: detailed("a-post") });
+    case "channel_access": return auditLine(`channel-access.${detail === "private" || detail === "send" ? detail : "open"}`, { channel });
+    case "channel_sensitive": return auditEither("channel-sensitive", detail === "on", { channel });
+    case "voice_status_set": return auditEither("voice-status", detail, { channel, ...given });
+    case "role_create": return auditLine("role-create", { role });
+    case "role_update": return auditLine("role-update", { role });
+    case "role_delete": return auditLine(label ? "role-delete" : "role-delete-unnamed", { role });
+    case "role_assign": return detail ? auditLine("role-assign", { member, ...given }) : auditLine("role-assign-unnamed", { member });
+    case "role_unassign": return detail ? auditLine("role-unassign", { member, ...given }) : auditLine("role-unassign-unnamed", { member });
+    case "member_kick": return auditLine("member-kick", { member });
+    case "member_ban": return detail ? auditLine("member-ban-for", { member, length: auditLength(detail) }) : auditLine("member-ban", { member });
+    case "member_unban": return auditLine("member-unban", { member });
+    case "voice_move": return auditLine("voice-move", { member, channel: detailed("another-voice-channel") });
+    case "voice_disconnect": return auditLine("voice-disconnect", { member });
+    case "voice_moderate": return auditLine(`voice-moderate.${AUDIT_VOICE_MODERATION[detail] || "lifted"}`, { member });
+    case "stage_speaker": return auditLine(`stage-speaker.${detail === "speaker" ? "speaker" : "audience"}`, { member });
+    case "member_timeout": return detail ? auditLine("member-timeout-for", { member, length: auditLength(detail) }) : auditLine("member-timeout", { member });
+    case "member_timeout_clear": return auditLine("member-timeout-clear", { member });
+    case "member_nickname": return auditEither("member-nickname", detail, { member, ...given });
+    case "emoji_add": return auditLine("emoji-add", { name: auditStrong(`:${label || "emoji"}:`) });
+    case "emoji_remove": return auditLine("emoji-remove", { name: auditStrong(`:${label || "emoji"}:`) });
+    case "sticker_add": return auditLine("sticker-add", { name: named("a-sticker") });
+    case "sticker_remove": return auditLine("sticker-remove", { name: named("a-sticker") });
+    case "emoticon_add": return auditLine("emoticon-add", { name: auditStrong(`:${label || "emoticon"}`) });
+    case "emoticon_remove": return auditLine("emoticon-remove", { name: auditStrong(`:${label || "emoticon"}`) });
+    case "expression_sharing": return auditLine(`expression-sharing.${AUDIT_SHARED[detail] || "none"}`);
+    case "sound_add": return auditLine("sound-add", { name: named("a-sound") });
+    case "sound_remove": return auditLine("sound-remove", { name: named("a-sound") });
+    case "event_create": return auditLine("event-create", { name: named("an-event") });
+    case "event_update": return auditLine("event-update", { name: named("an-event") });
+    case "event_delete": return auditLine("event-delete", { name: named("an-event") });
+    case "message_pin": return auditLine("message-pin", { channel });
+    case "message_unpin": return auditLine("message-unpin", { channel });
+    case "poll_close": return auditLine("poll-close", { channel });
+    case "message_delete": return detail ? auditLine("message-delete-in", { member, channel: auditStrong(detail) }) : auditLine("message-delete", { member });
+    case "thread_rename": return auditEither("thread-rename", detail, { channel, ...given });
+    case "thread_archive": return auditLine(`thread-archive.${detail === "on" ? "on" : "off"}`, { channel });
+    case "thread_lock": return auditLine(`thread-lock.${detail === "on" ? "on" : "off"}`, { channel });
+    case "invite_create": return auditLine("invite-create", { name: named("a-link") });
+    case "invite_revoke": return auditLine(detail ? "invite-revoke-by" : "invite-revoke", { name: named("a-link"), member: auditStrong(detail) });
+    case "invite_background": return auditUpdated("invite-background", detail);
+    case "bot_commands": return count > 0 ? auditCounted("bot-commands", count) : auditLine("bot-commands.removed");
+    default: return auditLine("other");
   }
 }
 
 function auditParts(entry) {
-  return [auditStrong(entry.by_name || "Someone"), " ", ...describeAudit(entry)].map(part => (typeof part === "string" ? { text: part } : part));
+  return [auditStrong(entry.by_name || t("ui.someone")), " ", ...describeAudit(entry)].map(part => (typeof part === "string" ? { text: part } : part));
 }
 
 function auditText(entry) {
@@ -247,15 +272,15 @@ function auditKey(entry) {
 
 function auditFacts(entry, locale) {
   return [
-    ["Kind", auditGroupLabel(entry.kind)],
-    ["By", entry.by_name || "Someone"],
-    ["When", auditWhen(entry.at, locale)],
+    [t("audit.kind"), auditGroupLabel(entry.kind)],
+    [t("audit.by"), entry.by_name || t("ui.someone")],
+    [t("audit.when"), auditWhen(entry.at, locale)],
   ];
 }
 
 function auditActors(entries) {
   const seen = new Map();
-  for (const e of entries || []) if (!seen.has(e.by)) seen.set(e.by, e.by_name || "Someone");
+  for (const e of entries || []) if (!seen.has(e.by)) seen.set(e.by, e.by_name || t("ui.someone"));
   return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 

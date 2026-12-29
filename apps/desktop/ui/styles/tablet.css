@@ -139,6 +139,7 @@ html[data-look="studio"][data-touch="tablet"] .vp-more-menu > .vp-more-row { min
   html[data-look="studio"][data-touch="tablet"] .user-actions { position: static; }
   html[data-look="studio"][data-touch="tablet"] .user-actions .icon-btn { flex: none; width: 48px; height: 48px; border-radius: 50%; }
   html[data-look="studio"][data-touch="tablet"] body:has(.settings-layer:not(.hidden)) .user-panel { padding: 12px 0; }
+  html[data-look="studio"][data-touch="tablet"] body:has(.settings-layer:not(.hidden)) .user-actions { margin-left: 0; }
   html[data-look="studio"][data-touch="tablet"] body:has(.settings-layer:not(.hidden)) .user-actions > .set-done { width: 56px; height: 40px; padding: 0; justify-content: center; font-size: 13px; }
 }
 

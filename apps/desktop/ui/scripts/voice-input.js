@@ -4,7 +4,7 @@ const TALK_RELEASE_OPTIONS = [
   [100, "100 ms"],
   [200, "200 ms"],
   [500, "500 ms"],
-  [1000, "1 second"],
+  [1000, durationText(1, "second")],
 ];
 const DEFAULT_TALK_RELEASE_MS = 200;
 const DEFAULT_SENSITIVITY_DB = -45;

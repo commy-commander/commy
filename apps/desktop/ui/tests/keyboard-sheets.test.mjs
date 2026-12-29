@@ -12,7 +12,7 @@ const SLIM_UP = 'html[data-look="studio"][data-fit="slim"].keyboard-up:root';
 const SHEETS = ":is(#modal-activities, #modal-create-channel, #modal-create-server)";
 
 test("Server Settings > Channels labels an activity channel Activity", () => {
-  assert.match(app, /el\("span", "kind", pinnedActivity\(channel\) \? "Activity" : channel.kind\)/);
+  assert.match(app, /el\("span", "kind", pinnedActivity\(channel\) \? "Activity" : channelKindWord\(channel\.kind\)\)/);
 });
 
 test("a toast that does something when tapped is a button", () => {
