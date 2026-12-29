@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadMap } from "./plan.mjs";
-import { GATE_CONTEXT, clip, gateState, needsPosting, runsFinished, withoutGate } from "./sweep.mjs";
+import { GATE_CONTEXT, allPages, clip, gateState, needsPosting, runsFinished, withoutGate } from "./sweep.mjs";
 
 const map = loadMap();
 
@@ -105,4 +105,9 @@ test("long descriptions are clipped to what a status can hold", () => {
   const clipped = clip("x".repeat(400));
   assert.equal(clipped.length, 140);
   assert.ok(clipped.endsWith("..."));
+});
+
+test("a list that ends on a full page is read whole when the forge answers the next page with null", async () => {
+  const pages = [Array.from({ length: 50 }, (_, i) => i), null];
+  assert.equal((await allPages(async () => pages.shift(), "/files")).length, 50);
 });

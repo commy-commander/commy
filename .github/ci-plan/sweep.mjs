@@ -59,10 +59,10 @@ function forge(base, token) {
   };
 }
 
-async function allPages(call, path) {
+export async function allPages(call, path) {
   const items = [];
   for (let page = 1; ; page++) {
-    const batch = await call("GET", `${path}${path.includes("?") ? "&" : "?"}limit=${PAGE_SIZE}&page=${page}`);
+    const batch = await call("GET", `${path}${path.includes("?") ? "&" : "?"}limit=${PAGE_SIZE}&page=${page}`) || [];
     items.push(...batch);
     if (batch.length < PAGE_SIZE) return items;
   }
