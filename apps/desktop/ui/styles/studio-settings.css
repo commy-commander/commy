@@ -105,8 +105,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .settings-tab {
   padding: 0 10px;
   border-radius: var(--radius-pill);
   color: var(--text-muted);
-  font: 400 14.5px/1 var(--font);
-  white-space: nowrap;
+  font: 400 14.5px/1.15 var(--font);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .settings-tab > .i {
   flex: none;

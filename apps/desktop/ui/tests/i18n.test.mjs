@@ -295,18 +295,26 @@ test("the settings language picker lists every language on offer", () => {
   assert.match(app, /availableLanguages\(\)\.map\(l => new Option\(l\.label, l\.code\)\)/);
 });
 
+const TRAY_WORDS = {
+  en: { tray: /tray/i, menuBar: /menu bar/i },
+  es: { tray: /bandeja/i, menuBar: /barra de menús/i },
+  "pt-BR": { tray: /bandeja/i, menuBar: /barra de menus/i },
+};
+
 test("on a Mac the tray settings say menu bar, in every language, and other systems keep the tray", () => {
-  const trayKeys = Object.keys(locales.en).filter(key => /tray|bandeja/i.test(locales.en[key]) || /tray/i.test(key));
+  const trayKeys = Object.keys(locales.en).filter(key => /tray/i.test(locales.en[key]) || /tray/i.test(key));
   assert.ok(trayKeys.length >= 9);
   for (const code of Object.keys(locales)) {
+    const words = TRAY_WORDS[code];
+    assert.ok(words, `TRAY_WORDS needs the words ${code} uses`);
     i18n.setLanguage(code);
     i18n.setPlatform("mac");
     for (const key of trayKeys.filter(key => !key.endsWith(".mac"))) {
-      assert.doesNotMatch(t(key), /tray|bandeja/i, `${code} ${key} still names the tray on a Mac`);
-      assert.match(t(key), /menu bar|barra de menús/i, `${code} ${key} should name the menu bar on a Mac`);
+      assert.doesNotMatch(t(key), words.tray, `${code} ${key} still names the tray on a Mac`);
+      assert.match(t(key), words.menuBar, `${code} ${key} should name the menu bar on a Mac`);
     }
     i18n.setPlatform(null);
-    assert.doesNotMatch(t("ui.keep-running-in-the-tray"), /menu bar|barra de menús/i);
+    assert.doesNotMatch(t("ui.keep-running-in-the-tray"), words.menuBar);
   }
   i18n.setLanguage("en");
 });

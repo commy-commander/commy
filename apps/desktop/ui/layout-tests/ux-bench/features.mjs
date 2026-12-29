@@ -43,7 +43,13 @@ const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profi
 const TWIN_CLOSE = [{ on: "twin", press: "Escape" }];
 const SYNC = 60000;
 const ABOUT_ME = [{ tap: "About Me" }, { type: "Reach {stamp}" }, { press: "Tab" }, { see: "About Me saved" }];
-const SWITCH_LANGUAGE = (...spanishSettings) => [{ tap: "Appearance" }, { choose: "Español", from: "Language" }, { wait: 6000 }, { tap: "Continuar", optional: true }, ...spanishSettings, { tap: "Apariencia" }, { choose: "English", from: "Idioma" }, { wait: 6000 }, { tap: "Continue", optional: true }];
+const SWITCH_LANGUAGE = (name, words, settings) => [{ tap: "Appearance" }, { choose: name, from: "Language" }, { wait: 6000 }, { tap: words.continue, optional: true }, ...settings.map(tap => ({ tap })), { tap: words.appearance }, { choose: "English", from: words.language }, { wait: 6000 }, { tap: "Continue", optional: true }];
+const LANGUAGE_JOURNEY = (name, words) => ({
+  phone: [{ tap: "You" }, { tap: "All settings" }, ...SWITCH_LANGUAGE(name, words, [words.you, words.allSettings])],
+  wide: [{ tap: "Settings" }, ...SWITCH_LANGUAGE(name, words, [words.settings])],
+});
+const SPANISH = { you: "Tú", allSettings: "Todos los ajustes", settings: "Ajustes", appearance: "Apariencia", language: "Idioma", continue: "Continuar" };
+const PORTUGUESE = { you: "Você", allSettings: "Todas as configurações", settings: "Configurações", appearance: "Aparência", language: "Idioma", continue: "Continuar" };
 const PHONE_ABOUT_ME = [{ tap: "About me" }, { type: "Reach {stamp}" }, { tap: "Save" }, { see: "About Me saved" }];
 const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wait: 800 }];
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
@@ -258,8 +264,13 @@ export const FEATURES = [
     id: "language-picker",
     prs: [1089],
     about: "Pick another language in Appearance, the whole app comes back in it, and pick English again",
-    phone: [{ tap: "You" }, { tap: "All settings" }, ...SWITCH_LANGUAGE({ tap: "Tú" }, { tap: "Todos los ajustes" })],
-    wide: [{ tap: "Settings" }, ...SWITCH_LANGUAGE({ tap: "Ajustes" })],
+    ...LANGUAGE_JOURNEY("Español", SPANISH),
+  },
+  {
+    id: "language-portuguese",
+    prs: [1100],
+    about: "Read the app in Brazilian Portuguese and go back to English",
+    ...LANGUAGE_JOURNEY("Português (Brasil)", PORTUGUESE),
   },
   {
     id: "phone-invite",

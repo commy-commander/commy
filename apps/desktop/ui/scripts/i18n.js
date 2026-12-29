@@ -3,6 +3,7 @@ const DEFAULT_LANGUAGE = "en";
 const LANGUAGES = [
   { code: "en", label: "English" },
   { code: "es", label: "Español" },
+  { code: "pt-BR", label: "Português (Brasil)" },
 ];
 
 const ENGLISH_LIST_STYLE = "en-GB";

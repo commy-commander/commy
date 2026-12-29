@@ -844,16 +844,15 @@ test("a friend request is a tungsten card with an Accept key and a plain x, and 
   assert.match(rule(".pt-wait-rest"), /height: 50px;\s+padding: 0 12px;/);
 });
 
-test("a long name on a friend request card ends in dots instead of running under Accept", () => {
+test("on a friend request card a long name ends in dots and the line below it wraps, clear of Accept", () => {
   const rule = selector => {
     const at = css.indexOf(`html[data-look="studio"][data-fit="slim"] .app[data-pane="list"] ${selector} {`);
     assert.notEqual(at, -1, selector);
     return css.slice(at, css.indexOf("}", at));
   };
   assert.match(rule(".pt-wait .dm-meta"), /grid-template-columns: minmax\(0, 1fr\);/);
-  for (const selector of [".pt-wait .dm-name", ".pt-wait .pt-wait-line"]) {
-    assert.match(rule(selector), /display: block; overflow: hidden;[\s\S]*white-space: nowrap; text-overflow: ellipsis;/, selector);
-  }
+  assert.match(rule(".pt-wait .dm-name"), /display: block; overflow: hidden;[\s\S]*white-space: nowrap; text-overflow: ellipsis;/);
+  assert.match(rule(".pt-wait .pt-wait-line"), /display: block;[\s\S]*white-space: normal;/);
 });
 
 test("Accept and the x on a friend request stay pressed until the answer is sent, so a second tap can't send it twice", () => {
