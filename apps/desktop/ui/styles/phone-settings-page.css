@@ -238,6 +238,7 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .seg
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .segmented:not(.voice-filters) > button:not(.key).active > strong { color: var(--header-primary); }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .segmented:not(.voice-filters) > button:not(.key).active > span { color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .segmented.input-mode { margin-bottom: 0; }
+html[data-look="studio"][data-fit="slim"][data-theme="light"] .settings-layer .settings-content .segmented:not(.voice-filters) > button:not(.key) > span { color: var(--text-muted); }
 
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.setting-row, .account-line, .roles-head) > :is(.btn-primary, .btn-secondary) {
   --k-ink: var(--header-primary);

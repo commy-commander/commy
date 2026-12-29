@@ -72,6 +72,11 @@ export const SCREENS = [
     open: () => openUserSettings("sounds"),
   },
   {
+    name: "voice settings",
+    on: "all",
+    open: () => openUserSettings("voice"),
+  },
+  {
     name: "server settings",
     on: "all",
     open: () => openServerSettings(),

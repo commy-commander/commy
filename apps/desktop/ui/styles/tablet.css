@@ -204,3 +204,7 @@ html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-card input[
 html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-controls > .slider-row:last-child > input[type="range"] { margin-bottom: 0; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .settings-tab { min-height: 44px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .settings-tab.active { margin-top: 0; margin-bottom: 0; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer #mic-test-btn { min-height: 44px; padding: 0 16px; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .slider-row > input[type="range"] { height: 44px; margin-block: -8px -4px; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer #sensitivity-block > .setting-row { min-height: 44px; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-filters > .key { min-height: 44px; }
