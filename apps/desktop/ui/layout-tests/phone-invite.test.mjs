@@ -62,14 +62,19 @@ test("the desktop invite dialog lines up with its title, keeps the code closed a
     for (const id of ["invite-link-plain", "invite-code-copy", "invite-expiry-pick"]) {
       assert.equal(await page.isVisible(`#${id}`), false, id);
     }
-    const left = selector => page.$eval(selector, node => {
+    await page.waitForFunction(() => new Promise(done => {
+      const at = () => JSON.stringify(document.getElementById("modal-invite").getBoundingClientRect());
+      const first = at();
+      setTimeout(() => done(at() === first), 250);
+    }));
+    const starts = await page.evaluate(() => ["#modal-invite > h2", "#invite-expiry-label", "#invite-expiry-note"].map(selector => {
       const range = document.createRange();
-      range.selectNodeContents(node);
+      range.selectNodeContents(document.querySelector(selector));
       return Math.round(range.getBoundingClientRect().left);
-    });
-    const title = await left("#modal-invite > h2");
-    for (const selector of ["#invite-expiry-label", "#invite-expiry-note"]) {
-      const off = Math.abs(await left(selector) - title);
+    }));
+    const [title, ...rest] = starts;
+    for (const [index, selector] of ["#invite-expiry-label", "#invite-expiry-note"].entries()) {
+      const off = Math.abs(rest[index] - title);
       assert.ok(off <= 2, `${selector} starts ${off}px from the title`);
     }
     const chips = await page.$$eval("#invite-expiry button:not(.hidden)", nodes => nodes.map(node => node.getBoundingClientRect()).map(box => ({ top: Math.round(box.top), height: Math.round(box.height) })));
