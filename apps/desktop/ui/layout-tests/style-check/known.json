@@ -68,6 +68,9 @@
       "key": "contrast|android|span#pt-chat-sub.pt-chat-sub|day"
     },
     {
+      "key": "contrast|androidTablet|button#bots-add.btn-primary"
+    },
+    {
       "key": "contrast|androidTablet|button#mic-test-btn.btn-primary.btn-small",
       "count": 1
     },
@@ -151,6 +154,9 @@
       "key": "contrast|androidTablet|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|desktop|button#bots-add.btn-primary"
+    },
+    {
       "key": "contrast|desktop|button#mic-test-btn.btn-primary.btn-small",
       "count": 1
     },
@@ -223,6 +229,9 @@
       "key": "contrast|desktop|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|desktopNarrow|button#bots-add.btn-primary"
+    },
+    {
       "key": "contrast|desktopNarrow|button#mic-test-btn.btn-primary.btn-small",
       "count": 1
     },
@@ -289,6 +298,9 @@
       "key": "contrast|desktopNarrow|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|duo|button#bots-add.btn-primary"
+    },
+    {
       "key": "contrast|duo|button#mic-test-btn.btn-primary.btn-small",
       "count": 1
     },
@@ -347,6 +359,9 @@
     },
     {
       "key": "contrast|duo|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|ipad|button#bots-add.btn-primary"
     },
     {
       "key": "contrast|ipad|button#mic-test-btn.btn-primary.btn-small",
@@ -496,6 +511,9 @@
     },
     {
       "key": "contrast|iphone|span#pt-chat-sub.pt-chat-sub|day"
+    },
+    {
+      "key": "contrast|web|button#bots-add.btn-primary"
     },
     {
       "key": "contrast|web|button#mic-test-btn.btn-primary.btn-small",

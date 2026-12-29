@@ -82,6 +82,11 @@ export const SCREENS = [
     open: () => openServerSettings(),
   },
   {
+    name: "bots settings",
+    on: "all",
+    open: () => openServerSettings("bots"),
+  },
+  {
     name: "soundboard",
     on: "all",
     keyboard: false,

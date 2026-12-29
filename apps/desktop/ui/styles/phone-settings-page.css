@@ -360,6 +360,15 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .inl
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .inline-row > input[type="text"] { flex: 1 0 100%; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .form-actions { flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .form-actions > .btn-link { order: 10; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bots-actions { gap: 8px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bots-actions > :is(.btn-primary, .btn-secondary) { flex: 1 0 auto; width: auto; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bots-actions > .btn-link { flex: 1 0 100%; height: 44px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bot-card-key { font: 600 12px/1.3 var(--font); letter-spacing: 0; text-transform: none; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bot-card-row > .bot-card-key:has(+ .role-chips) { padding-top: 10px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bot-card-name > .bot-tag { font-size: 12px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .member-role-chips :is(.role-chip-add, .role-chip-remove) { position: relative; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .member-role-chips .role-chip-add::before { content: ""; position: absolute; inset: -4px 0; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .member-role-chips .role-chip-remove::before { content: ""; position: absolute; inset: -12px; }
 
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content :is(.set-pane, .set-lift) > .settings-card.overview-card { display: grid; gap: 16px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .overview-avatar { flex-direction: row; align-items: center; gap: 14px; }

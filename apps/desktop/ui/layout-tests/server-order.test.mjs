@@ -25,7 +25,9 @@ const railIds = page => page.evaluate(() => railOrder(shownRailLayout()));
 const sentPrefs = page => page.evaluate(() => mock.prefsSent || []);
 
 async function centerOf(page, selector) {
-  const box = await page.locator(selector).boundingBox();
+  const node = await page.locator(selector).elementHandle();
+  await node.waitForElementState("stable");
+  const box = await node.boundingBox();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
 }
 

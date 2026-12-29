@@ -8840,9 +8840,10 @@ html:root #modal-activities.plex-wide .activity-card[aria-checked="true"]::after
 #modal-activities.plex-wide .activity-plex-episode-name { font-size: 14px; }
 #modal-activities.plex-wide .activity-plex-episode-summary { display: -webkit-box; }
 
-.bots-actions { display: flex; align-items: center; gap: 12px; }
+.bots-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.bots-actions > button { flex: none; }
 .bots-actions .btn-primary { width: 128px; }
-.bots-list { display: flex; flex-direction: column; gap: 8px; }
+.bots-list { display: flex; flex-direction: column; gap: 8px; container: bots-list / inline-size; }
 .bots-empty {
   display: flex;
   flex-direction: column;
@@ -8914,6 +8915,15 @@ html:root #modal-activities.plex-wide .activity-card[aria-checked="true"]::after
 .bot-card-limit.ok { color: var(--green); }
 .bot-card-limit.warn { color: var(--text-normal); border-left: 3px solid var(--yellow); padding-left: 8px; }
 .bot-card-none { display: inline-flex; align-items: center; height: 24px; font-size: 13px; color: var(--text-faint); }
+@container bots-list (max-width: 440px) {
+  .bot-card { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; }
+  .bot-card-top { display: contents; }
+  .bot-card > :not(.bot-card-top), .bot-card-actions { grid-column: 1 / -1; }
+  .bot-card-who { align-self: center; }
+  .bot-card-label { white-space: normal; overflow-wrap: anywhere; }
+  .bot-card-actions { order: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .bot-card-actions .btn-small { width: 100%; }
+}
 button.role-chip { background: none; font-family: inherit; line-height: inherit; }
 .role-chip.readonly { cursor: default; }
 .role-chip.readonly:hover { background: none; }
