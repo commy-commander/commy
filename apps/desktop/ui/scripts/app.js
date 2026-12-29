@@ -23510,9 +23510,16 @@ function queuePicture(src) {
   return img;
 }
 
+function arrivingQueuePicture(src) {
+  const img = queuePicture(src);
+  img.classList.add("arriving");
+  img.onerror = () => img.remove();
+  return img;
+}
+
 function showQueuedPlexPicture(key, src) {
   for (const thumb of $("activity-queue-list").querySelectorAll(".activity-queue-thumb")) {
-    if (thumb.dataset.picture === key) thumb.replaceChildren(queuePicture(plexMediaUrl(src)));
+    if (thumb.dataset.picture === key && !thumb.querySelector("img")) thumb.appendChild(arrivingQueuePicture(plexMediaUrl(src)));
   }
 }
 
@@ -23523,7 +23530,7 @@ async function findQueuedPlexPicture(key, plex) {
     if (!(await invoke("plex_status"))) throw new Error("Plex is not connected");
     const found = await invoke("plex_browse", { server: plex.library, place: { at: "item", key: plex.item } });
     const first = found && found.items && found.items[0];
-    known.src = (first && (first.still || first.art)) || null;
+    known.src = (first && plexWideArt(first)) || null;
   } catch {
     known.failed = true;
   }

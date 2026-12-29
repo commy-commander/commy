@@ -61,10 +61,10 @@ const upNext = page => page.evaluate(() => [...document.querySelectorAll("#activ
   return picture ? picture.getAttribute("src") : "";
 }));
 
-const starterQueues = (page, titles) => page.evaluate(titles => {
+const starterQueues = (page, titles, seq = 50) => page.evaluate(([titles, seq]) => {
   const items = titles.map(([item, title], at) => ({ slot: at + 1, source: watchPlexSource("mockplexserver", item, title), title, by: "m1" }));
-  onActivityInput({ server: activityServerId(), channel: state.voiceChannelId, by: "m1", seq: 50, input: { queue: queueChangeToWire(queueLineupChange({ items }).queue) } });
-}, titles);
+  onActivityInput({ server: activityServerId(), channel: state.voiceChannelId, by: "m1", seq, input: { queue: queueChangeToWire(queueLineupChange({ items }).queue) } });
+}, [titles, seq]);
 
 for (const name of ["iphone", "desktop"]) {
   test(`on ${name} someone who joins a video already running sees the real picture of each Plex title in Up next`, async () => {
@@ -79,10 +79,41 @@ for (const name of ["iphone", "desktop"]) {
       assert.equal(pictures.length, 2);
       assert.ok(pictures.every(src => src.startsWith("data:image/")), `each queued title shows its own picture: ${JSON.stringify(pictures.map(src => src.slice(0, 24)))}`);
       assert.notEqual(pictures[0], pictures[1]);
+      const wide = await page.evaluate(() => mockPlexBrowse({ at: "item", key: "4512" }).items[0].banner);
+      assert.equal(pictures[0], wide, "a film uses its wide picture in the wide slot, not its upright poster");
       assert.deepEqual(page.uiErrors, []);
     });
   });
 }
+
+const arrival = page => page.evaluate(() => {
+  const picture = document.querySelector("#activity-queue-list .activity-queue-thumb img");
+  if (!picture) return null;
+  const box = picture.getBoundingClientRect();
+  const slot = picture.parentElement.getBoundingClientRect();
+  return { arriving: picture.classList.contains("arriving"), motion: getComputedStyle(picture).animationName, fills: Math.abs(box.width - slot.width) < 1 && Math.abs(box.height - slot.height) < 1 };
+});
+
+test("a picture that arrives after the row was drawn fades in over the film picture, and cuts in when motion is reduced", async () => {
+  await withBrowser(async (browser, url) => {
+    const page = await openRoom(browser, url, LAYOUTS.iphone, RUNNING);
+    await page.evaluate(() => sendActivityInput("join"));
+    await settle(page, 400);
+    await starterQueues(page, [["4512", "Night Train"]]);
+    await settle(page, 300);
+    const moving = await arrival(page);
+    assert.deepEqual(moving, { arriving: true, motion: "queue-picture-in", fills: true });
+    await page.evaluate(() => {
+      queuedPlexPictures.clear();
+      document.documentElement.setAttribute("data-reduced-motion", "");
+    });
+    await starterQueues(page, [["4514", "The Long Field"]], 51);
+    await settle(page, 300);
+    const still = await arrival(page);
+    assert.deepEqual(still, { arriving: true, motion: "none", fills: true });
+    assert.deepEqual(page.uiErrors, []);
+  });
+});
 
 test("someone who joins without Plex connected keeps the plain picture in Up next", async () => {
   await withBrowser(async (browser, url) => {

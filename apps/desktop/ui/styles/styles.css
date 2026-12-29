@@ -8328,8 +8328,11 @@ body.mobile-app:not(.can-share-screen) .screen-share-only { display: none !impor
 html[data-fit="slim"] .activity-queue { max-height: 260px; }
 .activity-queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; }
 .activity-queue-item { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--bg-mid); flex-shrink: 0; }
-.activity-queue-thumb { width: 52px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden; background: #000; color: var(--text-muted); }
+.activity-queue-thumb { position: relative; width: 52px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden; background: #000; color: var(--text-muted); }
 .activity-queue-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.activity-queue-thumb img.arriving { position: absolute; inset: 0; animation: queue-picture-in var(--t-enter, 320ms) var(--ease-out) both; }
+html[data-reduced-motion] .activity-queue-thumb img.arriving { animation: none; }
+@keyframes queue-picture-in { from { opacity: 0; } to { opacity: 1; } }
 .activity-queue-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .activity-queue-name { font-size: 13px; color: var(--text-normal); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .activity-queue-by { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
