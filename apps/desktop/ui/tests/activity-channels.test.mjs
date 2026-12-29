@@ -112,7 +112,8 @@ test("the countdown counts whole seconds down to zero", () => {
 
 test("Server Settings' channel type list offers both activity kinds", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const list = html.slice(html.indexOf('<select id="new-channel-kind">'), html.indexOf("</select>", html.indexOf('<select id="new-channel-kind">')));
+  const start = html.indexOf('<select id="new-channel-kind"');
+  const list = html.slice(start, html.indexOf("</select>", start));
   const kinds = [...list.matchAll(/<option value="([a-z-]+)"/g)].map(m => m[1]);
   assert.ok(kinds.includes(activityCreateKind("watch")));
   assert.ok(kinds.includes(activityCreateKind("plex")));

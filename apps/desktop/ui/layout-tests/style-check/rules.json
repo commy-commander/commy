@@ -139,6 +139,14 @@
       "limits": { "hueFrom": 35, "hueTo": 62, "minSaturation": 0.55, "minLightness": 0.3, "maxLightness": 0.8 }
     },
     {
+      "id": "spoken-names",
+      "title": "Every control says its name",
+      "rule": "Every key, field, slider, picker, dialog, menu and picture that a screen reader stops at has a name in words. An icon key takes it from its title or aria-label, a slider or picker from the words beside it.",
+      "guide": "16 Rule 14 Works for everyone; 15 Sizes and access",
+      "on": "all",
+      "check": "page"
+    },
+    {
       "id": "token-colours",
       "title": "Colours come from tokens",
       "rule": "Component CSS uses the token sheet's variables. A literal colour belongs in a token definition, not in a component rule.",

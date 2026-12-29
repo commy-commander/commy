@@ -37,7 +37,7 @@ test("a slider in a settings row leaves the words their room, and a kind picker 
   assert.ok(settings.includes(`${STUDIO} .settings-layer .setting-row > input[type="range"] { flex: 1 1 240px; width: auto; min-width: 0; }`));
   assert.ok(settings.includes(`${DESK} .settings-layer .setting-row > input[type="range"] { max-width: 280px; }`));
   assert.ok(settings.includes(`${STUDIO} .inline-row > .set-pick { flex: 0 0 auto; min-width: 128px; }`));
-  assert.match(html, /<div class="settings-card setting-row hidden" id="channel-limit-row">[\s\S]*?<input type="range" id="channel-limit" min="0" max="99" value="0" \/>\n\s+<\/div>/);
+  assert.match(html, /<div class="settings-card setting-row hidden" id="channel-limit-row">[\s\S]*?<input type="range" id="channel-limit" min="0" max="99" value="0"[^>]*\/>\n\s+<\/div>/);
 });
 
 test("the games search list has its own backing and sits above the next card", () => {

@@ -3963,6 +3963,8 @@ const LOCALE_ES = {
   "ui.turned-on-switch": "activó {what}",
   "ui.turned-off-switch": "desactivó {what}",
   "ui.soundboard-in-this-server": "Mesa de sonidos en este servidor",
+  "ui.answers-to-question": "Respuestas a la pregunta {value}",
+  "ui.add-to-your-message": "Añadir a tu mensaje",
 };
 
 if (typeof registerLocale === "function") registerLocale("es", LOCALE_ES);

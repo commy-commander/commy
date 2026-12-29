@@ -436,7 +436,7 @@ test("the room bar keeps every labelled key and the meter while they fit, then f
 });
 
 test("More holds the camera, screen and soundboard keys and lights while camera or sharing is on", () => {
-  assert.ok(html.includes('<div class="pop-menu ctx-menu vp-more-menu hidden" id="vp-more-menu" role="menu"></div>'));
+  assert.match(html, /<div class="pop-menu ctx-menu vp-more-menu hidden" id="vp-more-menu" role="menu" aria-label="More voice controls"[^>]*><\/div>/);
   assert.match(app, /voiceRoomMoreRow\(menu, state\.cameraOn \? "camera" : "cameraOff", \$\("vp-camera"\)\.title, "vp-camera"\);/);
   assert.match(app, /voiceRoomMoreRow\(menu, "screen", share\.textContent, "share-btn"\);/);
   assert.match(app, /voiceRoomMoreRow\(menu, "soundboard", "Soundboard", "vp-soundboard"\);/);

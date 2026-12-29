@@ -6,6 +6,7 @@ import { serveUi } from "../serve.mjs";
 import { LAYOUTS, openOn } from "../ux-bench/layouts.mjs";
 import { staticFindings } from "./css.mjs";
 import { compareWithKnown, grouped, knownFrom } from "./known.mjs";
+import { spokenNames } from "./names.mjs";
 import { inspectSource, keyboardCover } from "./page.mjs";
 import { reportMarkdown } from "./report.mjs";
 import { SCREENS, screensFor } from "./screens.mjs";
@@ -16,6 +17,7 @@ const NIGHT_GROUND = "#0b0e24";
 const DAY_GROUND = "#e8ebf8";
 const SETTLE_MS = 350;
 const LONGEST_SETTLE_MS = 2000;
+const OUTSIDE_THE_PAGE = ["keyboard-cover", "spoken-names"];
 const NO_TRANSITIONS = "*, *::before, *::after { transition: none !important; }";
 
 function options(argv) {
@@ -111,8 +113,9 @@ async function checkLayout(browser, url, layoutName, config) {
   for (const pass of passes) {
     const ruleIds = rulesFor(config.rules, config.groups, layoutName, pass.theme, config.only);
     const keyboard = pass.theme === "night" && touch && ruleIds.includes("keyboard-cover");
-    const pageRules = ruleIds.filter(id => id !== "keyboard-cover");
-    if (!pageRules.length && !keyboard) continue;
+    const names = ruleIds.includes("spoken-names");
+    const pageRules = ruleIds.filter(id => !OUTSIDE_THE_PAGE.includes(id));
+    if (!pageRules.length && !keyboard && !names) continue;
     await freshStart(page, pass !== passes[0]);
     await pass.setUp();
     for (const screen of screens) {
@@ -125,6 +128,7 @@ async function checkLayout(browser, url, layoutName, config) {
         await settle(page);
         const ground = await groundOf(page, pass.theme);
         const found = await page.evaluate(`(() => {\n${source}\nreturn inspectScreen(${JSON.stringify({ rules: pageRules, touch, phone, width: layout.viewport.width, ground, limits: config.limits })});\n})()`);
+        if (names) found.push(...await spokenNames(page));
         if (keyboard && screen.keyboard !== false) found.push(...await keyboardCover(page));
         for (const finding of found) findings.push({ ...finding, layout: layoutName, screen: screen.name, theme: pass.theme });
         if (screen.close) await page.evaluate(`(${screen.close.toString()})()`);

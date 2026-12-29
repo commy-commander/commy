@@ -45,7 +45,7 @@ test("right-click device menus are the voice popover's glass slab with capsule p
   assert.equal(popsPickIcon("audio-pop", "input"), "mic");
   assert.equal(popsPickIcon("audio-pop", "output"), "headset");
   assert.equal(popsPickIcon("video-pop", undefined), "camera");
-  assert.ok(html.includes('<div class="audio-pop hidden" id="audio-pop">'));
+  assert.ok(html.includes('<div class="audio-pop hidden" id="audio-pop" role="dialog" aria-labelledby="ap-title">'));
   assert.ok(html.includes('<div class="audio-pop video-pop hidden" id="video-pop"'));
   assert.ok(glue.includes('box.setAttribute("data-pops", "")'));
   assert.ok(glue.includes("else popsUnwrap(select);"));

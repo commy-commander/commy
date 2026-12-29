@@ -23,6 +23,17 @@ The rules in machine-readable form are in `apps/desktop/ui/layout-tests/style-ch
 | 11 | Steady | `steady-hover`, `less-motion` |
 | 12 | No network words | `network-words` |
 | 13 | No flash | proposed in the guide, not checked yet |
+| 14 | Works for everyone | `spoken-names` |
+
+Rule 14 says everyone can use every screen with a screen reader, a keyboard or large text:
+
+- Every control, dialog and menu has a spoken name that says what it does ("Mute", "Invite people"), never the icon's name.
+- Everything you can click or tap can be reached with Tab, in reading order.
+- The focused thing shows a visible ring, 2 px `var(--focus)` with a 2 px gap, never removed without a replacement.
+- Menus open with Enter or Space, move with the arrow keys and close with Escape, and focus returns to what opened them.
+- Text can grow to 200% (desktop zoom, phone font size) with nothing cut, overlapped or lost. Rows grow, they don't clip.
+
+The check measures the names. Look at the other four by eye until they have checks too.
 
 Each rule in `rules.json` names its guide rule in `guide`, as `16 Rule NN`, and a unit test keeps that and this table in step.
 
@@ -119,6 +130,10 @@ When the device asks for less motion, nothing loops and every move cuts to its f
 ### `steady-hover` Hover and press never move the layout
 
 A `:hover` or `:active` rule changes colour, fill or transform only, never size, margin, padding, border width or font. Keys squash with a transform and move nothing else.
+
+### `spoken-names` Every control says its name
+
+Every key, field, slider, picker, dialog, menu and picture that a screen reader stops at has a name in words. An icon key takes it from its `title` or `aria-label`. A slider or picker takes it from the words beside it with `aria-labelledby`. A dialog takes it from its heading. A picture that only decorates has `aria-hidden="true"`. The check reads the same accessibility tree a screen reader gets.
 
 ### `token-colours` Colours come from tokens
 

@@ -795,7 +795,7 @@
   </div>
 
   <div class="modal-backdrop hidden" id="modal-backdrop">
-    <div class="modal modal-signin hidden" id="modal-signin">
+    <div class="modal modal-signin hidden" id="modal-signin" role="dialog" aria-labelledby="signin-title">
       <img class="signin-logo" src="images/commy-star.svg" alt="" />
       <h2 id="signin-title" data-i18n="signin.title">Sign in to Commy</h2>
       <p id="signin-intro" data-i18n="signin.intro">A free Commy account keeps servers free of spam bots. Your messages and calls still go straight between devices; the account only proves you are a real person.</p>
@@ -884,7 +884,7 @@
       <button class="btn-link signin-server-help" data-help="accountServers" data-i18n="signin.server.help">What's an account server?</button>
     </div>
 
-    <div class="modal modal-signin hidden" id="modal-claim">
+    <div class="modal modal-signin hidden" id="modal-claim" role="dialog" aria-labelledby="claim-title">
       <img class="signin-logo" src="images/commy-star.svg" alt="" />
       <h2 id="claim-title" data-i18n="claim.title">Is this your profile?</h2>
       <p id="claim-intro"></p>
@@ -900,23 +900,23 @@
       <div class="signin-error hidden" id="claim-error"></div>
     </div>
 
-    <div class="modal modal-accounts hidden" id="modal-accounts">
-      <h2 data-i18n="accounts.title">Accounts on this device</h2>
+    <div class="modal modal-accounts hidden" id="modal-accounts" role="dialog" aria-labelledby="accounts-heading">
+      <h2 id="accounts-heading" data-i18n="accounts.title">Accounts on this device</h2>
       <p data-i18n="accounts.intro">Switching restarts Commy into the other account. Only the account you are using is online.</p>
       <div class="account-list" id="account-list" role="list"></div>
       <button class="account-add" id="account-add"><span class="account-add-icon" id="account-add-icon"></span><span data-i18n="accounts.add">Add account</span></button>
       <div class="signin-note account-note" id="account-note" aria-live="polite"></div>
     </div>
 
-    <div class="modal hidden" id="modal-username">
-      <h2 data-i18n="ui.welcome-to-commy">Welcome to Commy</h2>
+    <div class="modal hidden" id="modal-username" role="dialog" aria-labelledby="username-heading">
+      <h2 id="username-heading" data-i18n="ui.welcome-to-commy">Welcome to Commy</h2>
       <p data-i18n="ui.pick-the-username-people-will-see-you">Pick the username people will see. You can set a display name and avatar later.</p>
       <input id="username-input" type="text" maxlength="32" placeholder="Username" data-i18n-placeholder="ui.username" />
       <button class="btn-primary" id="username-save" data-i18n="signin.continue">Continue</button>
     </div>
 
-    <div class="modal hidden" id="modal-add-server">
-      <h2 data-i18n="nav.addServer">Add a Server</h2>
+    <div class="modal hidden" id="modal-add-server" role="dialog" aria-labelledby="add-server-heading">
+      <h2 id="add-server-heading" data-i18n="nav.addServer">Add a Server</h2>
       <p data-i18n="ui.create-your-own-server-or-join-a-friend">Create your own server, or join a friend's with an invite.</p>
       <button class="btn-primary" id="create-server-open" data-i18n="ui.create-a-server">Create a Server</button>
       <div class="modal-divider" data-i18n="ui.or">OR</div>
@@ -1088,8 +1088,8 @@
       </div>
     </div>
 
-    <div class="modal modal-template hidden" id="modal-create-server">
-      <h2 data-i18n="ui.create-a-server">Create a Server</h2>
+    <div class="modal modal-template hidden" id="modal-create-server" role="dialog" aria-labelledby="create-server-heading">
+      <h2 id="create-server-heading" data-i18n="ui.create-a-server">Create a Server</h2>
       <p data-i18n="ui.pick-a-starting-point-you-can-change">Pick a starting point. You can change every channel and role later.</p>
       <div class="template-grid" id="template-grid" role="radiogroup" aria-label="Server template" data-i18n-aria-label="ui.server-template"></div>
       <div class="template-preview" id="template-preview">
@@ -1114,8 +1114,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-invite">
-      <h2 data-i18n="ui.invite-people">Invite People</h2>
+    <div class="modal hidden" id="modal-invite" role="dialog" aria-labelledby="invite-heading">
+      <h2 id="invite-heading" data-i18n="ui.invite-people">Invite People</h2>
       <p data-i18n="ui.each-invite-link-lets-one-person-join">Each invite link lets one person join while you are online. Make links for more people in Server Settings, then Invites.</p>
       <div class="invite-expiry">
         <div class="share-quality-label" id="invite-expiry-label" data-i18n="ui.invite-link-expires-after">Invite link expires after</div>
@@ -1301,12 +1301,12 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-invite-link">
+    <div class="modal hidden" id="modal-invite-link" role="dialog" aria-labelledby="invite-link-heading">
       <div class="invite-link-hero" id="invite-link-hero" aria-hidden="true"></div>
       <div class="sw-head">
         <div class="server-icon sw-icon" id="invite-link-icon" aria-hidden="true"></div>
         <div class="sw-titles">
-          <h2><span data-i18n="ui.join">Join</span> <span id="invite-link-name"></span>?</h2>
+          <h2 id="invite-link-heading"><span data-i18n="ui.join">Join</span> <span id="invite-link-name"></span>?</h2>
           <p id="invite-link-host"></p>
         </div>
       </div>
@@ -1352,7 +1352,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-entry-key">
+    <div class="modal hidden" id="modal-entry-key" role="dialog" aria-labelledby="entry-key-title">
       <h2 id="entry-key-title"></h2>
       <p data-i18n="ui.a-device-wants-your-server-list">One of your devices wants your server list and identity, so it can join your servers as you. Only allow it if you just signed in there yourself.</p>
       <p class="entry-key-code" id="entry-key-code-row"></p>
@@ -1362,8 +1362,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-entry-start-over">
-      <h2 data-i18n="ui.start-a-new-server-list">Start a new server list?</h2>
+    <div class="modal hidden" id="modal-entry-start-over" role="dialog" aria-labelledby="entry-start-over-heading">
+      <h2 id="entry-start-over-heading" data-i18n="ui.start-a-new-server-list">Start a new server list?</h2>
       <p data-i18n="ui.your-account-s-current-server-list-is">Your account's current server list is replaced by the servers on this device. Only do this if none of your devices has the old list and you have no recovery code. Your other devices then get the new list from your account.</p>
       <div class="modal-actions">
         <button class="btn-secondary" id="entry-start-over-cancel" data-i18n="signin.cancel">Cancel</button>
@@ -1371,8 +1371,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-entry-devices-only">
-      <h2 data-i18n="ui.keep-the-key-on-your-devices-only">Keep the key on your devices only?</h2>
+    <div class="modal hidden" id="modal-entry-devices-only" role="dialog" aria-labelledby="entry-devices-only-heading">
+      <h2 id="entry-devices-only-heading" data-i18n="ui.keep-the-key-on-your-devices-only">Keep the key on your devices only?</h2>
       <p data-i18n="ui.your-account-server-deletes-its-copy">Your account server deletes its copy of your server list key. A new browser or device then opens your servers only after you choose Allow on one of your devices or paste your recovery code. If you lose all your devices and your recovery code, your servers can't be brought back, not even by resetting your password. Older versions of Commy may save a copy again, so update Commy on every device first.</p>
       <div class="modal-actions">
         <button class="btn-secondary" id="entry-devices-only-cancel" data-i18n="signin.cancel">Cancel</button>
@@ -1456,7 +1456,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-file-backup-tour" aria-labelledby="file-backup-tour-title">
+    <div class="modal hidden" id="modal-file-backup-tour" role="dialog" aria-labelledby="file-backup-tour-title">
       <div class="file-backup-tour-eyebrow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/></svg><span id="file-backup-tour-server"></span></div>
       <div class="file-backup-tour-picture"><img id="file-backup-tour-picture" alt="" /></div>
       <div class="file-backup-tour-dots" id="file-backup-tour-dots" role="img"></div>
@@ -1470,8 +1470,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-stream-deck">
-      <h2 data-i18n="ui.allow-stream-deck">Allow Stream Deck?</h2>
+    <div class="modal hidden" id="modal-stream-deck" role="dialog" aria-labelledby="stream-deck-heading">
+      <h2 id="stream-deck-heading" data-i18n="ui.allow-stream-deck">Allow Stream Deck?</h2>
       <p id="stream-deck-pair-body"></p>
       <div class="modal-actions">
         <button class="btn-secondary" id="stream-deck-deny" data-i18n="ui.don-t-allow">Don't allow</button>
@@ -1479,7 +1479,7 @@
       </div>
     </div>
 
-    <div class="modal modal-catalog hidden" id="modal-catalog">
+    <div class="modal modal-catalog hidden" id="modal-catalog" role="dialog" aria-labelledby="catalog-title">
       <div class="catalog-head">
         <h2 id="catalog-title" data-i18n="ui.add-from-emoji-gg">Add from emoji.gg</h2>
         <button class="icon-btn" id="catalog-close" title="Close" data-i18n-title="settings.close"></button>
@@ -1496,8 +1496,8 @@
       <div class="catalog-attrib"><span data-i18n="ui.images-from">Images from</span> <strong id="catalog-attrib-source" data-i18n="ui.emoji-gg">emoji.gg</strong><span data-i18n="ui.loaded-through-your-account-server">, loaded through your account server.</span></div>
     </div>
 
-    <div class="modal hidden" id="modal-emoticon">
-      <h2 data-i18n="ui.add-an-emoticon">Add an emoticon</h2>
+    <div class="modal hidden" id="modal-emoticon" role="dialog" aria-labelledby="emoticon-heading">
+      <h2 id="emoticon-heading" data-i18n="ui.add-an-emoticon">Add an emoticon</h2>
       <p data-i18n="ui.type-or-paste-a-text-face-or-start-from">Type or paste a text face, or start from one of these.</p>
       <div class="emoticon-ideas" id="emoticon-ideas"></div>
       <label class="field-label"><span data-i18n="ui.emoticon">Emoticon</span>
@@ -1540,8 +1540,8 @@
       </div>
     </div>
 
-    <div class="modal modal-poll hidden" id="modal-poll">
-      <h2 data-i18n="ui.create-a-poll">Create a Poll</h2>
+    <div class="modal modal-poll hidden" id="modal-poll" role="dialog" aria-labelledby="poll-heading">
+      <h2 id="poll-heading" data-i18n="ui.create-a-poll">Create a Poll</h2>
       <label class="field-label"><span data-i18n="ui.question">Question</span>
         <input id="poll-question" type="text" maxlength="300" placeholder="What should we play next?" data-i18n-placeholder="ui.what-should-we-play-next" autocomplete="off" />
       </label>
@@ -1618,7 +1618,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-leave-server">
+    <div class="modal hidden" id="modal-leave-server" role="dialog" aria-labelledby="leave-server-title">
       <h2 id="leave-server-title" data-i18n="ui.leave-server">Leave Server</h2>
       <p id="leave-server-body" data-i18n="ui.are-you-sure-you-want-to-leave-you-will">Are you sure you want to leave? You will not be able to rejoin unless you are invited again, and your copy of its history is removed from this device.</p>
       <div class="modal-actions">
@@ -1627,7 +1627,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-transfer-owner">
+    <div class="modal hidden" id="modal-transfer-owner" role="dialog" aria-labelledby="transfer-owner-title">
       <h2 id="transfer-owner-title" data-i18n="ui.transfer-ownership">Transfer Ownership</h2>
       <p id="transfer-owner-body" data-i18n="ui.the-new-owner-gets-every-permission">The new owner gets every permission, including deleting the server. You stay as a member with the roles you have now. This cannot be undone by you.</p>
       <label class="field-label"><span data-i18n="ui.new-owner">New owner</span>
@@ -1642,7 +1642,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-delete-server">
+    <div class="modal hidden" id="modal-delete-server" role="dialog" aria-labelledby="delete-server-title">
       <h2 id="delete-server-title" data-i18n="ui.delete-server">Delete Server</h2>
       <p data-i18n="ui.every-member-is-told-the-server-was">Every member is told the server was deleted and it leaves their list. Members who are offline find out the next time they connect. Your copy of its messages, channels and roles is removed from this device. This cannot be undone.</p>
       <label class="field-label"><span data-i18n="ui.type-the-server-name-to-confirm">Type the server name to confirm</span>
@@ -1654,7 +1654,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-move-data">
+    <div class="modal hidden" id="modal-move-data" role="dialog" aria-labelledby="move-data-title">
       <h2 id="move-data-title" data-i18n="ui.move-your-data">Move your data?</h2>
       <div class="modal-lines" id="move-data-lines"></div>
       <div class="modal-actions">
@@ -1663,8 +1663,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-private-dms">
-      <h2 data-i18n="ui.turn-on-private-conversations">Turn on private conversations?</h2>
+    <div class="modal hidden" id="modal-private-dms" role="dialog" aria-labelledby="private-dms-heading">
+      <h2 id="private-dms-heading" data-i18n="ui.turn-on-private-conversations">Turn on private conversations?</h2>
       <ul class="modal-list">
         <li data-i18n="ui.private-note-keys">Only your devices and the other person's can open these messages. Someone who later gets hold of a key or a device can't open earlier ones.</li>
         <li data-i18n="ui.private-note-previews">Phone notifications say you have a new message but don't show what it says.</li>
@@ -1678,8 +1678,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-private-backup-key">
-      <h2 data-i18n="ui.your-backup-key">Your backup key</h2>
+    <div class="modal hidden" id="modal-private-backup-key" role="dialog" aria-labelledby="private-backup-key-heading">
+      <h2 id="private-backup-key-heading" data-i18n="ui.your-backup-key">Your backup key</h2>
       <p data-i18n="ui.backup-key-note">Write it down or save it in a password manager. It's the only way to open your backup. Commy doesn't keep a copy and can't show it to you again.</p>
       <input id="private-backup-key" class="backup-key-text" type="text" readonly spellcheck="false" aria-label="Your backup key" data-i18n-aria-label="ui.your-backup-key" />
       <label class="backup-key-saved"><input type="checkbox" id="private-backup-saved" /> <span data-i18n="ui.i-saved-my-backup-key">I saved my backup key</span></label>
@@ -1689,8 +1689,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-private-backup-restore">
-      <h2 data-i18n="ui.restore-private-messages">Restore private messages</h2>
+    <div class="modal hidden" id="modal-private-backup-restore" role="dialog" aria-labelledby="private-backup-restore-heading">
+      <h2 id="private-backup-restore-heading" data-i18n="ui.restore-private-messages">Restore private messages</h2>
       <p data-i18n="ui.restore-private-messages-sub">Bring your private conversations back on this device with your backup key.</p>
       <label class="field-label"><span data-i18n="ui.backup-key">Backup key</span>
         <input id="private-backup-code" type="text" autocomplete="off" spellcheck="false" />
@@ -1701,8 +1701,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-clear-cache">
-      <h2 data-i18n="ui.clear-the-cache">Clear the cache?</h2>
+    <div class="modal hidden" id="modal-clear-cache" role="dialog" aria-labelledby="clear-cache-heading">
+      <h2 id="clear-cache-heading" data-i18n="ui.clear-the-cache">Clear the cache?</h2>
       <p data-i18n="ui.saved-profile-pictures-older-logs-and">Saved profile pictures, older logs and the web cache are removed. They come back on their own as you use Commy. Your messages, settings and keys stay.</p>
       <div class="modal-actions">
         <button class="btn-secondary" id="clear-cache-cancel" data-i18n="signin.cancel">Cancel</button>
@@ -1710,8 +1710,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-ask-to-join">
-      <h2 data-i18n="ui.turn-on-ask-to-join">Turn on Ask to join?</h2>
+    <div class="modal hidden" id="modal-ask-to-join" role="dialog" aria-labelledby="ask-to-join-heading">
+      <h2 id="ask-to-join-heading" data-i18n="ui.turn-on-ask-to-join">Turn on Ask to join?</h2>
       <p data-i18n="ui.ask-to-join-changes-the-key">This changes the server's key, so invite links made before now stop opening its message history.</p>
       <div class="modal-actions">
         <button class="btn-secondary" id="ask-to-join-cancel" data-i18n="signin.cancel">Cancel</button>
@@ -1719,8 +1719,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-clear-all">
-      <h2 data-i18n="ui.clear-all-data-on-this-computer">Clear all data on this computer?</h2>
+    <div class="modal hidden" id="modal-clear-all" role="dialog" aria-labelledby="clear-all-heading">
+      <h2 id="clear-all-heading" data-i18n="ui.clear-all-data-on-this-computer">Clear all data on this computer?</h2>
       <ul class="modal-list">
         <li data-i18n="ui.your-messages-direct-messages-servers">Your messages, direct messages, servers and settings kept on this computer are removed. Anything only this computer had is gone for good.</li>
         <li data-i18n="ui.you-are-signed-out-of-every-account-on">You are signed out of every account on this computer.</li>
@@ -1737,7 +1737,7 @@
       </div>
     </div>
 
-    <div class="modal modal-wide hidden" id="modal-rules">
+    <div class="modal modal-wide hidden" id="modal-rules" role="dialog" aria-labelledby="rules-title">
       <h2 id="rules-title" data-i18n="ui.server-rules">Server Rules</h2>
       <div class="rules-body" id="rules-body"></div>
       <div class="modal-actions">
@@ -1746,7 +1746,7 @@
       </div>
     </div>
 
-    <div class="modal modal-wide hidden" id="modal-event">
+    <div class="modal modal-wide hidden" id="modal-event" role="dialog" aria-labelledby="event-editor-title">
       <h2 id="event-editor-title" data-i18n="ui.create-event">Create Event</h2>
       <label class="field-label"><span data-i18n="ui.event-topic">Event Topic</span>
         <input id="event-title" type="text" maxlength="100" autocomplete="off" placeholder="What's happening?" data-i18n-placeholder="ui.what-s-happening" />
@@ -1786,7 +1786,7 @@
       </div>
     </div>
 
-    <div class="modal modal-wide hidden" id="modal-server-welcome">
+    <div class="modal modal-wide hidden" id="modal-server-welcome" role="dialog" aria-labelledby="sw-title">
       <div class="sw-head">
         <div class="server-icon sw-icon" id="sw-icon"></div>
         <div class="sw-titles">
@@ -1890,8 +1890,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-choose-roles">
-      <h2 data-i18n="ui.choose-roles">Choose Roles</h2>
+    <div class="modal hidden" id="modal-choose-roles" role="dialog" aria-labelledby="choose-roles-heading">
+      <h2 id="choose-roles-heading" data-i18n="ui.choose-roles">Choose Roles</h2>
       <p data-i18n="ui.pick-the-roles-that-fit-you-they-show-2">Pick the roles that fit you. They show next to your name in this server, and you can change them any time from Roles at the top of the channel list.</p>
       <div class="role-pick-list" id="role-pick-list"></div>
       <div class="modal-actions">
@@ -1899,7 +1899,7 @@
       </div>
     </div>
 
-    <div class="modal modal-profile hidden" id="modal-profile">
+    <div class="modal modal-profile hidden" id="modal-profile" role="dialog" aria-labelledby="fp-name">
       <div class="fp-banner" id="fp-banner"></div>
       <div class="fp-head">
         <div class="avatar avatar-xl av-live" id="fp-avatar"></div>
@@ -1940,7 +1940,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-block">
+    <div class="modal hidden" id="modal-block" role="dialog" aria-labelledby="block-title">
       <h2 id="block-title" data-i18n="ui.block">Block</h2>
       <p id="block-body" data-i18n="ui.they-will-not-be-able-to-send-you-direct">They will not be able to send you direct messages, and their messages in servers will be collapsed for you. They will not be told.</p>
       <div class="modal-actions">
@@ -1965,7 +1965,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-report">
+    <div class="modal hidden" id="modal-report" role="dialog" aria-labelledby="report-title">
       <h2 id="report-title" data-i18n="ui.report">Report</h2>
       <p id="report-goes" data-i18n="ui.your-report-goes-privately-to-the-server">Your report goes privately to the server owner. They will see who sent it.</p>
       <label class="field-label hidden" id="report-server-row"><span data-i18n="ui.report-them-in">Report them in</span>
@@ -2012,8 +2012,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-rename-folder">
-      <h2 data-i18n="ui.rename-folder">Rename Folder</h2>
+    <div class="modal hidden" id="modal-rename-folder" role="dialog" aria-labelledby="rename-folder-heading">
+      <h2 id="rename-folder-heading" data-i18n="ui.rename-folder">Rename Folder</h2>
       <input id="rename-folder-input" type="text" maxlength="32" placeholder="Folder name" data-i18n-placeholder="ui.folder-name" />
       <div class="modal-actions">
         <button class="btn-secondary" id="rename-folder-cancel" data-i18n="signin.cancel">Cancel</button>
@@ -2031,8 +2031,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-forward">
-      <h2 data-i18n="ui.forward-message">Forward Message</h2>
+    <div class="modal hidden" id="modal-forward" role="dialog" aria-labelledby="forward-heading">
+      <h2 id="forward-heading" data-i18n="ui.forward-message">Forward Message</h2>
       <div class="msg delete-preview" id="forward-preview"></div>
       <div class="setting-sub hidden" id="forward-files-note" data-i18n="ui.files-and-images-stay-where-they-are">Files and images stay where they are; only the text is forwarded.</div>
       <input id="forward-search" type="text" autocomplete="off" placeholder="Find a channel or person" data-i18n-placeholder="ui.find-a-channel-or-person" />
@@ -2042,8 +2042,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-voice-invite">
-      <h2 data-i18n="ui.invite-to-call">Invite to Call</h2>
+    <div class="modal hidden" id="modal-voice-invite" role="dialog" aria-labelledby="voice-invite-heading">
+      <h2 id="voice-invite-heading" data-i18n="ui.invite-to-call">Invite to Call</h2>
       <div class="voice-invite-where" id="voice-invite-where"></div>
       <div class="setting-sub" data-i18n="ui.the-invite-shows-who-is-in-the-call">The invite shows who is in the call right now and a Join button.</div>
       <input id="voice-invite-search" type="text" autocomplete="off" placeholder="Find a channel or person" data-i18n-placeholder="ui.find-a-channel-or-person" />
@@ -2053,8 +2053,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-delete-message">
-      <h2 data-i18n="ui.delete-message">Delete Message</h2>
+    <div class="modal hidden" id="modal-delete-message" role="dialog" aria-labelledby="delete-message-heading">
+      <h2 id="delete-message-heading" data-i18n="ui.delete-message">Delete Message</h2>
       <p data-i18n="ui.are-you-sure-you-want-to-delete-this">Are you sure you want to delete this message? It is removed for everyone.</p>
       <div class="msg delete-preview" id="delete-message-preview"></div>
       <div class="setting-sub hidden" id="delete-message-mod" data-i18n="ui.you-are-deleting-someone-else-s-message">You are deleting someone else's message as a moderator.</div>
@@ -2065,7 +2065,7 @@
       </div>
     </div>
 
-    <div class="modal modal-moderate hidden" id="modal-moderate">
+    <div class="modal modal-moderate hidden" id="modal-moderate" role="dialog" aria-labelledby="moderate-title">
       <h2 id="moderate-title" data-i18n="ui.kick-member">Kick member</h2>
       <div class="mod-who" id="moderate-who"></div>
       <div class="timeout-choices hidden" id="moderate-lengths" role="radiogroup" aria-label="How long" data-i18n-aria-label="ui.how-long"></div>
@@ -2076,7 +2076,7 @@
       </div>
     </div>
 
-    <div class="modal modal-moderate hidden" id="modal-timeout">
+    <div class="modal modal-moderate hidden" id="modal-timeout" role="dialog" aria-labelledby="timeout-title">
       <h2 id="timeout-title" data-i18n="ui.time-out-member">Time out member</h2>
       <div class="mod-who" id="timeout-who"></div>
       <p data-i18n="ui.they-can-still-read-channels-and-listen">They can still read channels and listen in voice, but cannot send messages, react, edit or talk until it ends.</p>
@@ -2090,8 +2090,8 @@
       </div>
     </div>
 
-    <div class="modal modal-danger hidden" id="modal-delete-channel">
-      <h2 data-i18n="ui.delete-channel">Delete Channel</h2>
+    <div class="modal modal-danger hidden" id="modal-delete-channel" role="dialog" aria-labelledby="delete-channel-heading">
+      <h2 id="delete-channel-heading" data-i18n="ui.delete-channel">Delete Channel</h2>
       <div class="danger-callout">
         <strong id="delete-channel-title" data-i18n="ui.delete-channel-2">Delete #channel?</strong>
         <span data-i18n="ui.every-message-in-it-is-removed-for-all">Every message in it is removed for all members. This cannot be undone.</span>
@@ -2105,7 +2105,7 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-drive-item">
+    <div class="modal hidden" id="modal-drive-item" role="dialog" aria-labelledby="drive-item-title">
       <h2 id="drive-item-title" data-i18n="ui.new-folder">New folder</h2>
       <label class="field-label"><span data-i18n="ui.name">Name</span>
         <input id="drive-item-name" type="text" maxlength="80" autocomplete="off" spellcheck="false" />
@@ -2120,8 +2120,8 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-create-channel">
-      <h2 data-i18n="ui.create-channel">Create Channel</h2>
+    <div class="modal hidden" id="modal-create-channel" role="dialog" aria-labelledby="create-channel-heading">
+      <h2 id="create-channel-heading" data-i18n="ui.create-channel">Create Channel</h2>
       <div class="field-label" data-i18n="ui.channel-type">Channel Type</div>
       <div class="kind-picker" id="create-channel-kinds">
         <button class="kind-option" data-kind="text">
@@ -2211,14 +2211,14 @@
       </div>
     </div>
 
-    <div class="modal hidden" id="modal-new-dm">
+    <div class="modal hidden" id="modal-new-dm" role="dialog" aria-labelledby="new-dm-title">
       <h2 id="new-dm-title" data-i18n="ui.new-message">New Message</h2>
       <p id="new-dm-sub" data-i18n="ui.pick-someone-you-share-a-server-with">Pick someone you share a server with.</p>
       <input id="new-dm-search" type="text" autocomplete="off" placeholder="Type a name" data-i18n-placeholder="ui.type-a-name" />
       <div class="people-list" id="new-dm-list"></div>
     </div>
 
-    <div class="modal hidden" id="modal-group">
+    <div class="modal hidden" id="modal-group" role="dialog" aria-labelledby="group-modal-title">
       <h2 id="group-modal-title" data-i18n="ui.new-group">New Group</h2>
       <p id="group-modal-sub" data-i18n="ui.pick-the-people-for-this-group-everyone">Pick the people for this group. Everyone in it can message, call and add others.</p>
       <input id="group-search" type="text" autocomplete="off" placeholder="Type a name" data-i18n-placeholder="ui.type-a-name" />
@@ -2229,8 +2229,8 @@
       </div>
     </div>
 
-    <div class="modal modal-wide hidden" id="modal-share">
-      <h2 data-i18n="ui.share-your-screen">Share Your Screen</h2>
+    <div class="modal modal-wide hidden" id="modal-share" role="dialog" aria-labelledby="share-heading">
+      <h2 id="share-heading" data-i18n="ui.share-your-screen">Share Your Screen</h2>
       <div class="share-tabs" id="share-tabs">
         <button class="share-tab active" data-kind="monitor" data-i18n="ui.screens">Screens</button>
         <button class="share-tab" data-kind="window" data-i18n="ui.applications">Applications</button>
@@ -2487,10 +2487,10 @@
           <div class="settings-card">
             <div class="setting-row" data-search="dm requests strangers">
               <div>
-                <div class="setting-title" data-i18n="ui.who-can-send-you-direct-messages">Who can send you direct messages</div>
+                <div class="setting-title" id="dm-policy-name" data-i18n="ui.who-can-send-you-direct-messages">Who can send you direct messages</div>
                 <div class="setting-sub" data-i18n="ui.people-you-already-talk-to-can-always">People you already talk to can always reach you. First messages from anyone else wait in Message Requests.</div>
               </div>
-              <select id="dm-policy" class="compact-select">
+              <select id="dm-policy" aria-labelledby="dm-policy-name" class="compact-select">
                 <option value="everyone" data-i18n="ui.everyone">Everyone</option>
                 <option value="server_members" data-i18n="ui.people-in-my-servers">People in my servers</option>
                 <option value="accepted" data-i18n="ui.only-people-i-talk-to">Only people I talk to</option>
@@ -2529,10 +2529,10 @@
           <div class="settings-card">
             <div class="setting-row" data-search="bio friends only visibility">
               <div>
-                <div class="setting-title" data-i18n="ui.who-can-see-your-profile">Who can see your profile</div>
+                <div class="setting-title" id="profile-policy-name" data-i18n="ui.who-can-see-your-profile">Who can see your profile</div>
                 <div class="setting-sub" data-i18n="ui.your-bio-banner-pronouns-and-what-you-re">Your bio, banner, pronouns and what you're playing. Everyone still sees your name and avatar so the chat reads normally. Friends only also hides these from the servers you share.</div>
               </div>
-              <select id="profile-policy" class="compact-select">
+              <select id="profile-policy" aria-labelledby="profile-policy-name" class="compact-select">
                 <option value="everyone" data-i18n="ui.everyone">Everyone</option>
                 <option value="shared_servers" data-i18n="ui.friends-and-servers-we-share">Friends and servers we share</option>
                 <option value="friends" data-i18n="ui.friends-only">Friends only</option>
@@ -2615,12 +2615,12 @@
           </div>
           <div class="settings-card">
             <div class="slider-row" data-search="mic gain loudness">
-              <div class="setting-title"><span data-i18n="ui.input-volume">Input Volume</span> <span id="input-gain-label">100%</span></div>
-              <input type="range" id="input-gain" min="0" max="200" value="100" />
+              <div class="setting-title"><span id="input-gain-name" data-i18n="ui.input-volume">Input Volume</span> <span id="input-gain-label">100%</span></div>
+              <input type="range" id="input-gain" min="0" max="200" value="100" aria-labelledby="input-gain-name" />
             </div>
             <div class="slider-row" data-search="speakers headphones loudness">
-              <div class="setting-title"><span data-i18n="ui.output-volume">Output Volume</span> <span id="output-vol-label">100%</span></div>
-              <input type="range" id="output-vol" min="0" max="200" value="100" />
+              <div class="setting-title"><span id="output-vol-name" data-i18n="ui.output-volume">Output Volume</span> <span id="output-vol-label">100%</span></div>
+              <input type="range" id="output-vol" min="0" max="200" value="100" aria-labelledby="output-vol-name" />
             </div>
           </div>
           <h2 class="settings-subhead" data-i18n="ui.mic-test">Mic Test</h2>
@@ -2737,10 +2737,10 @@
           <h2 class="settings-subhead" data-i18n="ui.idle">Idle</h2>
           <div class="settings-card setting-row" data-search="idle away inactive afk">
             <div>
-              <div class="setting-title" data-i18n="ui.go-afk-after">Go AFK after</div>
+              <div class="setting-title" id="afk-timeout-name" data-i18n="ui.go-afk-after">Go AFK after</div>
               <div class="setting-sub" data-i18n="ui.after-this-long-with-no-typing-clicking">After this long with no typing, clicking or talking, everyone sees you as Idle and you move to the server's AFK channel. Any activity brings you back online.</div>
             </div>
-            <select id="afk-timeout" class="compact-select">
+            <select id="afk-timeout" aria-labelledby="afk-timeout-name" class="compact-select">
               <option value="0" data-i18n="ui.never">Never</option>
               <option value="1" data-i18n="ui.1-minute">1 minute</option>
               <option value="5" data-i18n="ui.5-minutes">5 minutes</option>
@@ -2775,7 +2775,7 @@
                 <button data-avatar="cat" role="radio" title="Cat" data-i18n-title="ui.cat"><img alt="Cat" data-i18n-alt="ui.cat" /></button>
                 <button data-avatar="bot" role="radio" title="Robot" data-i18n-title="ui.robot"><img alt="Robot" data-i18n-alt="ui.robot" /></button>
                 <button data-avatar="alien" role="radio" title="Alien" data-i18n-title="ui.alien"><img alt="Alien" data-i18n-alt="ui.alien" /></button>
-                <button data-avatar="custom" role="radio" title="Your own VRM avatar" data-i18n-title="ui.your-own-vrm-avatar"><img alt="Your own avatar" data-i18n-alt="ui.your-own-avatar" /><strong class="cam-avatar-add">+</strong></button>
+                <button data-avatar="custom" role="radio" title="Your own VRM avatar" data-i18n-title="ui.your-own-vrm-avatar"><img alt="Your own avatar" data-i18n-alt="ui.your-own-avatar" /><strong class="cam-avatar-add" aria-hidden="true">+</strong></button>
               </div>
               <label class="setting-row cam-mirror-row" data-search="flip">
                 <span class="setting-title" data-i18n="ui.mirror-my-video">Mirror my video</span>
@@ -2848,8 +2848,8 @@
               <div class="overlay-layout-list" id="overlay-layout-list"></div>
             </div>
             <div class="slider-row">
-              <div class="setting-title"><span data-i18n="ui.opacity">Opacity</span> <span id="overlay-opacity-label">90%</span></div>
-              <input type="range" id="overlay-opacity" min="20" max="100" value="90" />
+              <div class="setting-title"><span id="overlay-opacity-name" data-i18n="ui.opacity">Opacity</span> <span id="overlay-opacity-label">90%</span></div>
+              <input type="range" id="overlay-opacity" min="20" max="100" value="90" aria-labelledby="overlay-opacity-name" />
             </div>
             <label class="setting-row">
               <div>
@@ -2888,14 +2888,14 @@
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-title" data-i18n="ui.show-or-hide-overlay">Show or hide overlay</div>
+                <div class="setting-title" id="overlay-toggle-key-name" data-i18n="ui.show-or-hide-overlay">Show or hide overlay</div>
                 <div class="setting-sub" data-i18n="ui.works-while-a-game-has-focus-click-the-2">Works while a game has focus. Click the box and press a new combination to change it.</div>
               </div>
-              <input id="overlay-toggle-key" class="hotkey-input" type="text" readonly />
+              <input id="overlay-toggle-key" aria-labelledby="overlay-toggle-key-name" class="hotkey-input" type="text" readonly />
             </div>
             <div class="setting-row">
-              <div class="setting-title" data-i18n="ui.show-or-hide-chat">Show or hide chat</div>
-              <input id="overlay-chat-key" class="hotkey-input" type="text" readonly />
+              <div class="setting-title" id="overlay-chat-key-name" data-i18n="ui.show-or-hide-chat">Show or hide chat</div>
+              <input id="overlay-chat-key" aria-labelledby="overlay-chat-key-name" class="hotkey-input" type="text" readonly />
             </div>
           </div>
           <div class="setting-sub hotkey-warning hidden" id="overlay-hotkey-warning"></div>
@@ -2907,10 +2907,10 @@
           <p class="settings-intro" data-i18n="settings.intro.notifications">When Commy lets you know about messages and friends.</p>
           <div class="settings-card setting-row" data-search="alerts popups mentions">
             <div>
-              <div class="setting-title" data-i18n="ui.message-notifications">Message notifications</div>
+              <div class="setting-title" id="notify-level-name" data-i18n="ui.message-notifications">Message notifications</div>
               <div class="setting-sub"><span data-i18n="ui.notifications-and-a-sound-for-new">Notifications and a sound for new messages while you are not looking at that conversation, including messages that arrive while Commy catches up after a wake-up. Direct messages always count.</span> <span class="desktop-only" data-i18n="ui.right-click">Right-click</span><span class="mobile-only" data-i18n="ui.long-press">Long-press</span> <span data-i18n="ui.a-server-to-change-it-for-that-server-do">a server to change it for that server. Do Not Disturb silences everything.</span></div>
             </div>
-            <select id="notify-level" class="compact-select">
+            <select id="notify-level" aria-labelledby="notify-level-name" class="compact-select">
               <option value="all" data-i18n="ui.all-messages">All messages</option>
               <option value="mentions" data-i18n="ui.mentions-and-dms">Mentions and DMs</option>
               <option value="none" data-i18n="ui.nothing">Nothing</option>
@@ -2959,8 +2959,8 @@
             </div>
             <div class="segmented join-cue" id="settings-join-cue" role="radiogroup" aria-label="When someone joins" data-i18n-aria-label="ui.when-someone-joins"></div>
             <div class="slider-row" data-search="soundboard clips">
-              <div class="setting-title"><span data-i18n="ui.soundboard-volume">Soundboard Volume</span> <span id="soundboard-volume-label">60%</span></div>
-              <input type="range" id="soundboard-volume" min="0" max="100" value="60" />
+              <div class="setting-title"><span id="soundboard-volume-name" data-i18n="ui.soundboard-volume">Soundboard Volume</span> <span id="soundboard-volume-label">60%</span></div>
+              <input type="range" id="soundboard-volume" min="0" max="100" value="60" aria-labelledby="soundboard-volume-name" />
             </div>
           </div>
           <div class="setting-sub sound-controls-note" data-i18n="ui.the-same-three-controls-sit-at-the-top-of">The same three controls sit at the top of the soundboard while you're in voice.</div>
@@ -2974,8 +2974,8 @@
               <input type="checkbox" id="sounds-toggle" class="switch" />
             </label>
             <div class="slider-row">
-              <div class="setting-title"><span data-i18n="ui.sound-volume">Sound Volume</span> <span id="sound-volume-label">80%</span></div>
-              <input type="range" id="sound-volume" min="0" max="100" value="80" />
+              <div class="setting-title"><span id="sound-volume-name" data-i18n="ui.sound-volume">Sound Volume</span> <span id="sound-volume-label">80%</span></div>
+              <input type="range" id="sound-volume" min="0" max="100" value="80" aria-labelledby="sound-volume-name" />
             </div>
             <div class="sound-rows" id="sound-rows"></div>
           </div>
@@ -2989,10 +2989,10 @@
           <p class="settings-intro" data-i18n="settings.intro.tts">Have messages read aloud, in the voice you pick.</p>
           <div class="settings-card setting-row" data-search="tts read aloud speech">
             <div>
-              <div class="setting-title" data-i18n="ui.read-messages-aloud">Read messages aloud</div>
+              <div class="setting-title" id="tts-mode-name" data-i18n="ui.read-messages-aloud">Read messages aloud</div>
               <div class="setting-sub" data-i18n="ui.messages-sent-with-tts-are-read-aloud-as">Messages sent with /tts are read aloud as "name said: message" in the voice below, only while you are connected to voice. Your own are read aloud to you too. Never while you are deafened or Do Not Disturb, and Escape or sending a message stops it. Open any message's menu and pick Read Aloud to hear it on demand.</div>
             </div>
-            <select id="tts-mode" class="compact-select">
+            <select id="tts-mode" aria-labelledby="tts-mode-name" class="compact-select">
               <option value="never" data-i18n="ui.never">Never</option>
               <option value="open" data-i18n="ui.only-when-the-channel-is-open">Only when the channel is open</option>
               <option value="all" data-i18n="ui.all-channels">All channels</option>
@@ -3001,20 +3001,20 @@
           <div class="settings-card">
             <div class="setting-row tts-voice-row" data-search="speaker narrator">
               <div>
-                <div class="setting-title" data-i18n="settings.tab.voice">Voice</div>
+                <div class="setting-title" id="tts-voice-name" data-i18n="settings.tab.voice">Voice</div>
                 <div class="setting-sub tts-voice-status" id="tts-voice-status" data-i18n="ui.uses-this-device-s-own-voices">Uses this device's own voices.</div>
               </div>
-              <select id="tts-voice" class="compact-select tts-voice-select">
+              <select id="tts-voice" aria-labelledby="tts-voice-name" class="compact-select tts-voice-select">
                 <option value="system:" data-i18n="ui.device-default">Device default</option>
               </select>
             </div>
             <div class="slider-row" data-search="speed">
-              <div class="setting-title"><span data-i18n="ui.voice-rate">Voice rate</span> <span id="tts-rate-label">1.0x</span></div>
-              <input type="range" id="tts-rate" min="5" max="20" value="10" />
+              <div class="setting-title"><span id="tts-rate-name" data-i18n="ui.voice-rate">Voice rate</span> <span id="tts-rate-label">1.0x</span></div>
+              <input type="range" id="tts-rate" min="5" max="20" value="10" aria-labelledby="tts-rate-name" />
             </div>
             <div class="slider-row">
-              <div class="setting-title"><span data-i18n="ui.voice-pitch">Voice pitch</span> <span id="tts-pitch-label">1.0</span></div>
-              <input type="range" id="tts-pitch" min="5" max="20" value="10" />
+              <div class="setting-title"><span id="tts-pitch-name" data-i18n="ui.voice-pitch">Voice pitch</span> <span id="tts-pitch-label">1.0</span></div>
+              <input type="range" id="tts-pitch" min="5" max="20" value="10" aria-labelledby="tts-pitch-name" />
             </div>
             <div class="setting-row tts-preview-row">
               <div class="setting-sub" data-i18n="ui.hear-this-voice-at-this-rate-and-pitch">Hear this voice at this rate and pitch.</div>
@@ -3028,10 +3028,10 @@
           <p class="settings-intro" data-i18n="settings.intro.appearance">Theme, language, chat text and the Commy icon.</p>
           <div class="settings-card setting-row" data-search="dark mode light mode colours colors">
             <div>
-              <div class="setting-title" data-i18n="accessibility.theme">Theme</div>
+              <div class="setting-title" id="theme-select-name" data-i18n="accessibility.theme">Theme</div>
               <div class="setting-sub" data-i18n="accessibility.theme.sub">Dark, light, or whatever your system uses.</div>
             </div>
-            <select id="theme-select" class="compact-select">
+            <select id="theme-select" class="compact-select" aria-labelledby="theme-select-name">
               <option value="dark" data-i18n="accessibility.theme.dark">Dark</option>
               <option value="light" data-i18n="accessibility.theme.light">Light</option>
               <option value="system" data-i18n="accessibility.theme.system">Follow system</option>
@@ -3039,10 +3039,10 @@
           </div>
           <div class="settings-card setting-row" data-search="translate translation spanish espanol">
             <div>
-              <div class="setting-title" data-i18n="accessibility.language">Language</div>
+              <div class="setting-title" id="language-select-name" data-i18n="accessibility.language">Language</div>
               <div class="setting-sub" data-i18n="accessibility.language.sub">Changes the words across the whole app. Commy reloads to switch.</div>
             </div>
-            <select id="language-select" class="compact-select"></select>
+            <select id="language-select" aria-labelledby="language-select-name" class="compact-select"></select>
           </div>
           <h2 class="settings-subhead" data-i18n="appearance.chat">Chat Text</h2>
           <div class="appearance-preview">
@@ -3056,8 +3056,8 @@
           </div>
           <div class="settings-card">
             <div class="slider-row" data-search="text size zoom bigger smaller">
-              <div class="setting-title"><span data-i18n="appearance.chatSize">Chat Font Size</span> <span id="chat-size-label" data-i18n="ui.16px">16px</span></div>
-              <input type="range" id="chat-size" min="12" max="20" step="1" value="16" />
+              <div class="setting-title"><span id="chat-size-name" data-i18n="appearance.chatSize">Chat Font Size</span> <span id="chat-size-label" data-i18n="ui.16px">16px</span></div>
+              <input type="range" id="chat-size" min="12" max="20" step="1" value="16" aria-labelledby="chat-size-name" />
             </div>
           </div>
           <label class="settings-card setting-row" data-search="density spacing">
@@ -3076,11 +3076,11 @@
           </label>
           <div class="settings-card setting-row" id="tall-layout-row" data-search="tall narrow portrait screen window layout phone midsize mobile tablet foldable">
             <div>
-              <div class="setting-title" data-i18n="appearance.tallLayout">Tall Screen Layout</div>
+              <div class="setting-title" id="tall-layout-select-name" data-i18n="appearance.tallLayout">Tall Screen Layout</div>
               <div class="setting-sub" data-i18n="appearance.tallLayout.sub">When the window is taller than it is wide, use the phone layout with one screen at a time, or the midsize layout with your channels and chat side by side.</div>
               <div class="setting-hint hidden" id="tall-layout-hint"></div>
             </div>
-            <select id="tall-layout-select" class="compact-select">
+            <select id="tall-layout-select" aria-labelledby="tall-layout-select-name" class="compact-select">
               <option value="auto" data-i18n="appearance.tallLayout.auto">Automatic</option>
               <option value="phone" data-i18n="appearance.tallLayout.phone">Phone layout</option>
               <option value="midsize" data-i18n="appearance.tallLayout.midsize">Midsize layout</option>
@@ -3123,9 +3123,9 @@
           </label>
           <div class="settings-card">
             <div class="slider-row">
-              <div class="setting-title"><span data-i18n="accessibility.saturation">Colour saturation</span> <span id="saturation-label">100%</span></div>
+              <div class="setting-title"><span id="saturation-name" data-i18n="accessibility.saturation">Colour saturation</span> <span id="saturation-label">100%</span></div>
               <div class="setting-sub" data-i18n="accessibility.saturation.sub">Tones down role colours, mentions and status colours. Pictures and avatars stay as they are.</div>
-              <input type="range" id="saturation" min="0" max="100" step="5" value="100" />
+              <input type="range" id="saturation" min="0" max="100" step="5" value="100" aria-labelledby="saturation-name" />
             </div>
           </div>
           <label class="settings-card setting-row" data-search="readability borders">
@@ -3180,7 +3180,7 @@
           <div class="settings-card integration-card desktop-only native-only" data-search="elgato keys buttons" id="stream-deck-card">
             <div class="integration-head">
               <div class="integration-logo integration-logo-deck">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><rect x="5.5" y="7" width="3.5" height="3.5" rx=".8"/><rect x="10.25" y="7" width="3.5" height="3.5" rx=".8"/><rect x="15" y="7" width="3.5" height="3.5" rx=".8"/><rect x="5.5" y="13.5" width="3.5" height="3.5" rx=".8"/><rect x="10.25" y="13.5" width="3.5" height="3.5" rx=".8"/><rect x="15" y="13.5" width="3.5" height="3.5" rx=".8"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><rect x="5.5" y="7" width="3.5" height="3.5" rx=".8"/><rect x="10.25" y="7" width="3.5" height="3.5" rx=".8"/><rect x="15" y="7" width="3.5" height="3.5" rx=".8"/><rect x="5.5" y="13.5" width="3.5" height="3.5" rx=".8"/><rect x="10.25" y="13.5" width="3.5" height="3.5" rx=".8"/><rect x="15" y="13.5" width="3.5" height="3.5" rx=".8"/></svg>
               </div>
               <div class="integration-copy">
                 <div class="setting-title"><span data-i18n="ui.stream-deck">Stream Deck</span> <span class="integration-state" id="stream-deck-state"></span></div>
@@ -3233,10 +3233,10 @@
           <h2 class="settings-subhead" data-i18n="ui.message-history">Message History</h2>
           <div class="settings-card setting-row" data-search="retention delete old messages">
             <div>
-              <div class="setting-title" data-i18n="ui.keep-server-messages-for">Keep server messages for</div>
+              <div class="setting-title" id="keep-default-name" data-i18n="ui.keep-server-messages-for">Keep server messages for</div>
               <div class="setting-sub" data-i18n="ui.older-messages-are-removed-from-this">Older messages are removed from this device to save space. Pinned messages stay, and so does any message a newer reply points to. Other members keep their own copies.</div>
             </div>
-            <select id="keep-default" class="compact-select">
+            <select id="keep-default" aria-labelledby="keep-default-name" class="compact-select">
               <option value="30" data-i18n="ui.30-days">30 days</option>
               <option value="90" data-i18n="ui.90-days">90 days</option>
               <option value="180" data-i18n="ui.6-months">6 months</option>
@@ -3455,10 +3455,10 @@
           </div>
           <div class="settings-card setting-row">
             <div>
-              <div class="setting-title" data-i18n="ui.message-retention">Message Retention</div>
+              <div class="setting-title" id="channel-edit-retention-name" data-i18n="ui.message-retention">Message Retention</div>
               <div class="setting-sub" data-i18n="ui.messages-older-than-this-are-deleted-on">Messages older than this are deleted on every member's device. Changing it applies to existing messages too.</div>
             </div>
-            <select id="channel-edit-retention" class="compact-select">
+            <select id="channel-edit-retention" class="compact-select" aria-labelledby="channel-edit-retention-name">
               <option value="0" data-i18n="ui.keep-forever">Keep forever</option>
               <option value="1" data-i18n="ui.1-day">1 day</option>
               <option value="7" data-i18n="ui.7-days">7 days</option>
@@ -3469,10 +3469,10 @@
           </div>
           <div class="settings-card setting-row" id="channel-slow-row">
             <div>
-              <div class="setting-title" data-i18n="ui.slow-mode">Slow Mode</div>
+              <div class="setting-title" id="channel-slow-name" data-i18n="ui.slow-mode">Slow Mode</div>
               <div class="setting-sub" data-i18n="ui.how-long-each-member-waits-between">How long each member waits between messages here. Moderators and roles with Bypass Slow Mode are not held back.</div>
             </div>
-            <select id="channel-slow" class="compact-select"></select>
+            <select id="channel-slow" class="compact-select" aria-labelledby="channel-slow-name"></select>
           </div>
           <div class="settings-card hidden" id="channel-forum-card">
             <div class="setting-title" data-i18n="ui.post-tags">Post Tags</div>
@@ -3500,10 +3500,10 @@
           </div>
           <div class="settings-card setting-row hidden" id="channel-limit-row">
             <div>
-              <div class="setting-title"><span data-i18n="ui.user-limit">User Limit</span> <span id="channel-limit-label" data-i18n="ui.no-limit">No limit</span></div>
+              <div class="setting-title"><span id="channel-limit-name" data-i18n="ui.user-limit">User Limit</span> <span id="channel-limit-label" data-i18n="ui.no-limit">No limit</span></div>
               <div class="setting-sub" data-i18n="ui.how-many-people-can-be-in-this-voice">How many people can be in this voice channel at once. Members with Manage Channels can always join.</div>
             </div>
-            <input type="range" id="channel-limit" min="0" max="99" value="0" />
+            <input type="range" id="channel-limit" min="0" max="99" value="0" aria-labelledby="channel-limit-name" />
           </div>
           <div class="save-bar hidden" id="channel-save-bar">
             <span data-i18n="ui.you-have-unsaved-changes">You have unsaved changes</span>
@@ -3680,17 +3680,17 @@
           <h2 class="settings-subhead" data-i18n="ui.inactivity">Inactivity</h2>
           <div class="settings-card setting-row">
             <div>
-              <div class="setting-title" data-i18n="ui.afk-channel">AFK Channel</div>
+              <div class="setting-title" id="afk-channel-select-name" data-i18n="ui.afk-channel">AFK Channel</div>
               <div class="setting-sub" data-i18n="ui.members-in-voice-who-go-idle-are-moved">Members in voice who go idle are moved here automatically. Each person picks how long that takes under Settings, then Voice &amp; Camera.</div>
             </div>
-            <select id="afk-channel-select" class="compact-select"></select>
+            <select id="afk-channel-select" aria-labelledby="afk-channel-select-name" class="compact-select"></select>
           </div>
           <div class="settings-card setting-row">
             <div>
-              <div class="setting-title" data-i18n="ui.move-to-afk-after">Move to AFK after</div>
+              <div class="setting-title" id="server-afk-timeout-name" data-i18n="ui.move-to-afk-after">Move to AFK after</div>
               <div class="setting-sub" data-i18n="ui.anyone-idle-in-this-server-s-voice">Anyone idle in this server's voice channels this long is moved to the AFK channel, or disconnected if there is none, whatever their own setting. The shorter of the two wins, so nobody holds a slot forever.</div>
             </div>
-            <select id="server-afk-timeout" class="compact-select">
+            <select id="server-afk-timeout" aria-labelledby="server-afk-timeout-name" class="compact-select">
               <option value="0" data-i18n="ui.off-members-decide">Off (members decide)</option>
               <option value="1" data-i18n="ui.1-minute">1 minute</option>
               <option value="5" data-i18n="ui.5-minutes">5 minutes</option>
@@ -3786,7 +3786,7 @@
             <div class="setting-title" data-i18n="ui.create-channel">Create Channel</div>
             <div class="inline-row">
               <input id="new-channel-input" type="text" maxlength="50" placeholder="new-channel" data-i18n-placeholder="ui.new-channel" />
-              <select id="new-channel-kind">
+              <select id="new-channel-kind" aria-label="Channel Type" data-i18n-aria-label="ui.channel-type">
                 <option value="text" data-i18n="ui.text">Text</option>
                 <option value="voice" data-i18n="settings.tab.voice">Voice</option>
                 <option value="stage" data-i18n="ui.stage">Stage</option>
@@ -3979,17 +3979,17 @@
           </label>
           <div class="settings-card setting-row">
             <div>
-              <div class="setting-title" data-i18n="ui.mention-limit">Mention limit</div>
+              <div class="setting-title" id="automod-mentions-name" data-i18n="ui.mention-limit">Mention limit</div>
               <div class="setting-sub" data-i18n="ui.hold-messages-that-mention-more-people">Hold messages that @mention more people than this, @everyone and @here included.</div>
             </div>
-            <select id="automod-mentions" class="compact-select"></select>
+            <select id="automod-mentions" aria-labelledby="automod-mentions-name" class="compact-select"></select>
           </div>
           <div class="settings-card setting-row">
             <div>
-              <div class="setting-title" data-i18n="ui.flood-limit">Flood limit</div>
+              <div class="setting-title" id="automod-burst-name" data-i18n="ui.flood-limit">Flood limit</div>
               <div class="setting-sub" data-i18n="ui.when-someone-posts-faster-than-this-in">When someone posts faster than this in one channel, their extra messages are held.</div>
             </div>
-            <select id="automod-burst" class="compact-select"></select>
+            <select id="automod-burst" aria-labelledby="automod-burst-name" class="compact-select"></select>
           </div>
           <h2 class="settings-subhead" data-i18n="ui.exempt-roles">Exempt roles</h2>
           <div class="settings-card">
@@ -4147,7 +4147,7 @@
           <div class="settings-card integration-card" id="server-gif-card">
             <div class="integration-head">
               <div class="integration-logo integration-logo-deck">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M8.5 10.2H7.2a1.2 1.2 0 0 0-1.2 1.2v1.2a1.2 1.2 0 0 0 1.2 1.2h1.3v-1.2H7.8M11.5 10v4M14.2 14v-4h2.3M14.2 12h1.8"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M8.5 10.2H7.2a1.2 1.2 0 0 0-1.2 1.2v1.2a1.2 1.2 0 0 0 1.2 1.2h1.3v-1.2H7.8M11.5 10v4M14.2 14v-4h2.3M14.2 12h1.8"/></svg>
               </div>
               <div class="integration-copy">
                 <div class="setting-title" data-i18n="ui.gif-search">GIF search</div>
@@ -4214,7 +4214,7 @@
           <div class="settings-card integration-card" id="sync-host-card" data-search="sync server move walkthrough how moving works">
             <div class="integration-head title-only">
               <div class="integration-logo integration-logo-deck">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>
               </div>
               <div class="integration-copy">
                 <div class="setting-title" data-i18n="ui.where-this-server-s-messages-sync">Where this server's messages sync</div>
@@ -4243,7 +4243,7 @@
           <div class="settings-card integration-card" id="file-store-card">
             <div class="integration-head title-only">
               <div class="integration-logo integration-logo-deck">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/></svg>
               </div>
               <div class="integration-copy">
                 <div class="setting-title" data-i18n="ui.back-up-this-server-s-files">Back up this server's files</div>
@@ -4383,9 +4383,9 @@
   <div class="pop-menu ctx-menu hidden" id="invite-menu" role="menu"></div>
   <div class="pop-menu ctx-menu fp-menu hidden" id="fp-menu" role="menu"></div>
 
-  <div class="conn-pop hidden" id="conn-pop">
+  <div class="conn-pop hidden" id="conn-pop" role="dialog" aria-labelledby="conn-title">
     <div class="conn-head">
-      <span class="conn-title" data-i18n="ui.voice-connection">Voice Connection</span>
+      <span class="conn-title" id="conn-title" data-i18n="ui.voice-connection">Voice Connection</span>
       <span class="conn-rates" id="conn-rates"></span>
     </div>
     <div class="conn-tabs hidden" id="conn-tabs" role="tablist" aria-label="People in your voice channel" data-i18n-aria-label="ui.people-in-your-voice-channel"></div>
@@ -4404,11 +4404,11 @@
     <div class="vop-pick vop-cam"><span class="vop-icon" id="vop-camera-icon"></span><select id="vop-camera"></select><span class="vop-chev"></span></div>
   </div>
 
-  <div class="audio-pop hidden" id="audio-pop">
+  <div class="audio-pop hidden" id="audio-pop" role="dialog" aria-labelledby="ap-title">
     <div class="ap-title" id="ap-title" data-i18n="ui.input-device">Input Device</div>
-    <select id="ap-device" class="compact-select"></select>
-    <div class="ap-title" id="ap-volume-title"><span data-i18n="ui.input-volume">Input Volume</span> <span id="ap-volume-label">100%</span></div>
-    <input type="range" id="ap-volume" min="0" max="200" value="100" />
+    <select id="ap-device" class="compact-select" aria-labelledby="ap-title"></select>
+    <div class="ap-title" id="ap-volume-title"><span id="ap-volume-name" data-i18n="ui.input-volume">Input Volume</span> <span id="ap-volume-label">100%</span></div>
+    <input type="range" id="ap-volume" min="0" max="200" value="100" aria-labelledby="ap-volume-name" />
     <label class="ap-row" id="ap-nc-row"><span data-i18n="ui.noise-cancellation">Noise Cancellation</span><input type="checkbox" id="ap-nc" class="switch" /></label>
     <button class="pp-link" id="ap-settings" data-i18n="ui.voice-settings">Voice Settings</button>
   </div>
@@ -4427,13 +4427,13 @@
   </div>
 
   <div class="pop-menu ctx-menu hidden" id="member-menu" role="menu"></div>
-  <div class="pop-menu ctx-menu hidden" id="watch-menu" role="menu"></div>
+  <div class="pop-menu ctx-menu hidden" id="watch-menu" role="menu" aria-label="Watch together" data-i18n-aria-label="ui.watch-together"></div>
   <div class="pop-menu ctx-menu hidden" id="room-member-menu" role="menu"></div>
-  <div class="pop-menu ctx-menu vp-more-menu hidden" id="vp-more-menu" role="menu"></div>
-  <div class="pop-menu ctx-menu hidden" id="msg-menu" role="menu"></div>
+  <div class="pop-menu ctx-menu vp-more-menu hidden" id="vp-more-menu" role="menu" aria-label="More voice controls" data-i18n-aria-label="ui.more-voice-controls"></div>
+  <div class="pop-menu ctx-menu hidden" id="msg-menu" role="menu" aria-label="Message actions" data-i18n-aria-label="ui.message-actions"></div>
   <div class="pop-menu ctx-menu remind-pop hidden" id="remind-pop" role="menu"></div>
   <div class="text-style-pop hidden" id="text-style-pop" role="dialog" aria-label="Text Style" data-i18n-aria-label="ui.text-style"></div>
-  <div class="pop-menu composer-menu hidden" id="composer-menu" role="menu">
+  <div class="pop-menu composer-menu hidden" id="composer-menu" role="menu" aria-label="Add to your message" data-i18n-aria-label="ui.add-to-your-message">
     <button id="cm-photo" class="mobile-only" role="menuitem" data-i18n="ui.photo-or-video">Photo or Video</button>
     <button id="cm-file" role="menuitem" data-i18n="ui.upload-a-file">Upload a File</button>
     <button id="cm-video" role="menuitem" data-i18n="ui.post-a-video">Post a Video</button>
@@ -4442,7 +4442,7 @@
     <button id="cm-voice" role="menuitem" data-i18n="ui.record-a-voice-message">Record a Voice Message</button>
   </div>
 
-  <div class="pop-menu ctx-menu hidden" id="server-menu" role="menu">
+  <div class="pop-menu ctx-menu hidden" id="server-menu" role="menu" aria-labelledby="server-menu-title">
     <div class="ctx-title" id="server-menu-title"></div>
     <button id="sm-read" data-i18n="ui.mark-as-read">Mark As Read</button>
     <button class="ctx-check" id="sm-landing" data-i18n="ui.open-when-commy-starts">Open When Commy Starts</button>
@@ -4467,7 +4467,7 @@
     <div class="ctx-sep"></div>
     <button id="sm-leave" class="danger" data-i18n="ui.leave-server">Leave Server</button>
   </div>
-  <div class="pop-menu ctx-menu hidden" id="channel-menu" role="menu">
+  <div class="pop-menu ctx-menu hidden" id="channel-menu" role="menu" aria-labelledby="channel-menu-title">
     <div class="ctx-title" id="channel-menu-title"></div>
     <button id="chm-read" data-i18n="ui.mark-as-read">Mark As Read</button>
     <button id="chm-voice-join" class="hidden" data-i18n="ui.join-voice">Join Voice</button>
@@ -4511,7 +4511,7 @@
     <div class="ctx-sep"></div>
     <button id="cnm-server" role="menuitem" data-i18n="ui.server-notification-settings">Server Notification Settings</button>
   </div>
-  <div class="pop-menu ctx-menu hidden" id="folder-menu" role="menu">
+  <div class="pop-menu ctx-menu hidden" id="folder-menu" role="menu" aria-label="Folder" data-i18n-aria-label="ui.folder">
     <button id="fm-rename" data-i18n="ui.rename-folder">Rename Folder</button>
     <button id="fm-ungroup" data-i18n="ui.ungroup-folder">Ungroup Folder</button>
   </div>
@@ -4533,7 +4533,7 @@
   <input type="file" id="photo-file" accept="image/*,video/*" multiple class="file-catcher" tabindex="-1" aria-hidden="true" />
   <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" />
   <input type="file" id="vrm-file" accept=".vrm" class="hidden" />
-  <div class="emoji-pop hidden" id="emoji-pop">
+  <div class="emoji-pop hidden" id="emoji-pop" role="dialog" aria-label="Emoji" data-i18n-aria-label="ui.emoji">
     <div class="picker-tabs pop-tabs hidden" id="emoji-pop-tabs" role="tablist">
       <button type="button" role="tab" data-tab="emoji" class="active" data-i18n="ui.emoji">Emoji</button>
       <button type="button" role="tab" data-tab="gifs" data-i18n="ui.gifs">GIFs</button>
@@ -4551,8 +4551,8 @@
     </div>
   </div>
 
-  <div class="soundboard-pop hidden" id="soundboard-pop">
-    <div class="sb-head"><span data-i18n="ui.soundboard">Soundboard</span><button class="btn-secondary btn-small sb-add hidden" id="sb-add" data-i18n="ui.add-sound">Add sound</button></div>
+  <div class="soundboard-pop hidden" id="soundboard-pop" role="region" aria-labelledby="sb-title">
+    <div class="sb-head"><span id="sb-title" data-i18n="ui.soundboard">Soundboard</span><button class="btn-secondary btn-small sb-add hidden" id="sb-add" data-i18n="ui.add-sound">Add sound</button></div>
     <div class="sb-prefs" id="sb-prefs">
       <div class="sb-pref" id="sb-join-row">
         <div class="sb-pref-words">

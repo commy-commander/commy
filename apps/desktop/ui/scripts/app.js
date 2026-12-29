@@ -2718,8 +2718,19 @@ function syncRangeFill(range) {
   const pct = ((Number(range.value) - min) / (max - min)) * 100;
   range.style.setProperty("--fill", `${pct}%`);
 }
+
+function sayRangeValue(range) {
+  const shown = range.id && $(`${range.id}-label`);
+  if (shown && shown.textContent.trim()) range.setAttribute("aria-valuetext", shown.textContent.trim());
+}
+
 document.addEventListener("input", e => {
-  if (e.target.matches?.('input[type="range"]')) syncRangeFill(e.target);
+  if (!e.target.matches?.('input[type="range"]')) return;
+  syncRangeFill(e.target);
+  sayRangeValue(e.target);
+});
+document.addEventListener("focusin", e => {
+  if (e.target.matches?.('input[type="range"]')) sayRangeValue(e.target);
 });
 
 function selectSettingsTab(id, tab) {
@@ -4683,8 +4694,15 @@ function renderVoiceTopic(vs) {
   topic.title = editable ? t("ui.change-the-channel-status") : text;
 }
 
+function nameMenuFromTitle(menu) {
+  if (menu.hasAttribute("aria-labelledby")) return;
+  const title = menu.querySelector(":scope > .ctx-title");
+  if (title) menu.setAttribute("aria-label", title.textContent.trim());
+}
+
 function placeMenuAt(menu, x, y, flipY = null) {
   menu.classList.remove("hidden");
+  nameMenuFromTitle(menu);
   menu.style.maxHeight = "";
   menu.style.overflowY = "";
   const fit = menuFitHeight(menu.offsetHeight, window.innerHeight);
@@ -5955,6 +5973,7 @@ function renderSoundSettings() {
     const row = el("div", "sound-row");
     row.appendChild(el("span", "sound-label", event.label));
     const select = alertSoundSelect(event);
+    select.setAttribute("aria-label", event.label);
     const preview = el("button", "icon-btn sound-preview");
     preview.title = t("ui.preview");
     preview.appendChild(svgIcon("play", 18));
@@ -9105,6 +9124,7 @@ function buildEmojiBrowser(root, { placeholder = t("ui.find-the-perfect-emoji") 
   const search = el("input");
   search.type = "text";
   search.placeholder = placeholder;
+  search.setAttribute("aria-label", placeholder);
   search.autocomplete = "off";
   search.spellcheck = false;
   field.append(svgIcon("search", 16), search);
@@ -15558,6 +15578,7 @@ function paintOnboardingQuestion(server, question, index, repaint) {
   const head = el("div", "ob-card-head");
   head.appendChild(el("div", "setting-title", t("ui.question-2", { value: index + 1 })));
   const type = el("select", "compact-select");
+  type.setAttribute("aria-label", t("ui.answers-to-question", { value: index + 1 }));
   fillOptions(type, [{ value: "single", label: t("ui.pick-one") }, { value: "multiple", label: t("ui.pick-any") }], question.multiple ? "multiple" : "single");
   type.onchange = () => { question.multiple = type.value === "multiple"; };
   head.appendChild(type);
@@ -18211,7 +18232,10 @@ function contextMenuBuilder(menu) {
     range.min = "0";
     range.max = "200";
     range.value = String(value);
+    range.setAttribute("aria-label", label);
+    range.setAttribute("aria-valuetext", `${value}%`);
     range.oninput = () => {
+      range.setAttribute("aria-valuetext", `${range.value}%`);
       text.lastChild.textContent = `${range.value}%`;
       syncRangeFill(range);
     };

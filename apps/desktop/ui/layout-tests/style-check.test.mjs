@@ -5,6 +5,7 @@ import { launchBrowser } from "./browser.mjs";
 import { contrastRatio, desktopWordsIn, isAmber, isRelayWord, middleOf, minimumContrast, networkWordsIn, parseColor, revealedBy, tightRows } from "./style-check/measure.mjs";
 import { declarations, hoverMovesLayout, literalColours, missingFlagFace, movingSelectors } from "./style-check/css.mjs";
 import { compareWithKnown, findingKey, grouped, knownFrom } from "./style-check/known.mjs";
+import { isNameless, spokenNames } from "./style-check/names.mjs";
 import { inspectSource } from "./style-check/page.mjs";
 
 const rules = JSON.parse(readFileSync(new URL("./style-check/rules.json", import.meta.url), "utf8"));
@@ -174,4 +175,26 @@ test("each page check finds its rule broken on a page made to break it", async (
   } finally {
     await browser.close();
   }
+});
+
+test("a control with no words is reported, and one named by its title, label or aria-label is not", async () => {
+  const browser = await launchBrowser();
+  try {
+    const tab = await browser.newPage();
+    await tab.setContent(`<button id="bare"><svg width="20" height="20"></svg></button><button id="plus">+</button><button title="Mute" id="titled"><svg width="20" height="20"></svg></button><label>Volume <input type="range" id="labelled"></label><input type="range" id="slider"><div role="dialog" id="box"><h2>Invite</h2></div><div role="menu" aria-label="Server" id="menu"><button role="menuitem">Leave</button></div><div style="display:none"><button id="gone"></button></div>`);
+    const found = await spokenNames(tab);
+    assert.deepEqual(found.map(finding => finding.node).sort(), ["button#bare", "button#plus", "div#box", "input#slider"]);
+    assert.match(found.find(finding => finding.node === "input#slider").what, /only says "slider"/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("only roles a person acts on or stops at need a name", () => {
+  const node = (role, name = "", more = {}) => ({ backendDOMNodeId: 1, role: { value: role }, name: { value: name }, ...more });
+  assert.ok(isNameless(node("button")));
+  assert.ok(isNameless(node("button", " · ")));
+  assert.ok(!isNameless(node("button", "\u{1F600}")));
+  assert.ok(!isNameless(node("generic")));
+  assert.ok(!isNameless(node("button", "", { ignored: true })));
 });
