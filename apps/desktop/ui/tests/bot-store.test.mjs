@@ -332,6 +332,25 @@ test("adding a bot where people ask to join lets it in, and says who can do that
   }
 });
 
+test("a bot that saves little says so without denying its one-day copy or what removal deletes", () => {
+  const ends = slug => storeFacts({ bot: storeBot(slug), run: "commy", where: "all" }).slice(-3);
+  assert.deepEqual(ends("orbit-fm"), [
+    "It keeps a copy of the messages it can read for one day.",
+    "Apart from that one-day copy it saves nothing, and the queue is forgotten when it stops. A radio station you play sees a request from the computer that runs the bot, not from you.",
+    "Remove it and it deletes its copy of your server at once. Anything else it saved is deleted 30 days later, in case you add it back.",
+  ]);
+  assert.match(ends("telemetry")[1], /Apart from that one-day copy it saves no message text\.$/);
+  for (const bot of storeBots().filter(bot => bot.ready && !bot.addon)) {
+    const [day, own, removed] = ends(bot.slug);
+    assert.match(day, /for one day/);
+    assert.doesNotMatch(own, /^It saves (nothing|no )|\. It saves (nothing|no )/, bot.slug);
+    assert.match(removed, /Anything else it saved is deleted 30 days later/);
+  }
+  assert.match(spanish["store.orbit-fm.keeps"], /^Aparte de esa copia de un día no guarda nada,/);
+  assert.match(spanish["store.telemetry.keeps"], /Aparte de esa copia de un día no guarda texto de mensajes\.$/);
+  assert.match(spanish["store.fact-removed"], /Cualquier otra cosa que haya guardado se borra 30 días después/);
+});
+
 test("a bot's page says who runs it, what it reads and what it keeps", () => {
   const airlock = storeBot("airlock");
   const all = storeFacts({ bot: airlock, run: "commy", where: "all" });
