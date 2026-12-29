@@ -31,12 +31,25 @@
 </p>
 
 <a href="https://commy.chat">
-  <img src="docs/images/readme/demo.webp" alt="Chatting in a Commy server while friends type and react, joining a voice channel from an invite, then watching a friend win a sky race on their stream while the chat cheers" width="960">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/demo-still.webp">
+    <img src="docs/images/readme/demo.webp" alt="Chatting in a Commy server while friends type and react, joining a voice channel from an invite, then watching a friend win a sky race on their stream while the chat cheers" width="960">
+  </picture>
 </a>
 
 <p>
-  <sub><a href="docs/images/readme/demo.mp4">Watch the 30 second demo as a video</a></sub>
+  <sub><a href="docs/images/readme/demo.mp4">Watch the 30 second demo as a video</a> (no sound)</sub>
 </p>
+
+<details>
+<summary>What the demo shows, in words</summary>
+<br>
+
+In the #general channel of a server called Comet Club, friends talk about a picture from last night's race. You add a fire reaction to it. tango writes "lobby's open, last race of the night" and posts an invite to the Game Night voice channel, where five people are already in the call. You reply "on my way, save me a seat" and join.
+
+The voice channel opens with juniper's game stream in the middle, everyone in the call below it and the chat on the right. juniper races a paper glider between floating islands, passes moth and then tango, and crosses the finish line first. The chat cheers along: "PASSED MOTH LETS GO", "rude", "FIRST PLACE!!", "nooo my title". The race ends on a "You win!" board, and moth asks for a rematch.
+
+</details>
 
 <p>
   <sub>If Commy looks like a good home for your community, a star helps more people find it.</sub>
