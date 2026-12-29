@@ -64,6 +64,13 @@ test("labels wait a moment on hover, then show at once while moving between cont
   assert.match(glue, /node\.matches\(":focus-visible"\)/);
 });
 
+test("a resize grip keeps the system tooltip away until its drag ends", () => {
+  assert.match(glue, /document\.addEventListener\("pointerdown", labelsGrab, true\);/);
+  assert.match(glue, /closest\("\[role=\\"separator\\"\]\[title\]"\)/);
+  assert.match(glue, /document\.addEventListener\("pointerup", letGo, true\);/);
+  assert.match(glue, /document\.addEventListener\("pointercancel", letGo, true\);/);
+});
+
 test("the system tooltip steps aside while ours shows, and the title comes back after", () => {
   assert.match(glue, /node\.removeAttribute\("title"\);/);
   assert.match(glue, /if \(!node\.hasAttribute\("title"\)\) node\.setAttribute\("title", held\.title\);/);

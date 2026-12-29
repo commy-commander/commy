@@ -186,6 +186,20 @@ function labelsOver(e) {
   else if (labelsAnchor && !labelsAnchor.contains(e.target)) labelsHide();
 }
 
+function labelsGrab(e) {
+  labelsHide();
+  const grip = e.target && e.target.closest ? e.target.closest("[role=\"separator\"][title]") : null;
+  if (!grip) return;
+  labelsHold(grip);
+  const letGo = () => {
+    document.removeEventListener("pointerup", letGo, true);
+    document.removeEventListener("pointercancel", letGo, true);
+    if (labelsAnchor !== grip) labelsRelease(grip);
+  };
+  document.addEventListener("pointerup", letGo, true);
+  document.addEventListener("pointercancel", letGo, true);
+}
+
 function labelsOut(e) {
   if (!labelsAnchor) return;
   const to = e.relatedTarget;
@@ -212,7 +226,7 @@ function studioLabels() {
   document.documentElement.setAttribute("data-labels", "");
   document.addEventListener("pointerover", labelsOver, true);
   document.addEventListener("pointerout", labelsOut, true);
-  document.addEventListener("pointerdown", labelsHide, true);
+  document.addEventListener("pointerdown", labelsGrab, true);
   document.addEventListener("focusin", labelsFocus, true);
   document.addEventListener("focusout", labelsBlur, true);
   document.addEventListener("keydown", labelsKey, true);
