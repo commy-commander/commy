@@ -454,6 +454,23 @@ function webOneTab({ locks, storage, reload, page, waitMs = WEB_TAB_LOCK_WAIT_MS
   return { claim, takeOver };
 }
 
+function webCloseWarning({ page, waiting }) {
+  let on = true;
+  const count = () => {
+    try {
+      return waiting();
+    } catch {
+      return 0;
+    }
+  };
+  page.addEventListener("beforeunload", (event) => {
+    if (!on || !count()) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
+  return { off: () => { on = false; } };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome, WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, WEB_TAB_LOCK_WAIT_MS, webOneTab };
+  module.exports = { WEB_START_SKIP_AFTER_MS, webStartupView, WEB_COPY_DB, WEB_COPY_STORE, webBrowserCopy, WEB_SHARE_QUALITY, WEB_SHARE_REFUSED, WEB_SHARE_UNSUPPORTED, webShareQuality, webFrameSize, webShareError, WEB_SOUND_ACCEPT, WEB_MAX_PICKED_SOUND_BYTES, WEB_SOUND_TOO_LARGE, webSoundName, webCatalogPath, webCatalogRefusal, WEB_IMAGE_ACCEPT, WEB_MAX_PICKED_IMAGE_BYTES, WEB_IMAGE_TOO_LARGE, webReadDataUrl, WEB_BYTE_COMMANDS, WEB_PICKED_COMMANDS, WEB_PICTURE_WAIT_MS, WEB_PICTURE_STORE_MS, WEB_MAX_SEND_BYTES, WEB_SEND_TOO_LARGE, WEB_VIDEO_ACCEPT, webPickFile, webSaveFile, webSavedImageName, WEB_DEFAULTS, WEB_SERVER_WAIT_MS, WEB_SESSION_CHECK_MS, WEB_SESSION_CHECK_SOONEST_MS, webSessionCheckDue, WEB_UNLOCK_TEXT, webDefault, webFileSrc, webSignInUrl, webUnlockText, webReplyLine, webRelays, WEB_NOTICE_ASKED_KEY, webNotice, webNoticeTarget, WEB_PENDING_INVITE_KEY, webInviteFromHash, webMovedHome, WEB_TAB_LOCK, WEB_ELSEWHERE_KEY, WEB_TAB_LOCK_WAIT_MS, webOneTab, webCloseWarning };
 }

@@ -65,6 +65,17 @@ fn chunks(marks: BTreeMap<String, ReadMark>, size: usize) -> Vec<BTreeMap<String
     out
 }
 
+fn channel_of(change: &WirePayload) -> Option<ChannelId> {
+    match streams::lane_of_payload(change)? {
+        Lane::Channel(channel) => Some(channel),
+        _ => None,
+    }
+}
+
+fn still_held(kept: impl Iterator<Item = (ServerId, ChannelId)>, holds: impl Fn(ServerId, ChannelId) -> bool) -> usize {
+    kept.filter(|(server, channel)| holds(*server, *channel)).count()
+}
+
 fn quiet_record(plain: &[u8]) -> bool {
     matches!(Record::parse(plain), Record::Read { .. })
 }
@@ -1313,6 +1324,16 @@ impl Session {
         }
     }
 
+    pub fn waiting_messages(&self) -> usize {
+        if self.sync.borrow().is_none() {
+            return 0;
+        }
+        let messages: Vec<_> = self.sent_behind.borrow().iter().map(|(server, message)| (*server, message.channel)).collect();
+        let changes: Vec<_> = self.held_changes.borrow().iter().filter_map(|(server, change)| Some((*server, channel_of(change)?))).collect();
+        let held = messages.into_iter().chain(changes);
+        self.sending.borrow().len() + still_held(held, |server, channel| self.holds_messages_in(server, channel))
+    }
+
     fn hold_change(&self, server: ServerId, change: &WirePayload) {
         let mut held = self.held_changes.borrow_mut();
         held.push((server, change.clone()));
@@ -1410,11 +1431,13 @@ impl Session {
         let (tags, preview) = self.server_wake_tags(server, message);
         let behind = self.writes_behind(server);
         let (this, kept) = (self.clone(), message.clone());
+        self.sending.borrow_mut().insert(kept.id);
         spawn_local(async move {
             let mut stored = false;
             for (stream, client, body) in writers {
                 stored |= client.append(stream, body).await.is_ok();
             }
+            this.sending.borrow_mut().remove(&kept.id);
             if stored && behind {
                 this.hold_sent_behind(server, kept);
             } else if stored {
@@ -1422,5 +1445,33 @@ impl Session {
                 this.ring_server_wake_everywhere(tags, preview);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_message_counts_as_waiting_only_while_its_channel_is_held() {
+        let (home, other) = (ServerId::new(), ServerId::new());
+        let (general, private) = (ChannelId::new(), ChannelId::new());
+        let kept = [(home, general), (home, private), (other, general)];
+        let held = |server, channel| server == home && channel == general;
+        assert_eq!(still_held(kept.into_iter(), held), 1);
+        assert_eq!(still_held(kept.into_iter(), |_, _| false), 0, "the newest key arrived");
+    }
+
+    #[test]
+    fn a_kept_change_belongs_to_the_channel_it_was_made_in() {
+        let channel = ChannelId::new();
+        let edit = ServerEvent::MessageEdit {
+            channel,
+            message: commy_core::MessageId::new(),
+            content: "hello".into(),
+            edited_at: Utc::now(),
+            sig: commy_core::Identity::generate().sign(b"hello"),
+        };
+        assert_eq!(channel_of(&WirePayload::Event(edit)), Some(channel));
     }
 }

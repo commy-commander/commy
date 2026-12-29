@@ -101,6 +101,10 @@ mod bindings {
             self.session.filter_test_frame(pcm)
         }
 
+        pub fn waiting_messages(&self) -> u32 {
+            self.session.waiting_messages() as u32
+        }
+
         pub fn screen_frame(&self, width: u32, height: u32, jpeg: Vec<u8>) -> Result<u32, JsValue> {
             self.session.screen_frame(width, height, jpeg).map(|viewers| viewers as u32).map_err(|message| JsValue::from_str(&message))
         }

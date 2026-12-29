@@ -32,6 +32,8 @@ Message, DM and friend notices use the browser's own notifications, following
 the same notification settings as the desktop. The browser asks once for
 permission, on your first click after your servers open, and shows notices
 only while the tab is in the background. Clicking one opens that channel or DM.
+Closing the tab while server messages are still waiting to be sent asks first,
+because the browser only keeps them while the tab is open.
 
 ## How it fits together
 

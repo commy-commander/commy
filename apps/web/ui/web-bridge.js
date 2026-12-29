@@ -399,7 +399,14 @@
     if (typeof showModal === "function") showModal("modal-web-unlock");
   }
 
-  const oneTab = webOneTab({ locks: navigator.locks, storage: window.sessionStorage, reload: () => window.location.reload(), page: window });
+  const closeWarning = webCloseWarning({ page: window, waiting: () => (started ? started.waiting_messages() : 0) });
+
+  function stepAside() {
+    closeWarning.off();
+    window.location.reload();
+  }
+
+  const oneTab = webOneTab({ locks: navigator.locks, storage: window.sessionStorage, reload: stepAside, page: window });
 
   function elsewhereModal() {
     let modal = document.getElementById("modal-web-elsewhere");
