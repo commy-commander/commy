@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, outOfTime, IOS_CLEANUP_MS, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, featuresFor, pickFeatures, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
+import { CLEANUP, adbText, deviceCannot, fieldBelowReach, keyOverLabel, keyAbove, outOfTime, IOS_CLEANUP_MS, namesFromIosSource, dropdownBounds, dropdownChoice, dropdownRows, serverFromWindowTitle, sideRows, featuresFor, pickFeatures, fieldFor, fieldIdFor, fieldsFromHtml, iosCapabilities, keyFor, listBoxFor, needsOwnServer, nodeWithId, rowKeyFor, sameSpot, openServer, parseAndroidDump, pickByName, runsOnDevice, signInOnDevice, titleOf, verdictOf, walkDevice } from "./ux-bench/reach-device.mjs";
 import { FEATURES, STARTS, fill, runsOn, uncovered } from "./ux-bench/features.mjs";
 import { LAYOUTS } from "./ux-bench/layouts.mjs";
 
@@ -103,6 +103,54 @@ test("on a device a server is picked from the list the Server box opens", async 
   assert.equal(missing.kind, "not-a-choice");
   const unnamed = await walkDevice(storeDriver(), [{ choose: "Reach 1" }], {}, null);
   assert.equal(unnamed.kind, "browser-only");
+});
+
+test("on a device the list box under a heading is tapped, not the heading that shares its name", async () => {
+  const driver = storeDriver();
+  driver.listBox = async name => (name === "Language" ? { name: "English" } : null);
+  driver.set(["Language", "English"]);
+  driver.pick = async name => { driver.log.push(`pick ${name}`); return name === "Español"; };
+  assert.deepEqual(await walkDevice(driver, [{ choose: "Español", from: "Language" }], {}, null), { ok: true });
+  assert.deepEqual(driver.log, ["tap English", "pick Español"]);
+});
+
+test("a heading's list box is the Spinner just under it or beside it, never one further down the page", () => {
+  const nodes = parseAndroidDump(`<hierarchy>
+<node text="Language" class="android.view.View" clickable="false" enabled="true" bounds="[51,395][148,420]" />
+<node text="Changes the words across the whole app." class="android.view.View" clickable="false" enabled="true" bounds="[51,425][700,450]" />
+<node text="English" class="android.widget.Spinner" clickable="true" enabled="true" bounds="[51,470][748,530]" />
+<node text="Automatic" class="android.widget.Spinner" clickable="true" enabled="true" bounds="[51,1175][748,1235]" />
+</hierarchy>`);
+  const screen = { width: 800, height: 1340 };
+  assert.deepEqual(listBoxFor(nodes, pickByName(nodes, "Language", screen)).names, ["English"]);
+  assert.equal(listBoxFor(nodes, null), null);
+  const wide = parseAndroidDump(`<hierarchy>
+<node text="Language" class="android.view.View" clickable="false" enabled="true" bounds="[40,300][200,330]" />
+<node text="English" class="android.widget.Spinner" clickable="true" enabled="true" bounds="[900,295][1200,345]" />
+</hierarchy>`);
+  assert.deepEqual(listBoxFor(wide, wide[0]).names, ["English"]);
+});
+
+test("a row of keys cut off at the right edge is a row to swipe sideways, and the bottom dock is not", () => {
+  const screen = { width: 800, height: 1340 };
+  const chips = parseAndroidDump(`<hierarchy>
+<node text="All" clickable="true" enabled="true" bounds="[27,290][93,348]" />
+<node text="Moderation" clickable="true" enabled="true" bounds="[101,290][246,348]" />
+<node text="Welcome and roles" clickable="true" enabled="true" bounds="[254,290][469,348]" />
+<node text="Music" clickable="true" enabled="true" bounds="[665,290][760,348]" />
+<node text="View" clickable="true" enabled="true" bounds="[653,590][749,648]" />
+<node text="Home" clickable="true" enabled="true" bounds="[0,1240][200,1320]" />
+<node text="Messages" clickable="true" enabled="true" bounds="[200,1240][400,1320]" />
+<node text="Live" clickable="true" enabled="true" bounds="[400,1240][600,1320]" />
+<node text="You" clickable="true" enabled="true" bounds="[600,1240][800,1320]" />
+</hierarchy>`);
+  assert.deepEqual(sideRows(chips, screen), [{ left: 27, right: 760, top: 290, bottom: 348 }]);
+  const scroller = parseAndroidDump(`<hierarchy>
+<node text="" scrollable="true" clickable="false" enabled="true" bounds="[27,285][773,352]" />
+<node text="All" clickable="true" enabled="true" bounds="[27,290][93,348]" />
+</hierarchy>`);
+  assert.deepEqual(sideRows(scroller, screen), [{ left: 27, right: 773, top: 285, bottom: 352 }]);
+  assert.deepEqual(sideRows(chips.slice(0, 3), screen), []);
 });
 
 test("on a device a sheet is swiped down until its key is gone, and a removal says yes to the question", async () => {

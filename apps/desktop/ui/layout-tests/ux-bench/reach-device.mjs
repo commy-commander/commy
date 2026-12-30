@@ -26,7 +26,7 @@ export function parseAndroidDump(xml) {
     if (!bounds) continue;
     const [left, top, right, bottom] = bounds.slice(1).map(Number);
     const names = [attr(tag, "content-desc"), attr(tag, "text"), attr(tag, "hint")].map(text => text.trim().replace(/\s+/g, " ")).filter(Boolean);
-    nodes.push({ names, left, top, right, bottom, enabled: attr(tag, "enabled") !== "false", clickable: attr(tag, "clickable") === "true", pkg: attr(tag, "package"), field: attr(tag, "class") === "android.widget.EditText", check: /CheckBox|Switch/.test(attr(tag, "class")), dialog: /Dialog/.test(attr(tag, "class")), id: attr(tag, "resource-id") });
+    nodes.push({ names, left, top, right, bottom, enabled: attr(tag, "enabled") !== "false", clickable: attr(tag, "clickable") === "true", pkg: attr(tag, "package"), field: attr(tag, "class") === "android.widget.EditText", check: /CheckBox|Switch/.test(attr(tag, "class")), dialog: /Dialog/.test(attr(tag, "class")), list: /Spinner|ComboBox/.test(attr(tag, "class")), scrollable: attr(tag, "scrollable") === "true", id: attr(tag, "resource-id") });
   }
   return nodes;
 }
@@ -72,6 +72,31 @@ export function fieldFor(nodes, node) {
   if (node.clickable) return node;
   const height = node.bottom - node.top;
   return nodes.find(field => field.field && field.enabled && across(field) && field.top >= node.bottom - 2 && field.top <= node.bottom + Math.max(3 * height, 40)) || node;
+}
+
+export function listBoxFor(nodes, label) {
+  if (!label) return null;
+  const height = Math.max(label.bottom - label.top, 24);
+  const near = box => box.list && box.enabled && box.top >= label.top - height && box.top - label.bottom <= 6 * height;
+  const gap = box => Math.max(0, box.top - label.bottom) + Math.max(0, box.left - label.right, label.left - box.right);
+  return nodes.filter(near).sort((a, b) => gap(a) - gap(b))[0] || null;
+}
+
+const middleOf = node => (node.top + node.bottom) / 2;
+const bandOf = nodes => ({ left: Math.min(...nodes.map(node => node.left)), right: Math.max(...nodes.map(node => node.right)), top: Math.min(...nodes.map(node => node.top)), bottom: Math.max(...nodes.map(node => node.bottom)) });
+
+export function sideRows(nodes, screen) {
+  const inBody = node => node.top >= screen.height * 0.08 && node.bottom <= screen.height * 0.85 && node.bottom - node.top < screen.height / 6;
+  const scrollers = nodes.filter(node => node.scrollable && inBody(node) && node.right - node.left >= screen.width / 2);
+  if (scrollers.length) return scrollers.map(node => bandOf([node]));
+  const keys = nodes.filter(node => node.clickable !== false && node.enabled && inBody(node)).sort((a, b) => middleOf(a) - middleOf(b));
+  const rows = [];
+  for (const key of keys) {
+    const row = rows.find(items => Math.abs(middleOf(items[0]) - middleOf(key)) <= 6);
+    if (row) row.push(key);
+    else rows.push([key]);
+  }
+  return rows.filter(row => row.length >= 3 && Math.max(...row.map(key => key.right)) >= screen.width - 48).map(bandOf);
 }
 
 export function fieldBelowReach(node, screen) {
@@ -174,6 +199,7 @@ export function adbText(text) {
 }
 
 const PICK_SCROLLS = 12;
+const SIDE_SWIPES = 3;
 const IOS_HEADER_GAP = 40;
 const AWAKE_FOR = 45000;
 const LEAVING_KEYS = ["Escape", "Back"];
@@ -246,7 +272,24 @@ function androidDriver(serial, pkg) {
         const node = keyFor(nodes, fieldFor(nodes, pickByName(nodes, name, screen)));
         if (node) return node;
       }
+      return scrolls > 0 ? this.findSideways(name) : null;
+    },
+    async findSideways(name) {
+      for (const row of sideRows(dump(), screen)) {
+        const y = String(Math.round(middleOf(row)));
+        for (let swipes = 0; swipes < SIDE_SWIPES; swipes++) {
+          adb("shell", "input", "swipe", String(Math.round(screen.width * 0.8)), y, String(Math.round(screen.width * 0.2)), y, "400");
+          await new Promise(done => setTimeout(done, 900));
+          const nodes = dump();
+          const node = keyFor(nodes, fieldFor(nodes, pickByName(nodes, name, screen)));
+          if (node) return node;
+        }
+      }
       return null;
+    },
+    async listBox(name) {
+      const nodes = dump();
+      return listBoxFor(nodes, pickByName(nodes, name, screen));
     },
     async tap(node, hold) {
       const x = String(Math.round((node.left + node.right) / 2)), y = String(Math.round((node.top + node.bottom) / 2));
@@ -429,7 +472,25 @@ async function iosDriver(appium, udid, bundleId, wda = {}) {
         if (tries >= 1 && (tries <= scrolls || (scrolls > 0 && tries >= scrolls + 2 && !(await dialogOpen())))) await call("POST", `/session/${id}/execute/sync`, { script: "mobile: swipe", args: [{ direction }] }).catch(() => {});
         await new Promise(done => setTimeout(done, 900));
       }
+      return scrolls > 0 ? this.findSideways(name) : null;
+    },
+    async findSideways(name) {
+      const q = quote(name);
+      for (const row of sideRows(await nodesFor('visible == 1 AND type == "XCUIElementTypeButton"'), screen)) {
+        const y = middleOf(row);
+        for (let swipes = 0; swipes < SIDE_SWIPES; swipes++) {
+          await call("POST", `/session/${id}/execute/sync`, { script: "mobile: dragFromToForDuration", args: [{ fromX: screen.width * 0.8, fromY: y, toX: screen.width * 0.2, toY: y, duration: 0.3 }] }).catch(() => {});
+          await new Promise(done => setTimeout(done, 900));
+          const node = pickByName(await nodesFor(`visible == 1 AND (label CONTAINS[c] "${q}" OR name ==[c] "${q}")`), name, screen, false, IOS_HEADER_GAP);
+          if (node) return node;
+        }
+      }
       return null;
+    },
+    async listBox(name) {
+      const q = quote(name);
+      const boxes = await nodesFor(`visible == 1 AND type IN {"XCUIElementTypePopUpButton", "XCUIElementTypeComboBox", "XCUIElementTypeOther"} AND (label ==[c] "${q}" OR name ==[c] "${q}")`);
+      return boxes.find(box => box.bottom - box.top >= 24 && box.bottom - box.top <= 120) || null;
     },
     async tap(node, hold) {
       if (process.env.REACH_DEBUG) console.log(`${new Date().toISOString()} tap ${node.names[0] || "unnamed"} at ${Math.round((node.left + node.right) / 2)},${Math.round((node.top + node.bottom) / 2)}`);
@@ -587,6 +648,14 @@ async function goneWithin(driver, label, within) {
   }
 }
 
+async function listBoxNear(driver, name) {
+  if (!driver.listBox) return driver.find(name);
+  const box = await driver.listBox(name);
+  if (box) return box;
+  const label = await driver.find(name);
+  return (label && (await driver.listBox(name))) || label;
+}
+
 async function stepOnDevice(driver, step, what, index, names, answerCommand, typing) {
   const stop = async kind => ({ ok: false, index, step: what, kind, onScreen: await driver.names() });
   if (step.device && step.device !== driver.name) return null;
@@ -645,7 +714,7 @@ async function stepOnDevice(driver, step, what, index, names, answerCommand, typ
   }
   if (step.gone) return (await goneWithin(driver, fill(step.gone, names), step.within)) ? null : stop("still-shown");
   if (step.choose) {
-    const box = await driver.find(fill(step.from, names));
+    const box = await listBoxNear(driver, fill(step.from, names));
     if (!box) return stop("nothing-to-tap");
     await driver.tap(box, false);
     await pause(1200);

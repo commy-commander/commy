@@ -69,6 +69,11 @@ test("the feature journeys run on the phones only when asked, after the smoke ch
   assert.match(job, /path: device-results\/\n/);
 });
 
+test("a failed phone walk turns the phones job red instead of only warning", () => {
+  const job = workflow.slice(workflow.indexOf("\n  devices:\n"), workflow.indexOf("\n  tvos:\n"));
+  assert.match(job, /JOURNEYS_STRICT: "true"\n/);
+});
+
 test("every Mac job hides the personal name on the development signing identity before anything can print it", () => {
   const masks = workflow.split("- name: Keep the runner's home folder and signing names out of the log").slice(1);
   assert.equal(masks.length, 3);
