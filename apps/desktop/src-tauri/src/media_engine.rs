@@ -1,9 +1,10 @@
-use crate::compressed_lane::{wants_compressed, CompressedLane, EncoderOpener, RelayProbe};
+use crate::compressed_lane::{wants_compressed, CompressedLane, EncoderOpener, ViewerLink};
 use crate::lock_or_recover::LockOrRecover;
 use commy_core::{ChannelId, ServerId, UserId};
 use commy_media::{InputHandle, Mixer, OutputHandle, StreamGuards};
 use commy_net::media::{EncodedFrame, InkMark, MediaPacket, VideoCodec};
 use commy_net::node::MediaChannel;
+use commy_net::LinkFit;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -572,7 +573,7 @@ pub struct ScreenShareSession {
 
 const ENCODERS: usize = 2;
 const JPEG_QUALITY: u8 = 60;
-const VIEWER_PLACEMENT_CHECK: std::time::Duration = std::time::Duration::from_secs(2);
+const VIEWER_PLACEMENT_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 const KEYFRAME_ASK_GAP: std::time::Duration = std::time::Duration::from_millis(500);
 
 #[derive(Default)]
@@ -914,9 +915,9 @@ impl ScreenShareSession {
         tx: mpsc::UnboundedSender<MediaPacket>,
         mut requests: mpsc::UnboundedReceiver<MediaPacket>,
         codecs: Vec<VideoCodec>,
-        relayed: RelayProbe,
+        link: ViewerLink,
     ) {
-        let placement = ViewerPlacement {
+        let mut placement = ViewerPlacement {
             user,
             tx: tx.clone(),
             jpeg: self.subscribers.clone(),
@@ -924,7 +925,9 @@ impl ScreenShareSession {
             lane: self.compressed.clone(),
             light: self.light.clone(),
             codecs,
-            relayed,
+            link,
+            fit: LinkFit::default(),
+            joined: std::time::Instant::now(),
         };
         placement.place();
         let mut listeners = self.audio_subscribers.clone();
@@ -1013,7 +1016,9 @@ struct ViewerPlacement {
     lane: Option<CompressedLane>,
     light: Option<CompressedLane>,
     codecs: Vec<VideoCodec>,
-    relayed: RelayProbe,
+    link: ViewerLink,
+    fit: LinkFit,
+    joined: std::time::Instant,
 }
 
 impl ViewerPlacement {
@@ -1021,12 +1026,23 @@ impl ViewerPlacement {
         [&self.lane, &self.light].into_iter().flatten()
     }
 
+    fn fit_link(&mut self) {
+        let Some(light) = self.light.as_ref().filter(|light| wants_compressed(&self.codecs, light.is_ready())) else { return };
+        let before = self.fit.limit();
+        let limit = self.fit.observe(self.link.meter.read(), light.full_bits_per_second(), self.joined.elapsed());
+        if limit != before {
+            tracing::info!("screen viewer {} gets {}", self.user, limit.map_or("full quality again".to_string(), |bits| format!("at most {} kbit/s", bits / 1000)));
+        }
+    }
+
     fn fitting_lane(&self) -> Option<(&CompressedLane, &'static str)> {
-        let (lane, copy) = if (self.relayed)() { (&self.light, "the light copy") } else { (&self.lane, "full quality") };
+        let needs_light = self.fit.limit().is_some() || (self.link.relayed)();
+        let (lane, copy) = if needs_light { (&self.light, "the light copy") } else { (&self.lane, "full quality") };
         lane.as_ref().filter(|lane| wants_compressed(&self.codecs, lane.is_ready())).map(|lane| (lane, copy))
     }
 
-    fn place(&self) {
+    fn place(&mut self) {
+        self.fit_link();
         match self.fitting_lane() {
             Some((lane, copy)) if !lane.holds(&self.tx) => {
                 self.leave();
@@ -1041,6 +1057,9 @@ impl ViewerPlacement {
                     tracing::info!("screen viewer {} gets JPEG", self.user);
                 }
             }
+        }
+        if let Some(light) = &self.light {
+            light.limit(&self.tx, self.fit.limit());
         }
     }
 
@@ -1688,6 +1707,7 @@ mod link_tests {
 #[cfg(test)]
 mod share_tests {
     use super::*;
+    use commy_net::LinkMeter;
     use std::sync::atomic::AtomicU64;
 
     fn synthetic() -> FrameOpener {
@@ -1700,8 +1720,8 @@ mod share_tests {
         })
     }
 
-    fn never_relayed() -> RelayProbe {
-        Arc::new(|| false)
+    fn never_relayed() -> ViewerLink {
+        ViewerLink { relayed: Arc::new(|| false), meter: LinkMeter::default() }
     }
 
     struct KeyframeOnAsk;
@@ -1752,13 +1772,13 @@ mod share_tests {
         let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, Some(keyframe_on_ask));
         until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
         let relayed = Arc::new(AtomicBool::new(false));
-        let probe: RelayProbe = {
+        let link = {
             let relayed = relayed.clone();
-            Arc::new(move || relayed.load(Ordering::Relaxed))
+            ViewerLink { relayed: Arc::new(move || relayed.load(Ordering::Relaxed)), meter: LinkMeter::default() }
         };
         let (new_tx, mut new_rx) = mpsc::unbounded_channel();
         let (new_req_tx, new_req_rx) = mpsc::unbounded_channel();
-        session.add_viewer(UserId::new(), new_tx.clone(), new_req_rx, vec![VideoCodec::H264], probe);
+        session.add_viewer(UserId::new(), new_tx.clone(), new_req_rx, vec![VideoCodec::H264], link);
         let (old_tx, mut old_rx) = mpsc::unbounded_channel();
         let (_old_req_tx, old_req_rx) = mpsc::unbounded_channel();
         session.add_viewer(UserId::new(), old_tx, old_req_rx, Vec::new(), never_relayed());
@@ -1790,6 +1810,30 @@ mod share_tests {
         until_placed(|| session.compressed.as_ref().unwrap().holds(&new_tx)).await;
         assert!(!light.holds(&new_tx), "a link that turns direct again goes back to the full lane");
         drop(session);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_viewer_whose_connection_cannot_keep_up_gets_a_smaller_stream_and_the_others_keep_theirs() {
+        let session = ScreenShareSession::start_with(ServerId::new(), ChannelId::new(), ShareShape::jpeg_only(30, 64), synthetic(), None, Some(keyframe_on_ask));
+        until(|| session.compressed.as_ref().is_some_and(CompressedLane::is_ready)).await;
+        let meter = LinkMeter::default();
+        let slow_link = ViewerLink { relayed: Arc::new(|| false), meter: meter.clone() };
+        let (slow, mut slow_rx) = mpsc::unbounded_channel();
+        let (_slow_req_tx, slow_req_rx) = mpsc::unbounded_channel();
+        session.add_viewer(UserId::new(), slow.clone(), slow_req_rx, vec![VideoCodec::H264], slow_link);
+        let (quick, _quick_rx) = mpsc::unbounded_channel();
+        let (_quick_req_tx, quick_req_rx) = mpsc::unbounded_channel();
+        session.add_viewer(UserId::new(), quick.clone(), quick_req_rx, vec![VideoCodec::H264], never_relayed());
+        let (full, light) = (session.compressed.clone().unwrap(), session.light.clone().unwrap());
+        until_placed(|| full.holds(&slow) && full.holds(&quick)).await;
+
+        meter.held_for(VIEWER_PLACEMENT_CHECK * 3);
+        until_placed(|| light.holds(&slow)).await;
+        assert!(full.holds(&quick), "a viewer with a good connection keeps full quality");
+        assert!(!full.holds(&slow));
+        assert_eq!(light.tightest_limit(), Some(commy_net::link_fit::LEAST_VIDEO_BITS_PER_SECOND));
+        let got = receive_for(&mut slow_rx, 400).await;
+        assert!(got.keyframes.iter().any(|keyframe| *keyframe), "{got:?}");
     }
 
     #[test]

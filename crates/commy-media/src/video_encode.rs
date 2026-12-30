@@ -41,8 +41,21 @@ impl EncoderSettings {
         Self { width, height, fps, bits_per_second: bitrate_for(width, height, fps) }
     }
 
+    pub fn within(self, limit: Option<u32>) -> Self {
+        Self { bits_per_second: self.bits_per_second.min(limit.unwrap_or(u32::MAX)), ..self }
+    }
+
+    pub fn width_within(&self, limit: u32) -> u32 {
+        let share = f64::from(limit) / f64::from(self.bits_per_second.max(1));
+        if share >= 1.0 {
+            return self.width;
+        }
+        let shrunk = f64::from(self.width) * share.powf(0.5 / BITRATE_SCALE_POWER);
+        (shrunk as u32 / WHOLE_BLOCK * WHOLE_BLOCK).max(LEAST_SHRUNK_WIDTH.min(self.width))
+    }
+
     pub fn keyframe_every(&self) -> u32 {
-        self.fps.max(1) * 2
+        self.fps.max(1) * KEYFRAME_EVERY_SECONDS
     }
 }
 
@@ -76,6 +89,9 @@ const FULL_HD_60_PIXELS_PER_SECOND: f64 = 1920.0 * 1080.0 * 60.0;
 const BITRATE_SCALE_POWER: f64 = 0.75;
 const MIN_BITS: f64 = 1_500_000.0;
 const MAX_BITS: f64 = 40_000_000.0;
+const KEYFRAME_EVERY_SECONDS: u32 = 10;
+const LEAST_SHRUNK_WIDTH: u32 = 640;
+const WHOLE_BLOCK: u32 = 16;
 
 pub fn bitrate_for(width: u32, height: u32, fps: u32) -> u32 {
     let pixels_per_second = width as f64 * height as f64 * fps.max(1) as f64;
@@ -277,7 +293,19 @@ mod tests {
         assert!(bitrate_for(1280, 720, 60) < 8_000_000);
         assert_eq!(bitrate_for(320, 180, 15), 1_500_000);
         assert_eq!(bitrate_for(7680, 4320, 120), 40_000_000);
-        assert_eq!(EncoderSettings::for_size(1920, 1080, 60).keyframe_every(), 120);
+        assert_eq!(EncoderSettings::for_size(1920, 1080, 60).keyframe_every(), 600);
+    }
+
+    #[test]
+    fn a_smaller_allowance_shrinks_the_picture_so_it_stays_as_sharp_per_pixel() {
+        let full = EncoderSettings::for_size(1600, 900, 30);
+        assert_eq!(full.width_within(full.bits_per_second), 1600);
+        assert_eq!(full.width_within(full.bits_per_second * 2), 1600);
+        assert_eq!(full.width_within(full.bits_per_second / 2), 992, "whole blocks, about 63% as wide for half the bits");
+        assert_eq!(full.width_within(100_000), 640);
+        assert_eq!(EncoderSettings::for_size(480, 270, 30).width_within(100_000), 480, "a small share is never enlarged");
+        assert_eq!(full.within(Some(500_000)).bits_per_second, 500_000);
+        assert_eq!(full.within(None), full);
     }
 
     #[test]

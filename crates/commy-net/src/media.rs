@@ -118,6 +118,15 @@ impl InkMark {
 }
 
 impl MediaPacket {
+    pub(crate) fn payload_len(&self) -> usize {
+        match self {
+            MediaPacket::EncodedVideo(frame) => frame.data.len(),
+            MediaPacket::Video { jpeg, .. } => jpeg.len(),
+            MediaPacket::StreamAudio { data, .. } | MediaPacket::Opus { data, .. } => data.len(),
+            _ => 0,
+        }
+    }
+
     pub fn is_video(&self) -> bool {
         matches!(self, MediaPacket::Video { .. })
     }

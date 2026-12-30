@@ -9162,9 +9162,9 @@ async fn run_media_loop(
                 match share.as_ref() {
                     Some(s) if s.channel == channel => {
                         let codecs = media.hello.video_codecs().to_vec();
-                        let MediaChannel { incoming, outgoing, connection, .. } = media;
+                        let MediaChannel { incoming, outgoing, connection, meter, .. } = media;
                         let relayed: compressed_lane::RelayProbe = std::sync::Arc::new(move || commy_net::link_path(&connection).kind == "relay");
-                        s.add_viewer(user, outgoing, incoming, codecs, relayed);
+                        s.add_viewer(user, outgoing, incoming, codecs, compressed_lane::ViewerLink { relayed, meter });
                         tracing::info!("viewer {} subscribed to our screen", user);
                     }
                     _ => tracing::debug!("screen subscribe while not sharing"),

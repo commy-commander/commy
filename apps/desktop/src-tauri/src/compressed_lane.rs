@@ -1,6 +1,7 @@
 use crate::lock_or_recover::LockOrRecover;
-use commy_media::video_encode::{rgba_to_nv12, EncodedPicture, EncoderSettings, VideoEncoder};
+use commy_media::video_encode::{bitrate_for, rgba_to_nv12, EncodedPicture, EncoderSettings, VideoEncoder};
 use commy_net::media::{EncodedFrame, MediaPacket, VideoCodec};
+use commy_net::LinkMeter;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
@@ -9,12 +10,23 @@ use tokio::sync::mpsc::UnboundedSender;
 pub type EncoderOpener = Box<dyn FnMut(EncoderSettings) -> anyhow::Result<Box<dyn VideoEncoder>> + Send>;
 pub type RelayProbe = Arc<dyn Fn() -> bool + Send + Sync>;
 
+#[derive(Clone)]
+pub struct ViewerLink {
+    pub relayed: RelayProbe,
+    pub meter: LinkMeter,
+}
+
 pub const PROBE_WIDTH: u32 = 1280;
 pub const PROBE_HEIGHT: u32 = 720;
 
+struct LaneViewer {
+    tx: UnboundedSender<MediaPacket>,
+    limit: Option<u32>,
+}
+
 #[derive(Default)]
 struct LaneState {
-    viewers: Mutex<Vec<UnboundedSender<MediaPacket>>>,
+    viewers: Mutex<Vec<LaneViewer>>,
     wants_keyframe: AtomicBool,
     ready: AtomicBool,
     fps: AtomicU32,
@@ -24,7 +36,11 @@ struct LaneState {
 
 impl LaneState {
     fn send(&self, packet: MediaPacket) {
-        self.viewers.lock_or_recover().retain(|tx| tx.send(packet.clone()).is_ok());
+        self.viewers.lock_or_recover().retain(|viewer| viewer.tx.send(packet.clone()).is_ok());
+    }
+
+    fn tightest_limit(&self) -> Option<u32> {
+        self.viewers.lock_or_recover().iter().filter_map(|viewer| viewer.limit).min()
     }
 }
 
@@ -57,7 +73,7 @@ impl CompressedLane {
 
     pub fn viewer_count(&self) -> usize {
         let mut viewers = self.state.viewers.lock_or_recover();
-        viewers.retain(|tx| !tx.is_closed());
+        viewers.retain(|viewer| !viewer.tx.is_closed());
         viewers.len()
     }
 
@@ -83,19 +99,34 @@ impl CompressedLane {
     }
 
     pub fn holds(&self, tx: &UnboundedSender<MediaPacket>) -> bool {
-        self.state.viewers.lock_or_recover().iter().any(|viewer| viewer.same_channel(tx))
+        self.state.viewers.lock_or_recover().iter().any(|viewer| viewer.tx.same_channel(tx))
     }
 
     pub fn join(&self, tx: UnboundedSender<MediaPacket>) {
-        let mut viewers = self.state.viewers.lock_or_recover();
-        if !viewers.iter().any(|viewer| viewer.same_channel(&tx)) {
-            viewers.push(tx);
+        if !self.holds(&tx) {
+            self.state.viewers.lock_or_recover().push(LaneViewer { tx, limit: None });
         }
         self.ask_keyframe();
     }
 
+    pub fn limit(&self, tx: &UnboundedSender<MediaPacket>, limit: Option<u32>) {
+        if let Some(viewer) = self.state.viewers.lock_or_recover().iter_mut().find(|viewer| viewer.tx.same_channel(tx)) {
+            viewer.limit = limit;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn tightest_limit(&self) -> Option<u32> {
+        self.state.tightest_limit()
+    }
+
+    pub fn full_bits_per_second(&self) -> u32 {
+        let width = self.state.max_width.load(Ordering::Relaxed);
+        bitrate_for(width, width * 9 / 16, self.state.fps.load(Ordering::Relaxed))
+    }
+
     pub fn leave(&self, tx: &UnboundedSender<MediaPacket>) {
-        self.state.viewers.lock_or_recover().retain(|viewer| !viewer.same_channel(tx));
+        self.state.viewers.lock_or_recover().retain(|viewer| !viewer.tx.same_channel(tx));
     }
 }
 
@@ -113,8 +144,7 @@ fn encode_lane(state: &LaneState, incoming: Receiver<image::RgbaImage>, mut open
     let mut encoder: Option<(EncoderSettings, Box<dyn VideoEncoder>)> = None;
     let mut seq = 0u64;
     while let Ok(image) = incoming.recv() {
-        let image = commy_media::screen::downscale(image, state.max_width.load(Ordering::Relaxed));
-        let settings = EncoderSettings::for_size(image.width(), image.height(), state.fps.load(Ordering::Relaxed));
+        let (image, settings) = fit_picture(image, state);
         if encoder.as_ref().map(|(open_with, _)| *open_with) != Some(settings) {
             match open(settings) {
                 Ok(fresh) => encoder = Some((settings, fresh)),
@@ -145,6 +175,18 @@ fn encode_lane(state: &LaneState, incoming: Receiver<image::RgbaImage>, mut open
             state.send(MediaPacket::EncodedVideo(EncodedFrame { seq, codec: VideoCodec::H264, keyframe, width, height, data }));
         }
     }
+}
+
+fn fit_picture(image: image::RgbaImage, state: &LaneState) -> (image::RgbaImage, EncoderSettings) {
+    let fps = state.fps.load(Ordering::Relaxed);
+    let limit = state.tightest_limit();
+    let max_width = state.max_width.load(Ordering::Relaxed).max(1);
+    let full_width = image.width().min(max_width);
+    let full_height = (u64::from(image.height()) * u64::from(full_width) / u64::from(image.width().max(1))) as u32;
+    let full = EncoderSettings::for_size(full_width, full_height, fps);
+    let image = commy_media::screen::downscale(image, limit.map_or(max_width, |limit| full.width_within(limit).min(max_width)));
+    let settings = EncoderSettings::for_size(image.width(), image.height(), fps).within(limit);
+    (image, settings)
 }
 
 pub fn wants_compressed(offered: &[VideoCodec], lane_ready: bool) -> bool {
@@ -262,6 +304,37 @@ mod tests {
         assert_eq!((after[0].width, after[0].height), (1280, 720));
         assert_eq!(after[0].seq, before.last().unwrap().seq + 1, "the frame count carries on");
         assert_eq!(sizes.lock().unwrap().last(), Some(&(1280, 720)));
+    }
+
+    #[tokio::test]
+    async fn a_lane_shrinks_to_its_slowest_viewer_and_grows_back_when_that_viewer_leaves() {
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        let seen = opened.clone();
+        let lane = CompressedLane::start(30, 1600, Box::new(move |settings| {
+            seen.lock().unwrap().push(settings);
+            Ok(Box::new(CountingEncoder { frames: 0 }) as Box<dyn VideoEncoder>)
+        }));
+        until(|| lane.is_ready()).await;
+        let (quick, mut quick_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (slow, _slow_rx) = tokio::sync::mpsc::unbounded_channel();
+        lane.join(quick);
+        lane.join(slow.clone());
+        lane.limit(&slow, Some(1_000_000));
+        let picture = image::RgbaImage::new(1600, 900);
+        lane.offer(&picture);
+        until(|| !quick_rx.is_empty()).await;
+        let small = frames_of(&mut quick_rx);
+        assert!(small[0].keyframe);
+        assert!(small[0].width < 1000, "{}", small[0].width);
+        assert_eq!(opened.lock().unwrap().last().unwrap().bits_per_second, 1_000_000);
+
+        lane.leave(&slow);
+        lane.offer(&picture);
+        until(|| !quick_rx.is_empty()).await;
+        let full = frames_of(&mut quick_rx);
+        assert!(full[0].keyframe, "a new size starts on a keyframe");
+        assert_eq!((full[0].width, full[0].height), (1600, 900));
+        assert_eq!(opened.lock().unwrap().last().unwrap().bits_per_second, lane.full_bits_per_second());
     }
 
     #[tokio::test]

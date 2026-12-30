@@ -4,6 +4,7 @@ use crate::catchup::{
 };
 use crate::dm::{DmAck, DmEnvelope, LegacyDmEnvelope, DM_ALPN, LEGACY_DM_ALPN};
 use crate::encoded_backlog::EncodedBacklog;
+use crate::link_fit::{LinkMeter, SendGauge};
 use crate::media::{read_frame, read_frame_bytes, write_frame, MediaError, MediaHello, MediaPacket, VoiceDatagram, MEDIA_ALPN};
 use crate::protocol::{Envelope, WirePayload};
 use crate::ticket::ServerTicket;
@@ -20,7 +21,7 @@ use iroh_blobs::store::mem::MemStore;
 use iroh_gossip::api::{Event as GossipEvent, GossipSender};
 use iroh_gossip::net::Gossip;
 use iroh_gossip::proto::TopicId;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -92,6 +93,7 @@ pub struct MediaChannel {
     pub incoming: mpsc::UnboundedReceiver<MediaPacket>,
     pub outgoing: mpsc::UnboundedSender<MediaPacket>,
     pub connection: Connection,
+    pub meter: LinkMeter,
     unordered_voice: Arc<AtomicBool>,
 }
 
@@ -116,6 +118,8 @@ impl MediaChannel {
         let unordered_voice = Arc::new(AtomicBool::new(false));
         let carries_voice = matches!(hello, MediaHello::Voice { .. });
 
+        let meter = LinkMeter::default();
+        let writer_meter = meter.clone();
         let stats_handle = connection.clone();
         let unordered = unordered_voice.clone();
         n0_future::task::spawn(async move {
@@ -155,37 +159,42 @@ impl MediaChannel {
             let writer = async {
                 let mut pace = VideoPacer::default();
                 let mut encoded = EncodedBacklog::default();
+                let mut waiting = VecDeque::new();
+                let mut room = SendRoom::new(writer_meter);
                 let mut probe = n0_future::time::interval(VOICE_DATAGRAM_PROBE_INTERVAL);
                 loop {
-                    let next = if carries_voice {
-                        tokio::select! {
-                            packet = out_rx.recv() => packet,
-                            _ = probe.tick() => {
-                                send_voice_datagram(&path, &VoiceDatagram::Probe);
-                                continue;
+                    if !carries_voice {
+                        room.wait(&path).await;
+                    }
+                    if waiting.is_empty() {
+                        let next = if carries_voice {
+                            tokio::select! {
+                                packet = out_rx.recv() => packet,
+                                _ = probe.tick() => {
+                                    send_voice_datagram(&path, &VoiceDatagram::Probe);
+                                    continue;
+                                }
                             }
-                        }
-                    } else {
-                        out_rx.recv().await
-                    };
-                    let Some(packet) = next else { break };
-                    let batch = if packet.is_encoded_video() {
-                        encoded.thin(packet, &mut out_rx, || ask_local_keyframe(&keyframe_asks))
-                    } else {
-                        let (packet, after) = skip_to_newest_queued_video(packet, &mut out_rx);
-                        let paced = packet.is_video() && !pace.allow(&path);
-                        (!paced).then_some(packet).into_iter().chain(after).collect()
-                    };
-                    let mut failed = None;
-                    for frame in batch {
-                        if sent_unordered(&path, &unordered, &frame) {
-                            continue;
-                        }
-                        if let Err(e) = write_frame(&mut send, &frame).await {
-                            failed = Some(e);
-                            break;
+                        } else {
+                            out_rx.recv().await
+                        };
+                        let Some(packet) = next else { break };
+                        if packet.is_encoded_video() {
+                            waiting.push_back(packet);
+                        } else {
+                            let (packet, after) = skip_to_newest_queued_video(packet, &mut out_rx);
+                            let paced = packet.is_video() && !pace.allow(&path);
+                            waiting.extend((!paced).then_some(packet).into_iter().chain(after));
                         }
                     }
+                    if waiting.iter().any(MediaPacket::is_encoded_video) {
+                        waiting = encoded.thin(waiting, &mut out_rx, || ask_local_keyframe(&keyframe_asks));
+                    }
+                    let Some(frame) = waiting.pop_front() else { continue };
+                    if sent_unordered(&path, &unordered, &frame) {
+                        continue;
+                    }
+                    let failed = room.write(&mut send, &frame).await.err();
                     if let Some(e) = failed {
                         tracing::debug!("media write ended: {e}");
                         break;
@@ -201,8 +210,43 @@ impl MediaChannel {
             incoming: in_rx,
             outgoing: out_tx,
             connection: stats_handle,
+            meter,
             unordered_voice,
         }
+    }
+}
+
+const ROOM_CHECK: Duration = Duration::from_millis(10);
+
+struct SendRoom {
+    meter: LinkMeter,
+    gauge: SendGauge,
+    opened: n0_future::time::Instant,
+}
+
+impl SendRoom {
+    fn new(meter: LinkMeter) -> Self {
+        Self { gauge: SendGauge::new(meter.clone()), meter, opened: n0_future::time::Instant::now() }
+    }
+
+    async fn wait(&mut self, connection: &Connection) {
+        loop {
+            self.gauge.sent(connection.stats().udp_tx.bytes, self.opened.elapsed());
+            if !self.gauge.is_full() || connection.close_reason().is_some() {
+                return;
+            }
+            let asked = n0_future::time::Instant::now();
+            n0_future::time::sleep(ROOM_CHECK).await;
+            self.meter.held_for(asked.elapsed());
+        }
+    }
+
+    async fn write(&mut self, send: &mut SendStream, packet: &MediaPacket) -> Result<(), MediaError> {
+        let started = n0_future::time::Instant::now();
+        write_frame(send, packet).await?;
+        self.gauge.wrote(packet.payload_len());
+        self.meter.held_for(started.elapsed());
+        Ok(())
     }
 }
 

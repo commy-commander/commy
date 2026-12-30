@@ -15,6 +15,7 @@ pub mod invite;
 pub mod invite_key;
 pub mod key_handoff;
 pub mod knock;
+pub mod link_fit;
 pub mod media;
 pub mod mirror;
 pub mod node;
@@ -44,6 +45,7 @@ pub use catchup::{
 pub use connection_check::{ConnectionCheck, ConnectionChecker, RelayLink};
 pub use dm::{DmAck, DmEnvelope, LegacyDmEnvelope, DM_ALPN, LEGACY_DM_ALPN};
 pub use entry_key::{EntryKeyAsk, EntryKeyReply, EntryKeyRequest, ENTRY_KEY_ALPN};
+pub use link_fit::{LinkFit, LinkMeter, LinkReading};
 pub use knock::{KnockAsk, KnockReply, KnockRequest, Lobby, KNOCK_ALPN};
 pub use mirror::{MirrorAsk, MirrorRequest, MirroredServer, MIRROR_ALPN};
 pub use media::{EncodedFrame, InkMark, MediaHello, MediaPacket, VideoCodec, MAX_INK_POINTS, MEDIA_ALPN};
