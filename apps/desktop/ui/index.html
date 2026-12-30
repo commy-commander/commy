@@ -336,10 +336,10 @@
             <div class="stage-chip stage-stats" id="stage-stats"></div>
           </div>
           <div class="stage-controls">
-            <label class="stage-chip stage-volume" id="stage-volume" title="Stream volume 100%" data-i18n-title="ui.stream-volume-100">
-              <span class="stage-volume-icon" id="stage-volume-icon"></span>
-              <input type="range" id="stage-volume-range" min="0" max="200" value="100" aria-label="Stream volume" data-i18n-aria-label="ui.stream-volume" />
-            </label>
+            <div class="stage-chip stage-volume" id="stage-volume">
+              <button type="button" class="stage-mute" id="stage-mute" title="Mute stream" data-i18n-title="ui.mute-stream" aria-pressed="false"></button>
+              <input type="range" id="stage-volume-range" title="Stream volume 100%" data-i18n-title="ui.stream-volume-100" min="0" max="200" value="100" aria-label="Stream volume" data-i18n-aria-label="ui.stream-volume" />
+            </div>
             <div class="stage-ink-tools hidden" id="stage-ink-tools" role="group" aria-label="Drawing" data-i18n-aria-label="ui.drawing">
               <button class="stage-btn" id="stage-ink-point" title="Point" data-i18n-title="ui.point" aria-pressed="false"></button>
               <button class="stage-btn" id="stage-ink-pen" title="Draw" data-i18n-title="ui.draw" aria-pressed="false"></button>

@@ -2527,6 +2527,8 @@ const LOCALE_FR = {
   "ui.stop-watching-2": "Ne plus regarder",
   "ui.stopped-sharing": "Partage arrêté",
   "ui.stream-muted": "Son du stream coupé",
+  "ui.mute-stream": "Couper le son du stream",
+  "ui.unmute-stream": "Rétablir le son du stream",
   "ui.stream-to-your-voice-channel-at-60-fps": "Streamer {playing} dans ton salon vocal à 60 fps",
   "ui.stream-volume-2": "Volume du stream {percent} %",
   "ui.streaming": "En stream : {shareSource}",

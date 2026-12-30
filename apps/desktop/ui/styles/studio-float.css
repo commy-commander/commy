@@ -209,11 +209,10 @@ html[data-look="studio"]:not([data-fit="slim"]) .stage:not(.vr-grid .stage) > .s
 }
 html[data-look="studio"]:not([data-fit="slim"]) .stage:not(.vr-grid .stage) > .stage-view .stage-chip.stage-volume {
   height: 32px;
-  padding: 0 14px 0 10px;
-  gap: 10px;
+  padding: 0 14px 0 2px;
+  gap: 4px;
 }
-html[data-look="studio"]:not([data-fit="slim"]) .stage:not(.vr-grid .stage) > .stage-view .stage-volume-icon { color: var(--video-ink); }
-html[data-look="studio"]:not([data-fit="slim"]) .stage:not(.vr-grid .stage) > .stage-view .stage-volume-icon svg { width: 15px; height: 15px; }
+html[data-look="studio"]:not([data-fit="slim"]) .stage:not(.vr-grid .stage) > .stage-view .stage-mute { width: 28px; height: 28px; color: var(--video-ink); }
 html[data-look="studio"]:not([data-fit="slim"]) .stage:not(.vr-grid .stage) > .stage-view .stage-volume > input[type="range"] {
   width: 96px;
   height: 20px;

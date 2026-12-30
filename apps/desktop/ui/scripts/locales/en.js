@@ -2532,6 +2532,8 @@ const LOCALE_EN = {
   "ui.stop-watching-2": "Stop watching",
   "ui.stopped-sharing": "Stopped sharing",
   "ui.stream-muted": "Stream muted",
+  "ui.mute-stream": "Mute stream",
+  "ui.unmute-stream": "Unmute stream",
   "ui.stream-to-your-voice-channel-at-60-fps": "Stream {playing} to your voice channel at 60 fps",
   "ui.stream-volume-2": "Stream volume {percent}%",
   "ui.streaming": "Streaming {shareSource}",

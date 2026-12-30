@@ -1777,7 +1777,8 @@ html[data-look="studio"][data-fit="slim"] .stage-controls { opacity: 1; pointer-
 html[data-look="studio"][data-fit="slim"] .stage-btn { flex: none; width: 44px; height: 44px; }
 html[data-look="studio"][data-fit="slim"] .stage-controls { gap: 6px; }
 html[data-look="studio"][data-fit="slim"] .stage-controls #stage-focus { display: none; }
-html[data-look="studio"][data-fit="slim"] .stage-volume { flex: 0 1 auto; min-width: 0; height: 44px; }
+html[data-look="studio"][data-fit="slim"] .stage-volume { flex: 0 1 auto; min-width: 0; height: 44px; padding-left: 0; }
+html[data-look="studio"][data-fit="slim"] .stage-mute { width: 44px; height: 44px; }
 html[data-look="studio"][data-fit="slim"] .stage-volume input[type="range"] { width: 72px; min-width: 40px; }
 html[data-look="studio"][data-fit="slim"] .stage-ink-tools { gap: 6px; padding-right: 6px; }
 html[data-look="studio"][data-fit="slim"] .stage-top .live-badge { background: var(--live); color: var(--live-ink); }
@@ -1832,7 +1833,7 @@ html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-controls :i
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-controls .stage-btn.active { background: var(--k-latched); box-shadow: var(--k-latched-shadow); }
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-ink-tools { gap: 8px; padding-right: 0; border-right: 0; }
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-volume input[type="range"] { width: 56px; }
-html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-volume { margin-right: 0; padding: 0 14px 0 12px; }
+html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-volume { margin-right: 0; padding: 0 14px 0 0; }
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full :is(#stage-focus, #stage-grid, #video-close) { display: none; }
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full .stage-view:not(:has(> .stage-ink.drawing)) .stage-ink-tools:has(> #stage-ink-pen:not(.hidden)) > #stage-ink-clear { display: none; }
 html[data-look="studio"][data-fit="slim"] .app.pt-stream-full.pt-stream-turned[data-pane="chat"] .stage:not(.hidden) {

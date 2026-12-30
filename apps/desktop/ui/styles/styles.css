@@ -2545,9 +2545,11 @@ html[data-fit="slim"] .stage-grip, .vr-grid .stage-grip { display: none; }
 .stage-btn.danger { background: var(--accent-strong); border-color: transparent; }
 .stage-btn.danger:hover { background: var(--accent-strong-hover); }
 @media (prefers-reduced-motion: reduce) { .stage-btn:hover { transform: none; } }
-.stage-volume { height: 36px; padding: 0 14px 0 10px; gap: 10px; cursor: pointer; margin-right: auto; }
-.stage-volume-icon { display: flex; color: #fff; }
-.stage-volume-icon svg { width: 18px; height: 18px; }
+.stage-volume { height: 36px; padding: 0 14px 0 2px; gap: 4px; margin-right: auto; }
+.stage-mute { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.stage-mute::after { content: ""; position: absolute; inset: -6px; }
+.stage-mute:hover { background: rgb(var(--lamp) / .14); }
+.stage-mute svg { width: 18px; height: 18px; }
 .stage-volume input[type="range"] {
   width: 110px;
   height: 6px;

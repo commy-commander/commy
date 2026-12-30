@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { shareAudioChoice, shareAudioSaveValue, streamVolumePercent, streamVolumeGain, streamVolumeTitle, liveToastText, liveSourceText, liveRateText, sharerFrameCounts, sharerFps } = require("../scripts/stream-audio.js");
+const { shareAudioChoice, shareAudioSaveValue, streamVolumePercent, streamVolumeGain, streamVolumeTitle, streamVolumeIcon, streamMuteTitle, streamMuteTarget, liveToastText, liveSourceText, liveRateText, sharerFrameCounts, sharerFps } = require("../scripts/stream-audio.js");
 
 test("share audio defaults on where it is supported and stays off where it is not", () => {
   assert.equal(shareAudioChoice(null, true), true);
@@ -29,6 +29,17 @@ test("slider positions become gains the backend accepts", () => {
   assert.equal(streamVolumeGain(0), 0);
   assert.equal(streamVolumeGain(250), 2);
   assert.equal(streamVolumeGain(NaN), 1);
+});
+
+test("the mute key silences the stream, then brings back the volume from before", () => {
+  assert.equal(streamMuteTarget(60, null), 0);
+  assert.equal(streamMuteTarget(0, "60"), 60);
+  assert.equal(streamMuteTarget(0, "900"), 200);
+  for (const lost of [null, "", "0", "-5", "loud"]) assert.equal(streamMuteTarget(0, lost), 100, `${lost} falls back to full`);
+  assert.equal(streamMuteTitle(60), "Mute stream");
+  assert.equal(streamMuteTitle(0), "Unmute stream");
+  assert.equal(streamVolumeIcon(1), "volume-2");
+  assert.equal(streamVolumeIcon(0), "volume-x");
 });
 
 test("copy names the volume or the muted stream", () => {

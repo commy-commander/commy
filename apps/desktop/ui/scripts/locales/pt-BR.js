@@ -2522,6 +2522,8 @@ const LOCALE_PT_BR = {
   "ui.stop-watching-2": "Parar de assistir",
   "ui.stopped-sharing": "Você parou de compartilhar",
   "ui.stream-muted": "Transmissão silenciada",
+  "ui.mute-stream": "Silenciar transmissão",
+  "ui.unmute-stream": "Reativar som da transmissão",
   "ui.stream-to-your-voice-channel-at-60-fps": "Transmita {playing} para o seu canal de voz a 60 fps",
   "ui.stream-volume-2": "Volume da transmissão {percent}%",
   "ui.streaming": "Transmitindo {shareSource}",

@@ -1,5 +1,7 @@
 const SHARE_AUDIO_KEY = "commy.shareAudio";
 const STREAM_VOLUME_MAX_PERCENT = 200;
+const STREAM_VOLUME_FULL_PERCENT = 100;
+const STREAM_VOLUME_BEFORE_MUTE_KEY = "commy.streamVolumeBeforeMute";
 
 function shareAudioChoice(saved, supported) {
   if (!supported) return false;
@@ -22,6 +24,20 @@ function streamVolumeGain(percent) {
 
 function streamVolumeTitle(percent) {
   return percent === 0 ? t("ui.stream-muted") : t("ui.stream-volume-2", { percent });
+}
+
+function streamVolumeIcon(percent) {
+  return percent === 0 ? "volume-x" : "volume-2";
+}
+
+function streamMuteTitle(percent) {
+  return percent === 0 ? t("ui.unmute-stream") : t("ui.mute-stream");
+}
+
+function streamMuteTarget(percent, before) {
+  if (percent > 0) return 0;
+  const kept = Number(before);
+  return kept > 0 ? Math.min(STREAM_VOLUME_MAX_PERCENT, Math.round(kept)) : STREAM_VOLUME_FULL_PERCENT;
 }
 
 function liveToastText(sourceName, audioShared) {
@@ -53,5 +69,5 @@ function sharerFps(before, after) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { SHARE_AUDIO_KEY, STREAM_VOLUME_MAX_PERCENT, shareAudioChoice, shareAudioSaveValue, streamVolumePercent, streamVolumeGain, streamVolumeTitle, liveToastText, liveSourceText, liveRateText, sharerFrameCounts, sharerFps };
+  module.exports = { SHARE_AUDIO_KEY, STREAM_VOLUME_MAX_PERCENT, STREAM_VOLUME_BEFORE_MUTE_KEY, shareAudioChoice, shareAudioSaveValue, streamVolumePercent, streamVolumeGain, streamVolumeTitle, streamVolumeIcon, streamMuteTitle, streamMuteTarget, liveToastText, liveSourceText, liveRateText, sharerFrameCounts, sharerFps };
 }

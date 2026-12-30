@@ -8264,7 +8264,7 @@ function dressVoiceRoomTile(tile, callTile) {
   }
   const draw = voiceRoomTileKey("latch vr-draw", t("ui.draw-on-s-stream", { name: callTile.name }), "pen", t("ui.draw"), () => setVoiceRoomTool(callTile.user, voiceRoomToolOn(callTile.user) === "pen" ? null : "pen"));
   draw.appendChild(el("i", "led"));
-  const volume = voiceRoomTileKey("sq vr-vol", t("ui.stream-volume"), "volume-2", "", () => openVoiceRoomVolume(volume));
+  const volume = voiceRoomTileKey("sq vr-vol", t("ui.stream-volume"), streamVolumeIcon(streamVolumePercent(state.voice)), "", () => openVoiceRoomVolume(volume));
   keys.append(
     draw,
     voiceRoomTileKey("sq vr-point", t("ui.point-at-something"), "mouse-pointer-2", "", () => setVoiceRoomTool(callTile.user, voiceRoomToolOn(callTile.user) === "point" ? null : "point")),
@@ -8296,7 +8296,7 @@ function dressVoiceRoomStage() {
   const keys = el("div", "vr-keys vr-big-part");
   const draw = voiceRoomTileKey("latch vr-draw", t("ui.draw-on-the-stream"), "pen", t("ui.draw"), () => setVoiceRoomStageTool("pen"));
   draw.appendChild(el("i", "led"));
-  const volume = voiceRoomTileKey("sq vr-vol", t("ui.stream-volume"), "volume-2", "", () => openVoiceRoomVolume(volume));
+  const volume = voiceRoomTileKey("sq vr-vol", t("ui.stream-volume"), streamVolumeIcon(streamVolumePercent(state.voice)), "", () => openVoiceRoomVolume(volume));
   keys.append(
     draw,
     voiceRoomTileKey("sq vr-point", t("ui.point-at-something"), "mouse-pointer-2", "", () => setVoiceRoomStageTool("point")),
@@ -8598,16 +8598,25 @@ function openVoiceRoomVolume(anchor) {
   range.type = "range";
   range.min = "0";
   range.max = String(STREAM_VOLUME_MAX_PERCENT);
-  range.value = String(percent);
   range.setAttribute("aria-label", t("ui.stream-volume"));
   const read = el("span", "vr-pop-num", `${percent}%`);
-  range.oninput = () => {
-    read.textContent = `${range.value}%`;
+  const mute = el("button", "key sm sq vr-mute");
+  mute.type = "button";
+  const show = heard => {
+    range.value = String(heard);
+    read.textContent = `${heard}%`;
+    syncRangeFill(range);
+    paintStreamMuteKey(mute, heard, 16);
   };
+  range.oninput = () => show(Number(range.value));
   range.onchange = () => setStreamVolume(Number(range.value));
-  syncRangeFill(range);
-  const row = el("label", "vr-slider");
-  row.append(studioIconNode("volume-2", 16, false), range, read);
+  mute.onclick = async () => {
+    await toggleStreamMute();
+    show(streamVolumePercent(state.voice));
+  };
+  show(percent);
+  const row = el("div", "vr-slider");
+  row.append(mute, range, read);
   showVoiceRoomPop(anchor, "volume", [el("div", "vr-pop-title", t("ui.stream-volume")), row]);
 }
 
@@ -29241,15 +29250,47 @@ function renderStageVolume(percent) {
   const range = $("stage-volume-range");
   range.value = String(percent);
   syncRangeFill(range);
-  $("stage-volume").title = streamVolumeTitle(percent);
+  range.title = streamVolumeTitle(percent);
+  paintStreamMuteKey($("stage-mute"), percent, 18);
+}
+
+function paintStreamMuteKey(key, percent, size) {
+  key.replaceChildren(studioIconNode(streamVolumeIcon(percent), size, false));
+  key.title = streamMuteTitle(percent);
+  key.setAttribute("aria-label", key.title);
+  key.setAttribute("aria-pressed", String(percent === 0));
+}
+
+function paintStreamVolumeKeys(percent) {
+  for (const key of document.querySelectorAll(".vr-vol")) {
+    const icon = studioIconNode(streamVolumeIcon(percent), 15, false);
+    key.querySelector("svg").replaceWith(icon);
+  }
+}
+
+function streamVolumeBeforeMute() {
+  try { return localStorage.getItem(STREAM_VOLUME_BEFORE_MUTE_KEY); } catch { return null; }
+}
+
+function keepStreamVolumeBeforeMute(percent) {
+  try { localStorage.setItem(STREAM_VOLUME_BEFORE_MUTE_KEY, String(percent)); } catch {}
 }
 
 async function setStreamVolume(percent) {
+  const before = streamVolumePercent(state.voice);
+  if (percent === 0 && before > 0) keepStreamVolumeBeforeMute(before);
   try {
     state.voice = await invoke("set_stream_volume", { volume: streamVolumeGain(percent) });
   } catch (e) {
     toast(String(e));
   }
+  const heard = streamVolumePercent(state.voice);
+  renderStageVolume(heard);
+  paintStreamVolumeKeys(heard);
+}
+
+function toggleStreamMute() {
+  return setStreamVolume(streamMuteTarget(streamVolumePercent(state.voice), streamVolumeBeforeMute()));
 }
 
 function closeStage({ keepFocus = false } = {}) {
@@ -30586,7 +30627,7 @@ function wireEvents() {
   setIcon($("video-close"), "close", 20);
   setIcon($("stage-focus"), "expand", 20);
   setIcon($("stage-fullscreen"), "fullscreen", 20);
-  setIcon($("stage-volume-icon"), "speaker", 18);
+  $("stage-mute").onclick = toggleStreamMute;
   $("stage-volume-range").oninput = () => renderStageVolume(Number($("stage-volume-range").value));
   $("stage-volume-range").onchange = () => setStreamVolume(Number($("stage-volume-range").value));
   $("share-audio").onchange = () => {
