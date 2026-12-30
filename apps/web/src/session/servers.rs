@@ -484,7 +484,7 @@ impl Session {
         Ok(reply)
     }
 
-    fn tend_keys(&self, server: ServerId, scope: Option<KeyScope>) {
+    pub(super) fn tend_keys(&self, server: ServerId, scope: Option<KeyScope>) {
         let handed = self.sync.borrow().as_ref().is_some_and(|live| live.book.shared_key(server).is_some());
         let scopes = match scope {
             Some(_) if self.client.borrow().key_records_missing(server, handed) => Vec::new(),

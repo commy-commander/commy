@@ -146,7 +146,7 @@ async function petTalkConnect() {
     if (petTalk.serverId !== server.id) return;
     petTalkStop();
     renderPetTalk();
-    toast(String(err));
+    toast(storeAddError(err, server.pet));
   }
 }
 

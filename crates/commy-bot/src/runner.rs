@@ -523,11 +523,16 @@ fn warn_missing_permissions(bot: &Bot, state: &ServerState) {
 }
 
 pub fn pick_up_new_servers(data: &DataDir, store: &BotStore) -> Vec<commy_net::ServerTicket> {
-    let known: BTreeSet<ServerId> = store.bot().replicas().map(|r| r.server()).collect();
+    let settled: BTreeSet<ServerId> = store.bot().replicas().filter(|r| r.state.is_some() || r.arrival.opens()).map(|r| r.server()).collect();
     let mut added = Vec::new();
-    for server in data.server_ids().into_iter().filter(|s| !known.contains(s)) {
+    for server in data.server_ids().into_iter().filter(|s| !settled.contains(s)) {
+        let arrival = data.arrival(server);
+        let locked_out = store.bot().replica(server).is_some() && !arrival.opens();
+        if locked_out {
+            continue;
+        }
         if let Some((ticket, state)) = data.server(server) {
-            store.bot().add(Replica::new(ticket.clone(), state).arriving(data.arrival(server)));
+            store.bot().add(Replica::new(ticket.clone(), state).arriving(arrival));
             added.push(ticket);
         }
     }

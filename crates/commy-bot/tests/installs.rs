@@ -1,7 +1,8 @@
 use chrono::Utc;
 use commy_bot::installs::{self, pending, Desk, Listed, Taken};
 use commy_bot::storage::DataDir;
-use commy_core::bot_install::{BotInstall, InstallLetter};
+use commy_core::bot_install::{BotInstall, InstallLetter, NOT_READY};
+use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_core::test_support::{fixture, identity_for};
 use commy_core::{ServerId, UserId};
 use commy_net::ServerTicket;
@@ -14,7 +15,7 @@ fn invite(server: ServerId) -> String {
     let mut ticket = ServerTicket::new(server, "test", [9; 32], vec![]);
     let owner = UserId::new();
     ticket.owner = Some((owner, identity_for(owner).public()));
-    ticket.encode()
+    ticket.encode_with_key(Some((KeyId::random(), &ChannelSecret::random())))
 }
 
 fn sealed(dir: &std::path::Path, bot: &str, invite: String, request: &BotInstall) -> String {
@@ -100,5 +101,18 @@ fn a_bot_is_found_by_its_name_or_its_slug() {
     data.save_server(&ticket, Some(&state)).unwrap();
     assert_eq!(installs::take(&bots, body("Supply Drop").as_bytes(), now), Ok(Taken::Already { bot: "Supply Drop".into(), server }));
     assert_eq!(installs::take(&bots, body("supply").as_bytes(), now), Err("no bot by that name".into()));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_invite_without_the_server_key_is_refused_instead_of_waiting_forever() {
+    let dir = scratch();
+    let bots = vec![Listed::new("Supply Drop", &dir)];
+    let (server, owner, now) = (ServerId::new(), UserId::new(), Utc::now().timestamp_millis());
+    let request = BotInstall::sign("Supply Drop", server, owner, now, &identity_for(owner));
+    let locked = ServerTicket::decode(&invite(server)).unwrap().encode();
+    assert_eq!(installs::take(&bots, sealed(&dir, "Supply Drop", locked, &request).as_bytes(), now), Err(NOT_READY.into()));
+    assert!(!DataDir::new(&dir).has_server(server) && pending(&dir, server).is_none(), "nothing is left behind");
+    assert!(installs::take(&bots, sealed(&dir, "Supply Drop", invite(server), &request).as_bytes(), now).is_ok());
     std::fs::remove_dir_all(dir).unwrap();
 }

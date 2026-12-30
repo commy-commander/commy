@@ -1,6 +1,6 @@
 use crate::lock_or_recover::LockOrRecover;
 use crate::state::App;
-use commy_core::channel_key::KeyScope;
+use commy_core::channel_key::{ChannelSecret, KeyId, KeyScope};
 use commy_core::{ChannelId, ServerEvent, ServerId, ServerState, UserId};
 use commy_net::community_streams::CommunityLanes;
 pub use commy_view::keys::KeyHolder;
@@ -72,6 +72,13 @@ pub async fn tend_scope(app: &App, handle: &tauri::AppHandle, sid: ServerId, sco
     app.persist_server(sid);
     crate::community_sync::refresh_soon(handle);
     let _ = handle.emit("server-event", &sid.to_string());
+}
+
+pub async fn made_invite_key(app: &App, handle: &tauri::AppHandle, sid: ServerId) -> Option<(KeyId, ChannelSecret)> {
+    if crate::community_sync::invite_key(app, sid).is_none() {
+        tend_scope(app, handle, sid, KeyScope::Community).await;
+    }
+    crate::community_sync::invite_key(app, sid)
 }
 
 fn key_records_missing(app: &App, sid: ServerId) -> bool {

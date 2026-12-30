@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use chrono::Utc;
-use commy_core::bot_install::{letter_keys, BotInstall, InstallLetter, LetterKey};
+use commy_core::bot_install::{self, letter_keys, BotInstall, InstallLetter, LetterKey};
 use commy_core::pet_talk::TalkAsk;
 use commy_core::{IdentityKey, ServerId, UserId};
 use commy_view::pet;
@@ -76,7 +76,11 @@ impl Session {
             self.publish(server, &payload);
             self.emit("server-event", json!(server.to_string()));
         }
+        let community = self.made_invite_key(server)?;
         let keys = self.limited_arrival(server, bot);
+        if !bot_install::carries_keys(community, keys.as_deref()) {
+            return Err(bot_install::NOT_READY.into());
+        }
         let invite = self.invite_code(server, keys.is_none()).await?;
         Ok((invite, keys.unwrap_or_default()))
     }

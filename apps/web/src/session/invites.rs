@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use chrono::Utc;
+use commy_core::channel_key::{ChannelSecret, KeyId, KeyScope};
 use commy_core::server::ImageRef;
 use commy_core::{Permissions, ServerId};
 use commy_net::invite::{self, BackgroundResponse, ClaimResponse, CreateRequest, CreateResponse, InviteLink, OpenResponse, ResolveResponse};
@@ -106,8 +107,21 @@ impl Session {
         self.invite_code(server, !asks_to_join).await
     }
 
+    fn given_key(&self, server: ServerId) -> Option<(KeyId, ChannelSecret)> {
+        self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server))
+    }
+
+    pub(super) fn made_invite_key(&self, server: ServerId) -> Result<bool, String> {
+        let held = |given| self.client.borrow().invite_ticket(server, given).map(|(_, key)| key.is_some());
+        if !held(self.given_key(server))? {
+            self.tend_keys(server, Some(KeyScope::Community));
+        }
+        held(self.given_key(server))
+    }
+
     pub(super) async fn invite_code(&self, server: ServerId, keyed: bool) -> Result<String, String> {
-        let (ticket, community) = self.client.borrow().invite_ticket(server, None)?;
+        let given = self.given_key(server);
+        let (ticket, community) = self.client.borrow().invite_ticket(server, given)?;
         let community = community.filter(|_| keyed);
         Ok(self.reachable(ticket).await.encode_with_key(community.as_ref().map(|(key, secret)| (*key, secret))))
     }
@@ -140,7 +154,7 @@ impl Session {
             let state = servers.get(&server).ok_or("This server is still loading")?;
             invite::check_create(state, me, expiry, name.is_some())?;
         }
-        let given = self.sync.borrow().as_ref().and_then(|live| live.book.given().remove(&server));
+        let given = self.given_key(server);
         let (ticket, community) = self.client.borrow().invite_ticket(server, given)?;
         let asks_to_join = self.client.borrow().servers.lock().unwrap().get(&server).is_some_and(|state| state.server.join_approval);
         let community = community.filter(|_| !asks_to_join);

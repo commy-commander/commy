@@ -1,5 +1,6 @@
 use chrono::{Duration, Utc};
 use commy_bot::storage::{ticket_in, DataDir};
+use commy_core::channel_key;
 use commy_bot::{BotStore, Outgoing, Policy};
 use commy_core::test_support::{fixture, identity_for, post, post_at};
 use commy_core::{Message, Permissions, Role, RoleId, ServerEvent, SignedEvent, UserId};
@@ -355,7 +356,7 @@ fn blocked_messages_in_the_first_snapshot_are_removed_if_written_after_the_bot_j
 
 #[test]
 fn private_channels_are_reviewed_through_the_bots_own_key() {
-    use commy_core::channel_key::{self, KeyTask, Keyring};
+    use commy_core::channel_key::{KeyTask, Keyring};
     let mut world = World::joined(Policy { log_channel: Some("#general".into()), ban_after: None });
     world.block("gold");
     world.promote(Permissions::MANAGE_MESSAGES | Permissions::SEND_MESSAGES);
@@ -427,6 +428,29 @@ fn a_running_bot_picks_up_servers_added_to_its_folder() {
     assert_eq!(added.iter().map(|t| t.server_id).collect::<Vec<_>>(), vec![other.server.id]);
     assert!(store.bot().replica(other.server.id).is_some());
     assert!(commy_bot::runner::pick_up_new_servers(&data, &store).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_bot_waiting_without_a_key_takes_a_later_invite_that_has_one() {
+    let world = World::new(Policy::default());
+    let dir = std::env::temp_dir().join(format!("commy-bot-second-invite-{}", UserId::new()));
+    let data = DataDir::new(&dir);
+    let (other, _, other_owner) = fixture();
+    let server = other.server.id;
+    let invited = ticket(&other, other_owner);
+    data.save_server(&invited, None).unwrap();
+    let World { bot, .. } = world;
+    let (out, _outgoing) = tokio::sync::mpsc::unbounded_channel();
+    let store = BotStore::new(Arc::new(Mutex::new(bot)), out);
+    assert_eq!(commy_bot::runner::pick_up_new_servers(&data, &store).len(), 1);
+    assert!(commy_bot::runner::pick_up_new_servers(&data, &store).is_empty(), "nothing new yet");
+    let key = (channel_key::KeyId::random(), channel_key::ChannelSecret::random());
+    let arrival = commy_bot::storage::Arrival { key: Some(key.clone()), ..Default::default() };
+    data.save_arrival(&invited, &arrival).unwrap();
+    assert_eq!(commy_bot::runner::pick_up_new_servers(&data, &store).len(), 1);
+    assert_eq!(store.bot().replica(server).unwrap().arrival.key.as_ref().map(|(id, _)| *id), Some(key.0));
+    assert!(commy_bot::runner::pick_up_new_servers(&data, &store).is_empty(), "the same invite is taken once");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

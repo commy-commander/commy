@@ -3728,6 +3728,7 @@ const LOCALE_EN = {
   "store.err-offline": "Commy couldn't reach the Store. Check your connection, then try again.",
   "store.err-maker-down": "{name} isn't answering. {maker} runs it, so try again later or ask them using the support link on this page.",
   "store.err-old-bot": "{name} needs an update before it can be added. Try again later, or use the support link on this page.",
+  "store.err-syncing": "This server is still syncing, so {name} can't join yet. Try again in a minute.",
   "store.err-other": "The Store couldn't add that bot. Try again.",
   "store.bot-settings": "Bot settings",
   "store.go-to-server": "Go to server",

@@ -33,7 +33,11 @@ pub struct Arrival {
 
 impl Arrival {
     pub fn is_empty(&self) -> bool {
-        self.key.is_none() && self.sync_host.is_none() && self.lanes.is_empty()
+        !self.opens() && self.sync_host.is_none()
+    }
+
+    pub fn opens(&self) -> bool {
+        self.key.is_some() || !self.lanes.is_empty()
     }
 }
 

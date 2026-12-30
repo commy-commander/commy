@@ -450,10 +450,11 @@ test("a refused request says why in plain words and what to do next", () => {
   assert.match(storeAddError("This bot can't take a locked invite yet", airlock), /^Airlock needs an update/);
   assert.match(storeAddError("Stellar said: this request was not locked for the bot; update Commy and try again", stellar), /^Stellar needs an update/);
   assert.match(storeAddError("this bot can't open that request; try again", airlock), /needs an update/);
+  assert.match(storeAddError("This server is still syncing, so a bot can't join yet. Try again in a minute.", { name: "Luna" }), /still syncing, so Luna can't join yet/);
   assert.equal(storeAddError("Pick at least one channel.", airlock), "Pick at least one channel.");
   assert.equal(storeAddError("", airlock), "The Store couldn't add that bot. Try again.");
   const keys = Object.keys(english).filter(key => key.startsWith("store.err-") || key.startsWith("store.join-stalled") || key === "store.add-banned" || key === "store.try-again");
-  assert.equal(keys.length, 14);
+  assert.equal(keys.length, 15);
   for (const key of keys) assert.ok(spanish[key], `missing Spanish ${key}`);
 });
 

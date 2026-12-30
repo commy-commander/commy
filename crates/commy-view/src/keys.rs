@@ -370,6 +370,11 @@ impl KeyHolder {
         }
         Some(ring)
     }
+
+    pub fn invite_key(&self, state: &ServerState, given: Option<(KeyId, ChannelSecret)>) -> Option<(KeyId, ChannelSecret)> {
+        let ring = self.community_ring(state, given)?;
+        ring.newest_in(state, KeyScope::Community).map(|(id, secret)| (id, secret.clone()))
+    }
 }
 
 pub fn key_records_missing(state: &ServerState, handed_key: bool) -> bool {
@@ -405,6 +410,28 @@ mod tests {
 
     fn test_seal(state: &ServerState, _message: &Message, content: &str, _attachments: &[Attachment]) -> Option<Result<String, String>> {
         (Some(&state.server.id) == TEST_GROUP.get()).then(|| Ok(channel_key::wrap_private_body(content.as_bytes())))
+    }
+
+    #[test]
+    fn an_invite_carries_the_newest_key_this_person_holds_or_was_given() {
+        let identity = Identity::generate();
+        let mut me = UserProfile::new("owner");
+        me.identity = Some(identity.public());
+        let mut state = ServerState::new(Server::new("Hangout", me.id));
+        let owner = me.id;
+        state.profiles.insert(owner, me);
+        let holder = KeyHolder::as_user(owner, identity);
+        let handed = (KeyId::random(), ChannelSecret::random());
+        assert!(holder.invite_key(&state, Some(handed)).is_none(), "a server whose key records are missing has nothing to hand on");
+        for event in holder.scope_events(&mut state, KeyScope::Community) {
+            state.apply(event).unwrap();
+        }
+        let (newest, secret) = holder.invite_key(&state, None).unwrap();
+        assert_eq!(Some(newest), state.community_keys().newest().map(|record| record.id));
+        let stranger = KeyHolder::as_user(UserId::new(), Identity::generate());
+        assert!(stranger.invite_key(&state, None).is_none());
+        assert_eq!(stranger.invite_key(&state, Some((newest, secret))).map(|(id, _)| id), Some(newest));
+        assert!(stranger.invite_key(&state, Some((KeyId::random(), ChannelSecret::random()))).is_none(), "an old key opens nothing new");
     }
 
     #[test]

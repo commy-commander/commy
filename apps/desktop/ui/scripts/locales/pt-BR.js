@@ -3723,6 +3723,7 @@ const LOCALE_PT_BR = {
   "store.err-offline": "O Commy não conseguiu acessar a Store. Verifique sua conexão e tente de novo.",
   "store.err-maker-down": "{name} não está respondendo. {maker} o executa, então tente mais tarde ou pergunte pelo link de ajuda nesta página.",
   "store.err-old-bot": "{name} precisa de uma atualização antes de poder ser adicionado. Tente mais tarde ou use o link de ajuda nesta página.",
+  "store.err-syncing": "Este servidor ainda está sincronizando, então {name} ainda não pode entrar. Tente de novo em um minuto.",
   "store.err-other": "A Store não conseguiu adicionar esse bot. Tente de novo.",
   "store.bot-settings": "Configurações do bot",
   "store.go-to-server": "Ir para o servidor",

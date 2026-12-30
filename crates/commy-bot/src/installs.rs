@@ -1,7 +1,7 @@
 use crate::storage::{invite_in, DataDir};
 use crate::{Act, BotEvent, Ctx, Handler};
 use anyhow::{Context, Result};
-use commy_core::bot_install::{BotInstall, InstallLetter, InstallRefused, INSTALL_GOOD_FOR_MS};
+use commy_core::bot_install::{BotInstall, InstallLetter, InstallRefused, INSTALL_GOOD_FOR_MS, NOT_READY};
 use commy_core::ServerId;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
@@ -154,6 +154,9 @@ pub fn take(bots: &[Listed], body: &[u8], now_ms: i64) -> Result<Taken, String> 
     }
     if data.server(ticket.server_id).is_some_and(|(_, state)| state.is_some()) {
         return Ok(Taken::Already { bot, server: ticket.server_id });
+    }
+    if !arrival.opens() {
+        return Err(NOT_READY.into());
     }
     if pending_count(&listed.folder) >= MAX_PENDING {
         return Err("too many bots are joining right now; try again in a few minutes".into());

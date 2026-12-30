@@ -114,6 +114,12 @@ pub fn letter_keys(owed: Vec<Owed>) -> Vec<LetterKey> {
         .collect()
 }
 
+pub const NOT_READY: &str = "This server is still syncing, so a bot can't join yet. Try again in a minute.";
+
+pub fn carries_keys(community: bool, limited: Option<&[LetterKey]>) -> bool {
+    limited.map_or(community, |keys| !keys.is_empty())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallLetter {
     pub invite: String,
@@ -143,6 +149,13 @@ mod tests {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use base64::Engine;
     use crate::test_support::{fixture, identity_for, join};
+
+    #[test]
+    fn a_letter_opens_the_server_only_with_a_key_inside() {
+        let key = LetterKey { lane: None, key: KeyId::random(), first_day: 0, stream: [1; 32], entries: Vec::new() };
+        assert!(carries_keys(true, None) && carries_keys(false, Some(&[key])));
+        assert!(!carries_keys(false, None) && !carries_keys(true, Some(&[])), "a limited bot needs its own keys");
+    }
 
     #[test]
     fn only_a_member_who_may_add_bots_can_ask_for_one() {

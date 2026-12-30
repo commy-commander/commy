@@ -5,6 +5,7 @@ use commy_bot::{Act, BotEvent};
 use commy_bot::installs::{CANNOT_OPEN, NOT_SEALED};
 use commy_bot::storage::DataDir;
 use commy_core::bot_install::{BotInstall, InstallLetter};
+use commy_core::channel_key::{ChannelSecret, KeyId};
 use commy_core::test_support::identity_for;
 use commy_core::{Permissions, ServerId, UserId};
 use commy_crew::doorman::{bot_folder, pending, take, Doorman, Taken};
@@ -18,7 +19,7 @@ fn invite(server: ServerId) -> String {
     let mut ticket = ServerTicket::new(server, "test", [9; 32], vec![]);
     let owner = UserId::new();
     ticket.owner = Some((owner, identity_for(owner).public()));
-    ticket.encode()
+    ticket.encode_with_key(Some((KeyId::random(), &ChannelSecret::random())))
 }
 
 fn sealed(root: &std::path::Path, bot: &str, invite: String, request: &BotInstall) -> String {

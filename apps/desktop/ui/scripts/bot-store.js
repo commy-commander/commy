@@ -390,6 +390,7 @@ const STORE_ADD_ERRORS = [
   ["locked invite", "store.err-old-bot"],
   ["not locked for the bot", "store.err-old-bot"],
   ["can't open that request", "store.err-old-bot"],
+  ["still syncing", "store.err-syncing"],
 ];
 
 function storeAddError(error, bot) {

@@ -445,10 +445,9 @@ pub fn keep_invite_key(app: &App, server: ServerId, owner: Option<(UserId, commy
 
 pub fn invite_key(app: &App, server: ServerId) -> Option<(KeyId, ChannelSecret)> {
     let holder = crate::channel_lock::holder_of(app);
+    let given = given_key(app, server);
     let servers = app.servers.lock_or_recover();
-    let state = servers.get(&server)?;
-    let ring = holder.community_ring(state, None)?;
-    ring.newest_in(state, commy_core::channel_key::KeyScope::Community).map(|(id, secret)| (id, secret.clone()))
+    holder.invite_key(servers.get(&server)?, given)
 }
 
 fn load(dir: &Path) -> Cursors {

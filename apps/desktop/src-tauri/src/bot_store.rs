@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
+const KEY_WAIT: Duration = Duration::from_secs(20);
 
 async fn crew_url(app: &App) -> Option<String> {
     let doc = crate::account::discover(&app.http, &crate::account::effective_server()).await.ok()?;
@@ -148,7 +149,12 @@ async fn bot_invite(app: &App, handle: &tauri::AppHandle, server: ServerId, bot_
     if let Some(event) = answer {
         crate::apply_and_broadcast(app, handle, server, event).await?;
     }
+    crate::settle::wait_for_settled_key(app, KEY_WAIT).await;
+    let community = crate::channel_lock::made_invite_key(app, handle, server).await;
     let keys = limited_arrival(app, server, bot);
+    if !commy_core::bot_install::carries_keys(community.is_some(), keys.as_deref()) {
+        return Err(commy_core::bot_install::NOT_READY.into());
+    }
     let invite = crate::ticket_code_keyed(app, server, keys.is_none()).await?;
     Ok((invite, keys.unwrap_or_default()))
 }

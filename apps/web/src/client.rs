@@ -780,11 +780,7 @@ impl Client {
         let ticket = self.tickets.get(&server).filter(|t| t.owner.is_some()).cloned().ok_or("no invite available; you may be offline")?;
         let servers = self.servers.lock().unwrap();
         let state = servers.get(&server).filter(|s| s.server.is_current_member(me)).ok_or("that is not a server you are in")?;
-        let key = self
-            .keys()
-            .community_ring(state, given)
-            .and_then(|ring| ring.newest_in(state, commy_core::channel_key::KeyScope::Community).map(|(id, secret)| (id, secret.clone())));
-        Ok((ticket, key))
+        Ok((ticket, self.keys().invite_key(state, given)))
     }
 
     pub fn farewell(&self) -> Vec<(ServerId, WirePayload)> {
