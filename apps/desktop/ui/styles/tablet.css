@@ -190,7 +190,7 @@ html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji {
 html[data-look="studio"][data-touch="tablet"] .member-card .mc-field #mc-emoji::after { content: ""; position: absolute; inset: -8px; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .sidebar-header:not(.has-banner),
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .sidebar-header.has-banner.plain { height: 60px; }
-html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #discover-chips .discover-chip { height: 44px; padding: 0 16px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) #discover-chips .discover-chip { height: 48px; padding: 0 16px; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-search { height: 44px; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .discover .discover-card-foot > button { height: 44px; padding: 0 20px; }
 
@@ -217,6 +217,17 @@ html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-l
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .member-role-chips .role-chip-remove { position: relative; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .member-role-chips .role-chip-add::before { content: ""; position: absolute; inset: -4px 0; }
 html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .member-role-chips .role-chip-remove::before { content: ""; position: absolute; inset: -12px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .form-actions { align-items: center; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .form-actions > button,
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .banner-actions > button,
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .role-banner-actions > button { min-height: 44px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .form-actions > button:not(.btn-link) { padding-inline: 20px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .form-actions > .btn-link,
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .banner-actions > .btn-link,
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .role-banner-actions > .btn-link { min-height: 48px; padding: 0 12px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer #rename-save { min-height: 44px; padding-inline: 20px; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .banner-card > .banner-preview { flex: 0 1 240px; min-width: 0; }
+html[data-look="studio"][data-touch="tablet"]:not([data-fit="slim"]) .settings-layer .banner-card > .banner-actions { flex: 1 0 min-content; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer #mic-test-btn { min-height: 44px; padding: 0 16px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .slider-row > input[type="range"] { height: 44px; margin-block: -8px -4px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer #sensitivity-block > .setting-row { min-height: 44px; }

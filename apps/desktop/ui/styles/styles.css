@@ -5232,6 +5232,10 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
   cursor: pointer;
 }
 .server-tag-swatch[aria-checked="true"] { border-color: var(--header-primary); box-shadow: inset 0 0 0 2px var(--bg-raised); }
+html:is([data-touch="tablet"], [data-fit="slim"]) .server-tag-editor > :has(> .server-tag-colors) { grid-column: 1 / -1; }
+html:is([data-touch="tablet"], [data-fit="slim"]) .server-tag-colors { gap: 2px; }
+html:is([data-touch="tablet"], [data-fit="slim"]) .server-tag-swatch { width: 44px; height: 44px; padding: 6px; background-clip: content-box; }
+html:is([data-touch="tablet"], [data-fit="slim"]) .server-tag-swatch[aria-checked="true"] { box-shadow: none; }
 .server-tag-letters { text-transform: uppercase; letter-spacing: .08em; font-weight: 700; max-width: 120px; }
 
 .role-tag {
@@ -10116,7 +10120,7 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .store-own-title { font-weight: 600; color: var(--header-primary); }
 .store-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .store-back > svg { flex: none; }
-html:is([data-touch="tablet"], [data-fit="slim"]) .store-back { min-height: 44px; margin-block: -14px 0; }
+html:is([data-touch="tablet"], [data-fit="slim"]) .store-back { min-height: 48px; margin: -15px 0 0; }
 html[data-touch="tablet"] .modal-store .modal-actions > button { min-height: 44px; }
 .modal-store > #store-close { position: relative; align-self: flex-end; z-index: 3; margin: 0 0 -44px auto; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg-raised); color: var(--text-muted); cursor: pointer; flex-shrink: 0; }
 .modal-store > #store-close:hover { color: var(--header-primary); background: var(--bg-hover); }

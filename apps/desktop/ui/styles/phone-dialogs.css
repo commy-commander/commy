@@ -263,7 +263,8 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .inv
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite:not(.link-made) > .invite-expiry-note { display: none; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-expiry { order: 5; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .dfind { order: 6; margin-top: 10px; }
-html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-people { order: 7; height: auto; max-height: 264px; margin-bottom: 0; }
+html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-people { order: 7; flex-shrink: 1; height: auto; max-height: 264px; margin-bottom: 0; }
+html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-people:has(> .person-row:nth-child(3)) { min-height: 132px; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-code-toggle { order: 8; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > #invite-text { order: 9; height: 48px; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > #invite-code-copy { order: 10; }

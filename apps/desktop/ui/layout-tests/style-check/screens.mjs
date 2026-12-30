@@ -176,6 +176,22 @@ export const SCREENS = [
       await selectChannel(state.currentServer.channels.find(c => c.name === "welcome"));
     },
   },
+  {
+    name: "server pet settings",
+    on: "touch",
+    keyboard: false,
+    open: async () => {
+      openServerSettings();
+      await new Promise(done => setTimeout(done, 300));
+      document.getElementById("pet-save").scrollIntoView({ block: "center" });
+    },
+  },
+  {
+    name: "bot in the store",
+    on: "touch",
+    keyboard: false,
+    open: () => openStoreBot("airlock"),
+  },
 ];
 
 export function screensFor(layoutName, groups, wanted) {

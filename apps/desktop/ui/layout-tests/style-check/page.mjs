@@ -142,6 +142,8 @@ export function inspectScreen(options) {
       const node = control.matches("[data-reach]") ? control.closest(".channel, .section-head, .voice-user, .member, .vr-card") || control : control;
       const r = visibleBox(node);
       if (!r || !fullyInView(node, r)) continue;
+      const row = control.closest("label");
+      if (row && !fullyInView(row, row.getBoundingClientRect())) continue;
       if (control.matches("[data-reach]") && partlyUnderFloat(node, r)) continue;
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       if (!answersAt(node, cx, cy)) continue;

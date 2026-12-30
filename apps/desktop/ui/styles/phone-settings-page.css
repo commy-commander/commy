@@ -358,8 +358,8 @@ html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .btn
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .manage-row.manage-child { margin-left: 12px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .inline-row { flex-wrap: wrap; gap: 0 8px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .inline-row > input[type="text"] { flex: 1 0 100%; }
-html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .form-actions { flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
-html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .form-actions > .btn-link { order: 10; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .form-actions { flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; }
+html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .form-actions > .btn-link { order: 10; min-height: 48px; padding: 0 16px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bots-actions { gap: 8px; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bots-actions > :is(.btn-primary, .btn-secondary) { flex: 1 0 auto; width: auto; }
 html[data-look="studio"][data-fit="slim"] .settings-layer .settings-content .bots-actions > .btn-link { flex: 1 0 100%; height: 44px; }
