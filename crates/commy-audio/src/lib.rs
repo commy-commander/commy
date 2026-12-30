@@ -144,6 +144,10 @@ impl VoiceProcessor {
         }
     }
 
+    pub fn echo_report(&mut self) -> Option<echo::EchoReport> {
+        self.echo.as_mut().map(echo::EchoCanceller::report)
+    }
+
     pub fn set_auto_level(&mut self, enabled: bool) {
         if enabled && self.level.is_none() {
             self.level = Some(level::LevelControl::new());

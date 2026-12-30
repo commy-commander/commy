@@ -467,6 +467,8 @@ fn find_device(host: &cpal::Host, input: bool, wanted: Option<&str>) -> Option<c
     chosen.or_else(|| if input { host.default_input_device() } else { host.default_output_device() })
 }
 
+const ECHO_REPORT_FRAMES: u32 = 1000;
+
 pub fn start_microphone(
     processor: Arc<Mutex<VoiceProcessor>>,
     tx: UnboundedSender<Vec<i16>>,
@@ -497,12 +499,20 @@ pub fn start_microphone(
 
         let alive = fault.clone();
         let mut engine_now = engine;
+        let mut frames_since_report = 0u32;
         let data_cb = move |data: &[f32]| {
             alive.heard();
             assembler.push(data);
             let mut processor = processor.lock().unwrap();
             while let Some(frame) = assembler.next_frame() {
                 forward_frame(&mut processor, &frame, &tx);
+                frames_since_report += 1;
+            }
+            if frames_since_report >= ECHO_REPORT_FRAMES {
+                frames_since_report = 0;
+                if let Some(report) = processor.echo_report() {
+                    tracing::info!("echo canceller: {report}");
+                }
             }
             if processor.noise_engine() != engine_now {
                 engine_now = processor.noise_engine();

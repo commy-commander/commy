@@ -363,6 +363,56 @@ impl FarEndInbox {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy)]
+struct Tally {
+    frames: u32,
+    far_frames: u32,
+    far: f64,
+    near: f64,
+    out: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EchoReport {
+    pub frames: u32,
+    pub far_frames: u32,
+    pub far_db: f64,
+    pub mic_db: f64,
+    pub out_db: f64,
+    pub delay_ms: Option<i32>,
+    pub erl_db: Option<f64>,
+    pub erle_db: Option<f64>,
+    pub divergent: Option<f64>,
+    pub restarts: u32,
+}
+
+fn mean_db(sum: f64, frames: u32) -> f64 {
+    10.0 * (sum / f64::from(frames.max(1))).max(1e-12).log10()
+}
+
+fn shown<T: std::fmt::Display>(value: Option<T>, unit: &str) -> String {
+    value.map_or_else(|| "unknown".into(), |v| format!("{v:.1}{unit}"))
+}
+
+impl std::fmt::Display for EchoReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "mic {:.1} dB, sent on {:.1} dB, far end {:.1} dB, {} far-end frames for {} mic frames, delay {}, ERL {}, ERLE {}, filter divergent {}, restarts {}",
+            self.mic_db,
+            self.out_db,
+            self.far_db,
+            self.far_frames,
+            self.frames,
+            shown(self.delay_ms, " ms"),
+            shown(self.erl_db, " dB"),
+            shown(self.erle_db, " dB"),
+            shown(self.divergent, ""),
+            self.restarts
+        )
+    }
+}
+
 pub struct EchoCanceller {
     apm: AudioProcessing,
     far: Vec<f32>,
@@ -370,6 +420,7 @@ pub struct EchoCanceller {
     near: Vec<f32>,
     watchdog: Watchdog,
     restarts: u32,
+    tally: Tally,
 }
 
 impl Default for EchoCanceller {
@@ -400,6 +451,24 @@ impl EchoCanceller {
             near: vec![0.0; FRAME_SIZE],
             watchdog: Watchdog::default(),
             restarts: 0,
+            tally: Tally::default(),
+        }
+    }
+
+    pub fn report(&mut self) -> EchoReport {
+        let tally = std::mem::take(&mut self.tally);
+        let stats = self.apm.statistics();
+        EchoReport {
+            frames: tally.frames,
+            far_frames: tally.far_frames,
+            far_db: mean_db(tally.far, tally.far_frames),
+            mic_db: mean_db(tally.near, tally.frames),
+            out_db: mean_db(tally.out, tally.frames),
+            delay_ms: stats.delay_median_ms,
+            erl_db: stats.echo_return_loss,
+            erle_db: stats.echo_return_loss_enhancement,
+            divergent: stats.divergent_filter_fraction,
+            restarts: self.restarts,
         }
     }
 
@@ -420,7 +489,10 @@ impl EchoCanceller {
         for (dst, src) in self.far.iter_mut().zip(pcm) {
             *dst = f32::from(*src) / I16_SCALE;
         }
-        self.watchdog.heard_render(power(&self.far));
+        let far_power = power(&self.far);
+        self.watchdog.heard_render(far_power);
+        self.tally.far_frames += 1;
+        self.tally.far += f64::from(far_power);
         let _ = self
             .apm
             .process_render_f32(&[&self.far], &mut [&mut self.played]);
@@ -442,6 +514,9 @@ impl EchoCanceller {
         for s in out.iter_mut() {
             *s = playable(*s);
         }
+        self.tally.frames += 1;
+        self.tally.near += f64::from(power(&self.near));
+        self.tally.out += f64::from(power(out));
     }
 }
 
@@ -655,6 +730,30 @@ mod tests {
         let near: f32 = heard.iter().map(|(n, _)| n).sum();
         let kept: f32 = heard.iter().map(|(_, o)| o).sum();
         assert!(kept > near * 0.25, "speech kept {kept} of {near}");
+    }
+
+    #[test]
+    fn a_canceller_report_says_how_much_of_the_far_end_it_took_out_of_the_mic() {
+        let seconds = FRAMES_PER_SECOND as usize;
+        let mut canceller = EchoCanceller::new();
+        let mut noise = Lcg(11);
+        let mut played = std::collections::VecDeque::new();
+        let mut out = vec![0.0f32; FRAME_SIZE];
+        for _ in 0..seconds * 6 {
+            let voice: Vec<f32> = (0..FRAME_SIZE).map(|_| 0.2 * noise.next()).collect();
+            canceller.push_far_end(&voice.iter().map(|s| (s * I16_SCALE) as i16).collect::<Vec<_>>());
+            played.push_back(voice);
+            let echo = if played.len() > 3 { played.pop_front().unwrap_or_default() } else { vec![0.0; FRAME_SIZE] };
+            let near: Vec<f32> = echo.iter().map(|s| 0.3 * s).collect();
+            canceller.process(&near, &mut out);
+        }
+        let report = canceller.report();
+        assert_eq!((report.frames, report.far_frames), (seconds as u32 * 6, seconds as u32 * 6));
+        assert!(report.out_db < report.mic_db - 10.0, "{report}");
+        assert!(report.far_db > report.mic_db, "{report}");
+        let empty = canceller.report();
+        assert_eq!((empty.frames, empty.far_frames), (0, 0));
+        assert!(empty.to_string().contains("0 far-end frames for 0 mic frames"), "{empty}");
     }
 
     struct Lcg(u64);
