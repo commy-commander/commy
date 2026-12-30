@@ -12,6 +12,9 @@ pub const NO_PET: &str = "This server has no pet yet";
 pub const NOT_HERE_YET: &str = "Your pet is still joining. Try again in a moment";
 pub const NOT_ANSWERING: &str = "The pet service isn't answering right now. Try again in a minute.";
 
+pub const NO_VOICE: &str = "This server's pet doesn't talk out loud";
+pub const NOT_IN_CALL: &str = "Join a voice channel in this server first";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct CareTimes {
     pub fed: i64,
@@ -25,6 +28,7 @@ pub struct PetView {
     pub suit: String,
     pub look: PetLook,
     pub voice: Option<UserId>,
+    pub out_loud: bool,
     pub adopted: i64,
     pub last: CareTimes,
     pub mine: CareTimes,
@@ -47,6 +51,30 @@ pub fn xp_for(level: u32) -> u32 {
     step.saturating_mul(step).saturating_mul(3)
 }
 
+pub const TALK_COMMAND: &str = "talk";
+
+fn voice(state: &ServerState) -> Option<UserId> {
+    state.server.pet_voice.filter(|bot| state.server.is_current_member(*bot) && state.is_bot(*bot))
+}
+
+pub fn out_loud(state: &ServerState) -> Option<UserId> {
+    state.server.pet.as_ref()?;
+    voice(state).filter(|bot| state.commands_of(*bot).iter().any(|command| command.name == TALK_COMMAND))
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Caller {
+    pub joined: Option<i64>,
+    pub bot: bool,
+    pub pet: bool,
+}
+
+impl Caller {
+    pub fn of(state: &ServerState, user: UserId) -> Self {
+        Self { joined: state.voice_device_since(user), bot: state.is_bot(user), pet: out_loud(state) == Some(user) }
+    }
+}
+
 pub fn view(state: &ServerState, viewer: Option<UserId>) -> Option<PetView> {
     let pet = state.server.pet.as_ref()?;
     let care = &state.server.pet_care;
@@ -58,7 +86,8 @@ pub fn view(state: &ServerState, viewer: Option<UserId>) -> Option<PetView> {
         name: pet.name.clone(),
         suit: pet.suit.clone(),
         look: state.server.pet_look,
-        voice: state.server.pet_voice.filter(|bot| state.server.is_current_member(*bot) && state.is_bot(*bot)),
+        voice: voice(state),
+        out_loud: out_loud(state).is_some(),
         adopted: pet.adopted,
         last: CareTimes { fed: latest(Care::Feed), patted: latest(Care::Pat), played: latest(Care::Play) },
         mine,

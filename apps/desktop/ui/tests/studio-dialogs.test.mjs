@@ -294,7 +294,7 @@ test("making things: wave bars run edge to edge, selected text is ultramarine, o
 test("a server's settings, pins, activities and sharing follow the drawing", () => {
   const E = `${P} .modal.dialog.serve`;
   const ER = `${R} .modal.dialog.serve`;
-  assert.deepEqual(SERVER_DIALOGS, ["modal-server-notify", "modal-join-sound", "modal-pet-model", "modal-pet-manner", "modal-activities", "modal-pins", "modal-share"]);
+  assert.deepEqual(SERVER_DIALOGS, ["modal-server-notify", "modal-join-sound", "modal-pet-model", "modal-pet-manner", "modal-pet-speech", "modal-pet-voice", "modal-activities", "modal-pins", "modal-share"]);
   for (const id of [...SERVER_DIALOGS, ...SERVER_LISTS, ...LATCH_ROWS]) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(glue.includes('modal.classList.toggle("serve", roomy && SERVER_DIALOGS.includes(modal.id));'));
   assert.ok(css.includes(`${ER} { width: min(440px, calc(100vw - 48px)); gap: 12px; }`));

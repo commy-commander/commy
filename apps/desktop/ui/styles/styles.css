@@ -5379,21 +5379,23 @@ html[data-fit="slim"] .pet-talk-main { align-self: stretch; }
 .pet-model-list .notify-level > span { flex: 1; }
 .pet-model-list .notify-level > .notify-mark { flex: none; }
 .pet-model-list .notify-label { margin: 8px 10px 0; text-transform: none; letter-spacing: 0; }
-:is(#modal-pet-model, #modal-pet-manner) > .notify-head > p { white-space: normal; overflow: visible; }
-html[data-look="studio"]:root #pet-model-list .notify-level.picked {
+:is(#modal-pet-model, #modal-pet-manner, #modal-pet-speech, #modal-pet-voice) > .notify-head > p { white-space: normal; overflow: visible; }
+html[data-look="studio"]:root .pet-model-list .notify-level.picked {
   background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
   color: var(--header-primary) !important;
   box-shadow: inset 0 0 0 1.5px var(--accent-lit) !important;
 }
-html[data-look="studio"]:root #pet-model-list .notify-level.picked .notify-level-sub { color: var(--text-normal) !important; }
-html[data-look="studio"]:root #pet-model-list .notify-level.picked > .tick { color: var(--accent-lit) !important; }
+html[data-look="studio"]:root .pet-model-list .notify-level.picked .notify-level-sub { color: var(--text-normal) !important; }
+html[data-look="studio"]:root .pet-model-list .notify-level.picked > .tick { color: var(--accent-lit) !important; }
 .pet-model-price { flex: none; font-variant-numeric: tabular-nums; color: var(--header-primary); }
 .pet-manner-starts { display: flex; flex-wrap: wrap; gap: 8px; }
 .pet-manner-starts button { min-height: 36px; }
 html:is([data-touch="tablet"], [data-fit="slim"]) .pet-manner-starts button { min-height: 44px; }
-html[data-look="studio"][data-touch="tablet"] .modal.dialog.serve:is(#modal-pet-model, #modal-pet-manner) > .modal-actions > button { min-height: 44px; }
+html[data-look="studio"][data-touch="tablet"] .modal.dialog.serve:is(#modal-pet-model, #modal-pet-manner, #modal-pet-speech, #modal-pet-voice) > .modal-actions > button { min-height: 44px; }
 :where(#pet-manner-words) { width: 100%; box-sizing: border-box; resize: vertical; background: var(--bg-darkest); border: 1px solid transparent; border-radius: 6px; padding: 9px 10px; color: var(--text-normal); font: inherit; font-size: 14px; outline: none; }
 :where(#pet-manner-words):focus { border-color: var(--accent); }
+.pet-voice-status { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#modal-pet-voice > .notify-head > p + p { margin-top: 12px; }
 .pet-suits { display: flex; gap: 8px; margin-top: 6px; }
 .pet-suit { position: relative; width: 24px; height: 24px; border-radius: 50%; border: none; cursor: pointer; box-shadow: 0 0 0 2px transparent; padding: 0; }
 .pet-suit::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
@@ -8754,7 +8756,7 @@ html[data-fit="slim"] #modal-activities.plex-wide .activity-plex-season { width:
 .activity-plex-wide.hidden { display: none; }
 html[data-fit="slim"] .activity-plex-wide { display: none; }
 @media (pointer: coarse) {
-  #tip-jar-card .form-actions > button { min-width: 44px; min-height: 44px; }
+  #tip-jar-card .form-actions > button { min-width: 44px; }
   #modal-activities .activity-watch-tab { min-height: 44px; padding: 0 20px; font-size: 14px; }
   #modal-activities .activity-plex-tab { min-height: 44px; padding: 0 16px; font-size: 14px; }
   #modal-activities .activity-plex-places, #modal-activities .activity-plex-kinds { gap: 8px; }

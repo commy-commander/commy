@@ -3,17 +3,19 @@ mod common;
 use chrono::Utc;
 use commy_bot::installs::{listen, Call, Counter, Reply};
 use commy_bot::storage::DataDir;
-use commy_bot::{Act, BotEvent, Handler};
+use commy_bot::{Act, BotEvent, Handler, TalkOver};
 use commy_core::pet::Pet;
 use commy_core::pet_talk::{TalkAsk, TalkRequest, GOOD_FOR_MS, MAX_MANNER_CHARS};
 use commy_core::test_support::identity_for;
-use commy_core::{Permissions, ServerEvent, ServerId, UserId};
-use commy_crew::buddy::{self, Buddy};
+use commy_core::{Channel, ChannelId, ChannelKind, Permissions, ServerEvent, ServerId, UserId};
+use commy_crew::buddy::{self, Buddy, LEAVES_AFTER_SECONDS, TALK_COMMAND, TALK_SECONDS_PER_SERVER_A_DAY};
 use commy_crew::doorman::bot_folder;
 use commy_crew::openrouter::{Key, DEFAULT_MODEL};
 use commy_crew::service::{desk, prepare, Talking};
 use commy_crew::talk_book::{Page, TalkBook, CHOICES, MIN_SECRET_CHARS};
 use commy_crew::talk_desk::{TalkDesk, ASKS_PER_SERVER_A_MINUTE, BACK_PATH, FINISH_PATH, SIGN_IN_GOOD_FOR_MS, TALK_PATH};
+use commy_crew::live::VOICES;
+use commy_crew::visits::{Visits, VISIT_GOOD_FOR_MS};
 use commy_crew::{hire_for_pets, CREW};
 use commy_net::ServerTicket;
 use common::{replies, Room};
@@ -65,6 +67,7 @@ struct Shop {
     room: Room,
     book: Arc<TalkBook>,
     desk: TalkDesk,
+    visits: Arc<Visits>,
     heard: Arc<Mutex<Vec<String>>>,
     now: i64,
     asked: std::sync::atomic::AtomicI64,
@@ -86,7 +89,8 @@ impl Shop {
         let mut room = Room::new("Buddy", Permissions::CHANGE_NICKNAME, Permissions::MANAGE_SERVER);
         let server = room.state.server.id;
         room.state.apply(ServerEvent::PetSet { server, pet: Pet::new("Cosmo", "blue", 1) }).unwrap();
-        let shop = Self { desk: TalkDesk::new(&folder, book.clone(), ADDRESS), root, room, book, heard, now: Utc::now().timestamp_millis(), asked: Default::default() };
+        let visits = Arc::<Visits>::default();
+        let shop = Self { desk: TalkDesk::new(&folder, book.clone(), visits.clone(), ADDRESS), visits, root, room, book, heard, now: Utc::now().timestamp_millis(), asked: Default::default() };
         shop.save();
         shop
     }
@@ -144,8 +148,12 @@ impl Shop {
         self.book.page(self.server()).is_some()
     }
 
+    fn pet(&self) -> Buddy {
+        Buddy::for_pets(self.book.clone(), self.visits.clone())
+    }
+
     fn keep_a_key(&self) {
-        let page = Page { key: Key::new(SECRET).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: self.room.owner, manner: String::new() };
+        let page = Page { key: Key::new(SECRET).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: self.room.owner, manner: String::new(), voice: String::new() };
         self.book.keep(self.server(), page).unwrap();
     }
 }
@@ -255,10 +263,11 @@ async fn one_server_cannot_keep_the_desk_busy() {
 #[tokio::test]
 async fn the_pet_answers_with_its_servers_own_key_and_name() {
     let mut shop = Shop::open().await;
-    let mut pet = Buddy::for_pets(shop.book.clone());
+    let mut pet = shop.pet();
     let member = shop.room.member;
     let said = replies(&shop.room.post(&mut pet, member, "@Buddy hi there", Utc::now())).remove(0);
     assert!(said.contains("Someone who manages this server can connect me"), "{said}");
+    shop.room.event(&mut pet, BotEvent::Ready);
     assert!(shop.room.event(&mut pet, BotEvent::Tick).is_empty(), "it takes the pet's name once it can talk");
     shop.keep_a_key();
     assert_eq!(shop.room.event(&mut pet, BotEvent::Tick), vec![Act::Rename { name: "Cosmo".into() }]);
@@ -285,7 +294,7 @@ async fn the_pet_acts_the_way_its_server_asked() {
     assert_eq!(said["manner"], "You are a grumpy space pirate.");
     assert_eq!(shop.ask_as(shop.room.member, TalkAsk::Manner("Be rude".into())).await.0, 403);
     assert_eq!(shop.ask_as(shop.room.owner, TalkAsk::Manner("x".repeat(MAX_MANNER_CHARS + 1))).await.0, 400);
-    let mut pet = Buddy::for_pets(shop.book.clone());
+    let mut pet = shop.pet();
     let member = shop.room.member;
     let about = replies(&shop.room.by(&mut pet, member, "buddy", &[])).remove(0);
     assert!(about.contains("wrote how I should act"), "{about}");
@@ -319,7 +328,7 @@ async fn every_model_shows_what_it_costs() {
 async fn a_resting_pet_stays_quiet_and_a_released_one_too() {
     let mut shop = Shop::open().await;
     shop.keep_a_key();
-    let mut pet = Buddy::for_pets(shop.book.clone());
+    let mut pet = shop.pet();
     let (server, member) = (shop.server(), shop.room.member);
     shop.book.change(server, |page| page.on = false).unwrap();
     assert!(shop.room.post(&mut pet, member, "@Buddy hi there", Utc::now()).is_empty());
@@ -336,7 +345,7 @@ async fn a_resting_pet_stays_quiet_and_a_released_one_too() {
 async fn removing_the_bot_deletes_its_key_at_once() {
     let shop = Shop::open().await;
     shop.keep_a_key();
-    let mut pet = hire_for_pets(shop.book.clone()).unwrap();
+    let mut pet = hire_for_pets(shop.book.clone(), shop.visits.clone()).unwrap();
     pet.forget(shop.server());
     assert!(!shop.connected());
 }
@@ -346,7 +355,7 @@ async fn the_talker_is_only_listed_when_it_can_keep_keys() {
     let shop = Shop::open().await;
     let quiet = desk(&shop.root, Vec::new(), None).roster();
     assert_eq!(quiet["bots"].as_array().unwrap().len(), CREW.len());
-    let talking = Talking { book: shop.book.clone(), address: ADDRESS.into() };
+    let talking = Talking { book: shop.book.clone(), address: ADDRESS.into(), visits: shop.visits.clone() };
     let desk = Arc::new(desk(&shop.root, Vec::new(), Some(talking)));
     assert_eq!(desk.roster()["bots"].as_array().unwrap().last().unwrap()["name"], buddy::NAME);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -358,4 +367,99 @@ async fn the_talker_is_only_listed_when_it_can_keep_keys() {
     assert!(head("content-type").starts_with("text/html") && head("content-security-policy").contains("frame-ancestors 'none'"));
     assert_eq!((head("referrer-policy"), head("cache-control")), ("no-referrer".into(), "no-store".into()));
     assert!(!shop.desk.takes("/install"));
+}
+
+fn shows_talk(acts: &[Act]) -> Option<bool> {
+    acts.iter().find_map(|act| match act {
+        Act::SetCommands { commands } => Some(commands.iter().any(|c| c.name == TALK_COMMAND)),
+        _ => None,
+    })
+}
+
+impl Shop {
+    fn lounge(&mut self) -> ChannelId {
+        let server = self.server();
+        let channel = Channel::new("Lounge", ChannelKind::Voice, 1);
+        let id = channel.id;
+        self.room.state.apply(ServerEvent::ChannelCreate { server, channel }).unwrap();
+        self.save();
+        id
+    }
+
+    fn sit(&mut self, user: UserId, channel: Option<ChannelId>) {
+        self.room.state.apply(ServerEvent::VoiceState { user, channel, muted: false, deafened: false, since: None }).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_voice_is_the_owners_choice_and_off_until_then() {
+    let mut shop = Shop::open().await;
+    let lounge = shop.lounge();
+    shop.keep_a_key();
+    let look = shop.ask(TalkAsk::Look).await;
+    assert_eq!((&look["voice"], look["voices"].as_array().unwrap().len()), (&json!(""), VOICES.len()));
+    assert_eq!(shop.ask_as(shop.room.member, TalkAsk::Visit(lounge)).await.0, 403, "nobody can call a pet that has no voice");
+    assert_eq!(shop.ask_as(shop.room.member, TalkAsk::Voice(VOICES[0].id.into())).await.0, 403);
+    assert_eq!(shop.ask_as(shop.room.owner, TalkAsk::Voice("maker/loud".into())).await.0, 400);
+    let mut pet = shop.pet();
+    assert_eq!(shows_talk(&shop.room.event(&mut pet, BotEvent::Ready)), Some(false));
+    assert_eq!(shop.ask(TalkAsk::Voice(VOICES[0].id.into())).await["voice"], VOICES[0].id);
+    assert_eq!(shows_talk(&shop.room.event(&mut pet, BotEvent::Tick)), Some(true), "people see that they can talk to it");
+    assert_eq!(shows_talk(&shop.room.event(&mut pet, BotEvent::Tick)), None);
+    let about = replies(&shop.room.by(&mut pet, shop.room.member, "buddy", &[])).remove(0);
+    assert!(about.contains("Only then I hear your microphone"), "{about}");
+    assert_eq!(shop.ask(TalkAsk::Pause).await["voice"], VOICES[0].id);
+    assert_eq!(shows_talk(&shop.room.event(&mut pet, BotEvent::Tick)), Some(false));
+    shop.ask(TalkAsk::Resume).await;
+    assert_eq!(shop.ask(TalkAsk::Voice(String::new())).await["voice"], "");
+}
+
+#[tokio::test]
+async fn the_pet_comes_when_called_and_leaves_when_nobody_talks() {
+    let mut shop = Shop::open().await;
+    let lounge = shop.lounge();
+    shop.keep_a_key();
+    shop.ask(TalkAsk::Voice(VOICES[0].id.into())).await;
+    let (member, other, bot) = (shop.room.member, shop.room.moderator, shop.room.bot);
+    let mut pet = shop.pet();
+    shop.room.event(&mut pet, BotEvent::Ready);
+    let joins = |acts: Vec<Act>| acts.contains(&Act::JoinVoice { channel: lounge });
+
+    assert_eq!(shop.ask_as(member, TalkAsk::Visit(lounge)).await.0, 200);
+    assert_eq!(pet.rings(), [shop.server()]);
+    assert!(!joins(shop.room.event(&mut pet, BotEvent::Rung)), "only someone in that channel can call it there");
+    assert!(pet.rings().is_empty());
+    shop.sit(member, Some(lounge));
+    let now = Utc::now();
+    shop.ask_as(member, TalkAsk::Visit(lounge)).await;
+    assert!(!joins(shop.room.event_at(&mut pet, BotEvent::Rung, now + chrono::Duration::milliseconds(VISIT_GOOD_FOR_MS + 5000))), "an old call is ignored");
+    shop.ask_as(member, TalkAsk::Visit(lounge)).await;
+    assert!(joins(shop.room.event_at(&mut pet, BotEvent::Rung, now)));
+    shop.sit(bot, Some(lounge));
+
+    let later = |seconds: i64| now + chrono::Duration::seconds(seconds);
+    assert!(pet.pick_up(&shop.room.ctx_at(now), member).unwrap().is_ok());
+    assert_eq!(pet.pick_up(&shop.room.ctx_at(now), other).unwrap().err(), Some(TalkOver::Busy));
+    assert!(!shop.room.event_at(&mut pet, BotEvent::Tick, later(LEAVES_AFTER_SECONDS + 1)).contains(&Act::LeaveVoice), "it stays while someone talks");
+    let ended = later(120);
+    shop.room.event_at(&mut pet, BotEvent::TalkEnded { user: member, seconds: 120 }, ended);
+    assert!(!shop.room.event_at(&mut pet, BotEvent::Tick, ended).contains(&Act::LeaveVoice));
+    assert!(shop.room.event_at(&mut pet, BotEvent::Tick, ended + chrono::Duration::seconds(LEAVES_AFTER_SECONDS)).contains(&Act::LeaveVoice));
+
+    assert!(pet.pick_up(&shop.room.ctx_at(ended), member).unwrap().is_ok());
+    shop.ask(TalkAsk::Voice(String::new())).await;
+    assert!(shop.room.event_at(&mut pet, BotEvent::Tick, ended).contains(&Act::LeaveVoice), "turning the voice off ends the visit at once");
+    assert_eq!(pet.pick_up(&shop.room.ctx_at(ended), other).unwrap().err(), Some(TalkOver::Unavailable));
+}
+
+#[tokio::test]
+async fn a_server_talks_for_an_hour_a_day() {
+    let shop = Shop::open().await;
+    shop.keep_a_key();
+    shop.ask(TalkAsk::Voice(VOICES[0].id.into())).await;
+    let mut pet = shop.pet();
+    let (member, now) = (shop.room.member, Utc::now());
+    shop.room.event_at(&mut pet, BotEvent::TalkEnded { user: member, seconds: TALK_SECONDS_PER_SERVER_A_DAY as u32 }, now);
+    assert_eq!(pet.pick_up(&shop.room.ctx_at(now), member).unwrap().err(), Some(TalkOver::TimeUp));
+    assert!(pet.pick_up(&shop.room.ctx_at(now + chrono::Duration::days(1)), member).unwrap().is_ok());
 }

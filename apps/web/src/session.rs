@@ -609,6 +609,7 @@ impl Session {
             "set_screen_room" | "take_picture_back" => self.screen_command(cmd, args).await,
             "get_voice_settings" => self.call_command(cmd, args).await,
             "press_talk" => self.call_command(cmd, args).await,
+            "talk_to_pet" => self.call_command(cmd, args).await,
             "list_join_waits" => self.join_wait_command(cmd, args).await,
             "cancel_join_request" => self.join_wait_command(cmd, args).await,
             "send_join_note" => self.join_wait_command(cmd, args).await,

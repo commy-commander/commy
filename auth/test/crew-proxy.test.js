@@ -108,7 +108,7 @@ test("a pet's settings pass through locked, and only known answers come back", a
   const page = "https://openrouter.ai/auth?callback_url=x&state=y";
   assert.deepEqual((await talk([200, { status: "ok", page }])).json, { status: "ok", page });
   assert.equal((await talk([200, { status: "ok", page: "https://elsewhere.test/auth" }])).status, 502, "only OpenRouter's own page is passed on");
-  const look = { status: "ok", connected: true, talking: true, account: "ok", model: "a/b", manner: "Talk like a pirate.\n".repeat(20), by: "u-1", used: 0.5, limit: 5, left: 4.5, choices: [{ id: "a/b", name: "B", about: "Quick", price: 0.21 }] };
+  const look = { status: "ok", connected: true, talking: true, account: "ok", model: "a/b", manner: "Talk like a pirate.\n".repeat(20), by: "u-1", used: 0.5, limit: 5, left: 4.5, choices: [{ id: "a/b", name: "B", about: "Quick", price: 0.21 }], voice: "a/loud", voices: [{ id: "a/loud", name: "Loud", about: "Quick", price: 0.03 }] };
   assert.deepEqual((await talk([200, { ...look, key: "sk-or-secret", choices: [...look.choices, { name: "no id" }] }])).json, look);
   assert.equal((await talk([409, { status: "joining" }])).status, 409);
   assert.deepEqual((await talk([403, { error: "this needs Manage Server" }])).json, { error: "this needs Manage Server" });

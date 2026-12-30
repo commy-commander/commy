@@ -177,6 +177,40 @@ export const SCREENS = [
     },
   },
   {
+    name: "talking to the pet",
+    on: "all",
+    open: async () => {
+      const server = mock.servers[state.currentServer.id];
+      server.members.push({ id: "bot-buddy", name: "Cosmo", presence: "online", custom_status: "", bot: true, roles: [] });
+      server.pet = { ...server.pet, voice: "bot-buddy", out_loud: true };
+      const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
+      await selectChannel(voice);
+      await toggleVoice(voice);
+      await refreshCurrentServer();
+      const pause = ms => new Promise(done => setTimeout(done, ms));
+      if (studioSlim()) {
+        await pause(300);
+        openSheet("pt-voice-open");
+        for (let waited = 0; !roomOpen() && waited < 3000; waited += 50) await pause(50);
+      } else {
+        await showCallGrid();
+        placeVoiceRoom();
+      }
+      onPetLine({ pet: "bot-buddy", step: "listening", with: null, over: null });
+    },
+    close: async () => {
+      const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
+      if (studioSlim()) closeSheets();
+      if (state.voiceChannelId) await toggleVoice(voice);
+      for (let waited = 0; state.voiceChannelId && waited < 3000; waited += 50) await new Promise(done => setTimeout(done, 50));
+      const server = mock.servers[state.currentServer.id];
+      server.members = server.members.filter(member => member.id !== "bot-buddy");
+      server.pet = { ...server.pet, voice: null, out_loud: false };
+      await refreshCurrentServer();
+      await selectChannel(state.currentServer.channels.find(c => c.name === "welcome"));
+    },
+  },
+  {
     name: "server pet settings",
     on: "touch",
     keyboard: false,

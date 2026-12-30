@@ -111,7 +111,7 @@ const MAKING_SELECTS = ["event-channel", "poll-duration"];
 
 const STORE_SELECTS = ["store-server", "store-addon-server"];
 
-const SERVER_DIALOGS = ["modal-server-notify", "modal-join-sound", "modal-pet-model", "modal-pet-manner", "modal-activities", "modal-pins", "modal-share"];
+const SERVER_DIALOGS = ["modal-server-notify", "modal-join-sound", "modal-pet-model", "modal-pet-manner", "modal-pet-speech", "modal-pet-voice", "modal-activities", "modal-pins", "modal-share"];
 
 const SERVER_LISTS = ["server-notify-levels", "join-sound-list", "pet-model-list", "pins-modal-list"];
 

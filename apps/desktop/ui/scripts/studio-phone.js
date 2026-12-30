@@ -125,7 +125,7 @@ function roomMarkup() {
 <div class="t"><b><span id="pt-room-name"></span><span class="live hidden" id="pt-room-live" data-i18n="ui.live-2">Live</span></b><small id="pt-room-sub"></small></div>
 <button type="button" class="sig" id="pt-room-sig" aria-haspopup="dialog" aria-expanded="false">${studioDockSignalMarkup()}<span id="pt-room-sig-word"></span></button>
 </header>
-<div class="pt-room-body"><button type="button" class="pt-room-run hidden" id="pt-room-run"><span class="i" id="pt-room-run-icon"></span><span class="t"><b id="pt-room-run-title"></b><small id="pt-room-run-sub"></small></span><span class="go" id="pt-room-run-go"></span></button><div class="pt-room-streams" id="pt-room-streams"></div><div class="pt-room-streams pt-room-cams" id="pt-room-cams"></div><div class="pt-room-people" id="pt-room-people"></div><div class="pt-aud hidden" id="pt-room-aud"><div class="pt-aud-label" id="pt-room-aud-label"></div><div class="pt-aud-chips" id="pt-room-aud-chips"></div></div></div>`;
+<div class="pt-room-body"><button type="button" class="pt-room-run hidden" id="pt-room-run"><span class="i" id="pt-room-run-icon"></span><span class="t"><b id="pt-room-run-title"></b><small id="pt-room-run-sub"></small></span><span class="go" id="pt-room-run-go"></span></button><div class="pt-room-pet hidden" id="pt-room-pet"><span class="pet-voice-face"></span><span class="t"><b></b><small></small></span><button type="button" class="pet-voice-key"></button></div><div class="pt-room-streams" id="pt-room-streams"></div><div class="pt-room-streams pt-room-cams" id="pt-room-cams"></div><div class="pt-room-people" id="pt-room-people"></div><div class="pt-aud hidden" id="pt-room-aud"><div class="pt-aud-label" id="pt-room-aud-label"></div><div class="pt-aud-chips" id="pt-room-aud-chips"></div></div><div class="pt-pet-stage hidden" id="pt-pet-stage"><span class="pet-voice-face"></span><b></b><small></small><button type="button" class="pet-voice-key"></button></div></div>`;
 }
 
 function watchMarkup() {
@@ -2793,6 +2793,8 @@ function paintRoom() {
   paintWatch();
   if (!roomOpen()) return;
   paintRoomRun();
+  const pet = petVoiceView();
+  paintRoomPet(pet);
   const me = {
     userId: state.user && state.user.id,
     name: state.user && state.user.name,
@@ -2803,7 +2805,7 @@ function paintRoom() {
   const call = Boolean(vs.call);
   const server = call ? null : roomServer();
   const channel = server ? server.channels.find(found => found.id === state.voiceChannelId) : null;
-  const everyone = call ? duoTiles(vs.name, { ...me, otherId: state.call && state.call.user }) : roomTiles(channel, me);
+  const everyone = call ? duoTiles(vs.name, { ...me, otherId: state.call && state.call.user }) : roomTiles(channel, me).filter(tile => !pet || tile.id !== pet.id);
   const { tiles, audience } = roomStage(channel, everyone);
   const mine = everyone.find(tile => tile.you);
   const viewers = shareViewers($("vp-viewers").textContent, $("vp-viewers").classList.contains("hidden"));

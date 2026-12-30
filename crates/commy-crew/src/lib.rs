@@ -6,6 +6,7 @@ pub mod doorman;
 pub mod hatch;
 pub mod holo;
 pub mod kit;
+pub mod live;
 pub mod mission_control;
 pub mod moonrock;
 pub mod openrouter;
@@ -17,9 +18,10 @@ pub mod supply_drop;
 pub mod talk_book;
 pub mod talk_desk;
 pub mod telemetry;
+pub mod visits;
 
-use commy_bot::{Act, BotEvent, Ctx, Errand, Handler};
-use commy_core::{MessageId, ServerId};
+use commy_bot::{Act, BotEvent, Chat, Ctx, Errand, Handler, TalkOver};
+use commy_core::{MessageId, ServerId, UserId};
 use std::path::Path;
 
 pub use airlock::Airlock;
@@ -106,6 +108,14 @@ impl Handler for Crewmate {
         self.handler.errands()
     }
 
+    fn rings(&mut self) -> Vec<ServerId> {
+        self.handler.rings()
+    }
+
+    fn pick_up(&mut self, ctx: &Ctx, user: UserId) -> Option<Result<Chat, TalkOver>> {
+        self.handler.pick_up(ctx, user)
+    }
+
     fn tidy(&mut self, now: chrono::DateTime<chrono::Utc>) {
         let due: Vec<String> = self.removed.get().iter().filter(|(_, at)| now - **at >= chrono::Duration::days(KEPT_AFTER_REMOVAL_DAYS)).map(|(server, _)| server.clone()).collect();
         for server in due {
@@ -149,8 +159,8 @@ pub fn hire(name: &str, folder: Option<&Path>) -> anyhow::Result<Crewmate> {
     Ok(Crewmate { handler, removed: kit::Kept::open(path("removed").map(kit::JsonFile::new))?, forgets_at_once: false })
 }
 
-pub fn hire_for_pets(book: std::sync::Arc<talk_book::TalkBook>) -> anyhow::Result<Crewmate> {
-    Ok(Crewmate { handler: Box::new(buddy::Buddy::for_pets(book)), removed: kit::Kept::open(None)?, forgets_at_once: true })
+pub fn hire_for_pets(book: std::sync::Arc<talk_book::TalkBook>, visits: std::sync::Arc<visits::Visits>) -> anyhow::Result<Crewmate> {
+    Ok(Crewmate { handler: Box::new(buddy::Buddy::for_pets(book, visits)), removed: kit::Kept::open(None)?, forgets_at_once: true })
 }
 
 #[cfg(test)]

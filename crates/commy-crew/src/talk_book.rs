@@ -1,3 +1,4 @@
+use crate::live::{voice, Live};
 use crate::openrouter::{is_model_name, Key, OpenRouter};
 use anyhow::{Context, Result};
 use commy_core::{at_rest, letter, ServerId, UserId};
@@ -49,6 +50,7 @@ pub struct Page {
     pub on: bool,
     pub by: UserId,
     pub manner: String,
+    pub voice: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -59,6 +61,8 @@ struct Written {
     by: UserId,
     #[serde(default)]
     manner: String,
+    #[serde(default)]
+    voice: String,
 }
 
 pub struct TalkBook {
@@ -100,7 +104,7 @@ impl TalkBook {
         let written: Written = serde_json::from_slice(&plain).map_err(|_| anyhow::anyhow!("a server's page is damaged"))?;
         let key = Key::new(&written.key).context("a server's page has no key")?;
         anyhow::ensure!(is_model_name(&written.model), "a server's page names no model");
-        Ok(Some(Page { key, model: written.model, on: written.on, by: written.by, manner: written.manner }))
+        Ok(Some(Page { key, model: written.model, on: written.on, by: written.by, manner: written.manner, voice: written.voice }))
     }
 
     pub fn page(&self, server: ServerId) -> Option<Page> {
@@ -118,7 +122,7 @@ impl TalkBook {
     pub fn keep(&self, server: ServerId, page: Page) -> Result<()> {
         let mut pages = self.pages();
         std::fs::create_dir_all(&self.folder).with_context(|| format!("could not create {}", self.folder.display()))?;
-        let written = Written { key: page.key.secret().to_string(), model: page.model.clone(), on: page.on, by: page.by, manner: page.manner.clone() };
+        let written = Written { key: page.key.secret().to_string(), model: page.model.clone(), on: page.on, by: page.by, manner: page.manner.clone(), voice: page.voice.clone() };
         let sealed = at_rest::seal_with(&self.lock_for(server), &serde_json::to_vec(&written)?);
         let (path, fresh) = (self.path(server), self.path(server).with_extension("new"));
         gone(std::fs::remove_file(&fresh))?;
@@ -139,6 +143,10 @@ impl TalkBook {
         let had = gone(std::fs::remove_file(self.path(server)))?;
         pages.insert(server, None);
         Ok(had)
+    }
+
+    pub fn live(&self, page: &Page) -> Option<Live> {
+        Live::new(&self.api, page.key.clone(), voice(&page.voice)?).ok()
     }
 
     pub fn router(&self, page: &Page) -> Result<OpenRouter> {
@@ -166,7 +174,7 @@ mod tests {
     }
 
     fn page(key: &str) -> Page {
-        Page { key: Key::new(key).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: UserId::new(), manner: String::new() }
+        Page { key: Key::new(key).unwrap(), model: DEFAULT_MODEL.into(), on: true, by: UserId::new(), manner: String::new(), voice: String::new() }
     }
 
     #[test]

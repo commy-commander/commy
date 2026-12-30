@@ -4,7 +4,9 @@ use commy_core::{ChannelId, ServerId, UserId};
 use commy_media::{InputHandle, Mixer, OutputHandle, StreamGuards};
 use commy_net::media::{EncodedFrame, InkMark, MediaPacket, VideoCodec};
 use commy_net::node::MediaChannel;
+use commy_net::pet_line::PetLine;
 use commy_net::LinkFit;
+use commy_view::pet::Caller;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,6 +31,8 @@ const STREAM_AUDIO_KEY_BIT: u64 = 1 << 63;
 pub fn stream_audio_key(user: UserId) -> u64 {
     mixer_key(user) ^ STREAM_AUDIO_KEY_BIT
 }
+
+pub type PetLineSink = Arc<dyn Fn(serde_json::Value) + Send + Sync>;
 
 pub struct VoiceSession {
     pub server: ServerId,
@@ -55,6 +59,9 @@ pub struct VoiceSession {
     need: commy_view::calls::DeviceNeed,
     on_speaking: SpeakingSink,
     mic_tx: mpsc::UnboundedSender<Vec<i16>>,
+    pet_line: Arc<Mutex<PetLine>>,
+    pet_link: Option<mpsc::UnboundedSender<MediaPacket>>,
+    pub on_pet_line: PetLineSink,
     _seq_task: JoinHandle<()>,
     _keep_running: crate::call_service::CallKeeper,
 }
@@ -280,6 +287,9 @@ impl VoiceSession {
             need: commy_view::calls::DeviceNeed::default(),
             on_speaking,
             mic_tx,
+            pet_line: Arc::default(),
+            pet_link: None,
+            on_pet_line: Arc::new(|_| {}),
             _seq_task: seq_task,
             _keep_running: crate::call_service::CallKeeper::hold(),
         }
@@ -398,17 +408,17 @@ impl VoiceSession {
         owed
     }
 
-    pub fn attach_peer(&mut self, user: UserId, media: MediaChannel, joined: Option<i64>) {
+    pub fn attach_peer(&mut self, user: UserId, media: MediaChannel, caller: Caller) {
         let meter = Arc::new(Mutex::new(JitterMeter::default()));
         tracing::info!("voice link up with {user}");
         self.linked_at.insert(user, std::time::Instant::now());
-        match joined {
+        match caller.joined {
             Some(since) => self.link_joins.insert(user, since),
             None => self.link_joins.remove(&user),
         };
         self.links.insert(user, (media.connection.clone(), meter.clone()));
         let MediaChannel { incoming, outgoing, connection, .. } = media;
-        self.pump_peer(user, incoming, outgoing, meter, Some(connection));
+        self.pump_peer(user, incoming, outgoing, meter, Some(connection), caller);
     }
 
     fn pump_peer(
@@ -418,6 +428,7 @@ impl VoiceSession {
         outgoing: mpsc::UnboundedSender<MediaPacket>,
         meter: Arc<Mutex<JitterMeter>>,
         connection: Option<commy_net::node::Connection>,
+        caller: Caller,
     ) {
         self.dialing.remove(&user);
         let key = mixer_key(user);
@@ -432,6 +443,12 @@ impl VoiceSession {
         let silence = Arc::new(AtomicI64::new(self.timeouts.get(&user).copied().unwrap_or(0)));
         self.peer_silence.insert(user, silence.clone());
         let link_loss = self.link_loss.clone();
+        let (me, pet_line, on_pet_line) = (self.me, self.pet_line.clone(), self.on_pet_line.clone());
+        if caller.pet {
+            let _ = outgoing.send(pet_line.lock_or_recover().linked(user, me, chrono::Utc::now().timestamp_millis()));
+            self.pet_link = Some(outgoing.clone());
+            self.say_pet_line();
+        }
 
         let task = tokio::spawn(async move {
             let mut decoder = commy_audio::codec::VoiceDecoder::new();
@@ -463,6 +480,13 @@ impl VoiceSession {
                         let (seq, heard) = match packet {
                             Some(MediaPacket::Opus { seq, data }) => (seq, Heard::Opus(data)),
                             Some(MediaPacket::Voice { seq, pcm }) => (seq, Heard::Pcm(pcm)),
+                            Some(MediaPacket::PetTalk { with, over }) if caller.pet => {
+                                let changed = pet_line.lock_or_recover().told(user, me, with, over);
+                                if changed {
+                                    on_pet_line(pet_line.lock_or_recover().view(me));
+                                }
+                                continue;
+                            }
                             Some(_) => continue,
                             None => break,
                         };
@@ -485,6 +509,7 @@ impl VoiceSession {
                         }
                     }
                     frame = mic_rx.recv() => match frame {
+                        Ok(_) if caller.bot && !pet_line.lock_or_recover().hears_me(user, me) => continue,
                         Ok((seq, data)) => {
                             if outgoing.send(MediaPacket::Opus { seq, data: data.as_ref().clone() }).is_err() {
                                 break;
@@ -497,6 +522,10 @@ impl VoiceSession {
             }
             tracing::info!("voice link with {user} ended");
             link_loss.lock_or_recover().remove(&user);
+            let lost_the_pet = pet_line.lock_or_recover().lost(user);
+            if lost_the_pet {
+                on_pet_line(pet_line.lock_or_recover().view(me));
+            }
             mixer.lock_or_recover().remove_peer(key);
             if detector.reset() {
                 mixer.lock_or_recover().set_speaking(key, false);
@@ -541,6 +570,32 @@ impl VoiceSession {
         }
         self.mixer.lock_or_recover().remove_peer(mixer_key(user));
         (self.on_speaking)(user, false);
+        let lost_the_pet = self.pet_line.lock_or_recover().lost(user);
+        if lost_the_pet {
+            self.say_pet_line();
+        }
+    }
+
+    pub fn talk_to_pet(&mut self, pet: UserId, pressed: bool) -> bool {
+        let wish = {
+            let mut line = self.pet_line.lock_or_recover();
+            if pressed {
+                line.press(pet, chrono::Utc::now().timestamp_millis());
+            } else {
+                line.let_go();
+            }
+            line.wish(self.me)
+        };
+        self.say_pet_line();
+        self.has_peer(pet) && self.pet_link.as_ref().is_some_and(|link| link.send(wish).is_ok())
+    }
+
+    pub fn pet_line_view(&self) -> serde_json::Value {
+        self.pet_line.lock_or_recover().view(self.me)
+    }
+
+    fn say_pet_line(&self) {
+        (self.on_pet_line)(self.pet_line_view());
     }
 }
 
@@ -1538,8 +1593,46 @@ mod link_tests {
         let (in_tx, in_rx) = mpsc::unbounded_channel();
         let (out_tx, out_rx) = mpsc::unbounded_channel();
         std::mem::forget(out_rx);
-        session.pump_peer(user, in_rx, out_tx, Default::default(), None);
+        session.pump_peer(user, in_rx, out_tx, Default::default(), None, Caller::default());
         in_tx
+    }
+
+    #[tokio::test]
+    async fn a_bot_gets_no_microphone_sound_unless_it_is_the_pet_i_talk_to() {
+        let mut session = session();
+        let (person, music, pet) = (UserId::new(), UserId::new(), UserId::new());
+        let mut join = |user, caller| {
+            let (in_tx, in_rx) = mpsc::unbounded_channel();
+            let (out_tx, out_rx) = mpsc::unbounded_channel();
+            session.pump_peer(user, in_rx, out_tx, Default::default(), None, caller);
+            (in_tx, out_rx)
+        };
+        let (_person_in, mut to_person) = join(person, Caller::default());
+        let (_music_in, mut to_music) = join(music, Caller { bot: true, ..Default::default() });
+        let (from_pet, mut to_pet) = join(pet, Caller { bot: true, pet: true, ..Default::default() });
+        let me = session.me();
+        assert_eq!(to_pet.try_recv().unwrap(), MediaPacket::PetTalk { with: None, over: None });
+        let mic = session.mic_broadcast.clone();
+        let say = |seq: u32| mic.send((seq, Arc::new(vec![1]))).unwrap();
+        let opus = |seq: u32| MediaPacket::Opus { seq, data: vec![1] };
+
+        say(0);
+        assert_eq!(to_person.recv().await.unwrap(), opus(0));
+        assert!(session.talk_to_pet(pet, true));
+        assert_eq!(to_pet.recv().await.unwrap(), MediaPacket::PetTalk { with: Some(me), over: None });
+        say(1);
+        assert_eq!(to_person.recv().await.unwrap(), opus(1));
+        from_pet.send(MediaPacket::PetTalk { with: Some(me), over: None }).unwrap();
+        until(|| session.pet_line_view()["step"] == "listening").await;
+        say(2);
+        assert_eq!(to_pet.recv().await.unwrap(), opus(2), "only what I say while it listens");
+        assert_eq!(to_person.recv().await.unwrap(), opus(2));
+        session.talk_to_pet(pet, false);
+        assert_eq!(to_pet.recv().await.unwrap(), MediaPacket::PetTalk { with: None, over: None });
+        say(3);
+        assert_eq!(to_person.recv().await.unwrap(), opus(3));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(to_pet.try_recv().is_err() && to_music.try_recv().is_err());
     }
 
     async fn until(mut done: impl FnMut() -> bool) {

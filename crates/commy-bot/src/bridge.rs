@@ -163,7 +163,7 @@ impl Tap {
 
 impl Handler for Tap {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
-        if self.events.receiver_count() > 0 && *event != BotEvent::Tick {
+        if self.events.receiver_count() > 0 && !matches!(event, BotEvent::Tick | BotEvent::Rung) {
             let _ = self.events.send(line(&event_json(ctx, event)));
         }
         Vec::new()
@@ -193,6 +193,8 @@ pub fn event_json(ctx: &Ctx, event: &BotEvent) -> Value {
         BotEvent::MemberJoin(user) => json!({"type": "member_join", "server": server, "member": member_json(ctx.state, *user)}),
         BotEvent::MemberLeave(user) => json!({"type": "member_leave", "server": server, "user": user.to_string()}),
         BotEvent::Tick => json!({"type": "tick", "server": server}),
+        BotEvent::Rung => json!({"type": "rung", "server": server}),
+        BotEvent::TalkEnded { user, seconds } => json!({"type": "talk_ended", "server": server, "user": user.to_string(), "seconds": seconds}),
         BotEvent::TrackEnded { id, error } => json!({"type": "track_ended", "server": server, "track": id, "error": error}),
         BotEvent::CommandInvoked(invoked) => json!({
             "type": "command_invoked",

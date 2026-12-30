@@ -19,6 +19,7 @@ pub mod link_fit;
 pub mod media;
 pub mod mirror;
 pub mod node;
+pub mod pet_line;
 pub mod private_backup;
 pub mod private_dm;
 pub mod private_group;

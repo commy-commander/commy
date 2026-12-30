@@ -30,9 +30,13 @@ const talkBody = z.object({ sealed: z.string().min(1).max(MAX_TALK_CHARS) });
 const text = (value) => (typeof value === "string" ? value.slice(0, 200) : null);
 const amount = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
+const options = (value) =>
+  (Array.isArray(value) ? value : [])
+    .filter((choice) => typeof choice?.id === "string")
+    .map((choice) => ({ id: text(choice.id), name: text(choice.name), about: text(choice.about), price: amount(choice.price) }));
+
 function talkAnswer(body) {
   if (typeof body.page === "string") return body.page.startsWith(OPENROUTER_PAGE) ? { status: "ok", page: body.page } : null;
-  const choices = Array.isArray(body.choices) ? body.choices : [];
   return {
     status: "ok",
     connected: body.connected === true,
@@ -44,7 +48,9 @@ function talkAnswer(body) {
     used: amount(body.used),
     limit: amount(body.limit),
     left: amount(body.left),
-    choices: choices.filter((choice) => typeof choice?.id === "string").map((choice) => ({ id: text(choice.id), name: text(choice.name), about: text(choice.about), price: amount(choice.price) })),
+    choices: options(body.choices),
+    voice: text(body.voice),
+    voices: options(body.voices),
   };
 }
 

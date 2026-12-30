@@ -1998,6 +1998,33 @@ html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="compact"] .v
 html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="compact"] .vr-who { font-size: 13px; }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="compact"] .vr-st { margin-top: 4px; }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="mini"] { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 0; border-radius: 18px; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet { grid-template-columns: 44px minmax(0, 1fr) auto; container: pet-card / size; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet .vr-st { display: block; min-width: 0; max-width: 100%; overflow: hidden; line-height: 1.3; text-overflow: ellipsis; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet:not([data-step="off"]) .vr-st { color: var(--text-normal); }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-pet-key { grid-column: 3; grid-row: 1 / -1; min-height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--on-bot); box-shadow: var(--on-lift); color: var(--on-ink); font: 600 14px/1 var(--font); cursor: pointer; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-pet-key.on { background: var(--bg-active); box-shadow: none; color: var(--header-primary); }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-pet-key:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-step="listening"]:not(.speaking) { box-shadow: 0 0 0 2px var(--accent-lit), 0 0 0 8px color-mix(in srgb, var(--accent) 26%, transparent); }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="tile"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto auto auto 1fr; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="tile"]:not([data-snug]) .vr-st { display: -webkit-box; padding: 0 12px; text-align: center; text-wrap: balance; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="tile"] .vr-pet-key { grid-column: 1; grid-row: 5; margin-top: 14px; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="mini"] { grid-template-columns: auto auto; place-content: center; column-gap: 12px; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="mini"] .vr-pet-key { grid-column: 2; }
+@container pet-card (max-height: 210px) {
+  html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="tile"]:not([data-snug]) .vr-av { width: 48px; height: 48px; font-size: 18px; }
+  html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="tile"] .vr-who { margin-top: 6px; }
+  html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-form="tile"] .vr-pet-key { margin-top: 8px; }
+}
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet .short,
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .long,
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .vr-st { display: none; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .short { display: inline; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] { grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; justify-items: start; place-content: stretch; column-gap: 9px; padding: 0 8px 0 12px; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .vr-face { grid-row: 1 / -1; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .vr-av { width: 36px !important; height: 36px !important; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .vr-who { display: block; grid-column: 2; grid-row: 2; max-width: 100%; margin: 0; font-size: 13px; }
+html[data-look="studio"]:not([data-fit="slim"]) .vr-card.pet[data-snug] .vr-pet-key { grid-column: 2; grid-row: 3; min-height: 32px; margin-top: 4px; padding: 0 14px; font-size: 13px; }
+html[data-look="studio"]:not([data-fit="slim"])[data-touch="tablet"] .vr-card.pet .vr-pet-key { min-width: 44px; min-height: 44px; }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="mini"] .vr-who,
 html[data-look="studio"]:not([data-fit="slim"]) .vr-card[data-form="mini"] .vr-st { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .vr-grid .cam-tile[data-form="mini"],

@@ -121,6 +121,16 @@ pub async fn set_pet_voice(app: tauri::State<'_, App>, handle: tauri::AppHandle,
 }
 
 #[tauri::command]
+pub fn talk_to_pet(app: tauri::State<'_, App>, server_id: String, pressed: bool) -> CmdResult<Value> {
+    let server: ServerId = server_id.parse().map_err(|_| "unknown server".to_string())?;
+    let pet = app.servers.lock_or_recover().get(&server).and_then(commy_view::pet::out_loud).ok_or(commy_view::pet::NO_VOICE)?;
+    let mut session = app.voice_session.lock_or_recover();
+    let session = session.as_mut().filter(|session| session.server == server).ok_or(commy_view::pet::NOT_IN_CALL)?;
+    let here = session.talk_to_pet(pet, pressed);
+    Ok(json!({ "here": here, "line": session.pet_line_view() }))
+}
+
+#[tauri::command]
 pub async fn pet_talk(app: tauri::State<'_, App>, server_id: String, ask: String, words: Option<String>, bot_key: Option<String>) -> CmdResult<Value> {
     let server: ServerId = server_id.parse().map_err(|_| "unknown server".to_string())?;
     let ask = commy_core::pet_talk::TalkAsk::named(&ask, words.as_deref()).ok_or("unknown ask")?;

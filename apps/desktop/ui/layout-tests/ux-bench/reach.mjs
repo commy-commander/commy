@@ -5,6 +5,7 @@ import { centerOf, realTap, touchDrag } from "./touch.mjs";
 import { screenshotOf } from "./layouts.mjs";
 import { tabIconProblems } from "./icons.mjs";
 import { plexAccount, signInOnPlexPage, videoPlaying } from "./plex.mjs";
+import { messagesStill } from "./settle.mjs";
 import { controlsOverlap, keyboardCover, offScreen, textUnderControls } from "./screen-checks.mjs";
 
 export function describe(step, names) {
@@ -358,6 +359,7 @@ async function goneWithin(page, label, within) {
 }
 
 export async function problemsOn(page, layout, what, typing = true) {
+  await messagesStill(page);
   const found = [...await controlsOverlap(page), ...await textUnderControls(page), ...await offScreen(page)];
   if (layout.keyboard && typing) found.push(...await keyboardCover(page));
   return [...new Map(found.map(item => [`${item.kind}|${item.what}`, { ...item, at: what }])).values()];

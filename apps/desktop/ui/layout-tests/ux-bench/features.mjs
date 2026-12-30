@@ -713,6 +713,7 @@ export const FEATURES = [
     phone: [{ tap: "{server}" }, { tap: "Store" }, ...PET_TALKS],
     wide: [{ tap: "Store" }, ...PET_TALKS],
   },
+  { id: "pet-voice", prs: [1107], about: "Pick a voice for the pet and talk to it in a voice channel; it hears only the person who pressed Talk", manual: "needs a server connected to a real OpenRouter account and a microphone; checked by pet-voice.test.mjs on every UI change. By hand: Server Settings > Overview > Change next to Voice, pick GPT Realtime Mini; join a voice channel with a second person, press Talk, agree, see the pet arrive and say it is listening, ask it something and both people hear the answer; the second person speaks and it does not answer them; mute and see Your mic is off; press Stop and it answers nobody" },
   { id: "pet-shape", prs: [1102], about: "Pick the AI model by price and write how the pet acts", manual: "needs a server connected to a real OpenRouter account; checked by pet-talk.test.mjs on every UI change. By hand: Server Settings > Overview > Change next to Model, see the seven models with prices, pick another, press Done and see it named; Change next to How {pet} Acts, tap Space pirate, save, then ask the pet something in a channel and read a pirate's answer" },
   {
     id: "text-and-less-motion",

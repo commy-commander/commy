@@ -1,5 +1,7 @@
+use crate::line::Chat;
 use chrono::{DateTime, Duration, Utc};
 use commy_core::{BotCommand, ChannelId, Message, MessageId, Persona, PersonaPicture, RoleId, ServerId, ServerState, UserId};
+use commy_net::media::TalkOver;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -18,6 +20,8 @@ pub enum BotEvent {
     MemberLeave(UserId),
     CommandInvoked(CommandInvoked),
     TrackEnded { id: u64, error: Option<String> },
+    Rung,
+    TalkEnded { user: UserId, seconds: u32 },
     Tick,
 }
 
@@ -163,6 +167,14 @@ pub trait Handler: Send {
 
     fn errands(&mut self) -> Vec<(ServerId, Errand)> {
         Vec::new()
+    }
+
+    fn rings(&mut self) -> Vec<ServerId> {
+        Vec::new()
+    }
+
+    fn pick_up(&mut self, _ctx: &Ctx, _user: UserId) -> Option<Result<Chat, TalkOver>> {
+        None
     }
 
     fn tidy(&mut self, _now: DateTime<Utc>) {}

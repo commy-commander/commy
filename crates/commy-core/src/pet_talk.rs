@@ -1,5 +1,5 @@
 use crate::identity::{Identity, IdentityKey, Signature};
-use crate::ids::{ServerId, UserId};
+use crate::ids::{ChannelId, ServerId, UserId};
 use crate::letter;
 use crate::permissions::Permissions;
 use crate::store::ServerState;
@@ -23,6 +23,8 @@ pub enum TalkAsk {
     Model(String),
     Disconnect,
     Manner(String),
+    Voice(String),
+    Visit(ChannelId),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +61,8 @@ impl TalkAsk {
             "resume" => Self::Resume,
             "disconnect" => Self::Disconnect,
             "model" => Self::Model(words.filter(|m| !m.is_empty() && m.len() <= MAX_MODEL_CHARS)?.to_string()),
+            "voice" => Self::Voice(words.filter(|v| v.len() <= MAX_MODEL_CHARS)?.to_string()),
+            "visit" => Self::Visit(words?.parse().ok()?),
             "manner" => Self::Manner(tidy_manner(words?)?),
             _ => return None,
         })
@@ -66,6 +70,10 @@ impl TalkAsk {
 
     pub fn changes_something(&self) -> bool {
         *self != Self::Look
+    }
+
+    pub fn needs_manage_server(&self) -> bool {
+        !matches!(self, Self::Visit(_))
     }
 }
 
@@ -94,7 +102,7 @@ impl TalkRequest {
         if !self.is_from(&key) {
             return Err(TalkRefused::BadSignature);
         }
-        if !state.server.permissions_for(self.by).allows(Permissions::MANAGE_SERVER) {
+        if self.ask.needs_manage_server() && !state.server.permissions_for(self.by).allows(Permissions::MANAGE_SERVER) {
             return Err(TalkRefused::NotAllowed);
         }
         Ok(())

@@ -3,7 +3,7 @@ use crate::installs;
 use crate::moderator::{can_ban, can_remove};
 use crate::storage::{DataDir, MAX_AVATAR_BYTES};
 use crate::sync::{Heard, Syncer};
-use crate::voice::{self, Rooms, REDIAL_EVERY};
+use crate::voice::{self, Rooms, TalkNews, REDIAL_EVERY};
 use crate::webhook::{self, Webhooks};
 use crate::{Bot, BotStore, Moderator, Outgoing, PictureJob, Policy, Replica};
 use anyhow::{bail, Context, Result};
@@ -152,7 +152,7 @@ pub async fn run_with(
     node.set_gossip_keys(Arc::new(move |server| keys_from.bot().gossip_keys(server)));
     let gate_store = store.clone();
     node.set_media_gate(Arc::new(move |peer, hello| voice::admits(&gate_store, peer, hello)));
-    let (mut rooms, mut finished) = Rooms::new();
+    let (mut rooms, mut finished, mut talks) = Rooms::new();
     if let Some(port) = setup.bridge {
         let token = data.bridge_token(false)?;
         let listener = tokio::net::TcpListener::bind(bridge::loopback(port))
@@ -224,6 +224,10 @@ pub async fn run_with(
                     dirty.extend(hear(&store, &node, &mut sync, heard).await);
                 }
                 sync.doze();
+                let answers = store.bot().answer_rings(Utc::now());
+                for (server, payload) in answers {
+                    send(&node, &mut sync, server, payload).await;
+                }
             }
             Some(item) = outgoing.recv() => match item {
                 Outgoing::Send(server, payload) => send(&node, &mut sync, server, *payload).await,
@@ -266,6 +270,21 @@ pub async fn run_with(
                     }
                 }
             }
+            Some(news) = talks.recv() => match news {
+                TalkNews::Asked(asked) => {
+                    if rooms.wants_to_talk(&asked) {
+                        let chat = store.bot().pick_up(asked.server, asked.user, Utc::now());
+                        rooms.talk(&asked, chat);
+                    }
+                }
+                TalkNews::Over(over) => {
+                    rooms.talk_over(&over);
+                    let out = store.bot().on_talk_ended(over.server, over.user, over.seconds, Utc::now());
+                    for payload in out {
+                        send(&node, &mut sync, over.server, payload).await;
+                    }
+                }
+            },
             Some(Ok((server, acts))) = errands.join_next() => {
                 let out = store.bot().carry_out(server, acts, Utc::now());
                 if !out.is_empty() {

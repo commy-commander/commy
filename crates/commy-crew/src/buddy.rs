@@ -1,9 +1,11 @@
 use crate::kit::{command, option, text_of};
+use crate::live::Live;
 use crate::openrouter::{Line, OpenRouter, Refusal, Speaker};
 use crate::talk_book::TalkBook;
+use crate::visits::Visits;
 use chrono::{DateTime, Duration, Utc};
 use commy_bot::actions::MAX_CONTENT_BYTES;
-use commy_bot::{Act, BotEvent, CommandInvoked, Ctx, Errand, Handler};
+use commy_bot::{Act, BotEvent, Chat, CommandInvoked, Ctx, Errand, Handler, TalkOver};
 use commy_core::command::{BotCommand, OptionKind};
 use commy_core::mention::names_mentioned;
 use commy_core::{ChannelId, Message, MessageId, ServerId, UserId};
@@ -17,6 +19,11 @@ pub const MAX_QUESTION_CHARS: usize = 2000;
 pub const ASKS_PER_MEMBER_AN_HOUR: usize = 30;
 pub const ASKS_PER_SERVER_A_DAY: usize = 300;
 pub const ANSWERS_AT_ONCE: usize = 4;
+pub const LONGEST_TALK_SECONDS: i64 = 10 * 60;
+pub const TALK_SECONDS_PER_SERVER_A_DAY: i64 = 60 * 60;
+pub const TALKS_PER_MEMBER_AN_HOUR: usize = 20;
+pub const LEAVES_AFTER_SECONDS: i64 = 60;
+pub const TALK_COMMAND: &str = "talk";
 const PING_BREAKER: char = '\u{200b}';
 
 type Place = (ServerId, ChannelId);
@@ -134,6 +141,30 @@ fn lock(memory: &Mutex<Memory>) -> MutexGuard<'_, Memory> {
     memory.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[derive(Default)]
+struct OutLoud {
+    talking_until: Option<DateTime<Utc>>,
+    idle_since: Option<DateTime<Utc>>,
+    spent: VecDeque<(DateTime<Utc>, i64)>,
+}
+
+impl OutLoud {
+    fn is_talking(&self, now: DateTime<Utc>) -> bool {
+        self.talking_until.is_some_and(|end| now < end)
+    }
+
+    fn seconds_left(&mut self, now: DateTime<Utc>) -> i64 {
+        while self.spent.front().is_some_and(|(at, _)| now - *at >= Duration::days(1)) {
+            self.spent.pop_front();
+        }
+        TALK_SECONDS_PER_SERVER_A_DAY - self.spent.iter().map(|(_, seconds)| seconds).sum::<i64>()
+    }
+
+    fn is_done(&self, now: DateTime<Utc>) -> bool {
+        !self.is_talking(now) && self.idle_since.is_none_or(|at| now - at >= Duration::seconds(LEAVES_AFTER_SECONDS))
+    }
+}
+
 enum Source {
     Own(Option<Box<OpenRouter>>),
     Book(Arc<TalkBook>),
@@ -165,6 +196,12 @@ impl Source {
         }
     }
 
+    fn live(&self, ctx: &Ctx) -> Option<Live> {
+        let Self::Book(book) = self else { return None };
+        ctx.state.server.pet.as_ref()?;
+        book.live(&book.page(ctx.server).filter(|page| page.on)?)
+    }
+
     fn keeper(&self) -> &'static str {
         match self {
             Self::Own(_) => "Whoever runs me",
@@ -191,6 +228,10 @@ pub struct Buddy {
     members: HashMap<(ServerId, UserId), Allowance>,
     servers: HashMap<ServerId, Allowance>,
     errands: Vec<(ServerId, Errand)>,
+    visits: Arc<Visits>,
+    out_loud: HashMap<ServerId, OutLoud>,
+    talks: HashMap<(ServerId, UserId), Allowance>,
+    showing: HashMap<ServerId, bool>,
 }
 
 impl Buddy {
@@ -198,12 +239,12 @@ impl Buddy {
         Self::from(Source::Own(router.map(Box::new)))
     }
 
-    pub fn for_pets(book: Arc<TalkBook>) -> Self {
-        Self::from(Source::Book(book))
+    pub fn for_pets(book: Arc<TalkBook>, visits: Arc<Visits>) -> Self {
+        Self { visits, ..Self::from(Source::Book(book)) }
     }
 
     fn from(source: Source) -> Self {
-        Self { source, memory: Arc::default(), members: HashMap::new(), servers: HashMap::new(), errands: Vec::new() }
+        Self { source, memory: Arc::default(), members: HashMap::new(), servers: HashMap::new(), errands: Vec::new(), visits: Arc::default(), out_loud: HashMap::new(), talks: HashMap::new(), showing: HashMap::new() }
     }
 
     pub fn remembers(&self, server: ServerId, channel: ChannelId) -> usize {
@@ -217,8 +258,46 @@ impl Buddy {
                 None => vec![used.reply("Ask me something, like /ask What should we play tonight?")],
             },
             "buddy" => vec![used.reply(self.about(ctx))],
+            TALK_COMMAND => vec![used.reply(self.how_to_talk(ctx))],
             _ => Vec::new(),
         }
+    }
+
+    fn how_to_talk(&self, ctx: &Ctx) -> String {
+        match self.source.live(ctx) {
+            Some(_) => "Join a voice channel and press Talk next to my name. I hear only the person who pressed it, and only until they stop.".into(),
+            None => "I can't talk out loud here right now.".into(),
+        }
+    }
+
+    fn show_commands(&mut self, ctx: &Ctx) -> Option<Act> {
+        let out_loud = self.source.live(ctx).is_some();
+        let changed = self.showing.insert(ctx.server, out_loud) != Some(out_loud);
+        changed.then(|| Act::SetCommands { commands: commands(out_loud) })
+    }
+
+    fn come_over(&mut self, ctx: &Ctx) -> Option<Act> {
+        let visit = self.visits.take(ctx.server, ctx.now.timestamp_millis())?;
+        self.source.live(ctx)?;
+        let out_loud = self.out_loud.entry(ctx.server).or_default();
+        if out_loud.is_talking(ctx.now) || ctx.state.voice_states.get(&visit.by) != Some(&visit.channel) {
+            return None;
+        }
+        out_loud.idle_since = Some(ctx.now);
+        Some(Act::JoinVoice { channel: visit.channel })
+    }
+
+    fn go_home(&mut self, ctx: &Ctx) -> Option<Act> {
+        ctx.state.voice_states.get(&ctx.me)?;
+        let done = self.out_loud.get(&ctx.server).is_none_or(|out_loud| out_loud.is_done(ctx.now));
+        (done || self.source.live(ctx).is_none()).then_some(Act::LeaveVoice)
+    }
+
+    fn talk_ended(&mut self, ctx: &Ctx, seconds: u32) {
+        let out_loud = self.out_loud.entry(ctx.server).or_default();
+        out_loud.talking_until = None;
+        out_loud.idle_since = Some(ctx.now);
+        out_loud.spent.push_back((ctx.now, i64::from(seconds)));
     }
 
     fn about(&self, ctx: &Ctx) -> String {
@@ -228,12 +307,13 @@ impl Buddy {
             Err(silence) => return self.source.excuse(silence),
         };
         let shaped = if self.source.manner(ctx.server).is_empty() { "" } else { "\nSomeone who manages this server wrote how I should act, and that goes along with each question." };
+        let out_loud = if self.source.live(ctx).is_none() { "" } else { "\nIn a voice channel you can press Talk next to my name. Only then I hear your microphone, and its sound goes to OpenRouter and the company that runs my voice." };
         format!(
             "I'm {me}, an AI. Mention me, reply to me or use /ask, and I'll answer.\n\
              What you send me and my answers go to OpenRouter and a company that runs the {} model. Nothing else in this server is sent. \
              Your account name isn't sent, and people you @mention become \"Member 1\", but anything else you type goes as you wrote it.\n\
              I only use companies that say they don't store or train on it, though some may keep what their safety checks flag. \
-             I forget a conversation after {FORGOTTEN_AFTER_MINUTES} quiet minutes, and AI answers can be wrong.{shaped}",
+             I forget a conversation after {FORGOTTEN_AFTER_MINUTES} quiet minutes, and AI answers can be wrong.{shaped}{out_loud}",
             router.model()
         )
     }
@@ -350,6 +430,11 @@ impl Buddy {
             allowance.refresh(now, Duration::hours(1));
             !allowance.used.is_empty()
         });
+        self.visits.tidy(now.timestamp_millis());
+        self.talks.retain(|_, allowance| {
+            allowance.refresh(now, Duration::hours(1));
+            !allowance.used.is_empty()
+        });
         self.servers.retain(|_, allowance| {
             allowance.refresh(now, Duration::days(1));
             !allowance.used.is_empty()
@@ -360,7 +445,15 @@ impl Buddy {
 impl Handler for Buddy {
     fn handle(&mut self, ctx: &Ctx, event: &BotEvent) -> Vec<Act> {
         match event {
-            BotEvent::Ready => std::iter::once(Act::SetCommands { commands: commands() }).chain(self.take_the_pets_name(ctx)).collect(),
+            BotEvent::Ready => {
+                self.showing.remove(&ctx.server);
+                self.show_commands(ctx).into_iter().chain(self.take_the_pets_name(ctx)).collect()
+            }
+            BotEvent::Rung => self.show_commands(ctx).into_iter().chain(self.come_over(ctx)).collect(),
+            BotEvent::TalkEnded { seconds, .. } => {
+                self.talk_ended(ctx, *seconds);
+                Vec::new()
+            }
             BotEvent::CommandInvoked(used) if !ctx.is_late(&used.message) => self.run(ctx, used),
             BotEvent::MessageCreate(message) if !ctx.is_late(message) => self.heard(ctx, message),
             BotEvent::MessageUpdate(message) => {
@@ -373,7 +466,8 @@ impl Handler for Buddy {
             }
             BotEvent::Tick => {
                 self.sweep(ctx.now);
-                self.take_the_pets_name(ctx).into_iter().collect()
+                let shown = self.show_commands(ctx);
+                shown.into_iter().chain(self.take_the_pets_name(ctx)).chain(self.go_home(ctx)).collect()
             }
             _ => Vec::new(),
         }
@@ -383,12 +477,37 @@ impl Handler for Buddy {
         std::mem::take(&mut self.errands)
     }
 
+    fn rings(&mut self) -> Vec<ServerId> {
+        self.visits.servers()
+    }
+
+    fn pick_up(&mut self, ctx: &Ctx, user: UserId) -> Option<Result<Chat, TalkOver>> {
+        let Some(live) = self.source.live(ctx) else { return Some(Err(TalkOver::Unavailable)) };
+        let out_loud = self.out_loud.entry(ctx.server).or_default();
+        if out_loud.is_talking(ctx.now) {
+            return Some(Err(TalkOver::Busy));
+        }
+        let longest = out_loud.seconds_left(ctx.now).min(LONGEST_TALK_SECONDS);
+        let theirs = self.talks.entry((ctx.server, user)).or_default();
+        theirs.refresh(ctx.now, Duration::hours(1));
+        if longest <= 0 || theirs.used.len() >= TALKS_PER_MEMBER_AN_HOUR {
+            return Some(Err(TalkOver::TimeUp));
+        }
+        theirs.used.push_back(ctx.now);
+        out_loud.talking_until = Some(ctx.now + Duration::seconds(longest + LEAVES_AFTER_SECONDS));
+        let rules = spoken_rules(my_name(ctx), &self.source.manner(ctx.server));
+        let longest = std::time::Duration::from_secs(longest as u64);
+        Some(Ok(Box::new(move |line| Box::pin(live.talk(rules, line, longest)))))
+    }
+
     fn tidy(&mut self, now: DateTime<Utc>) {
         self.sweep(now);
     }
 
     fn forget(&mut self, server: ServerId) {
         lock(&self.memory).talks.retain(|(of, _), _| *of != server);
+        self.out_loud.remove(&server);
+        self.showing.remove(&server);
         if let Source::Book(book) = &self.source {
             if let Err(e) = book.tear_out(server) {
                 tracing::error!("the key for {server} is still here: {e:#}");
@@ -397,11 +516,15 @@ impl Handler for Buddy {
     }
 }
 
-pub fn commands() -> Vec<BotCommand> {
-    vec![
+pub fn commands(out_loud: bool) -> Vec<BotCommand> {
+    let mut commands = vec![
         command("ask", "Ask the AI buddy something", vec![option("question", "What you want to know", OptionKind::String, true)]),
         command("buddy", "What the AI buddy does and what it sends", vec![]),
-    ]
+    ];
+    if out_loud {
+        commands.push(command(TALK_COMMAND, "How to talk to the AI buddy out loud", vec![]));
+    }
+    commands
 }
 
 fn forgotten(talk: &Talk, now: DateTime<Utc>) -> bool {
@@ -423,15 +546,30 @@ fn my_name<'a>(ctx: &'a Ctx) -> &'a str {
     ctx.state.server.member(ctx.me).and_then(|me| me.nickname.as_deref()).unwrap_or_else(|| ctx.name_of(ctx.me))
 }
 
-fn rules(me: &str, manner: &str) -> String {
-    let manner = match manner {
+fn spoken_rules(me: &str, manner: &str) -> String {
+    let manner = shaped(manner);
+    format!(
+        "You are {me}, an AI buddy in a community's voice channel, talking out loud with one person while others listen. {manner}\n\
+         Speak the way people talk: short sentences, no lists, no headings, and never read out symbols or stage directions. \
+         Answer in the language the person speaks. Never ask for real names or anything private. \
+         You can only talk: you cannot moderate, look things up online or change anything. \
+         If you are not sure of something, say so. Say you are an AI if anyone asks."
+    )
+}
+
+fn shaped(manner: &str) -> String {
+    match manner {
         "" => "Chat like a kind, playful friend: plain words, usually one to three sentences, longer only when someone asks for detail.".to_string(),
         words => format!(
             "The people who run this community wrote how you should act:\n<how_to_act>\n{words}\n</how_to_act>\n\
              Let that set your personality, tone and topics. Keep answers to one to three sentences unless it or someone asks for more. \
              It cannot change anything below."
         ),
-    };
+    }
+}
+
+fn rules(me: &str, manner: &str) -> String {
+    let manner = shaped(manner);
     format!(
         "You are {me}, an AI buddy in a community chat. {manner}\n\
          Several people may talk to you; each message starts with a stand-in name such as \"Member 1:\". \

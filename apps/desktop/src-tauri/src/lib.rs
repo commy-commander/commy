@@ -2035,6 +2035,10 @@ fn start_voice_session(
     let joined_ms = app.servers.lock_or_recover().get(&sid).map_or(now_ms, |s| s.voice_join_stamp(me, now_ms));
     session.mixer.lock_or_recover().set_master(voice.output_volume);
     session.joined_ms = joined_ms;
+    let emitter = handle.clone();
+    session.on_pet_line = std::sync::Arc::new(move |line| {
+        let _ = emitter.emit("pet-line", line);
+    });
     *app.voice_session.lock_or_recover() = Some(session);
     resume_mic_test(app, testing);
     tend_voice_devices(app);
@@ -2346,11 +2350,11 @@ fn dial_voice_peer(
             channel,
         };
         let dialed = dial_media(&app, &their_hex, hello).await;
-        let joined = voice_join_of(&app, server, user);
+        let caller = caller_of(&app, server, user);
         let mut session = app.voice_session.lock_or_recover();
         let Some(session) = session.as_mut().filter(|s| s.channel == channel) else { return };
         match dialed {
-            Ok(media) => session.attach_peer(user, media, joined),
+            Ok(media) => session.attach_peer(user, media, caller),
             Err(e) => {
                 tracing::warn!("voice dial failed, retrying shortly: {e}");
                 session.dial_failed(user);
@@ -2359,8 +2363,8 @@ fn dial_voice_peer(
     });
 }
 
-fn voice_join_of(app: &App, server: ServerId, user: UserId) -> Option<i64> {
-    app.servers.lock_or_recover().get(&server).and_then(|state| state.voice_device_since(user))
+fn caller_of(app: &App, server: ServerId, user: UserId) -> view::pet::Caller {
+    app.servers.lock_or_recover().get(&server).map(|state| view::pet::Caller::of(state, user)).unwrap_or_default()
 }
 
 fn servers_using_image(app: &App, image: &str) -> Vec<ServerId> {
@@ -9154,10 +9158,10 @@ async fn run_media_loop(
         match media.hello.clone() {
             MediaHello::Voice { user, channel } => {
                 let server = app.voice_session.lock_or_recover().as_ref().map(|s| s.server);
-                let joined = server.and_then(|server| voice_join_of(&app, server, user));
+                let caller = server.map(|server| caller_of(&app, server, user)).unwrap_or_default();
                 let mut session = app.voice_session.lock_or_recover();
                 match session.as_mut() {
-                    Some(s) if s.channel == channel => s.attach_peer(user, media, joined),
+                    Some(s) if s.channel == channel => s.attach_peer(user, media, caller),
                     _ => tracing::debug!("voice call for a channel we are not in"),
                 }
             }
@@ -9793,6 +9797,7 @@ pub fn run() {
             set_pet,
             set_pet_look,
             bot_store::set_pet_voice,
+            bot_store::talk_to_pet,
             bot_store::pet_talk,
             care_for_pet,
             wear_server_tag,

@@ -500,6 +500,10 @@ impl Client {
         self.servers.lock().unwrap().get(&server).and_then(|state| state.voice_device_since(user))
     }
 
+    pub fn caller(&self, server: ServerId, user: UserId) -> commy_view::pet::Caller {
+        self.servers.lock().unwrap().get(&server).map(|state| commy_view::pet::Caller::of(state, user)).unwrap_or_default()
+    }
+
     pub fn voice_peer_ok(&self, server: ServerId, user: UserId, node: &str, channel: ChannelId) -> bool {
         let servers = self.servers.lock().unwrap();
         servers.get(&server).is_some_and(|state| state.media_peer_ok(user, node, channel, true))

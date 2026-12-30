@@ -3,6 +3,7 @@ pub mod bridge;
 pub mod compat;
 pub mod handler;
 pub mod installs;
+pub mod line;
 pub mod moderator;
 pub mod player;
 pub mod radio;
@@ -16,6 +17,8 @@ pub mod webhook;
 
 pub use actions::ActError;
 pub use handler::{Act, BotEvent, CommandInvoked, Ctx, Errand, Handler, PictureJob, Track, TrackSource, VoiceJob};
+pub use commy_net::media::TalkOver;
+pub use line::{Chat, VoiceLine};
 pub use moderator::{Moderator, Policy};
 pub use replica::Replica;
 pub use runner::start;
@@ -112,6 +115,26 @@ impl Bot {
 
     pub fn on_track_ended(&mut self, server: ServerId, id: u64, error: Option<String>, wall: DateTime<Utc>) -> Vec<WirePayload> {
         self.review(server, vec![BotEvent::TrackEnded { id, error }], wall)
+    }
+
+    pub fn answer_rings(&mut self, wall: DateTime<Utc>) -> Vec<(ServerId, WirePayload)> {
+        let rung: BTreeSet<ServerId> = self.handlers.iter_mut().flat_map(|handler| handler.rings()).collect();
+        rung.into_iter().flat_map(|server| self.review(server, vec![BotEvent::Rung], wall).into_iter().map(move |payload| (server, payload))).collect()
+    }
+
+    pub fn pick_up(&mut self, server: ServerId, user: UserId, wall: DateTime<Utc>) -> Result<Chat, TalkOver> {
+        let me = self.profile.id;
+        let seat = self.seats.get(&server).ok_or(TalkOver::Unavailable)?.channel;
+        let state = self.replicas.get(&server).and_then(|r| r.state.as_ref()).ok_or(TalkOver::Unavailable)?;
+        if state.voice_states.get(&user) != Some(&seat) || state.is_bot(user) {
+            return Err(TalkOver::Unavailable);
+        }
+        let ctx = Ctx { server, state, me, now: wall };
+        self.handlers.iter_mut().find_map(|handler| handler.pick_up(&ctx, user)).unwrap_or(Err(TalkOver::Unavailable))
+    }
+
+    pub fn on_talk_ended(&mut self, server: ServerId, user: UserId, seconds: u32, wall: DateTime<Utc>) -> Vec<WirePayload> {
+        self.review(server, vec![BotEvent::TalkEnded { user, seconds }], wall)
     }
 
     fn sit(&mut self, server: ServerId, channel: Option<ChannelId>) {

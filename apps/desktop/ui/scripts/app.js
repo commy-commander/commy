@@ -157,13 +157,26 @@ const MOCK_PET_MODELS = [
   { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", about: "Better at hard questions, costs more", price: 4.3 },
 ];
 
+const MOCK_PET_VOICES = [
+  { id: "openai/gpt-realtime-2.1-mini", name: "GPT Realtime Mini", about: "Low cost", price: 0.03 },
+  { id: "microsoft/realtime-flash-1", name: "Microsoft Realtime Flash", about: "Low cost", price: 0.032 },
+  { id: "openai/gpt-realtime-2.1", name: "GPT Realtime", about: "Better at hard questions, costs more", price: 0.096 },
+  { id: "elevenlabs/realtime-v1-mini", name: "ElevenLabs Mini", about: "Very expressive, costs more", price: 0.08 },
+];
+
+function mockTalkToPet({ serverId, pressed }) {
+  const line = { pet: mock.servers[serverId].pet.voice, step: pressed ? "asking" : "off", with: null, over: null };
+  setTimeout(() => onPetLine(line), 0);
+  return { here: false, line };
+}
+
 function mockPetTalk({ serverId, ask, words }) {
   const server = mock.servers[serverId];
   if (!server.members.some(m => m.id === mockStoreBotUser("buddy"))) return { status: "joining" };
   mock.petTalk ||= {};
   const now = mock.petTalk[serverId];
   if (ask === "connect") {
-    setTimeout(() => { mock.petTalk[serverId] = { connected: true, talking: true, account: "ok", model: MOCK_PET_MODELS[0].id, manner: "", by: "me", used: 0.42, limit: 5, left: 4.58 }; }, mock.petSignInMs || 2000);
+    setTimeout(() => { mock.petTalk[serverId] = { connected: true, talking: true, account: "ok", model: MOCK_PET_MODELS[0].id, manner: "", voice: "", by: "me", used: 0.42, limit: 5, left: 4.58 }; }, mock.petSignInMs || 2000);
     return { status: "ok", page: "https://openrouter.ai/auth" };
   }
   if (ask === "disconnect") delete mock.petTalk[serverId];
@@ -171,7 +184,10 @@ function mockPetTalk({ serverId, ask, words }) {
   else if (now && ask === "resume") now.talking = true;
   else if (now && ask === "model") now.model = words;
   else if (now && ask === "manner") now.manner = words.trim();
-  return { status: "ok", connected: false, talking: false, choices: MOCK_PET_MODELS, ...mock.petTalk[serverId] };
+  else if (now && ask === "voice") now.voice = words;
+  else if (ask === "visit") setTimeout(() => onPetLine({ pet: server.pet.voice, step: "listening", with: null, over: null }), mock.petComesMs || 800);
+  if (server.pet) server.pet.out_loud = Boolean(now && now.talking && now.voice);
+  return { status: "ok", connected: false, talking: false, choices: MOCK_PET_MODELS, voices: MOCK_PET_VOICES, ...mock.petTalk[serverId] };
 }
 
 function mockStoreBotReply(server, msg) {
@@ -1116,6 +1132,7 @@ async function mockInvoke(cmd, args = {}, options = {}) {
       return null;
     }
     case "pet_talk": return mockPetTalk(args);
+    case "talk_to_pet": return mockTalkToPet(args);
     case "set_bot_scope": {
       const s = mock.servers[args.serverId];
       if (s) s.mock_scope = args.channelIds || null;
@@ -8190,8 +8207,10 @@ function voiceRoomCardNode(person) {
 
 function paintVoiceRoomCards(people) {
   const holder = $("vr-cards");
+  const pet = petVoiceView();
+  people = people.filter(person => !pet || person.id !== pet.id);
   const wanted = new Set(people.map(person => `person:${person.id}`));
-  for (const card of [...holder.children]) if (!wanted.has(card.dataset.key)) card.remove();
+  for (const card of [...holder.children]) if (!card.classList.contains("pet") && !wanted.has(card.dataset.key)) card.remove();
   people.forEach((person, i) => {
     const card = holder.querySelector(`.vr-card[data-key="${CSS.escape(`person:${person.id}`)}"]`) || voiceRoomCardNode(person);
     card.querySelector(".vr-who").textContent = person.name;
@@ -8209,6 +8228,7 @@ function paintVoiceRoomCards(people) {
     }
     if (holder.children[i] !== card) holder.insertBefore(card, holder.children[i] || null);
   });
+  paintPetVoiceCard(holder, pet);
   syncReach(holder);
 }
 
@@ -8815,6 +8835,7 @@ function placeVoiceRoom() {
     node.style.width = `${Math.round(spot.w)}px`;
     node.style.height = `${Math.round(spot.h)}px`;
     if (spot.form !== "big") node.dataset.form = spot.form;
+    if (node.classList.contains("pet")) node.toggleAttribute("data-snug", petCardSnug(spot));
   }
   if (plan.mode !== "expanded") stage.removeAttribute("style");
   $("vr-cards").style.height = `${Math.round(plan.bottom + 18)}px`;
@@ -31105,6 +31126,7 @@ function wireEvents() {
   };
   $("join-sound-done").onclick = leaveJoinSoundPicker;
   initPetTalk();
+  initPetVoice();
   $("my-join-sound-pick").onclick = () => {
     if (state.currentServer) openJoinSoundPicker(state.currentServer.id);
   };
@@ -32059,6 +32081,7 @@ function wireEvents() {
       const mine = myVoice();
       toast(mine.afk ? t("ui.you-re-afk-join-another-voice-room") : mine.deafened ? t("ui.dock.deafened") : mine.muted ? t("ui.dock.muted") : t("ui.unmuted-4"));
     });
+    window.__TAURI__.event.listen("pet-line", event => onPetLine(event.payload));
     window.__TAURI__.event.listen("talk-key", event => setTalking(Boolean(event.payload)));
     window.__TAURI__.event.listen("voice-speaking", event => {
       setSpeaking(event.payload.user, Boolean(event.payload.speaking));

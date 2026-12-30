@@ -1413,6 +1413,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "commy-audio",
  "commy-bot",
  "commy-core 0.1.0",
  "commy-net",
@@ -1420,15 +1421,19 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "n0-future",
  "rand 0.8.8",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tracing",
  "tracing-subscriber",
+ "webpki-roots 1.0.11",
 ]
 
 [[package]]

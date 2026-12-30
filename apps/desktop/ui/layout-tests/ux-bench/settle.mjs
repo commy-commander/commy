@@ -23,3 +23,11 @@ export async function settle(page, { quiet = 5000, slow = 1000, most = 120000, p
   }
   return { settledMs: Date.now() - start, longestStallMs: longest };
 }
+
+export async function messagesStill(page, most = 1500) {
+  await page.evaluate(most => new Promise(done => {
+    const until = performance.now() + most;
+    const look = () => (document.querySelector(".messages.nudge") && performance.now() < until ? requestAnimationFrame(look) : done());
+    look();
+  }), most);
+}

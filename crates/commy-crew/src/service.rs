@@ -1,6 +1,7 @@
 use crate::doorman::{bot_folder, Doorman};
 use crate::talk_book::{self, TalkBook};
 use crate::talk_desk::TalkDesk;
+use crate::visits::Visits;
 use crate::{buddy, hire, hire_for_pets, openrouter, CREW};
 use anyhow::{Context, Result};
 use commy_bot::installs::{listen, Listed};
@@ -20,6 +21,7 @@ pub const ADDRESS_VARIABLE: &str = "CREW_URL";
 pub struct Talking {
     pub book: Arc<TalkBook>,
     pub address: String,
+    pub visits: Arc<Visits>,
 }
 
 impl Talking {
@@ -30,7 +32,7 @@ impl Talking {
             tracing::error!("{ADDRESS_VARIABLE} is not an https address, so server pets can't talk");
             return None;
         }
-        Some(Self { book: Arc::new(TalkBook::new(&bot_folder(root, buddy::NAME), secret, openrouter::API)), address })
+        Some(Self { book: Arc::new(TalkBook::new(&bot_folder(root, buddy::NAME), secret, openrouter::API)), address, visits: Arc::default() })
     }
 }
 
@@ -42,7 +44,7 @@ pub fn desk(root: &Path, origins: Vec<String>, talking: Option<Talking>) -> Desk
     let bots = staff(talking.is_some()).map(|name| Listed::new(name, bot_folder(root, name))).collect();
     let desk = Desk::new(bots, origins);
     match talking {
-        Some(Talking { book, address }) => desk.with_counter(Arc::new(TalkDesk::new(&bot_folder(root, buddy::NAME), book, &address))),
+        Some(Talking { book, address, visits }) => desk.with_counter(Arc::new(TalkDesk::new(&bot_folder(root, buddy::NAME), book, visits, &address))),
         None => desk,
     }
 }
@@ -73,7 +75,7 @@ pub async fn serve(root: PathBuf, addr: SocketAddr, origins: Vec<String>) -> Res
         let data = DataDir::new(&folder);
         require_profile(&data)?;
         let crewmate = match &talking {
-            Some(talking) if name == buddy::NAME => hire_for_pets(talking.book.clone())?,
+            Some(talking) if name == buddy::NAME => hire_for_pets(talking.book.clone(), talking.visits.clone())?,
             _ => hire(name, Some(&folder))?,
         };
         let doorman = Doorman::new(name, folder);

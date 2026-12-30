@@ -9,6 +9,8 @@ use commy_audio::speaking::{frame_has_signal, SpeakingDetector};
 use commy_core::dm::{CallNote, CallSignal, DmAction, DmMessage};
 use commy_core::{ChannelId, ServerEvent, ServerId, UserId};
 use commy_net::node::{MediaChannel, MediaGate};
+use commy_net::media::TalkOver;
+use commy_net::pet_line::PetLine;
 use commy_net::{DmEnvelope, MediaHello, MediaPacket, WirePayload};
 use commy_view::afk::{self, IdleVoice};
 use commy_view::calls::{self, CallBook, CallStep, DeviceNeed, DmCall, DmCallView, VoiceGates};
@@ -68,6 +70,7 @@ struct Link {
     unanswered: calls::Unanswered,
     generation: u64,
     gates: VoiceGates,
+    pet_line: PetLine,
 }
 
 struct Peer {
@@ -79,6 +82,7 @@ struct Peer {
     dialing: bool,
     linked_at: Option<web_time::Instant>,
     join: Option<i64>,
+    bot: bool,
     theirs: SpeakingDetector,
     heard_ms: i64,
     frames_in: u64,
@@ -96,6 +100,7 @@ impl Peer {
             dialing: false,
             linked_at: None,
             join: None,
+            bot: false,
             theirs: SpeakingDetector::default(),
             heard_ms: 0,
             frames_in: 0,
@@ -146,6 +151,7 @@ impl Link {
             unanswered: calls::Unanswered::default(),
             generation: 0,
             gates: VoiceGates::default(),
+            pet_line: PetLine::default(),
         }
     }
 
@@ -381,6 +387,7 @@ impl Session {
                 self.press_talk(args.pressed.unwrap_or(false));
                 Ok(Value::Null)
             }
+            "talk_to_pet" => self.talk_to_pet(parse(args.server_id.as_ref(), "server")?, args.pressed.unwrap_or(false)),
             "set_afk_timeout" => {
                 let mut personal = self.personal();
                 personal.afk_timeout_minutes = Some(afk::clamp_timeout_minutes(args.minutes.unwrap_or(0)));
@@ -987,7 +994,7 @@ impl Session {
     fn attach(self: &Rc<Self>, channel: ChannelId, user: UserId, node: String, media: MediaChannel) {
         let MediaChannel { mut incoming, outgoing, connection, .. } = media;
         let room = self.voice.borrow().link.as_ref().filter(|link| link.channel == channel).and_then(|link| link.server);
-        let joined = room.and_then(|server| self.client.borrow().voice_join(server, user));
+        let caller = room.map(|server| self.client.borrow().caller(server, user)).unwrap_or_default();
         let generation = {
             let mut voice = self.voice.borrow_mut();
             let Some(link) = voice.link.as_mut().filter(|link| link.channel == channel) else {
@@ -996,17 +1003,25 @@ impl Session {
             };
             link.generation += 1;
             let generation = link.generation;
+            let hello = caller.pet.then(|| link.pet_line.linked(user, link.me, now_ms()));
             let peer = link.peer(user, &node);
             if let Some(old) = peer.connection.replace(connection) {
                 old.close(0u32.into(), b"replaced");
             }
             peer.generation = generation;
+            if let Some(hello) = hello {
+                let _ = outgoing.send(hello);
+            }
             peer.out = Some(outgoing);
             peer.linked_at = Some(web_time::Instant::now());
-            peer.join = joined;
+            peer.join = caller.joined;
+            peer.bot = caller.bot;
             peer.decoder = ArrivalOrderDecoder::new();
             generation
         };
+        if caller.pet {
+            self.say_pet_line();
+        }
         let this = self.clone();
         spawn_local(async move {
             while let Some(packet) = incoming.recv().await {
@@ -1019,11 +1034,56 @@ impl Session {
             if let Some(peer) = peer {
                 peer.out = None;
                 peer.connection = None;
+                let lost_the_pet = voice.link.as_mut().is_some_and(|link| link.pet_line.lost(user));
+                drop(voice);
+                if lost_the_pet {
+                    this.say_pet_line();
+                }
             }
         });
     }
 
+    fn say_pet_line(&self) {
+        let line = self.voice.borrow().link.as_ref().map(|link| link.pet_line.view(link.me));
+        if let Some(line) = line {
+            self.emit("pet-line", line);
+        }
+    }
+
+    fn talk_to_pet(&self, server: ServerId, pressed: bool) -> Result<Value, String> {
+        let pet = self.read_state(server, |state, _| Ok(commy_view::pet::out_loud(state)))?.ok_or(commy_view::pet::NO_VOICE)?;
+        let (here, line) = {
+            let mut voice = self.voice.borrow_mut();
+            let link = voice.link.as_mut().filter(|link| link.server == Some(server)).ok_or(commy_view::pet::NOT_IN_CALL)?;
+            if pressed {
+                link.pet_line.press(pet, now_ms());
+            } else {
+                link.pet_line.let_go();
+            }
+            let wish = link.pet_line.wish(link.me);
+            let here = link.peers.get(&pet).and_then(|peer| peer.out.as_ref()).is_some_and(|out| out.send(wish).is_ok());
+            (here, link.pet_line.view(link.me))
+        };
+        self.say_pet_line();
+        Ok(json!({ "here": here, "line": line }))
+    }
+
+    fn told_by_pet(&self, user: UserId, generation: u64, with: Option<UserId>, over: Option<TalkOver>) -> bool {
+        let changed = {
+            let mut voice = self.voice.borrow_mut();
+            let Some(link) = voice.link.as_mut().filter(|link| link.peers.get(&user).is_some_and(|peer| peer.generation == generation)) else { return false };
+            link.pet_line.told(user, link.me, with, over)
+        };
+        if changed {
+            self.say_pet_line();
+        }
+        true
+    }
+
     fn heard(&self, user: UserId, generation: u64, packet: MediaPacket) -> bool {
+        if let MediaPacket::PetTalk { with, over } = packet {
+            return self.told_by_pet(user, generation, with, over);
+        }
         let mut voice = self.voice.borrow_mut();
         let now = now_ms();
         let gated = voice.link.as_ref().is_some_and(|link| link.gates.deafens() || link.gates.silenced(user, now));
@@ -1074,7 +1134,10 @@ impl Session {
         let change = link.mine.push(&pcm);
         let me = link.me;
         if let Some(data) = link.encoder.encode(&pcm) {
-            for peer in link.peers.values_mut() {
+            for (user, peer) in link.peers.iter_mut() {
+                if peer.bot && !link.pet_line.hears_me(*user, me) {
+                    continue;
+                }
                 if let Some(out) = &peer.out {
                     if out.send(MediaPacket::Opus { seq: link.seq, data: data.clone() }).is_ok() {
                         peer.frames_out += 1;

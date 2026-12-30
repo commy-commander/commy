@@ -52,6 +52,20 @@ pub enum MediaPacket {
     InkFrom { user: UserId, mark: InkMark },
     EncodedVideo(EncodedFrame),
     KeyframeWanted,
+    PetTalk { with: Option<UserId>, over: Option<TalkOver> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TalkOver {
+    Quiet,
+    TimeUp,
+    Busy,
+    OutOfCredit,
+    KeyRefused,
+    Unavailable,
+    #[serde(other)]
+    NotKnownHere,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -293,6 +307,7 @@ mod tests {
         assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::InkFrom { user, mark: InkMark::Clear }).unwrap()), 8);
         assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::EncodedVideo(h264_frame(0, true))).unwrap()), 9);
         assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::KeyframeWanted).unwrap()), 10);
+        assert_eq!(wire_tag(postcard::to_stdvec(&MediaPacket::PetTalk { with: Some(user), over: None }).unwrap()), 11);
     }
 
     fn h264_frame(seq: u64, keyframe: bool) -> EncodedFrame {

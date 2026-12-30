@@ -272,6 +272,7 @@
           </label>
         </div>
       </header>
+      <p class="pet-voice-status" id="pet-voice-status" role="status" aria-live="polite"></p>
       <div class="phone-voice hidden" id="phone-voice">
         <button class="phone-voice-where" id="phone-voice-where" type="button" title="Open voice controls" data-i18n-title="ui.open-voice-controls"><span class="vp-signal" id="phone-voice-signal" data-quality="good"></span><span class="phone-voice-name" id="phone-voice-name"></span></button>
         <button class="vp-talk hidden" id="phone-voice-talk" type="button" data-i18n="ui.hold-to-talk">Hold to talk</button>
@@ -1618,6 +1619,29 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="pet-manner-cancel" data-i18n="signin.cancel">Cancel</button>
         <button class="btn-primary" id="pet-manner-save" data-i18n="ui.save">Save</button>
+      </div>
+    </div>
+
+    <div class="modal modal-notify hidden" id="modal-pet-speech" role="dialog" aria-labelledby="pet-speech-title">
+      <div class="notify-head">
+        <h2 id="pet-speech-title" data-i18n="pet.speech-pick">Choose a Voice</h2>
+        <p id="pet-speech-about"></p>
+      </div>
+      <div class="notify-levels pet-model-list" id="pet-speech-list" role="radiogroup" aria-labelledby="pet-speech-title"></div>
+      <div class="modal-actions">
+        <button class="btn-primary" id="pet-speech-done" data-i18n="settings.done">Done</button>
+      </div>
+    </div>
+
+    <div class="modal modal-notify hidden" id="modal-pet-voice" role="dialog" aria-labelledby="pet-voice-title">
+      <div class="notify-head">
+        <h2 id="pet-voice-title"></h2>
+        <p id="pet-voice-hears"></p>
+        <p id="pet-voice-goes"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="pet-voice-no" data-i18n="pet.voice-not-now">Not Now</button>
+        <button class="btn-primary" id="pet-voice-yes"></button>
       </div>
     </div>
 
@@ -4691,6 +4715,7 @@
   <script src="scripts/integration-status.js"></script>
   <script src="scripts/pet.js"></script>
   <script src="scripts/pet-talk.js"></script>
+  <script src="scripts/pet-voice.js"></script>
   <script src="scripts/voice-input.js"></script>
   <script src="scripts/your-voice.js"></script>
   <script src="scripts/voice-filters.js"></script>

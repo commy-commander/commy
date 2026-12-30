@@ -1,3 +1,4 @@
+use crate::live::voice;
 use crate::openrouter::http;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -12,11 +13,20 @@ const LIST_WAIT: Duration = Duration::from_secs(6);
 const GOOD_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
 
+const LISTENING_A_MINUTE: f64 = 600.0;
+const SPEAKING_A_MINUTE: f64 = 1200.0;
+
 type List = HashMap<String, f64>;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PriceList {
+    pub a_thousand_answers: List,
+    pub a_minute_out_loud: List,
+}
 
 #[derive(Default)]
 struct Known {
-    list: List,
+    list: PriceList,
     ask_again: Option<Instant>,
 }
 
@@ -26,7 +36,7 @@ pub struct Prices {
 }
 
 impl Prices {
-    pub async fn of_a_thousand_answers(&self, api: &str) -> List {
+    pub async fn ask(&self, api: &str) -> PriceList {
         if !self.take_the_turn() {
             return self.list();
         }
@@ -41,7 +51,7 @@ impl Prices {
         }
     }
 
-    fn list(&self) -> List {
+    fn list(&self) -> PriceList {
         self.known.lock().unwrap_or_else(PoisonError::into_inner).list.clone()
     }
 
@@ -56,7 +66,7 @@ impl Prices {
     }
 }
 
-async fn fetch(api: &str) -> Option<List> {
+async fn fetch(api: &str) -> Option<PriceList> {
     let mut response = http().ok()?.get(format!("{api}{PRIVATE_LIST_PATH}")).timeout(LIST_WAIT).send().await.ok()?;
     if !response.status().is_success() {
         return None;
@@ -68,22 +78,29 @@ async fn fetch(api: &str) -> Option<List> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    Some(read(&serde_json::from_slice(&bytes).ok()?)).filter(|list| !list.is_empty())
+    Some(read(&serde_json::from_slice(&bytes).ok()?)).filter(|list| !list.a_thousand_answers.is_empty())
 }
 
-fn read(body: &Value) -> List {
-    let mut list = List::new();
+fn read(body: &Value) -> PriceList {
+    let mut list = PriceList::default();
     for offer in body.get("data").and_then(Value::as_array).into_iter().flatten() {
         let price = |name: &str| offer.pointer(&format!("/pricing/{name}")).and_then(Value::as_str)?.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0);
         let everyday = offer.get("service_tier").is_none_or(Value::is_null);
-        let (Some(model), Some(sent), Some(said)) = (offer.get("model_id").and_then(Value::as_str), price("prompt"), price("completion")) else { continue };
-        if !everyday {
-            continue;
+        let Some(model) = offer.get("model_id").and_then(Value::as_str).filter(|_| everyday) else { continue };
+        if let Some((sent, said)) = price("prompt").zip(price("completion")) {
+            keep_least(&mut list.a_thousand_answers, model, 1000.0 * (sent * TYPICAL_WORDS_IN + said * TYPICAL_WORDS_OUT));
         }
-        let cost = 1000.0 * (sent * TYPICAL_WORDS_IN + said * TYPICAL_WORDS_OUT);
-        list.entry(model.to_string()).and_modify(|least| *least = least.min(cost)).or_insert(cost);
+        let by_the_word = price("audio").zip(price("audio_output")).map(|(heard, said)| heard * LISTENING_A_MINUTE + said * SPEAKING_A_MINUTE);
+        let by_the_minute = voice(model).and_then(|_| price("prompt"));
+        if let Some(minute) = by_the_word.or(by_the_minute) {
+            keep_least(&mut list.a_minute_out_loud, model, minute);
+        }
     }
     list
+}
+
+fn keep_least(list: &mut List, model: &str, cost: f64) {
+    list.entry(model.to_string()).and_modify(|least| *least = least.min(cost)).or_insert(cost);
 }
 
 #[cfg(test)]
@@ -99,10 +116,22 @@ mod tests {
             offer("maker/one", "0.000001", "0.000004", Value::Null),
             offer("maker/one", "0.0000001", "0.0000004", json!("flex")),
             offer("maker/odd", "free", "0", Value::Null),
-        ] }));
+        ] })).a_thousand_answers;
         assert_eq!(list.len(), 1);
         assert!((list["maker/one"] - 1.9).abs() < 1e-9, "{list:?}");
-        assert!(read(&json!({ "error": "x" })).is_empty());
+        assert_eq!(read(&json!({ "error": "x" })), PriceList::default());
+    }
+
+    #[test]
+    fn a_voice_costs_by_the_word_or_by_the_minute() {
+        let list = read(&json!({ "data": [
+            { "model_id": "openai/gpt-realtime-2.1-mini", "pricing": { "prompt": "0.0000006", "completion": "0.0000024", "audio": "0.00001", "audio_output": "0.00002" } },
+            { "model_id": "elevenlabs/realtime-v1-mini", "pricing": { "prompt": "0.08", "completion": "0" } },
+            { "model_id": "maker/writer", "pricing": { "prompt": "0.000001", "completion": "0.000002" } },
+        ] })).a_minute_out_loud;
+        assert_eq!(list.len(), 2, "{list:?}");
+        assert!((list["openai/gpt-realtime-2.1-mini"] - 0.03).abs() < 1e-9);
+        assert!((list["elevenlabs/realtime-v1-mini"] - 0.08).abs() < 1e-9);
     }
 
     #[test]

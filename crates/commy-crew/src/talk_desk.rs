@@ -1,11 +1,13 @@
 use crate::openrouter::{random_text, Budget, Refusal, Return, SignIn, DEFAULT_MODEL};
 use crate::prices::Prices;
+use crate::live::{voice, VOICES};
 use crate::talk_book::{is_choice, Page, TalkBook, CHOICES};
+use crate::visits::{Visit, Visits};
 use commy_bot::installs::{Call, Counter, Reply, Replying};
 use commy_bot::storage::DataDir;
 use commy_core::identity::Signature;
 use commy_core::pet_talk::{tidy_manner, TalkAsk, TalkRequest, GOOD_FOR_MS, MAX_MANNER_CHARS};
-use commy_core::{ServerId, ServerState};
+use commy_core::{ChannelId, ServerId, ServerState, UserId};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -87,6 +89,7 @@ struct Inner {
     address: String,
     notes: Mutex<Notes>,
     prices: Prices,
+    visits: Arc<Visits>,
 }
 
 struct Names {
@@ -96,9 +99,9 @@ struct Names {
 }
 
 impl TalkDesk {
-    pub fn new(bot_folder: &Path, book: Arc<TalkBook>, public_address: &str) -> Self {
+    pub fn new(bot_folder: &Path, book: Arc<TalkBook>, visits: Arc<Visits>, public_address: &str) -> Self {
         let address = public_address.trim_end_matches('/').to_string();
-        Self { inner: Arc::new(Inner { folder: bot_folder.to_path_buf(), book, address, notes: Mutex::default(), prices: Prices::default() }) }
+        Self { inner: Arc::new(Inner { folder: bot_folder.to_path_buf(), book, address, notes: Mutex::default(), prices: Prices::default(), visits }) }
     }
 
     pub async fn answer(&self, call: Call, now: i64) -> Reply {
@@ -219,6 +222,9 @@ impl Inner {
                 Some(manner) => self.book.change(server, |page| page.manner = manner).map(drop),
                 None => return refused(400, &format!("that's longer than {MAX_MANNER_CHARS} characters")),
             },
+            TalkAsk::Voice(id) if id.is_empty() || voice(id).is_some() => self.book.change(server, |page| page.voice = id.clone()).map(drop),
+            TalkAsk::Voice(_) => return refused(400, "that voice isn't one of the choices"),
+            TalkAsk::Visit(channel) => return self.visit(&state, request.by, *channel, now),
             TalkAsk::Disconnect => {
                 self.notes().waiting.retain(|_, waiting| waiting.request.server != server);
                 self.book.tear_out(server).map(drop)
@@ -231,6 +237,16 @@ impl Inner {
         self.look(server).await
     }
 
+    fn visit(&self, state: &ServerState, by: UserId, channel: ChannelId, now: i64) -> Reply {
+        let server = state.server.id;
+        let has_a_voice = self.book.page(server).is_some_and(|page| page.on && !page.voice.is_empty());
+        if !has_a_voice || !state.server.can_view(channel, by) {
+            return refused(403, "the pet can't come to that channel");
+        }
+        self.visits.ask(server, Visit { by, channel, at: now });
+        data(200, json!({ "status": "ok" }))
+    }
+
     async fn look(&self, server: ServerId) -> Reply {
         let page = self.book.page(server);
         let budget = async {
@@ -239,10 +255,11 @@ impl Inner {
                 _ => Err(Refusal::KeyRefused),
             }
         };
-        let (prices, budget) = tokio::join!(self.prices.of_a_thousand_answers(self.book.api()), budget);
-        let choices: Vec<Value> = CHOICES.iter().map(|c| json!({ "id": c.id, "name": c.name, "about": c.about, "price": prices.get(c.id) })).collect();
+        let (prices, budget) = tokio::join!(self.prices.ask(self.book.api()), budget);
+        let choices: Vec<Value> = CHOICES.iter().map(|c| json!({ "id": c.id, "name": c.name, "about": c.about, "price": prices.a_thousand_answers.get(c.id) })).collect();
+        let voices: Vec<Value> = VOICES.iter().map(|v| json!({ "id": v.id, "name": v.name, "about": v.about, "price": prices.a_minute_out_loud.get(v.id) })).collect();
         let Some(page) = page else {
-            return data(200, json!({ "status": "ok", "connected": false, "talking": false, "choices": choices }));
+            return data(200, json!({ "status": "ok", "connected": false, "talking": false, "choices": choices, "voices": voices }));
         };
         let account = match &budget {
             Ok(_) => "ok",
@@ -254,7 +271,7 @@ impl Inner {
             200,
             json!({
                 "status": "ok", "connected": true, "talking": page.on, "model": page.model, "manner": page.manner, "by": page.by,
-                "account": account, "used": used, "limit": limit, "left": left, "choices": choices,
+                "account": account, "used": used, "limit": limit, "left": left, "choices": choices, "voice": page.voice, "voices": voices,
             }),
         )
     }
@@ -322,9 +339,9 @@ impl Inner {
             }
         };
         let request = waiting.request;
-        let (model, manner) = self.book.page(request.server).map(|page| (page.model, page.manner)).unwrap_or_default();
+        let (model, manner, voice) = self.book.page(request.server).map(|page| (page.model, page.manner, page.voice)).unwrap_or_default();
         let model = if is_choice(&model) { model } else { DEFAULT_MODEL.into() };
-        if let Err(e) = self.book.keep(request.server, Page { key, model, on: true, by: request.by, manner }) {
+        if let Err(e) = self.book.keep(request.server, Page { key, model, on: true, by: request.by, manner, voice }) {
             tracing::error!("a pet's key was not saved: {e:#}");
             return start_again(500, "That couldn't be saved");
         }
