@@ -89,3 +89,35 @@ for (const name of ["iphone", "android", "ipad", "androidTablet"]) {
     });
   });
 }
+
+function lastChipAtRowEnd(page) {
+  return page.evaluate(() => {
+    const row = document.getElementById("discover-chips");
+    row.scrollLeft = row.scrollWidth;
+    const box = row.getBoundingClientRect();
+    const fadeStarts = Number(/(\d+)%/.exec(getComputedStyle(row).maskImage)[1]) / 100;
+    const last = [...row.querySelectorAll(".discover-chip")].at(-1);
+    return {
+      name: last.textContent,
+      scrolled: row.scrollLeft > 0,
+      right: Math.round(last.getBoundingClientRect().right),
+      fadeFrom: Math.round(box.left + box.width * fadeStarts),
+    };
+  });
+}
+
+for (const name of ["iphone", "android", "ipad", "androidTablet"]) {
+  test(`on ${name} the last filter chip of the Store and of Discover is clear of the edge fade once the row is swiped to its end`, async () => {
+    await withBrowser(async (browser, url) => {
+      const page = await openOn(browser, url, TOUCH_LAYOUTS[name]);
+      for (const [open, shown] of [["openBotStore", "#discover[data-page='store']:not(.hidden) .store-card"], ["openDiscover", "#discover[data-page='discover']:not(.hidden) .discover-card"]]) {
+        await page.evaluate(run => window[run](), open);
+        await page.waitForSelector(shown);
+        await settle(page, 400);
+        const last = await lastChipAtRowEnd(page);
+        assert.equal(last.scrolled, true);
+        assert.ok(last.right <= last.fadeFrom, `${open}: the ${last.name} chip ends at ${last.right} px, inside the fade that starts at ${last.fadeFrom} px`);
+      }
+    });
+  });
+}

@@ -131,6 +131,11 @@ html[data-look="studio"][data-fit="slim"] #discover-chips {
   -webkit-mask-image: linear-gradient(90deg, var(--white) 84%, transparent);
   mask-image: linear-gradient(90deg, var(--white) 84%, transparent);
 }
+html[data-look="studio"][data-fit="slim"] #discover-chips::after {
+  content: "";
+  flex: none;
+  width: 16%;
+}
 html[data-look="studio"][data-fit="slim"] #discover-chips .discover-chip {
   flex: none;
   display: inline-flex;
