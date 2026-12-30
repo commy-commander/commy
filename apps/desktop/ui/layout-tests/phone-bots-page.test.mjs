@@ -49,9 +49,15 @@ const boxes = page => page.evaluate(() => {
     linksCard: box(document.querySelector(".bots-actions")),
     cards: [...document.querySelectorAll(".bot-card")].map(card => {
       const label = card.querySelector(".bot-card-label");
+      const name = card.querySelector(".bot-card-name");
+      const words = document.createRange();
+      words.selectNodeContents(label);
+      const lastLine = [...words.getClientRects()].at(-1);
+      const tag = box(card.querySelector(".bot-tag"));
       return {
         ...box(card),
-        name: { text: label.textContent, shown: label.clientWidth, needed: label.scrollWidth, ...box(label) },
+        name: { text: label.textContent, shown: name.clientWidth, needed: name.scrollWidth, ...box(label) },
+        tagGap: tag.top < lastLine.bottom ? tag.left - lastLine.right : tag.left - name.getBoundingClientRect().left,
         keys: [...card.querySelectorAll(".bot-card-actions button")].map(node => ({ text: node.textContent.trim(), ...box(node) })),
       };
     }),
@@ -66,6 +72,7 @@ for (const [screen, layout] of Object.entries(NARROW_SCREENS)) {
       for (const card of cards) {
         assert.equal(card.name.shown, card.name.needed, `${card.name.text} is shown whole`);
         assert.ok(card.name.right <= card.right, `${card.name.text} is inside its card`);
+        assert.ok(card.tagGap >= 0 && card.tagGap <= 12, `the BOT tag follows the last word of ${card.name.text}, ${card.tagGap} px away`);
         assert.deepEqual(card.keys.map(key => key.text), ["Remove", "Ban"]);
         for (const key of card.keys) assert.ok(key.left >= card.left && key.right <= card.right && key.bottom <= card.bottom, `${key.text} is inside its card`);
       }

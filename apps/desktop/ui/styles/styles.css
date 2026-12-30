@@ -8946,7 +8946,10 @@ html:root #modal-activities.plex-wide .activity-card[aria-checked="true"]::after
   .bot-card-top { display: contents; }
   .bot-card > :not(.bot-card-top), .bot-card-actions { grid-column: 1 / -1; }
   .bot-card-who { align-self: center; }
-  .bot-card-label { white-space: normal; overflow-wrap: anywhere; }
+  .bot-card-name { display: block; }
+  .bot-card-label { display: inline; white-space: normal; overflow-wrap: anywhere; }
+  .bot-card-label::after { content: " "; }
+  .bot-card-name > .bot-tag { margin-left: 0; }
   .bot-card-actions { order: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .bot-card-actions .btn-small { width: 100%; }
 }
