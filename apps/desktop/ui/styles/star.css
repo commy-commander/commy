@@ -69,7 +69,7 @@ a:active .star .star-dot, button:active .star .star-dot, [role="button"]:active 
   .star-wait { transition: opacity 220ms linear; }
   .star[data-state="sent"] .star-tick, .star[data-state="unimpressed"] .star-dash, .star[data-state="surprised"] .star-bang { transition-delay: 90ms; }
 
-  .star[data-state="idle"]:not([data-near]) .star-dot, .star[data-state="waiting"]:not([data-near]) .star-dot { animation: star-wave 2.8s cubic-bezier(.4, 0, .4, 1) infinite; }
+  .star[data-state="idle"]:not([data-near]) .star-dot, .star[data-state="waiting"]:not([data-near]) .star-dot { animation: star-wave 2.8s cubic-bezier(.4, 0, .4, 1) 3; }
   .star[data-state="idle"]:not([data-near]) .star-d2, .star[data-state="waiting"]:not([data-near]) .star-d2 { animation-delay: .15s; }
   .star[data-state="idle"]:not([data-near]) .star-d3, .star[data-state="waiting"]:not([data-near]) .star-d3 { animation-delay: .3s; }
   .mascot-slot .star[data-state="idle"] .star-dot { animation-name: star-wave; }
