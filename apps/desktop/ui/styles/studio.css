@@ -330,6 +330,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .rail-add:not(.rail-discover)::b
   background: var(--line-strong);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .rail-discover[aria-pressed="true"] { color: var(--header-primary); outline: var(--ring-on); outline-offset: 2px; }
+html[data-look="studio"]:not([data-fit="slim"]) .rail-discover[aria-pressed="true"]:focus-visible { outline: var(--ring); }
 html[data-look="studio"]:not([data-fit="slim"]) .count-badge,
 html[data-look="studio"]:not([data-fit="slim"]) .server-icon.active + .count-badge {
   top: -7px;

@@ -17,6 +17,7 @@ const STORE_BOTS = [
 
 const STORE_ADDONS = [
   { slug: "spotify", name: "Spotify", category: "music", tint: "#2fd06a" },
+  { slug: "cosmo", name: "Cosmo", category: "fun", tint: "#ff8a3d", pet: true },
 ];
 const ADDON_FILTER = "addons";
 
@@ -113,6 +114,18 @@ function storeAddonChoices(servers, slug) {
     .filter(s => s && !s.group)
     .map(s => ({ id: s.id, name: s.name, can: Boolean(s.can_add_bots ?? s.can_manage_server), on: addonOn(s, slug) }))
     .sort((a, b) => Number(b.can) - Number(a.can) || a.name.localeCompare(b.name));
+}
+
+function storePetChoices(servers) {
+  return (servers || [])
+    .filter(s => s && !s.group)
+    .map(s => ({ id: s.id, name: s.name, can: Boolean(s.can_manage_server), on: Boolean(s.pet), pet: s.pet ? s.pet.name : "" }))
+    .sort((a, b) => Number(b.can) - Number(a.can) || a.name.localeCompare(b.name));
+}
+
+function storePetChoiceLabel(choice) {
+  if (!choice.can) return t("store.pet-cant", { name: choice.name });
+  return choice.on ? t("store.pet-here", { name: choice.name, pet: choice.pet }) : choice.name;
 }
 
 function storeAddonChoiceLabel(choice) {
@@ -404,6 +417,8 @@ if (typeof module !== "undefined" && module.exports) {
     addonOn,
     storeAddonChoices,
     storeAddonChoiceLabel,
+    storePetChoices,
+    storePetChoiceLabel,
     storeAddonOutcome,
     storeAddonLine,
     storeAddonSteps,

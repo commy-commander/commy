@@ -86,3 +86,11 @@ to Spotify and calls no Spotify API.
   the cover.
 - A share is refused where the add-on is off, and turning the add-on off ends
   a running one.
+
+## Cosmo, the server pet
+
+Cosmo is listed as an add-on, but it has no slug on the server. A server has
+it when it has a pet, so `pet: true` in `STORE_ADDONS` makes the Store ask for
+a look and a name and send the pet's own events instead of `AddonSet`. It needs
+Manage Server. A server without a pet shows nothing about it, and Server
+settings gets its Server Pet card only once a pet lives there.

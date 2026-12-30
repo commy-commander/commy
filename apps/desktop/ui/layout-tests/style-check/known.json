@@ -1381,6 +1381,30 @@
     {
       "key": "token-colours|css|styles/styles.css",
       "count": 236
+    },
+    {
+      "key": "contrast|iphone|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|android|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|duo|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|ipad|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|androidTablet|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|desktop|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|desktopNarrow|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "contrast|web|button#store-addon-btn.btn-primary"
     }
   ]
 }

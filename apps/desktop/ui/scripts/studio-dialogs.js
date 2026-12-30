@@ -109,6 +109,8 @@ const MAKING_FIELD_ICONS = {
 
 const MAKING_SELECTS = ["event-channel", "poll-duration"];
 
+const STORE_SELECTS = ["store-server", "store-addon-server"];
+
 const SERVER_DIALOGS = ["modal-server-notify", "modal-join-sound", "modal-pet-model", "modal-pet-manner", "modal-activities", "modal-pins", "modal-share"];
 
 const SERVER_LISTS = ["server-notify-levels", "join-sound-list", "pet-model-list", "pins-modal-list"];
@@ -292,7 +294,7 @@ function studioMakingParts() {
     const input = document.getElementById(id);
     if (input) studioFieldIcon(input, icon);
   }
-  for (const select of MAKING_SELECTS.map(id => document.getElementById(id)).filter(Boolean)) studioFieldIcon(select, "chevron-down", "dsel");
+  for (const select of [...MAKING_SELECTS, ...STORE_SELECTS].map(id => document.getElementById(id)).filter(Boolean)) studioFieldIcon(select, "chevron-down", "dsel");
   const username = document.getElementById("username-input");
   const wrap = username && username.parentElement;
   if (wrap && wrap.classList.contains("dfind") && !wrap.previousElementSibling?.classList.contains("dlabel")) {

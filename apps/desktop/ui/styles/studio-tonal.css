@@ -281,6 +281,7 @@ html[data-look="studio"]:root .activity-card[aria-checked="true"],
 html[data-look="studio"]:root .share-card.picked,
 html[data-look="studio"]:root .set-theme[aria-checked="true"],
 html[data-look="studio"]:root .look-option[aria-checked="true"],
+html[data-look="studio"]:root .pet-look[aria-checked="true"],
 html[data-look="studio"]:root .pt-profile .look.on,
 html[data-look="studio"]:root .srow.pick[aria-checked="true"] {
   background: var(--pick) !important;

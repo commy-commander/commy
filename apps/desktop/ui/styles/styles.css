@@ -5298,6 +5298,7 @@ html[data-reduced-motion] .server-tag.st-fx-shine::after { display: none; }
 .pet-care { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; border-radius: 6px; padding: 3px 0; background: var(--bg-active); color: var(--text-normal); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .pet-care:hover { background: var(--accent-strong); color: var(--accent-ink); }
 .pet-care:disabled { opacity: .6; cursor: default; }
+#pet-title { scroll-margin-top: 20px; }
 .pet-editor { display: flex; gap: 16px; align-items: center; margin-top: 10px; }
 .pet-preview { flex: none; width: 88px; height: 88px; border-radius: 12px; background: var(--bg-darkest); padding: 6px; box-sizing: border-box; }
 .pet-fields { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -10068,6 +10069,8 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .store-own { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 14px; border-radius: var(--radius); border: 1px dashed var(--bg-active); }
 .store-own-title { font-weight: 600; color: var(--header-primary); }
 .store-back { margin-bottom: 10px; }
+html:is([data-touch="tablet"], [data-fit="slim"]) .store-back { min-height: 44px; margin-block: -14px 0; }
+html[data-touch="tablet"] .modal-store .modal-actions > button { min-height: 44px; }
 .modal-store > #store-close { position: relative; align-self: flex-end; z-index: 3; margin: 0 0 -44px auto; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--bg-raised); color: var(--text-muted); cursor: pointer; flex-shrink: 0; }
 .modal-store > #store-close:hover { color: var(--header-primary); background: var(--bg-hover); }
 .modal-store > #store-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -10076,10 +10079,29 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 .store-head .store-badge { width: 56px; height: 56px; }
 .store-about { color: var(--text-normal); font-size: 14px; line-height: 1.5; margin: 12px 0 4px; user-select: text; }
 .store-section { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
-.store-label { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-faint); margin-top: 4px; }
+.store-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin-top: 4px; }
 .store-commands { flex: none; }
 .store-add { border-top: 1px solid var(--bg-active); padding-top: 14px; }
 .store-add select { width: 100%; max-width: 420px; }
+html[data-look="studio"] .store-add .field-label :is(select, input[type="text"]) {
+  height: 46px;
+  max-width: 420px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  outline: 0;
+  background: var(--input-bg);
+  box-shadow: var(--slot);
+  color: var(--header-primary);
+  font: 400 15px/1 var(--font);
+  letter-spacing: normal;
+}
+html[data-look="studio"][data-fit="slim"] .store-add .field-label :is(select, input[type="text"]) { height: 48px; font-size: 16px; }
+html[data-look="studio"] .store-add .field-label :is(select, input[type="text"]):hover { box-shadow: var(--slot), 0 0 0 1px var(--line-strong); }
+html[data-look="studio"] .store-add .field-label :is(select, input[type="text"]):focus { box-shadow: var(--slot), 0 0 0 2px var(--accent); }
+html[data-look="studio"] .store-add .dsel { position: relative; display: block; max-width: 420px; margin-top: 6px; }
+html[data-look="studio"] .store-add .dsel > .i { position: absolute; top: 50%; right: 18px; width: 18px; height: 18px; margin-top: -9px; color: var(--text-muted); pointer-events: none; }
+html[data-look="studio"] .store-add .dsel > select { margin: 0; padding-right: 48px; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .store-runs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .store-run { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--radius); background: var(--bg-raised); border: 1px solid transparent; cursor: pointer; }
 .store-run:has(input:checked) { border-color: var(--accent); }

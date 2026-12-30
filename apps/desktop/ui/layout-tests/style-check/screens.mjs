@@ -87,6 +87,23 @@ export const SCREENS = [
     open: () => openServerSettings("bots"),
   },
   {
+    name: "Cosmo in the Store",
+    on: "all",
+    open: async () => {
+      await openBotStore();
+      await openStoreBot("cosmo");
+      const free = botStore.choices.find(choice => choice.can && !choice.on);
+      if (free) document.getElementById("store-addon-server").value = free.id;
+      paintStoreAddonButton();
+    },
+    close: async () => {
+      hideModals();
+      await new Promise(done => setTimeout(done));
+      await phoneDialogStepsDone();
+      if (studioSlim()) setPhonePane("list");
+    },
+  },
+  {
     name: "soundboard",
     on: "all",
     keyboard: false,

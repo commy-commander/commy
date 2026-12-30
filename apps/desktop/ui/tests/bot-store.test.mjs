@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storePreferredChoice, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storeAddonOutcome, storeAddonLine, storeAddonSteps, storeAddonTry, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
+  STORE_CATEGORIES, STORE_BOTS, storeAvatar, storeBots, storeBot, storeText, storeRosterUser, storeRosterKey, storeServerChoices, storePreferredChoice, storeChoiceLabel, storeSelfCommands, storeJoinStage, storeJoinSteps, storeJoinTitle, storeJoinNote, STORE_JOIN_SLOW_MS, STORE_ADDONS, ADDON_FILTER, storeFilters, addonOn, storeAddonChoices, storeAddonChoiceLabel, storePetChoices, storePetChoiceLabel, storeAddonOutcome, storeAddonLine, storeAddonSteps, storeAddonTry, storeChannelChoices, storeScopePlan, storeVoicePicked, storeRoleNote, storeAskToJoin, storeFacts, STORE_JOIN_GIVE_UP_MS, storeBanned, storeAddError,
   listedStoreBots, storeMadeBy, storeSupport, storeWebLink, storeByLine, storeCardCategory, storeCardNote, storeSearch, storeResultsLine,
 } = require("../scripts/bot-store.js");
 const english = require("../scripts/locales/en.js");
@@ -280,9 +280,26 @@ test("Spotify is listed as an add-on under Music with its own picture and texts"
   assert.equal(spotify.addon, true);
   assert.equal(spotify.category, "music");
   assert.equal(storeAvatar(spotify), "images/addons/spotify.svg");
-  assert.deepEqual(storeBots(ADDON_FILTER).map(b => b.name), ["Spotify"]);
+  assert.deepEqual(storeBots(ADDON_FILTER).map(b => b.name), ["Cosmo", "Spotify"]);
   assert.match(storeText(spotify, "about"), /not by Spotify/);
   assert.match(storeText(spotify, "needs"), /Premium/);
+});
+
+test("Cosmo is listed as an add-on, and a server has it when a pet lives there", () => {
+  const cosmo = storeBot("cosmo");
+  assert.equal(cosmo.addon, true);
+  assert.equal(cosmo.pet, true);
+  assert.equal(storeAvatar(cosmo), "images/addons/cosmo.svg");
+  assert.match(storeText(cosmo, "about"), /astronaut or a moon/);
+  assert.equal(storeAddonLine(cosmo, "needs"), "");
+  const choices = storePetChoices([
+    { id: "s1", name: "Base", can_manage_server: true, pet: null },
+    { id: "s2", name: "Annex", can_manage_server: true, pet: { name: "Nova" } },
+    { id: "s3", name: "Attic", can_manage_server: false, can_add_bots: true, pet: null },
+    { id: "s4", name: "Friends", can_manage_server: true, group: true },
+  ]);
+  assert.deepEqual(choices.map(c => [c.id, c.can, c.on]), [["s2", true, true], ["s1", true, false], ["s3", false, false]]);
+  assert.deepEqual(choices.map(storePetChoiceLabel), ["Annex (has Nova)", "Base", "Attic (needs Manage Server)"]);
 });
 
 test("the Spotify add-on says how to use it, step by step", () => {

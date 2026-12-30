@@ -19,7 +19,7 @@ test("the bot store opens from the rail, lists the crew and adds a bot to a serv
   try {
     await page.click("#store-btn");
     await page.waitForSelector("#discover[data-page='store']:not(.hidden) .store-card");
-    await page.waitForFunction(() => document.querySelectorAll(".store-card").length === 13);
+    await page.waitForFunction(() => document.querySelectorAll(".store-card").length === 14);
     assert.equal(await page.locator(".store-card.soon").count(), 0);
     await page.locator(".store-card", { hasText: "Airlock" }).click();
     await page.waitForFunction(() => !document.getElementById("store-server").disabled);
@@ -51,12 +51,12 @@ test("a missed channel pick keeps the Add key and its note leaves once a channel
     await page.waitForSelector('#store-channels input[data-kind="voice"]');
     await page.click("#store-add-btn");
     await page.waitForFunction(() => /Pick at least one channel/.test(document.getElementById("store-result").textContent));
-    assert.equal((await page.textContent("#store-add-btn")).trim(), "Add to server");
+    assert.equal((await page.textContent("#store-add-btn")).trim(), "Add to Server");
     await page.locator('#store-channels input[data-kind="text"]').first().check();
     await page.waitForFunction(() => document.getElementById("store-result").textContent.trim() === "");
     await page.click("#store-add-btn");
     await page.waitForFunction(() => /voice channel/.test(document.getElementById("store-result").textContent));
-    assert.equal((await page.textContent("#store-add-btn")).trim(), "Add to server");
+    assert.equal((await page.textContent("#store-add-btn")).trim(), "Add to Server");
     assert.equal(await page.isVisible("#store-join"), false);
     await page.locator('#store-channels input[data-kind="voice"]:not(:disabled)').first().check();
     assert.equal((await page.textContent("#store-result")).trim(), "");
@@ -124,11 +124,11 @@ test("the Store is a page like Discover: its rail key lights, search and chips f
     assert.equal(await page.textContent("#discover-empty-title"), "No bots or add-ons found");
     assert.equal(await page.isVisible("#discover-count"), false);
     await page.click("#discover-search-clear");
-    assert.equal(await page.locator(".store-card").count(), 13);
+    assert.equal(await page.locator(".store-card").count(), 14);
     assert.equal(await page.isVisible("#discover-empty"), false);
     await page.locator("#discover-chips .discover-chip", { hasText: "Add-ons" }).click();
-    assert.deepEqual(await page.locator(".store-card .discover-card-name").allTextContents(), ["Spotify"]);
-    await page.locator(".store-card .discover-card-foot > button").click();
+    assert.deepEqual(await page.locator(".store-card .discover-card-name").allTextContents(), ["Cosmo", "Spotify"]);
+    await page.locator(".store-card", { hasText: "Spotify" }).locator(".discover-card-foot > button").click();
     await page.waitForSelector("#modal-backdrop:not(.hidden) #modal-bot-store:not(.hidden)");
     assert.equal(await page.textContent("#store-detail-name"), "Spotify");
     await page.click("#store-back");
@@ -326,3 +326,31 @@ test("a character's message shows its name and picture and who wrote it, and gro
     await ui.close();
   }
 });
+
+for (const key of ["Enter", " "]) {
+  test(`${key === " " ? "Space" : key} on a Store card's View key opens that bot once`, async () => {
+    const ui = await serveUi();
+    const browser = await chromium.launch();
+    const { context, page } = await openApp(browser, ui.url, { viewport: { width: 1280, height: 820 } });
+    try {
+      await page.click("#store-btn");
+      await page.waitForSelector(".store-card");
+      await page.evaluate(() => {
+        const open = openStoreBot;
+        window.opened = [];
+        openStoreBot = slug => {
+          opened.push(slug);
+          return open(slug);
+        };
+      });
+      await page.locator(".store-card", { hasText: "Cosmo" }).locator("button").focus();
+      await page.keyboard.press(key);
+      await page.waitForSelector("#modal-bot-store:not(.hidden)");
+      assert.deepEqual(await page.evaluate(() => opened), ["cosmo"]);
+    } finally {
+      await context.close();
+      await browser.close();
+      await ui.close();
+    }
+  });
+}

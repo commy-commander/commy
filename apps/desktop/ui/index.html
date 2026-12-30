@@ -1266,16 +1266,32 @@
           </div>
           <div class="bot-commands hidden" id="store-self-commands"></div>
           <div class="modal-actions">
-            <button class="btn-primary" id="store-add-btn" data-i18n="store.add">Add to server</button>
+            <button class="btn-primary" id="store-add-btn" data-i18n="store.add">Add to Server</button>
           </div>
         </div>
         <div class="store-section store-add hidden" id="store-addon">
-          <div class="store-label" data-i18n="store.addon-title">Turn it on for a server</div>
+          <div class="store-label" id="store-addon-title" data-i18n="store.addon-title">Turn it on for a server</div>
           <label class="field-label"><span data-i18n="store.server">Server</span>
             <select id="store-addon-server" class="compact-select"></select>
           </label>
           <div class="setting-sub hidden" id="store-addon-no-servers" data-i18n="store.addon-no-servers">None of your servers let you change add-ons yet. That needs Add Bots or Manage Server.</div>
-          <div class="setting-sub" data-i18n="store.addon-note">Nothing joins your server. Turning it on adds this for everyone here, and you can turn it off again at any time.</div>
+          <div class="setting-sub" id="store-addon-note" data-i18n="store.addon-note">Nothing joins your server. Turning it on adds this for everyone here, and you can turn it off again at any time.</div>
+          <div class="hidden" id="store-pet">
+            <div class="pet-editor">
+              <div class="pet-preview" id="store-pet-preview"></div>
+              <div class="pet-fields">
+                <div class="field-label"><span data-i18n="ui.character">Character</span>
+                  <div class="pet-looks" id="store-pet-looks" role="radiogroup" aria-label="Character" data-i18n-aria-label="ui.character"></div>
+                </div>
+                <label class="field-label"><span data-i18n="ui.name">Name</span>
+                  <input id="store-pet-name" type="text" maxlength="24" autocomplete="off" placeholder="Cosmo" data-i18n-placeholder="ui.cosmo" />
+                </label>
+                <div class="field-label"><span id="store-pet-tint" data-i18n="ui.suit">Suit</span>
+                  <div class="pet-suits" id="store-pet-suits" role="radiogroup" aria-label="Suit colour" data-i18n-aria-label="ui.suit-colour"></div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="store-result hidden" id="store-addon-result" role="status" aria-live="polite"></div>
           <div class="setting-sub hidden" id="store-addon-try-hint"></div>
           <div class="modal-actions">
@@ -3685,9 +3701,9 @@
               <button class="btn-primary btn-small" id="tip-jar-save" data-i18n="ui.save">Save</button>
             </div>
           </div>
-          <h2 class="settings-subhead" data-i18n="ui.server-pet">Server Pet</h2>
+          <h2 class="settings-subhead" id="pet-title" data-i18n="ui.server-pet">Server Pet</h2>
           <div class="settings-card" id="pet-card">
-            <div class="setting-sub" data-i18n="ui.adopt-a-little-astronaut-that-lives-on">Adopt a little astronaut or moon that lives on your server. Everyone can feed it, pat it and play with it, and it levels up as people look after it.</div>
+            <div class="setting-sub" data-i18n="ui.everyone-can-feed-it">Everyone can feed it, pat it and play with it, and it levels up as people look after it.</div>
             <div class="pet-editor">
               <div class="pet-preview" id="pet-preview"></div>
               <div class="pet-fields">
@@ -3704,7 +3720,7 @@
             </div>
             <div class="form-actions">
               <button class="btn-link hidden" id="pet-release" data-i18n="ui.say-goodbye">Say Goodbye</button>
-              <button class="btn-primary btn-small" id="pet-save" data-i18n="ui.adopt">Adopt</button>
+              <button class="btn-primary btn-small" id="pet-save" data-i18n="ui.save">Save</button>
             </div>
           </div>
           <h2 class="settings-subhead hidden" id="pet-talk-title"></h2>

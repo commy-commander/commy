@@ -27,7 +27,8 @@ const PHONE_SETTINGS = [...PHONE_MENU, { tap: "Server Settings" }];
 const LISTEN = link => [{ tap: "Listen together" }, { tap: "Song link" }, { type: link }, { tap: "Start listening" }, { see: "End" }];
 const SEND_SONG = file => [{ tap: "Attach" }, { tap: file, file: "song" }, { tap: "Send", optional: true }, { see: "reach-song.wav", within: 15000 }];
 const OWN_TRIVIA = [{ tap: "Trivia night" }, { choose: "Write your own" }, { tap: "Your questions" }, { type: OWN_QUIZ }, { tap: "Start the quiz" }, { see: "Question 1 of 2", within: 20000 }, { see: "Question 2 of 2", within: 90000 }, { see: "Final scores", within: 90000 }];
-const PET_TALKS = [{ tap: "Moon" }, { tap: "Name" }, { type: "Luna" }, { tap: "Adopt" }, { see: "What it sends" }, { tap: "Connect OpenRouter" }, { see: ["Finish on OpenRouter", "Spending limit"], within: 60000 }];
+const PET_ADDED = [{ tap: "View Cosmo" }, { see: "Add to Server" }, { choose: "{server}", from: "Server" }, { tap: "Moon" }, { tap: "Name" }, { type: "Luna" }, { tap: "Add to Server" }, { see: ["Luna moved into {server}. Find it at the top of the people list. To let it answer messages, open Pet Settings.", "Luna moved into {server}. Find it at the top of the people list."], within: 20000 }];
+const PET_TALKS = [...PET_ADDED, { tap: "Pet Settings" }, { see: "What it sends" }, { tap: "Connect OpenRouter" }, { see: ["Finish on OpenRouter", "Spending limit"], within: 60000 }];
 const WATCH_LINK = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "End" }];
 const WATCH_LINK_PHONE = [{ tap: "Watch together" }, { tap: "YouTube", optional: true }, { tap: "Video link" }, { type: LINK }, { tap: "Start watching" }, { see: "Playback settings" }];
 const IOS_OPEN_ROOM = { tap: "Open General", optional: true, device: "ios", scrolls: 0 };
@@ -66,7 +67,7 @@ const STICKER = "#emoji-pop-sticker-grid .catalog-sticker:not([disabled])";
 const AFK_ROOM = "AFK room: join and you're muted and deafened";
 const AFK_LOCKED = "You're AFK. Join another voice room to talk and listen again.";
 const STORE_BOT = "Orbit FM";
-const STORE_ADD = [{ see: STORE_BOT }, { tap: `View ${STORE_BOT}` }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { gone: "Pick at least one channel for it." }, { tap: "General" }, { tap: "Add to server" }, { see: [`${STORE_BOT} is joining {server}`, `${STORE_BOT} joined {server}`], within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to server" }];
+const STORE_ADD = [{ see: STORE_BOT }, { tap: `View ${STORE_BOT}` }, { see: "Add to Server" }, { choose: "{server}", from: "Server" }, { see: "Where it works" }, { tap: "Only channels I pick" }, { tap: "Add to Server" }, { see: "Pick at least one channel for it.", inside: "#store-result" }, { tap: "#general" }, { gone: "Pick at least one channel for it." }, { tap: "General" }, { tap: "Add to Server" }, { see: [`${STORE_BOT} is joining {server}`, `${STORE_BOT} joined {server}`], within: 20000 }, { see: "Request sent" }, { see: `${STORE_BOT} joined {server}`, within: 120000 }, { tap: "Go to server" }, { gone: "Add to Server" }];
 const STORE_ASK = [{ tap: "Message #general" }, { type: "/queue" }, { press: "Enter" }, { press: "Enter" }, { see: "Nothing is playing. Start something with /play or /radio.", within: 60000 }];
 const STORE_CHANNEL_ROW = [{ see: "#general", inside: ".bot-card-where", within: 60000 }, { see: "#General", inside: ".bot-card-where" }, { gone: "Every channel that everyone can see" }];
 const STORE_REMOVE = [{ tap: "Bots" }, { see: STORE_BOT, within: 120000 }, ...STORE_CHANNEL_ROW, { tap: "Remove" }, { see: `Remove ${STORE_BOT} from {server}?` }, { tap: "Remove" }, { see: `Removed ${STORE_BOT}`, within: 20000 }];
@@ -82,9 +83,9 @@ const STORE_EVERY_BOT = [
   ["Holo", "/characters", ["You have no characters yet."]],
   ["Orbit FM", "/queue", ["Nothing is playing."]],
 ];
-const STORE_JOIN = (bot, within = 180000) => [{ tap: `View ${bot}` }, { see: "Add to server" }, { choose: "{server}", from: "Server" }, { tap: "Every channel", optional: true }, { tap: "Add to server" }, { see: `${bot} joined {server}`, within }, { tap: "Go to server" }, { gone: "Add to server" }];
+const STORE_JOIN = (bot, within = 180000) => [{ tap: `View ${bot}` }, { see: "Add to Server" }, { choose: "{server}", from: "Server" }, { tap: "Every channel", optional: true }, { tap: "Add to Server" }, { see: `${bot} joined {server}`, within }, { tap: "Go to server" }, { gone: "Add to Server" }];
 const RIGHT_AWAY = 30000;
-const FAST_ASK_ADD = [{ tap: "View Hatch" }, { choose: "{server}", from: "Server" }, { tap: "Add to server" }, { see: "Hatch joined {server}", within: RIGHT_AWAY }, { tap: "Go to server" }];
+const FAST_ASK_ADD = [{ tap: "View Hatch" }, { choose: "{server}", from: "Server" }, { tap: "Add to Server" }, { see: "Hatch joined {server}", within: RIGHT_AWAY }, { tap: "Go to server" }];
 const KICK_BOT = [{ tap: "Members" }, { tap: `Actions for ${STORE_BOT}` }, { tap: "Kick..." }, { see: `Kick ${STORE_BOT}` }, { tap: "Kick" }, { see: `Kicked ${STORE_BOT}`, within: 20000 }];
 const BOT_ASKS = (bot, command, replies) => [{ tap: "Message #general" }, { type: command }, { wait: 1500 }, { press: "Enter" }, { press: "Enter" }, { see: [...replies, `${bot} heard ${command}`], inside: "#messages", within: 60000 }];
 const ALL_BOT_ASKS = STORE_EVERY_BOT.flatMap(([bot, command, replies]) => BOT_ASKS(bot, command, replies));
@@ -92,7 +93,7 @@ const SPOTIFY_ON = [{ tap: "View Spotify" }, { see: "How to use it" }, { see: "T
 const SPOTIFY_TAB = [{ tap: "Listen together" }, { tap: "Spotify" }, { see: "Spotify link" }, { see: "Your Jam link (optional)" }];
 const ASK_TO_JOIN_ON = [{ tap: "Join Requests" }, { tap: "Ask to join" }, { tap: "Turn On" }, { wait: 1500 }];
 const ASK_BOT = "Telemetry";
-const ASK_BOT_ADD = [{ tap: `View ${ASK_BOT}` }, { choose: "{server}", from: "Server" }, { see: `This server has Ask to join on. Adding ${ASK_BOT} lets it in.` }, { tap: "Add to server" }, { see: `${ASK_BOT} joined {server}`, within: 180000 }, { tap: "Go to server" }];
+const ASK_BOT_ADD = [{ tap: `View ${ASK_BOT}` }, { choose: "{server}", from: "Server" }, { see: `This server has Ask to join on. Adding ${ASK_BOT} lets it in.` }, { tap: "Add to Server" }, { see: `${ASK_BOT} joined {server}`, within: 180000 }, { tap: "Go to server" }];
 const AWAY_BOT = "Moonrock";
 const PLEX_PILOT = [{ tap: "Search movies and shows" }, { type: "arrested" }, { tap: "Arrested Development", within: 15000 }, { see: "Season 1", within: 15000 }, { tap: "Season 1" }, { tap: "1. Pilot", within: 15000 }, { tap: "Start watching" }, { plays: true, within: 60000 }];
 const PLEX_QUALITY = [{ tap: "Stream settings" }, { see: "Quality" }, { tap: "720p, 4 Mbps" }, { plays: true, within: 60000 }];
@@ -442,8 +443,8 @@ export const FEATURES = [
     prs: [561, 595, 601, 612, 616, 620, 639, 643, 695],
     about: "Add Orbit FM from the Store to a new server with only #general and the General voice channel picked, watch the join card until it joined, ask it /queue and get its answer, remove it in Server Settings through the app dialog, see the store offer that server again, and close the store with its Close key (and by swiping on phones)",
     start: "new-server",
-    phone: [{ tap: "{server}" }, { tap: "Store" }, ...STORE_ADD, ...STORE_ASK, { tap: "Back" }, ...PHONE_SETTINGS, ...STORE_REMOVE, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, { tap: `View ${STORE_BOT}` }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to server" }, { see: STORE_BOT }, { tap: "Back" }, { gone: STORE_BOT }],
-    wide: [{ tap: "Store" }, ...STORE_ADD, ...STORE_ASK, { tap: "Server Settings" }, ...STORE_REMOVE, { press: "Escape" }, { tap: "Store" }, { tap: `View ${STORE_BOT}` }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to server" }],
+    phone: [{ tap: "{server}" }, { tap: "Store" }, ...STORE_ADD, ...STORE_ASK, { tap: "Back" }, ...PHONE_SETTINGS, ...STORE_REMOVE, { press: "Escape" }, { tap: "{server}" }, { tap: "Store" }, { tap: `View ${STORE_BOT}` }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to Server" }, { see: STORE_BOT }, { tap: "Back" }, { gone: STORE_BOT }],
+    wide: [{ tap: "Store" }, ...STORE_ADD, ...STORE_ASK, { tap: "Server Settings" }, ...STORE_REMOVE, { press: "Escape" }, { tap: "Store" }, { tap: `View ${STORE_BOT}` }, { choose: "{server}", from: "Server" }, { tap: "Close" }, { gone: "Add to Server" }],
   },
   {
     id: "store-every-bot",
@@ -494,7 +495,7 @@ export const FEATURES = [
     start: "new-server",
     needs: ["twin", "web"],
     only: ["wide"],
-    wide: [{ on: "twin", see: "{server}", within: SYNC }, { tap: "Store" }, { tap: `View ${AWAY_BOT}` }, { choose: "{server}", from: "Server" }, { tap: "Add to server" }, { see: "Request sent", within: 20000 }, { on: "twin", offline: true }, { away: 90000 }, { on: "twin", online: true }, { tap: "{server}", within: 20000 }, { tap: "Server Settings" }, { tap: "Bots" }, { see: AWAY_BOT, inside: ".bot-card", within: 300000 }, { press: "Escape" }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Server Settings" }, { on: "twin", tap: "Bots" }, { on: "twin", see: AWAY_BOT, inside: ".bot-card", within: SYNC }, { on: "twin", press: "Escape" }],
+    wide: [{ on: "twin", see: "{server}", within: SYNC }, { tap: "Store" }, { tap: `View ${AWAY_BOT}` }, { choose: "{server}", from: "Server" }, { tap: "Add to Server" }, { see: "Request sent", within: 20000 }, { on: "twin", offline: true }, { away: 90000 }, { on: "twin", online: true }, { tap: "{server}", within: 20000 }, { tap: "Server Settings" }, { tap: "Bots" }, { see: AWAY_BOT, inside: ".bot-card", within: 300000 }, { press: "Escape" }, { on: "twin", tap: "{server}", within: SYNC }, { on: "twin", tap: "Server Settings" }, { on: "twin", tap: "Bots" }, { on: "twin", see: AWAY_BOT, inside: ".bot-card", within: SYNC }, { on: "twin", press: "Escape" }],
   },
   { id: "tv-second-seat", prs: [774], about: "Apple TV joins voice as the screen while the phone keeps the voice, and the phone shows the remote", manual: "needs the Apple TV app: run on the Mac mini with the tvOS and iPhone simulators on one account (the bench pass does this each rc)" },
   { id: "tv-echo", prs: [775], about: "The TV's movie sound is taken out of the phone's mic while the TV is the screen", manual: "needs a real room with a TV playing and a phone mic; only she can check it" },
@@ -504,8 +505,8 @@ export const FEATURES = [
     id: "bot-store",
     prs: [561, 595, 601, 612, 616, 620, 639],
     about: "Open the Store and pick a bot to add to a server",
-    phone: [{ tap: "{current}" }, { tap: "Store" }, { see: "Airlock" }, { tap: "View Orbit FM" }, { see: "Add to server" }],
-    wide: [{ tap: "Store" }, { see: "Airlock" }, { tap: "View Orbit FM" }, { see: "Add to server" }],
+    phone: [{ tap: "{current}" }, { tap: "Store" }, { see: "Airlock" }, { tap: "View Orbit FM" }, { see: "Add to Server" }],
+    wide: [{ tap: "Store" }, { see: "Airlock" }, { tap: "View Orbit FM" }, { see: "Add to Server" }],
   },
   {
     id: "store-page",
@@ -698,11 +699,11 @@ export const FEATURES = [
   },
   {
     id: "pet-talks",
-    prs: [1087, 1092],
-    about: "Adopt the Moon as the server pet in Server Settings > Overview, then start connecting OpenRouter so it can talk",
+    prs: [1087, 1092, 1108],
+    about: "Add Cosmo from the Store as a moon named Luna, open its settings, then start connecting OpenRouter so it can talk",
     start: "new-server",
-    phone: [...PHONE_SETTINGS, { tap: "Overview" }, ...PET_TALKS],
-    wide: [{ tap: "Server Settings" }, ...PET_TALKS],
+    phone: [{ tap: "{server}" }, { tap: "Store" }, ...PET_TALKS],
+    wide: [{ tap: "Store" }, ...PET_TALKS],
   },
   { id: "pet-shape", prs: [1102], about: "Pick the AI model by price and write how the pet acts", manual: "needs a server connected to a real OpenRouter account; checked by pet-talk.test.mjs on every UI change. By hand: Server Settings > Overview > Change next to Model, see the seven models with prices, pick another, press Done and see it named; Change next to How {pet} Acts, tap Space pirate, save, then ask the pet something in a channel and read a pirate's answer" },
   { id: "signin-forgot-and-backup", prs: [787], about: "Reset a forgotten password and use a backup code inside the app", manual: "the in-app sign-in only shows in the apps, and only when signed out: on the iOS simulator use Switch Account > Add account, enter the bench email, tap Forgot password?, see Reset your password, tap Email me a reset link and see the sent note, Back to sign in; on a two-step account's code step tap Lost your authenticator? Use a backup code and see the Backup code field (do not spend a code)" },

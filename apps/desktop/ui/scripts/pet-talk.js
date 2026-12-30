@@ -212,24 +212,45 @@ function petTalkConnected() {
   return Boolean(petTalkServer() && petTalk.look && petTalk.look.connected);
 }
 
-function askPetSilence(title, label, run) {
+function petTalkMember(server) {
+  return petTalk.talker ? server.members.find(member => member.id === petTalk.talker.user) : null;
+}
+
+function petDisconnectText(name) {
+  return t("pet.disconnect-text", { name });
+}
+
+function petGoodbyeText(name, server) {
+  const leaving = t("pet.goodbye-text", { name, server });
+  return petTalkConnected() ? `${leaving} ${petDisconnectText(name)}` : leaving;
+}
+
+function askPetSilence(title, text, label, run) {
   const server = petTalkServer();
   if (!server || !server.pet) return;
   const name = server.pet.name;
   askModeration({
     title: t(title, { name }),
-    member: server.members.find(member => member.id === petTalk.talker.user) || { id: petTalk.talker.user, name },
-    text: t("pet.disconnect-text", { name }),
+    member: petTalkMember(server) || { id: server.id, name },
+    text: text(name, shownServerName(server)),
     label: t(label),
     run: async () => {
       await run(server, name);
       return true;
     },
   });
+  paintPetFace($("moderate-who").firstChild, server.pet);
+}
+
+function paintPetFace(avatar, pet) {
+  const face = el("span", "avatar-face pet-face");
+  face.innerHTML = petHeadSvg(pet.suit, pet.look);
+  avatar.classList.remove("face-avatar");
+  avatar.replaceChildren(face);
 }
 
 function confirmPetDisconnect() {
-  askPetSilence("pet.disconnect-title", "pet.disconnect", async (server, name) => {
+  askPetSilence("pet.disconnect-title", petDisconnectText, "pet.disconnect", async (server, name) => {
     await petTalkEnd(server);
     await refreshCurrentServer();
     renderPetTalk();
@@ -238,7 +259,7 @@ function confirmPetDisconnect() {
 }
 
 function confirmPetGoodbye() {
-  askPetSilence("pet.goodbye-title", "ui.say-goodbye", () => savePet(true));
+  askPetSilence("pet.goodbye-title", petGoodbyeText, "ui.say-goodbye", () => savePet(true));
 }
 
 function petTalkButton(label, cls, onclick, icon = null) {

@@ -16494,8 +16494,7 @@ function paintServerTagEditor() {
   else preview.appendChild(el("span", "setting-sub", t("ui.type-some-letters-to-see-the-tag")));
 }
 
-let petSuitPick = "white";
-let petLookPick = "astronaut";
+const petPicks = { pet: { suit: "white", look: "astronaut" }, "store-pet": { suit: "white", look: "astronaut" } };
 
 const HIDDEN_PETS_KEY = "commy.hiddenPets";
 
@@ -16577,75 +16576,87 @@ async function careForPet(server, kind, figure, button) {
 function renderPetEditor(server) {
   const editable = Boolean(server.can_manage_server);
   const pet = server.pet;
-  petSuitPick = pet ? pet.suit : petSuitPick;
-  petLookPick = petLook(pet ? pet.look : petLookPick).id;
-  $("pet-name").value = pet ? pet.name : "";
-  $("pet-name").disabled = !editable;
-  $("pet-save").textContent = pet ? t("ui.save") : t("ui.adopt");
-  $("pet-save").classList.toggle("hidden", !editable);
-  $("pet-release").classList.toggle("hidden", !editable || !pet);
-  paintPetEditor(editable);
+  $("pet-title").classList.toggle("hidden", !pet);
+  $("pet-card").classList.toggle("hidden", !pet);
+  if (pet) {
+    petPicks.pet = { suit: pet.suit, look: petLook(pet.look).id };
+    $("pet-name").value = pet.name;
+    $("pet-name").disabled = !editable;
+    $("pet-save").classList.toggle("hidden", !editable);
+    $("pet-release").classList.toggle("hidden", !editable);
+    paintPetEditor("pet", editable);
+  }
   loadPetTalk(server);
 }
 
-function paintPetEditor(editable = true) {
-  const look = petLook(petLookPick);
-  $("pet-name").placeholder = look.name;
-  $("pet-tint").textContent = look.tint;
-  $("pet-preview").innerHTML = petSvg(petSuitPick, "happy", look.id);
-  $("pet-preview").title = petCleanName($("pet-name").value) || look.name;
-  paintPetLooks(editable);
-  const suits = $("pet-suits");
+function paintPetEditor(place, editable = true) {
+  const pick = petPicks[place];
+  const look = petLook(pick.look);
+  $(`${place}-name`).placeholder = look.name;
+  $(`${place}-tint`).textContent = look.tint;
+  $(`${place}-preview`).innerHTML = petSvg(pick.suit, "happy", look.id);
+  $(`${place}-preview`).title = petCleanName($(`${place}-name`).value) || look.name;
+  paintPetLooks(place, editable);
+  const suits = $(`${place}-suits`);
   suits.setAttribute("aria-label", look.tints);
   suits.replaceChildren();
   for (const suit of PET_SUITS) {
-    const swatch = el("button", "pet-suit" + (suit.id === petSuitPick ? " selected" : ""));
+    const swatch = el("button", "pet-suit" + (suit.id === pick.suit ? " selected" : ""));
     swatch.type = "button";
     swatch.style.backgroundColor = suit.color;
     swatch.title = suit.label;
     swatch.setAttribute("role", "radio");
     swatch.setAttribute("aria-label", suit.label);
-    swatch.setAttribute("aria-checked", String(suit.id === petSuitPick));
+    swatch.setAttribute("aria-checked", String(suit.id === pick.suit));
     swatch.disabled = !editable;
     swatch.onclick = () => {
-      petSuitPick = suit.id;
-      paintPetEditor(editable);
+      pick.suit = suit.id;
+      paintPetEditor(place, editable);
     };
     suits.appendChild(swatch);
   }
 }
 
-function paintPetLooks(editable) {
-  const looks = $("pet-looks");
+function paintPetLooks(place, editable) {
+  const pick = petPicks[place];
+  const looks = $(`${place}-looks`);
   const focused = looks.contains(document.activeElement);
   looks.replaceChildren();
   for (const look of PET_LOOKS) {
     const option = el("button", "pet-look");
     option.type = "button";
-    option.innerHTML = petSvg(petSuitPick, "content", look.id);
+    option.innerHTML = petSvg(pick.suit, "content", look.id);
     option.append(el("span", null, look.label));
     option.setAttribute("role", "radio");
-    option.setAttribute("aria-checked", String(look.id === petLookPick));
+    option.setAttribute("aria-checked", String(look.id === pick.look));
     option.disabled = !editable;
     option.onclick = () => {
-      petLookPick = look.id;
-      paintPetEditor(editable);
+      pick.look = look.id;
+      paintPetEditor(place, editable);
     };
     looks.appendChild(option);
-    if (focused && look.id === petLookPick) option.focus();
+    if (focused && look.id === pick.look) option.focus();
   }
+}
+
+async function givePet(serverId, name, pick, before) {
+  if (!before || pick.look !== petLook(before.look).id) await invoke("set_pet_look", { serverId, look: pick.look });
+  await invoke("set_pet", { serverId, name, color: pick.suit });
 }
 
 async function savePet(release) {
   const server = state.currentServer;
-  if (!server) return;
-  const name = release ? null : petCleanName($("pet-name").value);
+  if (!server || !server.pet) return;
+  const name = petCleanName($("pet-name").value);
   if (!release && !name) return toast(t("ui.give-your-astronaut-a-name"));
   try {
-    if (release && petTalk.talker && petTalk.serverId === server.id) await petTalkEnd(server);
-    if (!release && (!server.pet || petLookPick !== petLook(server.pet.look).id)) await invoke("set_pet_look", { serverId: server.id, look: petLookPick });
-    await invoke("set_pet", { serverId: server.id, name, color: petSuitPick });
-    toast(release ? t("ui.said-goodbye-to", { value: server.pet ? server.pet.name : t("ui.the-server-pet") }) : server.pet ? t("ui.is-all-set", { name }) : t("ui.moved-in", { name }));
+    if (release) {
+      if (petTalk.talker && petTalk.serverId === server.id) await petTalkEnd(server);
+      await invoke("set_pet", { serverId: server.id, name: null, color: petPicks.pet.suit });
+    } else {
+      await givePet(server.id, name, petPicks.pet, server.pet);
+    }
+    toast(release ? t("ui.said-goodbye-to", { value: server.pet.name }) : t("ui.is-all-set", { name }));
     await refreshCurrentServer();
     renderPetEditor(state.currentServer);
   } catch (err) {
@@ -16845,8 +16856,8 @@ function wireServerTagEditor() {
   $("server-tag-save").onclick = () => saveServerTag(false);
   $("server-tag-remove").onclick = () => saveServerTag(true);
   $("pet-save").onclick = () => savePet(false);
-  $("pet-release").onclick = () => petTalkConnected() ? confirmPetGoodbye() : savePet(true);
-  $("pet-name").addEventListener("input", () => paintPetEditor());
+  $("pet-release").onclick = confirmPetGoodbye;
+  $("pet-name").addEventListener("input", () => paintPetEditor("pet"));
   $("file-store-save").onclick = () => saveFileStore(false);
   $("sync-host-save").onclick = () => moveSyncHost(false);
   $("sync-host-home").onclick = () => moveSyncHost(true);
@@ -34041,6 +34052,7 @@ function storeCard(bot) {
   const view = el("button", "btn-primary btn-small", t("store.view"));
   view.type = "button";
   view.setAttribute("aria-label", t("store.view-name", { name: bot.name }));
+  view.dataset.reach = "";
   const card = browseCard({
     picture: storeCardPicture(bot),
     name: bot.name,
@@ -34259,10 +34271,18 @@ function watchStoreJoin(bot, choice, botUser) {
 async function leaveStoreFor(settings) {
   const serverId = storeJoin.serverId;
   hideStoreJoin();
+  if (settings && serverId) return openServerPageFromStore(serverId, "bots");
   hideModals();
-  if (!serverId) return;
+  if (serverId) await selectServer(serverId);
+}
+
+async function openServerPageFromStore(serverId, page) {
+  hideModals();
   await selectServer(serverId);
-  if (settings && state.currentServer && state.currentServer.id === serverId) openServerSettings("bots");
+  await phoneDialogStepsDone();
+  if (!state.currentServer || state.currentServer.id !== serverId) return false;
+  openServerSettings(page);
+  return true;
 }
 
 function paintStoreAddonResult(text, error = false) {
@@ -34271,12 +34291,22 @@ function paintStoreAddonResult(text, error = false) {
   $("store-addon-result").classList.toggle("hidden", !text);
 }
 
+function paintStorePet(choice) {
+  const here = Boolean(choice && choice.on);
+  $("store-pet").classList.toggle("hidden", !choice || !choice.can || here);
+  $("store-addon-note").classList.toggle("hidden", here);
+  $("store-addon-btn").textContent = here ? t("ui.say-goodbye") : t("store.add");
+  $("store-addon-try").textContent = t("store.pet-settings");
+  $("store-addon-try").classList.toggle("hidden", !here || !choice.can || botStore.busy);
+}
+
 function paintStoreAddonButton() {
   const choice = botStore.choices.find(c => c.id === $("store-addon-server").value);
   $("store-addon-btn").disabled = botStore.busy || !choice || !choice.can;
   $("store-addon-btn").textContent = choice && choice.on ? t("store.addon-turn-off") : t("store.addon-turn-on");
   $("store-addon-btn").classList.toggle("btn-primary", !(choice && choice.on));
   $("store-addon-btn").classList.toggle("btn-secondary", Boolean(choice && choice.on));
+  if (botStore.bot && botStore.bot.pet) return paintStorePet(choice);
   const next = botStore.busy ? { label: "", hint: "" } : storeAddonTry(botStore.bot, choice, storeAddonVoiceServer(), Boolean(activityUi.run));
   $("store-addon-try").textContent = next.label;
   $("store-addon-try").classList.toggle("hidden", !next.label);
@@ -34299,8 +34329,43 @@ function paintStoreAddonHow(bot) {
   $("store-detail-how-box").classList.toggle("hidden", !steps.length);
 }
 
+async function addStorePet(choice) {
+  const request = botStore.request;
+  const pick = petPicks["store-pet"];
+  const name = petCleanName($("store-pet-name").value) || petLook(pick.look).name;
+  botStore.busy = true;
+  paintStoreAddonResult("");
+  paintStoreAddonButton();
+  try {
+    await givePet(choice.id, name, pick, null);
+    if (request !== botStore.request) return;
+    const view = botStore.views.find(v => v.id === choice.id);
+    if (view) view.pet = { name };
+    paintStoreAddonResult(t(petTalkerIn(botStore.roster) ? "store.pet-added-talks" : "store.pet-added", { name, server: choice.name }));
+    if (state.currentServer && state.currentServer.id === choice.id) await refreshCurrentServer();
+  } catch (e) {
+    if (request === botStore.request) paintStoreAddonResult(String(e), true);
+  }
+  if (request !== botStore.request) return;
+  botStore.busy = false;
+  paintStoreAddonServers(botStore.bot, choice.id);
+}
+
+async function openStorePetSettings(serverId) {
+  if (!await openServerPageFromStore(serverId, "overview")) return false;
+  $("pet-title").scrollIntoView({ block: "start" });
+  return true;
+}
+
+async function sayStorePetGoodbye(serverId) {
+  if (!await openStorePetSettings(serverId)) return;
+  await loadPetTalk(state.currentServer);
+  confirmPetGoodbye();
+}
+
 function tryStoreAddon() {
   const addon = botStore.bot;
+  if (addon && addon.pet) return openStorePetSettings($("store-addon-server").value);
   if (!addon || !addon.addon || addon.slug !== SPOTIFY_ADDON) return;
   hideModals();
   openSpotifyListen();
@@ -34316,9 +34381,9 @@ function openSpotifyListen() {
 
 function paintStoreAddonServers(addon, keep) {
   const select = $("store-addon-server");
-  botStore.choices = storeAddonChoices(botStore.views, addon.slug);
+  botStore.choices = addon.pet ? storePetChoices(botStore.views) : storeAddonChoices(botStore.views, addon.slug);
   select.replaceChildren(...botStore.choices.map(choice => {
-    const option = el("option", "", storeAddonChoiceLabel(choice));
+    const option = el("option", "", addon.pet ? storePetChoiceLabel(choice) : storeAddonChoiceLabel(choice));
     option.value = choice.id;
     option.disabled = !choice.can;
     return option;
@@ -34330,7 +34395,20 @@ function paintStoreAddonServers(addon, keep) {
   paintStoreAddonButton();
 }
 
+function paintStoreAddonWords(addon) {
+  showWords($("store-addon-title"), addon.pet ? "store.add-title" : "store.addon-title");
+  showWords($("store-addon-note"), addon.pet ? "store.pet-note" : "store.addon-note");
+  showWords($("store-addon-no-servers"), addon.pet ? "store.pet-no-servers" : "store.addon-no-servers");
+  $("store-addon-note").classList.remove("hidden");
+  $("store-pet").classList.add("hidden");
+  if (!addon.pet) return;
+  petPicks["store-pet"] = { suit: "white", look: "astronaut" };
+  $("store-pet-name").value = "";
+  paintPetEditor("store-pet");
+}
+
 async function openStoreAddon(addon, request) {
+  paintStoreAddonWords(addon);
   const select = $("store-addon-server");
   select.replaceChildren(el("option", "", t("store.pick-server")));
   select.disabled = true;
@@ -34352,6 +34430,7 @@ async function toggleStoreAddon() {
   const addon = botStore.bot;
   const choice = botStore.choices.find(c => c.id === $("store-addon-server").value);
   if (!addon || !addon.addon || !choice || !choice.can || botStore.busy) return;
+  if (addon.pet) return choice.on ? sayStorePetGoodbye(choice.id) : addStorePet(choice);
   const request = botStore.request;
   const on = !choice.on;
   botStore.busy = true;
@@ -34403,7 +34482,7 @@ async function openStoreBot(slug) {
   $("store-detail-about").textContent = storeText(bot, "about");
   $("store-detail-commands").replaceChildren(...bot.commands.map(name => el("span", "bot-command", `/${name}`)));
   $("store-detail-commands-box").classList.toggle("hidden", !bot.ready || !bot.commands.length);
-  const needs = bot.ready ? storeText(bot, "needs") : "";
+  const needs = !bot.ready ? "" : bot.addon ? storeAddonLine(bot, "needs") : storeText(bot, "needs");
   $("store-detail-needs").textContent = needs;
   $("store-detail-needs-box").classList.toggle("hidden", !needs);
   $("store-detail-needs-label").textContent = bot.addon ? t("store.addon-needs") : t("store.needs");
@@ -34633,6 +34712,7 @@ function wireBotStore() {
   $("store-add-btn").onclick = addFromStore;
   $("store-addon-server").addEventListener("change", () => { paintStoreAddonResult(""); paintStoreAddonButton(); });
   $("store-addon-btn").onclick = toggleStoreAddon;
+  $("store-pet-name").addEventListener("input", () => paintPetEditor("store-pet"));
   $("store-addon-try").onclick = tryStoreAddon;
   $("store-join-retry").onclick = addFromStore;
   $("store-join-settings").onclick = () => leaveStoreFor(true);

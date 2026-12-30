@@ -6,6 +6,8 @@ html[data-look="studio"][data-fit="slim"] .modal-backdrop:has(> .modal.dialog:no
   padding: 0;
   background: var(--scrim);
 }
+html[data-look="studio"][data-fit="slim"].keyboard-up .modal-backdrop:has(> .modal-store:not(.hidden)) { bottom: auto; height: var(--app-height, 100%); }
+html[data-look="studio"][data-fit="slim"].keyboard-up .modal.modal-wide.modal-store { max-height: calc(var(--app-height, 100dvh) - env(safe-area-inset-top) - 24px); }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab {
   display: flex;
   flex-direction: column;

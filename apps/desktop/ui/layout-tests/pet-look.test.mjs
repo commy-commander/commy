@@ -32,7 +32,6 @@ for (const [name, layout] of Object.entries(SCREENS)) {
     const small = await page.evaluate(() => [...document.querySelectorAll(".pet-look, .pet-suit")].map(n => n.getBoundingClientRect()).filter(r => r.width < 44 || r.height < 44).length);
     if (layout.query) assert.equal(small, 0);
     assert.ok(await page.evaluate(() => { const card = document.getElementById("pet-card"); return card.scrollWidth <= card.clientWidth; }));
-    await page.evaluate(async () => { await invoke("set_pet", { serverId: state.currentServer.id, name: null }); await refreshCurrentServer(); renderPetEditor(state.currentServer); });
     await page.locator(".pet-look", { hasText: "Astronaut" }).click();
     await page.locator("#pet-name").fill("Nova");
     await page.locator("#pet-save").click();

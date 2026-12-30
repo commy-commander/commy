@@ -79,7 +79,7 @@ test("a step the device cannot do stops that feature with the reason, not the wh
 
 function storeDriver() {
   const log = [];
-  let screen = ["Orbit FM", "Server", "Add to server"];
+  let screen = ["Orbit FM", "Server", "Add to Server"];
   return {
     log,
     set(names) { screen = names; },
@@ -155,7 +155,7 @@ test("a row of keys cut off at the right edge is a row to swipe sideways, and th
 
 test("on a device a sheet is swiped down until its key is gone, and a removal says yes to the question", async () => {
   const driver = storeDriver();
-  assert.deepEqual(await walkDevice(driver, [{ swipeDown: "Add to server" }, { gone: "Add to server" }], {}, null), { ok: true });
+  assert.deepEqual(await walkDevice(driver, [{ swipeDown: "Add to Server" }, { gone: "Add to Server" }], {}, null), { ok: true });
   assert.deepEqual(driver.log, ["swipe", "swipe"]);
   driver.set(["Orbit FM", "Remove"]);
   assert.deepEqual(await walkDevice(driver, [{ tap: "Remove", accept: true }, { see: "Removed Orbit FM", within: 3000 }], {}, null), { ok: true });
@@ -173,7 +173,7 @@ test("on a device a removal with no question shown fails, and a step marked opti
 
 test("on a device a dialog with no Close key is closed by tapping above it", async () => {
   const driver = storeDriver();
-  assert.deepEqual(await walkDevice(driver, [{ shut: true }, { gone: "Add to server" }], {}, null), { ok: true });
+  assert.deepEqual(await walkDevice(driver, [{ shut: true }, { gone: "Add to Server" }], {}, null), { ok: true });
   assert.deepEqual(driver.log, ["tapAt 0.5,0.12"]);
 });
 

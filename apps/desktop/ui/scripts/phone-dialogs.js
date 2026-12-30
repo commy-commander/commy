@@ -114,6 +114,17 @@ function phoneDialogWatchHistory() {
   }
 }
 
+function phoneDialogStepsDone() {
+  if (!phoneDialogs.moving) return Promise.resolve();
+  return new Promise(done => {
+    const later = setTimeout(done, 600);
+    window.addEventListener("popstate", () => {
+      clearTimeout(later);
+      setTimeout(done);
+    }, { once: true });
+  });
+}
+
 function phoneDialogStep() {
   if (phoneDialogs.backing || typeof layerStep !== "function") return;
   const open = Boolean(phoneDialogShown() || phoneStoreShown());

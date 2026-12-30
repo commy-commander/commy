@@ -1,7 +1,7 @@
 # List it in the Store
 
 The Store in the apps can show your bot next to Commy's own. When someone
-presses **Add to server**, the account server asks your bot to join their
+presses **Add to Server**, the account server asks your bot to join their
 server. Your bot keeps running on your computer.
 
 Read [Privacy rules](privacy.md) first. A listing has to say what the bot
