@@ -21,8 +21,10 @@ async function joinVoiceFromTheSidebar(page) {
 }
 
 async function readCallBar(page, sidebar) {
-  await page.evaluate(sidebar => paintSidebarWidth(sidebar), sidebar);
-  await page.waitForTimeout(100);
+  await page.evaluate(async sidebar => {
+    paintSidebarWidth(sidebar);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  }, sidebar);
   return page.evaluate(() => {
     const status = $("vp-status-text");
     const where = $("vp-where");
