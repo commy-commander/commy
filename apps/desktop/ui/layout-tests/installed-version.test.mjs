@@ -22,7 +22,7 @@ async function openSettings(browser, url, query, options) {
   return page;
 }
 
-test("phones and tablets name the installed version and build at the end of Settings, desktop keeps it under Updates", async () => {
+test("phones and tablets name the installed version and build at the end of Settings, desktop names them under Updates", async () => {
   const ui = await serveUi();
   const browser = await chromium.launch();
   try {
@@ -37,6 +37,40 @@ test("phones and tablets name the installed version and build at the end of Sett
     }
     const desktop = await openSettings(browser, ui.url, "", DESKTOP);
     assert.equal(await desktop.locator("#settings-version").isVisible(), false);
+    await desktop.evaluate(() => openUserSettings("updates"));
+    assert.equal(await desktop.locator("#update-version").innerText(), "Commy Beta 1.3.1-rc.2");
+    assert.equal(await desktop.locator("#update-build").innerText(), "Build 261228.1712");
+  } finally {
+    await browser.close();
+    await ui.close();
+  }
+});
+
+test("a copy that cannot update itself shows automatic updates off and says why", async () => {
+  const ui = await serveUi();
+  const browser = await chromium.launch();
+  try {
+    const page = await openSettings(browser, ui.url, "", DESKTOP);
+    const row = async status => {
+      await page.evaluate(async change => {
+        mock.update = { ...mock.update, ...change };
+        await loadUpdateStatus();
+        openUserSettings("updates");
+      }, status);
+      return page.evaluate(() => {
+        const toggle = document.getElementById("auto-update-toggle");
+        return { on: toggle.checked, locked: toggle.disabled, note: document.getElementById("auto-update-note").textContent };
+      });
+    };
+    const lockedKnobMatchesOrdinaryOff = () => page.waitForFunction(() => {
+      const [locked, ordinary] = ["auto-update-toggle", "autostart-toggle"].map(id => getComputedStyle(document.getElementById(id), "::after").backgroundColor);
+      return locked === ordinary;
+    }, null, { timeout: 3000 });
+    assert.deepEqual(await row({ can_install: false, reason: "package" }), { on: false, locked: true, note: "This stays off because this copy of Commy can't install updates by itself." });
+    await lockedKnobMatchesOrdinaryOff();
+    const own = await row({ can_install: true, reason: null });
+    assert.deepEqual([own.on, own.locked], [true, false]);
+    assert.match(own.note, /^Commy looks for a new version while it starts/);
   } finally {
     await browser.close();
     await ui.close();

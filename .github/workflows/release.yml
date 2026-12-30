@@ -34,6 +34,7 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
       nightly: ${{ steps.plan.outputs.nightly }}
+      number: ${{ steps.plan.outputs.number }}
       beta: ${{ steps.beta.outputs.beta }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,6 +172,7 @@ jobs:
         env:
           TEST_BUILD: ${{ steps.version.outputs.test_build }}
           FULL_VERSION: ${{ steps.version.outputs.full }}
+          COMMY_BUILD: ${{ needs.plan.outputs.number }}
           NIGHTLY: ${{ needs.plan.outputs.nightly }}
           APP_NAME: ${{ steps.version.outputs.app_name }}
           LINK_SCHEME: ${{ steps.version.outputs.link_scheme }}
@@ -182,6 +184,7 @@ jobs:
             export COMMY_VERSION="$FULL_VERSION"
           fi
           echo "Self-updating version: ${COMMY_VERSION:-none}"
+          echo "Build $COMMY_BUILD"
           if [ -n "$TEST_BUILD" ]; then
             export COMMY_TEST_BUILD=1
             export COMMY_DEFAULT_ACCOUNT_SERVER=https://staging.commy.chat
@@ -362,6 +365,7 @@ jobs:
         env:
           TEST_BUILD: ${{ steps.version.outputs.test_build }}
           FULL_VERSION: ${{ steps.version.outputs.full }}
+          COMMY_BUILD: ${{ needs.plan.outputs.number }}
           NIGHTLY: ${{ needs.plan.outputs.nightly }}
           APP_NAME: ${{ steps.version.outputs.app_name }}
           LINK_SCHEME: ${{ steps.version.outputs.link_scheme }}
@@ -370,6 +374,7 @@ jobs:
             export COMMY_VERSION="$FULL_VERSION"
           fi
           echo "Self-updating version: ${COMMY_VERSION:-none}"
+          echo "Build $COMMY_BUILD"
           if [ -n "$TEST_BUILD" ]; then
             export COMMY_TEST_BUILD=1
             export COMMY_DEFAULT_ACCOUNT_SERVER=https://staging.commy.chat

@@ -1136,7 +1136,7 @@
       <input id="invite-friend-search" type="text" autocomplete="off" placeholder="Search friends to invite" data-i18n-placeholder="ui.search-friends-to-invite" aria-label="Search friends to invite" data-i18n-aria-label="ui.search-friends-to-invite" />
       <div class="people-list invite-people" id="invite-people"></div>
       <button type="button" class="invite-code-toggle" id="invite-code-toggle" aria-expanded="false" aria-controls="invite-text" data-i18n="ui.invite-code">Invite code</button>
-      <textarea id="invite-text" class="invite-field" readonly rows="3" aria-label="Invite" data-i18n-aria-label="ui.invite"></textarea>
+      <input id="invite-text" class="invite-field" type="text" readonly aria-label="Invite code" data-i18n-aria-label="ui.invite-code" />
       <div class="setting-sub invite-expiry-note" id="invite-expiry-note"></div>
       <div class="invite-actions">
         <button class="btn-primary" id="invite-link-copy" data-i18n="ui.copy-invite-link">Copy Invite Link</button>
@@ -1190,7 +1190,7 @@
     <div class="modal modal-wide modal-store hidden" id="modal-bot-store" role="dialog" aria-labelledby="store-detail-name">
       <button class="icon-btn" id="store-close" type="button" title="Close" aria-label="Close" data-i18n-title="settings.close" data-i18n-aria-label="settings.close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
       <div class="store-pane" id="store-detail">
-        <button class="btn-link store-back" id="store-back" type="button" data-i18n="store.all-bots">Back to the Store</button>
+        <button class="btn-link store-back" id="store-back" type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z"/></svg><span data-i18n="store.all-bots">Back to the Store</span></button>
         <div class="store-head">
           <div class="store-badge" id="store-detail-badge" aria-hidden="true"></div>
           <div>
@@ -3342,6 +3342,7 @@
           <div class="settings-card setting-row update-card">
             <div>
               <div class="setting-title" id="update-version">Commy</div>
+              <div class="setting-sub hidden" id="update-build"></div>
               <div class="setting-sub update-state" id="update-state"></div>
             </div>
             <button class="btn-secondary btn-small update-action" id="update-action" data-i18n="ui.check-for-updates">Check for Updates</button>
@@ -3349,7 +3350,7 @@
           <label class="settings-card setting-row">
             <div>
               <div class="setting-title" data-i18n="ui.update-automatically">Update automatically</div>
-              <div class="setting-sub" data-i18n="ui.commy-looks-for-a-new-version-while-it">Commy looks for a new version while it starts, installs it and restarts before opening, and checks again every few hours in the background. Turn this off to install updates only when you choose. Commy still tells you when a new version is out.</div>
+              <div class="setting-sub" id="auto-update-note" data-i18n="ui.commy-looks-for-a-new-version-while-it">Commy looks for a new version while it starts, installs it and restarts before opening, and checks again every few hours in the background. Turn this off to install updates only when you choose. Commy still tells you when a new version is out.</div>
             </div>
             <input type="checkbox" id="auto-update-toggle" class="switch" />
           </label>
@@ -3737,7 +3738,7 @@
           <div class="settings-card setting-row">
             <div>
               <div class="setting-title" id="afk-channel-select-name" data-i18n="ui.afk-channel">AFK Channel</div>
-              <div class="setting-sub" data-i18n="ui.members-in-voice-who-go-idle-are-moved">Members in voice who go idle are moved here automatically. Each person picks how long that takes under Settings, then Voice &amp; Camera.</div>
+              <div class="setting-sub" data-i18n="ui.members-in-voice-who-go-idle-are-moved">Members in voice who go idle are moved here automatically. Each person picks how long that takes under Settings, then Voice.</div>
             </div>
             <select id="afk-channel-select" aria-labelledby="afk-channel-select-name" class="compact-select"></select>
           </div>

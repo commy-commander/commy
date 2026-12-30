@@ -23,6 +23,11 @@ function utcDay(date) {
   return date.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
+export function buildNumber(date) {
+  const digits = date.toISOString().replace(/\D/g, "");
+  return `${digits.slice(2, 8)}.${digits.slice(8, 12)}`;
+}
+
 export function nightlyVersion({ appVersion, stableVersion, date, run }) {
   const app = versionCore(appVersion);
   const stable = versionCore(stableVersion);
@@ -107,7 +112,7 @@ if (isMain) {
   planFromEnv()
     .then(async (plan) => {
       console.log(`${plan.build ? "Building" : "Not building"}: ${plan.reason}${plan.version ? ` (${plan.version})` : ""}`);
-      if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `build=${plan.build}\nnightly=${plan.version}\n`);
+      if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `build=${plan.build}\nnightly=${plan.version}\nnumber=${buildNumber(new Date())}\n`);
     })
     .catch((error) => {
       console.error(error.message);

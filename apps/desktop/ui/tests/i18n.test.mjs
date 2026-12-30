@@ -338,3 +338,15 @@ test("only a Mac computer gets the Mac wording, not an iPad or other systems", (
   assert.equal(wordingPlatform({ platform: "iPhone", maxTouchPoints: 5 }), null);
   assert.equal(wordingPlatform(undefined), null);
 });
+
+test("the AFK channel text sends people to the settings page that has the idle setting, by the name it has in each language", () => {
+  const idlePage = html.slice(0, html.indexOf('id="afk-timeout"')).match(/data-page="([^"]+)"/g).at(-1);
+  assert.equal(idlePage, 'data-page="voice"');
+  for (const [code, strings] of Object.entries(locales)) {
+    const text = strings["ui.members-in-voice-who-go-idle-are-moved"];
+    assert.ok(text.includes(strings["nav.settings"]), `${code} names Settings`);
+    const page = strings["settings.tab.voice"];
+    assert.ok(text.includes(page), `${code} names the Voice page: ${text}`);
+    assert.doesNotMatch(text.slice(text.lastIndexOf(page) + page.length), /^\s*(&|and |y |e |und |et |和|与)/, `${code} names the page alone: ${text}`);
+  }
+});

@@ -13516,8 +13516,12 @@ function openUpdateSettings() {
 
 function renderUpdateStatus() {
   const s = updateStatus || {};
-  $("update-version").textContent = s.current ? t("ui.commy-2", { current: s.current }) : "Commy";
-  $("settings-version").replaceChildren(...installedVersionLines(s).map(line => el("div", "", line)));
+  const installed = installedVersionLines(s);
+  const [version = "Commy", build = ""] = installed;
+  $("update-version").textContent = version;
+  $("update-build").textContent = build;
+  $("update-build").classList.toggle("hidden", !build);
+  $("settings-version").replaceChildren(...installed.map(line => el("div", "", line)));
   $("update-state").textContent = updateStatusText(s);
   const { label, action, disabled } = updateAction(s);
   const btn = $("update-action");
@@ -13526,9 +13530,9 @@ function renderUpdateStatus() {
   btn.disabled = disabled;
   btn.className = `${action === "restart" ? "btn-primary" : "btn-secondary"} btn-small update-action`;
   const toggle = $("auto-update-toggle");
-  toggle.checked = state.voice ? state.voice.auto_update !== false : true;
+  toggle.checked = !s.reason && (state.voice ? state.voice.auto_update !== false : true);
   toggle.disabled = !s.can_install;
-  toggle.closest(".settings-card").classList.toggle("readonly", !s.can_install);
+  $("auto-update-note").textContent = t(s.reason ? "ui.update-automatically-cannot" : "ui.commy-looks-for-a-new-version-while-it");
   renderUpdateChannel(s);
 }
 

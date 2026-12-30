@@ -105,3 +105,5 @@ html[data-text="big"][data-look="studio"]:not([data-fit="slim"]):root:not(#a) .s
 html[data-text="big"][data-look="studio"]:not([data-fit="slim"]):root:not(#a) .settings-layer :is(.bot-card-none, .bot-command) { height: auto; min-height: 24px; }
 html[data-text="big"][data-look="studio"]:not([data-fit="slim"]):root:not(#a) .user-actions .set-done { font-size: calc(13px * var(--title-size)); }
 html[data-text="big"][data-look="studio"]:not([data-fit="slim"]):root:not(#a) .settings-layer .bot-card-actions .btn-small { width: auto; min-width: 84px; }
+
+html[data-text="big"][data-look="studio"]:root:not(#a) .discover-card .discover-card-text { display: block; height: auto; overflow: visible; }

@@ -236,7 +236,6 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.slab > .invite-expiry > 
   gap: 6px;
 }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab > .invite-expiry > .segmented > .key.latch { height: 44px; padding: 0 20px 0 8px; }
-html[data-look="studio"][data-fit="slim"] .modal.dialog.slab > #invite-text { field-sizing: content; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.dc > .signin-start:has(> .signin-form:not(.hidden), > .signin-step:not(.hidden)) > #signin-go.key.primary {
   --k-ink: var(--header-primary);
   background: var(--k-plain);
@@ -266,7 +265,7 @@ html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .inv
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .dfind { order: 6; margin-top: 10px; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-people { order: 7; height: auto; max-height: 264px; margin-bottom: 0; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > .invite-code-toggle { order: 8; }
-html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > #invite-text { order: 9; field-sizing: fixed; height: 96px; min-height: 0; overflow: auto; }
+html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > #invite-text { order: 9; height: 48px; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite > #invite-code-copy { order: 10; }
 html[data-look="studio"][data-fit="slim"] .modal.dialog.slab#modal-invite:not(.code-open) > :is(#invite-text, #invite-code-copy) { display: none; }
 

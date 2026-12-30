@@ -1061,19 +1061,15 @@ html[data-look="studio"] .modal.dialog > .invite-expiry > .segmented > .key.latc
 html[data-look="studio"] .modal.dialog > .invite-expiry > .segmented > .key.latch > strong { font: inherit; }
 html[data-look="studio"] .modal.dialog > .invite-expiry > .segmented > .key.latch > .led { background: var(--text-faint); }
 html[data-look="studio"] .modal.dialog > #invite-text {
-  min-height: 72px;
-  height: auto;
+  height: 46px;
   margin-top: 2px;
-  padding: 14px 18px;
+  padding: 0 18px;
   border: 0;
   border-radius: 14px;
   background: var(--input-bg);
   box-shadow: var(--slot);
   color: var(--header-primary);
   font: 400 13.5px/1.5 var(--font-mono);
-  overflow-wrap: anywhere;
-  word-break: break-all;
-  resize: none;
 }
 html[data-look="studio"] .modal.dialog > .invite-expiry-note {
   margin: -4px 0 0 16px;
@@ -1137,11 +1133,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog#modal-invite > .in
 html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog#modal-invite.code-open > .invite-code-toggle::after { rotate: 225deg; translate: 0 2px; }
 html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog#modal-invite > #invite-text {
   order: 8;
-  min-height: 0;
   margin: 0;
-  field-sizing: content;
-  overflow: hidden;
-  font: 400 13px/1.5 var(--font-mono);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog#modal-invite:not(.code-open) > #invite-text { display: none; }
 html[data-look="studio"]:not([data-fit="slim"]) .modal.dialog#modal-invite > .invite-actions { order: 9; margin: 8px 0 0; }

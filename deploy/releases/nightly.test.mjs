@@ -1,12 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlan, fullRef, isNightlyVersion, nightliesToPrune, nightlyVersion, planFromEnv } from "./nightly.mjs";
+import { readFileSync } from "node:fs";
+import { buildNumber, buildPlan, fullRef, isNightlyVersion, nightliesToPrune, nightlyVersion, planFromEnv } from "./nightly.mjs";
 
 const date = new Date("2026-11-18T04:17:00Z");
 const monday = new Date("2026-11-16T04:17:00Z");
 
 test("a nightly builds the version after the newest stable", () => {
   assert.equal(nightlyVersion({ appVersion: "0.1.0", stableVersion: "1.0.0", date, run: 42 }), "1.0.1-nightly.20261118.42");
+});
+
+test("a build number is the UTC day and minute, the way the iPhone build writes it", () => {
+  assert.equal(buildNumber(date), "261118.0417");
+});
+
+test("every desktop build that is compiled gets the run's build number", () => {
+  const release = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const compiles = release.split("\n      - ").filter(step => /cli@\$\{TAURI_CLI_VERSION\}" build/.test(step));
+  assert.equal(compiles.length, 2);
+  for (const step of compiles) assert.match(step, /\n          COMMY_BUILD: \$\{\{ needs\.plan\.outputs\.number \}\}\n/);
+  assert.match(release, /\n      number: \$\{\{ steps\.plan\.outputs\.number \}\}\n/);
 });
 
 test("a nightly follows the app version when main is already ahead of stable", () => {

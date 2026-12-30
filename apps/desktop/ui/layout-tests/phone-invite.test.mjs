@@ -82,7 +82,15 @@ test("the desktop invite dialog lines up with its title, keeps the code closed a
     assert.equal(chips.filter(chip => chip.top === chips[0].top).length, 4);
     await page.click("#invite-code-toggle");
     assert.equal(await page.isVisible("#invite-text"), true);
-    assert.equal(await page.$eval("#invite-text", node => node.scrollHeight <= node.clientHeight + 1), true, "the open code shows whole");
+    const longCode = "commy1" + "q7x2mz9kd4".repeat(40);
+    const line = await page.$eval("#invite-text", (node, code) => {
+      node.value = code;
+      return { height: node.offsetHeight, cut: node.scrollWidth > node.clientWidth, ending: getComputedStyle(node).textOverflow };
+    }, longCode);
+    assert.deepEqual(line, { height: 46, cut: true, ending: "ellipsis" }, "a long code stays on one shortened line");
+    await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.copiedText = text; }; });
+    await page.click("#invite-copy");
+    assert.equal(await page.evaluate(() => window.copiedText), longCode, "the copy key gives the whole code");
   } finally {
     await browser.close();
     await ui.close();

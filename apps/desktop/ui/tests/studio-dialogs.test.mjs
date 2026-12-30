@@ -224,7 +224,7 @@ test("picking people: rows on the slab, search with its icon, glass invite keys"
 
 test("invite box, lengths and the group picker follow the people drawing", () => {
   assert.match(rule(`${D} > #invite-text`), /font: 400 13\.5px\/1\.5 var\(--font-mono\);/);
-  assert.match(rule(`${D} > #invite-text`), /word-break: break-all;/);
+  assert.match(rule(`${D} > #invite-text`), /height: 46px;/);
   assert.match(rule(`${D} > .invite-actions`), /grid-template-columns: 1fr 1fr;/);
   assert.match(rule(`${D} > .invite-expiry > .segmented > .key.latch`), /height: 40px;/);
   assert.match(rule(`${D}#modal-group > .people-list > .person-row.picked`), /box-shadow: inset 0 0 0 1\.5px var\(--accent-lit\);/);
