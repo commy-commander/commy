@@ -4205,7 +4205,7 @@ function renderServerRail() {
     const servers = item.servers.map(id => byId.get(id)).filter(Boolean);
     const folder = el("div", "rail-folder" + (item.open ? " open" : ""));
     const head = el("button", "folder-head");
-    head.title = item.name || servers.map(shownServerName).join(", ");
+    head.title = item.name || commaText(servers.map(shownServerName));
     head.draggable = !railHeldByTouch();
     head.dataset.folderId = item.id;
     if (item.open) {
@@ -5413,7 +5413,7 @@ function voiceRingCells(channel) {
   const cells = entries.slice(0, shown).map(entry => voiceRing(channel, entry));
   if (more) {
     const extra = el("span", "voice-ring voice-ring-more", `+${more}`);
-    extra.title = entries.slice(shown).map(e => e.name).join(", ");
+    extra.title = commaText(entries.slice(shown).map(e => e.name));
     cells.push(extra);
   }
   return cells;
@@ -12964,7 +12964,7 @@ function reactionPills(message) {
     if (custom) pill.appendChild(customEmojiImg(custom.name, custom.image, "custom-emoji reaction-emoji"));
     else pill.appendChild(el("span", "reaction-emoji", r.emoji));
     pill.appendChild(el("span", "reaction-count", String(r.count)));
-    const names = r.users.map(id => (state.user && id === state.user.id ? t("settings.group.you") : avatarNameFor(id))).join(", ");
+    const names = commaText(r.users.map(id => (state.user && id === state.user.id ? t("settings.group.you") : avatarNameFor(id))));
     pill.title = t("ui.reacted-with", { names, value: custom ? `:${custom.name}:` : r.emoji });
     pill.onclick = () => setReaction(message, r.emoji, !mine);
     wrap.appendChild(pill);
@@ -15515,7 +15515,7 @@ function roleDots(server, roleIds) {
     wrap.appendChild(dot);
     names.push(role.name);
   }
-  if (names.length) wrap.title = t("ui.gives-you", { value: names.join(", ") });
+  if (names.length) wrap.title = t("ui.gives-you", { value: commaText(names) });
   return wrap;
 }
 
@@ -26192,7 +26192,7 @@ function paintNarrowServers(server) {
   if (!cells.length) cells.push(svgIcon(server ? "chatBubble" : "plus", 20));
   grid.classList.toggle("lone", !others.length);
   grid.replaceChildren(...cells);
-  grid.title = others.length ? t("ui.switch-server", { value: others.map(shownServerName).join(", ") }) : t("ui.switch-server-2");
+  grid.title = others.length ? t("ui.switch-server", { value: commaText(others.map(shownServerName)) }) : t("ui.switch-server-2");
   grid.classList.toggle("unread", others.some(s => serverUnreadCount(s.id) > 0));
 }
 
@@ -26977,7 +26977,7 @@ function renderGroupList() {
     row.appendChild(avatarWithPresence(person.name, person.id));
     const meta = el("div", "dm-meta");
     meta.appendChild(el("div", "dm-name", person.name));
-    meta.appendChild(el("div", "dm-preview", already ? t("ui.already-in-this-group") : person.servers.map(shownServerName).join(", ")));
+    meta.appendChild(el("div", "dm-preview", already ? t("ui.already-in-this-group") : commaText(person.servers.map(shownServerName))));
     row.appendChild(meta);
     const pick = el("span", "pick");
     pick.appendChild(svgIcon("check", 14));
@@ -27249,7 +27249,7 @@ function paintDmThreads(threads) {
         row.appendChild(avatarWithPresence(person.name, person.id));
         const meta = el("div", "dm-meta");
         meta.appendChild(el("div", "dm-name", person.name));
-        meta.appendChild(el("div", "dm-preview", person.servers.map(shownServerName).join(", ")));
+        meta.appendChild(el("div", "dm-preview", commaText(person.servers.map(shownServerName))));
         row.appendChild(meta);
         row.onclick = () => messageUser(person.id, person.name);
         list.appendChild(row);
@@ -27759,7 +27759,7 @@ function renderInvitePeople() {
     row.appendChild(avatarWithPresence(person.name, person.id));
     const meta = el("div", "dm-meta");
     meta.appendChild(el("div", "dm-name", person.name));
-    meta.appendChild(el("div", "dm-preview", person.friend ? t("ui.friend") : person.servers.map(shownServerName).join(", ")));
+    meta.appendChild(el("div", "dm-preview", person.friend ? t("ui.friend") : commaText(person.servers.map(shownServerName))));
     row.appendChild(meta);
     const sent = state.invitedNow.has(person.id);
     const btn = el("button", sent ? "btn-secondary btn-small" : "btn-primary btn-small", sent ? t("ui.sent") : t("ui.invite"));
@@ -27818,7 +27818,7 @@ function renderAddFriendList(list, query) {
     row.appendChild(avatarWithPresence(person.name, person.id));
     const meta = el("div", "dm-meta");
     meta.appendChild(el("div", "dm-name", person.name));
-    meta.appendChild(el("div", "dm-preview", person.servers.map(shownServerName).join(", ")));
+    meta.appendChild(el("div", "dm-preview", commaText(person.servers.map(shownServerName))));
     row.appendChild(meta);
     const st = person.friendState;
     const words = { none: t("ui.add"), incoming: t("ui.accept"), outgoing: t("ui.request-sent") };
@@ -27869,7 +27869,7 @@ function renderNewDmList() {
     row.appendChild(avatarWithPresence(person.name, person.id));
     const meta = el("div", "dm-meta");
     meta.appendChild(el("div", "dm-name", person.name));
-    meta.appendChild(el("div", "dm-preview", person.servers.map(shownServerName).join(", ")));
+    meta.appendChild(el("div", "dm-preview", commaText(person.servers.map(shownServerName))));
     row.appendChild(meta);
     row.onclick = () => {
       hideModals();
@@ -33606,7 +33606,7 @@ function renderRoleSettings(server) {
     const granted = grantedNames(role.permissions);
     const count = granted.length;
     const perms = el("span", "kind", count ? (tn("ui.n.permissions", count)) : t("ui.no-permissions"));
-    if (count) perms.title = granted.map(p => (PERMISSION_LABELS.find(([v]) => v === p) || [p, p])[1]).join(", ");
+    if (count) perms.title = commaText(granted.map(p => (PERMISSION_LABELS.find(([v]) => v === p) || [p, p])[1]));
     label.appendChild(perms);
     row.appendChild(label);
     const edit = el("button", "btn-secondary btn-small", t("ui.edit"));

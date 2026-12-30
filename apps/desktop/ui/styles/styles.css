@@ -37,8 +37,8 @@
 
 :root {
   color-scheme: dark;
-  --font: "Commy Emoji", "Figtree", "Commy Keycaps", "Segoe UI", BlinkMacSystemFont, Helvetica, Arial, sans-serif;
-  --font-display: "Commy Emoji", "Space Grotesk", "Commy Keycaps", "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+  --font: "Commy Emoji", "Figtree", "Commy Keycaps", var(--han-face,) "Segoe UI", BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --font-display: "Commy Emoji", "Space Grotesk", "Commy Keycaps", "Figtree", var(--han-face,) "Segoe UI", Helvetica, Arial, sans-serif;
   --chat-font-size: 16px;
 
   --bg-darkest: #0b0d17;
@@ -96,6 +96,16 @@
 }
 
 html:lang(de) { --heading-case: none; }
+html:lang(zh) {
+  --han-face: "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei",;
+  font-synthesis-style: none;
+  line-break: strict;
+  text-wrap: pretty;
+}
+
+html:lang(zh) .msg-content em {
+  font-synthesis-style: auto;
+}
 
 html[data-theme="light"] {
   color-scheme: light;
@@ -8735,6 +8745,7 @@ html[data-fit="slim"] #modal-activities.plex-wide .activity-plex-season { width:
 .activity-plex-wide.hidden { display: none; }
 html[data-fit="slim"] .activity-plex-wide { display: none; }
 @media (pointer: coarse) {
+  #tip-jar-card .form-actions > button { min-width: 44px; min-height: 44px; }
   #modal-activities .activity-watch-tab { min-height: 44px; padding: 0 20px; font-size: 14px; }
   #modal-activities .activity-plex-tab { min-height: 44px; padding: 0 16px; font-size: 14px; }
   #modal-activities .activity-plex-places, #modal-activities .activity-plex-kinds { gap: 8px; }

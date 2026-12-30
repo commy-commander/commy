@@ -184,6 +184,15 @@ test("counts, numbers and lists follow the app language", () => {
   setLanguage("en");
 });
 
+test("a run of items is separated the way the language writes it", () => {
+  setLanguage("en");
+  assert.equal(i18n.commaText(["#general", "Lounge"]), "#general, Lounge");
+  setLanguage("zh-Hans");
+  assert.equal(i18n.commaText(["#general", "Lounge"]), "#general、Lounge");
+  assert.equal(i18n.tn("ui.n.replies", 1), "1 条回复");
+  setLanguage("en");
+});
+
 test("no sentence glues an English plural or verb onto a translated string", () => {
   const scripts = readdirSync(join(ui, "scripts")).filter(f => f.endsWith(".js"));
   const glued = scripts.filter(f => /=== 1 \? "(?:s|is|)" : "(?:s|are|)"/.test(readFileSync(join(ui, "scripts", f), "utf8")));
@@ -301,6 +310,7 @@ const TRAY_WORDS = {
   "pt-BR": { tray: /bandeja/i, menuBar: /barra de menus/i },
   de: { tray: /infobereich/i, menuBar: /menüleiste/i },
   fr: { tray: /zone de notification/i, menuBar: /barre des menus/i },
+  "zh-Hans": { tray: /托盘/, menuBar: /菜单栏/ },
 };
 
 test("on a Mac the tray settings say menu bar, in every language, and other systems keep the tray", () => {

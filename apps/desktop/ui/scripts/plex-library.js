@@ -530,10 +530,10 @@ function plexInfoList(item) {
     if (!value) return;
     list.append(el("dt", null, t(word)), el("dd", null, value));
   };
-  add("ui.plex-director", (item.directors || []).join(", "));
+  add("ui.plex-director", commaText(item.directors || []));
   add("ui.plex-studio", item.studio);
-  add("ui.plex-audio", (item.audio_languages || []).join(", "));
-  add("ui.plex-subtitles", (item.subtitle_languages || []).join(", "));
+  add("ui.plex-audio", commaText(item.audio_languages || []));
+  add("ui.plex-subtitles", commaText(item.subtitle_languages || []));
   return list;
 }
 

@@ -31,7 +31,7 @@ function templateSummary(template) {
   const roles = (template.roles || []).length;
   if (roles) parts.push(tn("ui.n.roles", roles));
   if (template.has_rules) parts.push(t("ui.rules-too"));
-  return parts.join(", ");
+  return commaText(parts);
 }
 
 if (typeof module !== "undefined" && module.exports) {

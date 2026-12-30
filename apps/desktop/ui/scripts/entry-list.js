@@ -74,7 +74,7 @@ function renderHeldLeaves(held) {
     return;
   }
   $("entry-held-title").textContent = t("ui.held-leave-title", { count: held.length });
-  $("entry-held-names").textContent = t("ui.held-leave-names", { names: held.filter(Boolean).join(", ") });
+  $("entry-held-names").textContent = t("ui.held-leave-names", { names: commaText(held.filter(Boolean)) });
   if (heldShown !== held.length) toast(t("ui.held-leave-toast"));
   heldShown = held.length;
 }
@@ -107,7 +107,7 @@ function earlierRow(view) {
   text.append(el("div", "setting-title", `${earlierWhen(view)}, ${count}`));
   if (view.writer) text.append(el("div", "setting-sub", t("ui.saved-by", { name: view.writer })));
   const back = view.brings_back.filter(Boolean);
-  text.append(el("div", "setting-sub", back.length ? t("ui.brings-back", { names: back.join(", ") }) : t("ui.nothing-to-bring-back")));
+  text.append(el("div", "setting-sub", back.length ? t("ui.brings-back", { names: commaText(back) }) : t("ui.nothing-to-bring-back")));
   row.append(text);
   if (back.length) {
     const button = el("button", "btn-secondary btn-small", t("ui.bring-back"));
@@ -124,7 +124,7 @@ async function bringBack(view, button) {
     const result = await invoke("entry_list_bring_back", { version: view.version });
     const joined = result.joined.length;
     $("entry-earlier-status").textContent = result.failed.length
-      ? t("ui.rejoined-some", { count: joined, names: result.failed.join(", ") })
+      ? t("ui.rejoined-some", { count: joined, names: commaText(result.failed) })
       : tn("ui.rejoined", joined);
     await openEarlierLists(false);
   } catch (e) {

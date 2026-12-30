@@ -405,9 +405,15 @@ export async function keyboardCover(page) {
     });
     if (!field || !window.__uxKeyboard) return [];
     field.focus();
+    const visible = () => window.__uxKeyboard.resizes ? innerHeight : window.visualViewport.height;
+    const covered = () => {
+      const box = field.getBoundingClientRect();
+      return box.bottom > visible() + 1 || box.top < -1;
+    };
     await new Promise(done => setTimeout(done, 450));
+    for (let waited = 0; covered() && waited < 5000; waited += 250) await new Promise(done => setTimeout(done, 250));
     const r = field.getBoundingClientRect();
-    const visibleHeight = window.__uxKeyboard.resizes ? innerHeight : window.visualViewport.height;
+    const visibleHeight = visible();
     const label = (field.getAttribute("aria-label") || field.getAttribute("placeholder") || field.id || field.tagName).trim().slice(0, 40);
     const found = [];
     if (r.bottom > visibleHeight + 1 || r.top < -1) found.push({ rule: "keyboard-cover", node: `${field.tagName.toLowerCase()}${field.id ? `#${field.id}` : ""} "${label}"`, what: `with the keyboard up the field reaches ${Math.round(r.bottom)} px but only ${Math.round(visibleHeight)} px stay visible` });

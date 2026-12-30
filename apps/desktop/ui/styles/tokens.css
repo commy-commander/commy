@@ -147,8 +147,8 @@
   --t-enter: 320ms;
   --t-sheet: 420ms;
 
-  --font: "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
-  --font-display: "Commy Emoji", "Funnel Display", "Commy Keycaps", "Onest", sans-serif;
+  --font: "Commy Emoji", "Onest", "Commy Keycaps", var(--han-face,) "Segoe UI", sans-serif;
+  --font-display: "Commy Emoji", "Funnel Display", "Commy Keycaps", "Onest", var(--han-face,) sans-serif;
   --font-mono: "Commy Emoji", "Geist Mono", "Commy Keycaps", monospace;
 }
 

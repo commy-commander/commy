@@ -1435,6 +1435,9 @@
     },
     {
       "key": "contrast|web|button#store-addon-btn.btn-primary"
+    },
+    {
+      "key": "tap-target|android|div.msg-content > div.md-para > span.spoiler"
     }
   ]
 }

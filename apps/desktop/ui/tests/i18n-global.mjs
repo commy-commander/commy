@@ -14,6 +14,7 @@ Object.assign(globalThis, {
   durationText: i18n.durationText,
   agoText: i18n.agoText,
   listText: i18n.listText,
+  commaText: i18n.commaText,
   englishFor: i18n.englishFor,
   isShownTranslation: i18n.isShownTranslation,
   currentLanguageCode: i18n.currentLanguageCode,

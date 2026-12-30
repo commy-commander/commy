@@ -84,7 +84,7 @@ function automodSummary(rules) {
   if (rules.block_links) parts.push(t("ui.links-blocked"));
   if (rules.max_mentions) parts.push(t("ui.mention-limit-of", { count: rules.max_mentions }));
   if (rules.burst) parts.push(t("ui.flood-limit-of", { count: rules.burst.messages, seconds: rules.burst.seconds }));
-  return parts.length ? parts.join(", ") : t("ui.off");
+  return parts.length ? commaText(parts) : t("ui.off");
 }
 
 function heldLabel(reason) {

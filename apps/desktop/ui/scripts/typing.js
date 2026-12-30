@@ -41,7 +41,7 @@ function typingLine(names) {
   if (list.length === 1) return t("ui.is-typing", { value: list[0] });
   if (list.length === 2) return t("ui.and-are-typing", { value: list[0], value2: list[1] });
   if (list.length === MAX_TYPING_NAMES) return t("ui.and-are-typing-2", { value: list[0], value2: list[1], value3: list[2] });
-  if (list.length <= 5) return t("ui.and-are-typing", { value: list.slice(0, MAX_TYPING_NAMES).join(", "), value2: othersCount(list.length - MAX_TYPING_NAMES) });
+  if (list.length <= 5) return t("ui.and-are-typing", { value: commaText(list.slice(0, MAX_TYPING_NAMES)), value2: othersCount(list.length - MAX_TYPING_NAMES) });
   return t("ui.several-people-are-typing");
 }
 

@@ -52,3 +52,15 @@ test("no font list names Apple's system font, which makes WebKit draw emoji from
     for (const line of lines) assert.doesNotMatch(line, /\bsystem-ui\b|\bui-(?:monospace|sans-serif|serif|rounded)\b|-apple-system\b/, name);
   }
 });
+
+test("Chinese text gets a Chinese font right after the app's own in every look", () => {
+  assert.match(read("../styles/styles.css"), /html:lang\(zh\) \{\n  --han-face: "PingFang SC", "Noto Sans SC",/);
+  let lists = 0;
+  for (const sheet of linkedSheets("../index.html")) {
+    for (const line of declarations(read(`../${sheet}`)).filter(part => /^--font(-display)?\s*:/.test(part))) {
+      lists += 1;
+      assert.match(line, /", var\(--han-face,\)/, `${sheet}: ${line}`);
+    }
+  }
+  assert.ok(lists >= 6, `only ${lists} font lists found`);
+});

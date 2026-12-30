@@ -44,15 +44,17 @@ const TWIN_PROFILE = [{ on: "twin", tap: "Settings" }, { on: "twin", tap: "Profi
 const TWIN_CLOSE = [{ on: "twin", press: "Escape" }];
 const SYNC = 60000;
 const ABOUT_ME = [{ tap: "About Me" }, { type: "Reach {stamp}" }, { press: "Tab" }, { see: "About Me saved" }];
-const SWITCH_LANGUAGE = (name, words, settings) => [{ tap: "Appearance" }, { choose: name, from: "Language" }, { wait: 6000 }, { tap: words.continue, optional: true }, ...settings.map(tap => ({ tap })), { tap: words.appearance }, { choose: "English", from: words.language }, { wait: 6000 }, { tap: "Continue", optional: true }];
+const COMES_BACK_IN = (go, main) => [{ wait: 1500 }, { see: [go, main], within: 90000 }, { tap: go, optional: true, within: 6000 }];
+const SWITCH_LANGUAGE = (name, words, settings, main) => [{ tap: "Appearance" }, { choose: name, from: "Language" }, ...COMES_BACK_IN(words.continue, settings[0]), ...settings.map(tap => ({ tap })), { tap: words.appearance }, { choose: "English", from: words.language }, ...COMES_BACK_IN("Continue", main)];
 const LANGUAGE_JOURNEY = (name, words) => ({
-  phone: [{ tap: "You" }, { tap: "All settings" }, ...SWITCH_LANGUAGE(name, words, [words.you, words.allSettings])],
-  wide: [{ tap: "Settings" }, ...SWITCH_LANGUAGE(name, words, [words.settings])],
+  phone: [{ tap: "You" }, { tap: "All settings" }, ...SWITCH_LANGUAGE(name, words, [words.you, words.allSettings], "You")],
+  wide: [{ tap: "Settings" }, ...SWITCH_LANGUAGE(name, words, [words.settings], "Settings")],
 });
 const SPANISH = { you: "Tú", allSettings: "Todos los ajustes", settings: "Ajustes", appearance: "Apariencia", language: "Idioma", continue: "Continuar" };
 const PORTUGUESE = { you: "Você", allSettings: "Todas as configurações", settings: "Configurações", appearance: "Aparência", language: "Idioma", continue: "Continuar" };
 const GERMAN = { you: "Du", allSettings: "Alle Einstellungen", settings: "Einstellungen", appearance: "Darstellung", language: "Sprache", continue: "Weiter" };
 const FRENCH = { you: "Toi", allSettings: "Tous les paramètres", settings: "Paramètres", appearance: "Apparence", language: "Langue", continue: "Continuer" };
+const CHINESE = { you: "我", allSettings: "所有设置", settings: "设置", appearance: "外观", language: "语言", continue: "继续" };
 const PHONE_ABOUT_ME = [{ tap: "About me" }, { type: "Reach {stamp}" }, { tap: "Save" }, { see: "About Me saved" }];
 const WEAR_TAG = [{ tap: "Letters" }, { type: "RCH" }, { tap: "Save Tag" }, { wait: 800 }];
 const SHARE_START = [{ on: "friend", tap: "{shared}" }, { on: "friend", tap: "{sharedVoice}" }, { on: "friend", tap: "Share Your Screen", within: 8000 }, { on: "friend", wait: 3000 }];
@@ -286,6 +288,12 @@ export const FEATURES = [
     prs: [1104],
     about: "Read the app in French and go back to English",
     ...LANGUAGE_JOURNEY("Français", FRENCH),
+  },
+  {
+    id: "language-chinese",
+    prs: [1105],
+    about: "Read the app in Simplified Chinese and go back to English",
+    ...LANGUAGE_JOURNEY("简体中文", CHINESE),
   },
   {
     id: "phone-invite",

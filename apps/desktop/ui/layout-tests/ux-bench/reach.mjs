@@ -306,14 +306,21 @@ export async function mockNames(page, server) {
   }), { server, stamp });
 }
 
+const PAGE_RELOADED = /context was destroyed|because of a navigation/;
+
 async function findWithin(page, label, step) {
   const until = Date.now() + (step.within || 1200);
   for (;;) {
     let mark = { found: false };
-    for (const one of [label].flat()) {
-      mark = step.inside ? { found: await shownInside(page, one, step.inside) } : await markByName(page, one);
-      if (!mark.found && step.see && !step.inside && await textOnScreen(page, one)) mark = { found: true };
-      if (mark.found) break;
+    try {
+      for (const one of [label].flat()) {
+        mark = step.inside ? { found: await shownInside(page, one, step.inside) } : await markByName(page, one);
+        if (!mark.found && step.see && !step.inside && await textOnScreen(page, one)) mark = { found: true };
+        if (mark.found) break;
+      }
+    } catch (error) {
+      if (!step.within || !PAGE_RELOADED.test(error.message)) throw error;
+      mark = { found: false };
     }
     if (mark.found || Date.now() > until) return mark;
     await page.waitForTimeout(step.within ? 2000 : 1200);

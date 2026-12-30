@@ -3,8 +3,8 @@
 html[data-look="studio"]:root,
 html[data-look="studio"]:root .theme-dark,
 html[data-look="studio"]:root .theme-light {
-  --font: "Commy Emoji", "Geist", "Commy Keycaps", "Segoe UI", sans-serif;
-  --font-display: "Commy Emoji", "Geist", "Commy Keycaps", "Segoe UI", sans-serif;
+  --font: "Commy Emoji", "Geist", "Commy Keycaps", var(--han-face,) "Segoe UI", sans-serif;
+  --font-display: "Commy Emoji", "Geist", "Commy Keycaps", var(--han-face,) "Segoe UI", sans-serif;
   --grain: none;
   --fx-blur: 0px;
   --fx-sat: 1;

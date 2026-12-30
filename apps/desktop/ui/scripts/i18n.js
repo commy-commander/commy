@@ -6,6 +6,7 @@ const LANGUAGES = [
   { code: "pt-BR", label: "Português (Brasil)" },
   { code: "de", label: "Deutsch" },
   { code: "fr", label: "Français" },
+  { code: "zh-Hans", label: "简体中文" },
 ];
 
 const ENGLISH_LIST_STYLE = "en-GB";
@@ -86,6 +87,10 @@ function listText(items) {
   return new Intl.ListFormat(currentLanguage === DEFAULT_LANGUAGE ? ENGLISH_LIST_STYLE : currentLanguage, { type: "conjunction" }).format(items);
 }
 
+function commaText(items) {
+  return items.join(currentLanguage.startsWith("zh") ? "、" : ", ");
+}
+
 function interpolate(template, vars) {
   return String(template).replace(/\{(\w+)\}/g, (whole, name) => {
     if (!vars || vars[name] === undefined || vars[name] === null) return whole;
@@ -143,5 +148,5 @@ function missingKeys(code, reference = DEFAULT_LANGUAGE) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { DEFAULT_LANGUAGE, registerLocale, availableLanguages, isOffered, awaitLanguage, pluralForm, tn, numberText, decimalText, durationText, agoText, listText, hasLanguage, setLanguage, currentLanguageCode, setPlatform, dateLocale, interpolate, t, englishFor, isShownTranslation, missingKeys };
+  module.exports = { DEFAULT_LANGUAGE, registerLocale, availableLanguages, isOffered, awaitLanguage, pluralForm, tn, numberText, decimalText, durationText, agoText, listText, commaText, hasLanguage, setLanguage, currentLanguageCode, setPlatform, dateLocale, interpolate, t, englishFor, isShownTranslation, missingKeys };
 }
