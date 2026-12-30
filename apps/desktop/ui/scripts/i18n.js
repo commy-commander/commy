@@ -5,6 +5,7 @@ const LANGUAGES = [
   { code: "es", label: "Español" },
   { code: "pt-BR", label: "Português (Brasil)" },
   { code: "de", label: "Deutsch" },
+  { code: "fr", label: "Français" },
 ];
 
 const ENGLISH_LIST_STYLE = "en-GB";
