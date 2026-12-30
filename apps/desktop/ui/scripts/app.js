@@ -11614,6 +11614,7 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
   }
   if (message.pinned) row.classList.add("pinned");
   let inlineMark = pending && grouped;
+  const linked = splitPreviews(linkPreviewPrefs().show ? message.previews : [], imageLinks(message.content));
   if (message.command) {
     const line = renderCommandUse(message);
     if (inlineMark) line.appendChild(pendingMark());
@@ -11627,10 +11628,10 @@ function buildMessageRow(message, grouped, { replies = 0, inThread = false } = {
       inlineMark = false;
       body.appendChild(content);
     }
-    if (showsEmbeds(message)) body.append(...imageEmbeds(imageLinks(message.content)), ...videoLinkThumbs(message));
+    if (showsEmbeds(message)) body.append(...imageEmbeds(linked.links, linked.pictures), ...videoLinkThumbs(message));
   }
-  if (linkPreviewPrefs().show && showsEmbeds(message)) {
-    for (const preview of message.previews || []) body.appendChild(renderLinkPreview(preview));
+  if (showsEmbeds(message)) {
+    for (const preview of linked.cards) body.appendChild(renderLinkPreview(preview));
   }
   if (message.content && showsEmbeds(message)) body.append(...spotifyCards(message));
   if (message.poll) body.appendChild(renderPoll(message));
@@ -12944,6 +12945,7 @@ async function sendThreadReply() {
       content: encodeOutgoing(content),
       replyTo: state.threadRoot,
       previewUrl: await previewUrlFor(content),
+      pictureUrls: await pictureUrlsFor(content),
     });
     await refreshCurrentServer();
   } catch (e) {
@@ -21429,10 +21431,11 @@ function confirmLeaving() {
   openCheckedLink(check.url);
 }
 
-function imageEmbeds(urls) {
-  if (urls.length < 2) return urls.map(renderImageEmbed);
-  const grid = el("div", imageGridClass(urls.length));
-  for (const url of urls) grid.appendChild(renderImageEmbed(url));
+function imageEmbeds(urls, pictures = new Map()) {
+  const embeds = urls.map(url => renderImageEmbed(url, pictures.get(url)));
+  if (embeds.length < 2) return embeds;
+  const grid = el("div", imageGridClass(embeds.length));
+  grid.append(...embeds);
   return [grid];
 }
 
@@ -21511,13 +21514,61 @@ function linkCardPicture(src, url) {
   return img;
 }
 
-function renderImageEmbed(url) {
+function sentPicture(url, preview, gone) {
+  const image = preview.image;
+  const att = { blob: image.blob, provider: image.provider, mime: image.mime, size_bytes: image.size_bytes, shared: true };
+  const img = embedImage(url);
+  keepScrolledOnLoad(img);
+  const box = pictureBox(image);
+  img.classList.add("sent");
+  img.style.setProperty("--sent-width", `${box.width}px`);
+  img.style.setProperty("--sent-ratio", box.ratio);
+  const cached = imagePreviewCache.get(att.blob);
+  if (cached) img.src = cached;
+  else loadImagePreview(att, false).then(src => { img.src = src; }).catch(gone);
+  return img;
+}
+
+function playOriginalKey(url, img) {
+  const key = el("button", "chat-video-play");
+  key.type = "button";
+  key.setAttribute("aria-label", t("ui.play"));
+  key.title = imageGateText(imageHost(url) || url).hint;
+  key.appendChild(svgIcon("play", 30));
+  key.onclick = () => {
+    key.disabled = true;
+    const still = img.src;
+    img.onload = () => {
+      loadedImageLinks.add(url);
+      key.remove();
+    };
+    loadEmbedFrom(img, embedSources(url), () => {
+      img.onerror = null;
+      img.onload = null;
+      img.src = still;
+      key.disabled = false;
+    });
+  };
+  return key;
+}
+
+function renderImageEmbed(url, sent) {
   const host = imageHost(url) || url;
   const wrap = el("div", "image-embed");
   const source = wireOutsideLink(el("a", "embed-source", host), url);
   source.title = t("ui.open-4", { url });
   wrap.appendChild(source);
-  if (failedImageLinks.has(url)) {
+  const attached = sent && !loadedImageLinks.has(url) && retriesImageNow(imagePreviewFailures.get(sent.image.blob), Date.now());
+  if (attached) {
+    const parts = [];
+    const picture = sentPicture(url, sent, () => {
+      parts.forEach(part => part.remove());
+      wrap.appendChild(imageGate(url, host));
+    });
+    parts.push(picture);
+    if (sent.image.first_frame_only) parts.push(playOriginalKey(url, picture));
+    wrap.append(...parts);
+  } else if (failedImageLinks.has(url)) {
     wrap.appendChild(imageGate(url, host, { failed: true }));
   } else if (embedMode(url, mediaProxyOn()) === "auto" || loadedImageLinks.has(url)) {
     const img = embedImage(url);
@@ -28037,7 +28088,7 @@ async function sendMessage() {
   readState.held = null;
   cancelReply();
   try {
-    const previewUrl = command ? null : await previewUrlFor(content);
+    const [previewUrl, pictureUrls] = command ? [null, []] : await Promise.all([previewUrlFor(content), pictureUrlsFor(content)]);
     clearLinkDraft();
     const outgoing = command ? content : encodeOutgoing(content);
     await invoke("send_message", {
@@ -28046,6 +28097,7 @@ async function sendMessage() {
       content: outgoing,
       replyTo,
       previewUrl,
+      pictureUrls,
       tts,
       command,
     });
@@ -28069,6 +28121,7 @@ async function sendMessage() {
 const LINK_PREVIEW_KEY = "commy.linkPreviews";
 const SEND_PREVIEW_WAIT_MS = 2500;
 const LINK_DRAFT_DELAY_MS = 350;
+const pictureDrafts = new Map();
 const linkDraft = { url: null, dismissed: null, preview: null, loading: null, token: 0, timer: null };
 
 function linkPreviewPrefs() {
@@ -28105,7 +28158,31 @@ function scheduleLinkDraft(delay = LINK_DRAFT_DELAY_MS) {
   linkDraft.timer = setTimeout(refreshLinkDraft, delay);
 }
 
+function pictureLinksToSend(text) {
+  if (state.view !== "server" || !linkPreviewPrefs().send || !canEmbedLinks(state.currentServer)) return [];
+  return imageLinks(text).filter(url => embedMode(url, mediaProxyOn()) === "click");
+}
+
+function preparePicture(url) {
+  let preparing = pictureDrafts.get(url);
+  if (!preparing) {
+    preparing = invoke("prepare_link_preview", { url }).then(() => url, () => null);
+    pictureDrafts.set(url, preparing);
+  }
+  return preparing;
+}
+
+async function pictureUrlsFor(content) {
+  const ready = await Promise.all(pictureLinksToSend(content).map(url => withinSendWait(preparePicture(url))));
+  return ready.filter(Boolean);
+}
+
+function withinSendWait(pending) {
+  return Promise.race([pending, new Promise(resolve => setTimeout(() => resolve(null), SEND_PREVIEW_WAIT_MS))]);
+}
+
 function refreshLinkDraft() {
+  pictureLinksToSend($("message-input").value).forEach(preparePicture);
   const url = previewableDraftLink($("message-input").value);
   if (url === linkDraft.url) return;
   linkDraft.url = url;
@@ -28131,6 +28208,7 @@ function refreshLinkDraft() {
 }
 
 function clearLinkDraft() {
+  pictureDrafts.clear();
   clearTimeout(linkDraft.timer);
   linkDraft.token++;
   Object.assign(linkDraft, { url: null, dismissed: null, preview: null, loading: null });
@@ -28175,7 +28253,7 @@ async function previewUrlFor(content) {
   const pending = url === linkDraft.url && linkDraft.loading
     ? linkDraft.loading
     : invoke("prepare_link_preview", { url }).catch(() => null);
-  const preview = await Promise.race([pending, new Promise(resolve => setTimeout(() => resolve(null), SEND_PREVIEW_WAIT_MS))]);
+  const preview = await withinSendWait(pending);
   return preview ? url : null;
 }
 

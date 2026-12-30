@@ -964,6 +964,7 @@ async fn send_message(
     content: String,
     reply_to: Option<String>,
     preview_url: Option<String>,
+    picture_urls: Option<Vec<String>>,
     tts: Option<bool>,
     command: Option<commy_core::CommandUse>,
 ) -> CmdResult<MessageView> {
@@ -1001,20 +1002,24 @@ async fn send_message(
         let state = servers.get(&sid).ok_or("unknown server")?;
         view::forum::inside_post(state, cid, message.reply_to)?;
     }
-    let card = match private_groups::is_private(&app, sid) {
-        true => None,
-        false => preview_card(&app, sid, &message, preview_url.as_deref()).await,
+    let cards = match private_groups::is_private(&app, sid) {
+        true => Vec::new(),
+        false => link_cards(&app, sid, &message, preview_url, picture_urls.unwrap_or_default()).await,
     };
-    let carries_card = card.is_some();
-    let draft = message.clone();
-    message.attachments.extend(card);
+    let mut droppable = cards.len();
+    let mut draft = message;
+    draft.attachments.extend(cards);
     private_groups::ready(&app, sid).await?;
     let _signing = app.signing.read().await;
-    seal_and_sign(&app, sid, &mut message)?;
-    if carries_card && !signed_fits_one_gossip_frame(&message) {
-        message = draft;
-        seal_and_sign(&app, sid, &mut message)?;
-    }
+    let message = loop {
+        let mut signed = draft.clone();
+        seal_and_sign(&app, sid, &mut signed)?;
+        if droppable == 0 || signed_fits_one_gossip_frame(&signed) {
+            break signed;
+        }
+        draft.attachments.pop();
+        droppable -= 1;
+    };
     if !signed_fits_one_gossip_frame(&message) {
         return Err("that message is too long to send; try splitting it up".into());
     }
@@ -1089,6 +1094,14 @@ async fn close_poll(
     apply_and_broadcast(&app, &handle, sid, event).await
 }
 
+async fn link_cards(app: &App, sid: ServerId, message: &Message, page: Option<String>, pictures: Vec<String>) -> Vec<Attachment> {
+    let mut cards = Vec::new();
+    for url in page.iter().chain(pictures.iter().take(commy_core::link_preview::MAX_PICTURE_LINKS)) {
+        cards.extend(preview_card(app, sid, message, Some(url)).await);
+    }
+    cards
+}
+
 async fn preview_card(app: &App, sid: ServerId, message: &Message, url: Option<&str>) -> Option<Attachment> {
     let url = url.filter(|u| message.content.contains(u))?;
     let may_share_pictures = {
@@ -1118,7 +1131,8 @@ async fn preview_card(app: &App, sid: ServerId, message: &Message, url: Option<&
         }
         _ => None,
     };
-    Some(prepared.preview.into_attachment(picture))
+    let card = prepared.preview.into_attachment(picture);
+    card.link_preview().is_some().then_some(card)
 }
 
 #[tauri::command]

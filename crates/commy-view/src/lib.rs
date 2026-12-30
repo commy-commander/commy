@@ -1154,6 +1154,7 @@ pub struct PreviewImageView {
     pub size_bytes: u64,
     pub width: u32,
     pub height: u32,
+    pub first_frame_only: bool,
 }
 
 impl LinkPreviewView {
@@ -1166,6 +1167,7 @@ impl LinkPreviewView {
                 size_bytes: carrier.size_bytes,
                 width: image.width,
                 height: image.height,
+                first_frame_only: image.first_frame_only,
             }),
             url: preview.url,
             site: preview.site,
@@ -1319,7 +1321,7 @@ impl MessageView {
                 })
                 .collect(),
             attachments: AttachmentView::list(attachments),
-            previews: message.previews_for(author_permissions).take(1).map(|(p, a)| LinkPreviewView::build(p, a)).collect(),
+            previews: message.previews_for(author_permissions).take(commy_core::link_preview::MAX_PREVIEWS).map(|(p, a)| LinkPreviewView::build(p, a)).collect(),
             poll: (!sealed).then(|| PollView::build(message, state, keys.user())).flatten(),
             tts: !sealed && !state.server.tts_off && message.speaks_for(author_permissions),
             command: (!sealed).then(|| CommandUseView::build(message, state)).flatten(),
@@ -1601,6 +1603,34 @@ mod tests {
         assert!(message_views_around(&state, channel, ids[0], &none, Some(reader_id), &keys, floor).is_none(), "no jumping into hidden history");
         let around = message_views_around(&state, channel, ids[2], &none, Some(reader_id), &keys, floor).unwrap();
         assert_eq!(texts(around), ["recent", "new"], "a window stops at the floor");
+    }
+
+    #[test]
+    fn a_message_shows_its_page_card_and_every_picture_link_up_to_the_limit() {
+        let (owner, owner_key) = keyed("owner");
+        let server = Server::new("s", owner.id);
+        let (sid, channel) = (server.id, server.channels[0].id);
+        let mut state = ServerState::new(server);
+        state.profiles.insert(owner.id, owner.clone());
+        let links: Vec<String> = (0..commy_core::link_preview::MAX_PREVIEWS + 2).map(|n| format!("https://pics.example.org/{n}.png")).collect();
+        let mut message = Message::new(channel, owner.id, links.join(" "));
+        for link in &links {
+            let picture = commy_core::LinkPreview {
+                url: link.clone(),
+                site: String::new(),
+                title: String::new(),
+                description: String::new(),
+                image: Some(commy_core::PreviewImage { mime: "image/png".into(), width: 10, height: 10, first_frame_only: false }),
+            };
+            message.attachments.push(picture.into_attachment(Some(commy_core::PreviewPicture { blob: "abc".into(), size_bytes: 10, provider: None })));
+        }
+        message.sign(sid, &owner_key);
+        let id = message.id;
+        state.apply(ServerEvent::MessageCreate { message }).unwrap();
+        let view = MessageView::build(state.message(id).unwrap(), &state, &KeyHolder::default());
+        let shown: Vec<&str> = view.previews.iter().map(|p| p.url.as_str()).collect();
+        assert_eq!(shown, links[..commy_core::link_preview::MAX_PREVIEWS]);
+        assert!(view.attachments.is_empty(), "pictures behind links are not files");
     }
 
     #[test]

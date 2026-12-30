@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { linksIn, previewableLink, previewLayout, previewImageBox, previewSite, imageGridClass, readLinkPreviewPrefs, PREVIEW_CARD_WIDTH, PREVIEW_SIDE_IMAGE, PREVIEW_IMAGE_MAX_HEIGHT } = require("../scripts/link-preview.js");
+const { linksIn, previewableLink, previewLayout, previewImageBox, previewSite, imageGridClass, isOnlyAPicture, splitPreviews, pictureBox, readLinkPreviewPrefs, PREVIEW_CARD_WIDTH, PREVIEW_SIDE_IMAGE, PREVIEW_IMAGE_MAX_HEIGHT } = require("../scripts/link-preview.js");
 
 test("links lose the punctuation that ends a sentence but keep balanced brackets", () => {
   assert.deepEqual(linksIn("see https://example.org/a. and (https://example.org/b), or https://en.wikipedia.org/wiki/Rust_(language)!"), [
@@ -61,4 +61,32 @@ test("preview settings default to on and survive bad saved values", () => {
   assert.deepEqual(readLinkPreviewPrefs("not json"), { send: true, show: true });
   assert.deepEqual(readLinkPreviewPrefs('{"send":false}'), { send: false, show: true });
   assert.deepEqual(readLinkPreviewPrefs('{"send":"no","show":false}'), { send: true, show: false });
+});
+
+const PICTURE = { url: "https://pics.example.org/cat.png", title: "", description: "", image: { blob: "a", width: 1600, height: 900 } };
+const CARD = { url: "https://example.org/story", title: "A story", description: "", image: null };
+
+test("a sent picture replaces the Load key of its link, and page cards stay cards", () => {
+  assert.equal(isOnlyAPicture(PICTURE), true);
+  assert.equal(isOnlyAPicture(CARD), false);
+  assert.equal(isOnlyAPicture({ ...PICTURE, image: null }), false);
+  const other = "https://other.example/dog.png";
+  const split = splitPreviews([CARD, PICTURE], [other, PICTURE.url]);
+  assert.deepEqual(split.cards, [CARD]);
+  assert.equal(split.pictures.get(PICTURE.url), PICTURE);
+  assert.deepEqual(split.links, [other, PICTURE.url]);
+});
+
+test("a picture link without an extension still shows its picture, and a page behind a picture-like link shows its card alone", () => {
+  const plain = { ...PICTURE, url: "https://pics.example.org/photo-150" };
+  assert.deepEqual(splitPreviews([plain], []).links, [plain.url]);
+  const page = { ...CARD, url: "https://wiki.example.org/File:Cat.png" };
+  assert.deepEqual(splitPreviews([page], [page.url]), { cards: [page], pictures: new Map(), links: [] });
+  assert.deepEqual(splitPreviews(undefined, [PICTURE.url]), { cards: [], pictures: new Map(), links: [PICTURE.url] });
+});
+
+test("a sent picture's space is known before it loads", () => {
+  assert.deepEqual(pictureBox({ width: 1600, height: 900 }), { width: 400, ratio: "1600 / 900" });
+  assert.deepEqual(pictureBox({ width: 600, height: 1200 }), { width: 150, ratio: "600 / 1200" });
+  assert.deepEqual(pictureBox({ width: 64, height: 64 }), { width: 64, ratio: "64 / 64" });
 });

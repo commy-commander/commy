@@ -4,8 +4,9 @@ use commy_core::link_preview::reddit::{is_reddit_host, reddit_post, reddit_previ
 use commy_core::link_preview::tiktok::{is_tiktok_host, tiktok_preview};
 use commy_core::link_preview::fallback::{is_bot_check, link_only_preview};
 use commy_core::link_preview::oembed::{known_endpoint, read_oembed, OembedAnswer};
-use commy_core::link_preview::{read_page_meta, LinkPreview, PageMeta, PreviewImage};
-use image::{DynamicImage, ImageFormat};
+use commy_core::link_preview::{names_a_picture, read_page_meta, LinkPreview, PageMeta, PreviewImage};
+use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat};
 use reqwest::header::{ACCEPT, LOCATION};
 use reqwest::{StatusCode, Url};
 use serde::Serialize;
@@ -27,6 +28,12 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(10);
 const THUMBNAIL_SIDES: [u32; 3] = [640, 400, 240];
 const MAX_THUMBNAIL_BYTES: usize = 200 * 1024;
+const MAX_LINKED_PICTURE_BYTES: usize = 15 * 1024 * 1024;
+const LINKED_PICTURE_SIDES: [u32; 5] = [1600, 1280, 960, 640, 400];
+const MAX_STILL_BYTES: usize = 250 * 1024;
+const MAX_SEE_THROUGH_BYTES: usize = 1000 * 1024;
+const MAX_MOVING_BYTES: usize = 1000 * 1024;
+const PICTURE: &str = "image/*";
 const MAX_DECODED_SIDE: u32 = 8192;
 const MAX_DECODE_ALLOCATION: u64 = 160 * 1024 * 1024;
 const REMEMBERED_PREVIEWS: usize = 24;
@@ -91,6 +98,11 @@ pub async fn prepare_link_preview(url: String) -> Result<DraftPreview, String> {
 
 async fn build(raw: &str) -> Result<Prepared, String> {
     let url = Url::parse(raw).map_err(|_| "not a link".to_string())?;
+    if names_a_picture(url.path()) {
+        if let Ok(picture) = build_picture(raw, &url).await {
+            return Ok(picture);
+        }
+    }
     if url.host_str().is_some_and(is_reddit_host) {
         return build_reddit(raw, &url).await;
     }
@@ -105,8 +117,31 @@ async fn build(raw: &str) -> Result<Prepared, String> {
     build_page(raw, &url).await
 }
 
+async fn build_picture(raw: &str, url: &Url) -> Result<Prepared, String> {
+    picture_behind(raw, fetch(url, PICTURE, MAX_LINKED_PICTURE_BYTES).await?).await
+}
+
+async fn picture_behind(raw: &str, fetched: Fetched) -> Result<Prepared, String> {
+    if fetched.cut_short {
+        return Err("that picture is too large".into());
+    }
+    let picture = tokio::task::spawn_blocking(move || linked_picture(fetched.body)).await.map_err(|e| e.to_string())??;
+    let preview = LinkPreview {
+        url: raw.to_string(),
+        site: String::new(),
+        title: String::new(),
+        description: String::new(),
+        image: Some(picture.described()),
+    };
+    let preview = preview.tidy().ok_or_else(|| "that link is too long to carry a picture".to_string())?;
+    Ok(Prepared { preview, picture: Some(picture.bytes) })
+}
+
 async fn build_page(raw: &str, url: &Url) -> Result<Prepared, String> {
     let (landed, response) = respond(url, WEB_PAGE).await?;
+    if response.status().is_success() && content_type(&response).starts_with("image/") {
+        return picture_behind(raw, read(landed, response, MAX_LINKED_PICTURE_BYTES).await?).await;
+    }
     if matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::GONE) {
         return Err(format!("the site answered {}", response.status()));
     }
@@ -130,7 +165,7 @@ async fn build_page(raw: &str, url: &Url) -> Result<Prepared, String> {
         site,
         title: meta.title,
         description: meta.description,
-        image: picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height }),
+        image: picture.as_ref().map(Thumbnail::described),
     }
     .tidy();
     match preview {
@@ -185,7 +220,7 @@ async fn build_reddit(raw: &str, url: &Url) -> Result<Prepared, String> {
     let (answer, picture) = tokio::join!(fetch(&oembed, "application/json", MAX_PAGE_BYTES), thumbnail(&picture_url));
     let mut preview = reddit_preview(raw, &post, &String::from_utf8_lossy(&answer?.body)).ok_or_else(|| "Reddit sent nothing to preview".to_string())?;
     let picture = picture.ok();
-    preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
+    preview.image = picture.as_ref().map(Thumbnail::described);
     Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
 }
 
@@ -197,7 +232,7 @@ async fn build_tiktok(raw: &str, url: &Url) -> Result<Prepared, String> {
         _ => None,
     };
     let mut preview = card.preview;
-    preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
+    preview.image = picture.as_ref().map(Thumbnail::described);
     Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
 }
 
@@ -224,7 +259,7 @@ async fn build_amazon(raw: &str, product: &AmazonProduct) -> Result<Prepared, St
         None => first_real_picture(card.pictures.iter().skip(1)).await,
     };
     let mut preview = card.preview;
-    preview.image = picture.as_ref().map(|t| PreviewImage { mime: t.mime.to_string(), width: t.width, height: t.height });
+    preview.image = picture.as_ref().map(Thumbnail::described);
     Ok(Prepared { preview, picture: picture.map(|t| t.bytes) })
 }
 
@@ -308,13 +343,13 @@ async fn respond(start: &Url, accept: &str) -> Result<(Url, reqwest::Response), 
     Err("the site redirected too many times".into())
 }
 
+fn content_type(response: &reqwest::Response) -> String {
+    let header = response.headers().get(reqwest::header::CONTENT_TYPE);
+    header.and_then(|v| v.to_str().ok()).unwrap_or_default().to_ascii_lowercase()
+}
+
 async fn read(url: Url, mut response: reqwest::Response, max: usize) -> Result<Fetched, String> {
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+    let content_type = content_type(&response);
     let mut body = Vec::new();
     let mut cut_short = false;
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
@@ -389,10 +424,17 @@ struct Thumbnail {
     mime: &'static str,
     width: u32,
     height: u32,
+    first_frame_only: bool,
+}
+
+impl Thumbnail {
+    fn described(&self) -> PreviewImage {
+        PreviewImage { mime: self.mime.to_string(), width: self.width, height: self.height, first_frame_only: self.first_frame_only }
+    }
 }
 
 async fn thumbnail(url: &Url) -> Result<Thumbnail, String> {
-    let picture = fetch(url, "image/*", MAX_IMAGE_BYTES).await?;
+    let picture = fetch(url, PICTURE, MAX_IMAGE_BYTES).await?;
     if picture.cut_short {
         return Err("that picture is too large".into());
     }
@@ -400,18 +442,61 @@ async fn thumbnail(url: &Url) -> Result<Thumbnail, String> {
 }
 
 fn shrink(bytes: &[u8]) -> Result<Thumbnail, String> {
+    fit(&decoded(bytes)?, &THUMBNAIL_SIDES, |_| MAX_THUMBNAIL_BYTES)
+}
+
+fn linked_picture(bytes: Vec<u8>) -> Result<Thumbnail, String> {
+    let full = decoded(&bytes)?;
+    let moving = moving_mime(&bytes);
+    if let Some(mime) = moving.filter(|_| bytes.len() <= MAX_MOVING_BYTES) {
+        return Ok(Thumbnail { width: full.width(), height: full.height(), bytes, mime, first_frame_only: false });
+    }
+    let still = fit(&without_unused_alpha(full), &LINKED_PICTURE_SIDES, |mime| if mime == "image/png" { MAX_SEE_THROUGH_BYTES } else { MAX_STILL_BYTES })?;
+    Ok(Thumbnail { first_frame_only: moving.is_some(), ..still })
+}
+
+fn moving_mime(bytes: &[u8]) -> Option<&'static str> {
+    match image::guess_format(bytes).ok()? {
+        ImageFormat::Gif => {
+            let frames = GifDecoder::new(Cursor::new(bytes)).ok()?.into_frames();
+            (frames.take(2).filter(|frame| frame.is_ok()).count() > 1).then_some("image/gif")
+        }
+        ImageFormat::WebP => WebPDecoder::new(Cursor::new(bytes)).ok()?.has_animation().then_some("image/webp"),
+        _ => None,
+    }
+}
+
+fn without_unused_alpha(image: DynamicImage) -> DynamicImage {
+    if !image.color().has_alpha() {
+        return image;
+    }
+    let pixels = image.to_rgba8();
+    match pixels.pixels().all(|pixel| pixel[3] == u8::MAX) {
+        true => DynamicImage::ImageRgb8(image.to_rgb8()),
+        false => image,
+    }
+}
+
+fn decoded(bytes: &[u8]) -> Result<DynamicImage, String> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_DECODED_SIDE);
     limits.max_image_height = Some(MAX_DECODED_SIDE);
     limits.max_alloc = Some(MAX_DECODE_ALLOCATION);
     reader.limits(limits);
-    let full = reader.decode().map_err(|e| e.to_string())?;
-    for side in THUMBNAIL_SIDES {
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let turned = decoder.orientation().map_err(|e| e.to_string())?;
+    let mut full = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    full.apply_orientation(turned);
+    Ok(full)
+}
+
+fn fit(full: &DynamicImage, sides: &[u32], most_bytes: impl Fn(&str) -> usize) -> Result<Thumbnail, String> {
+    for &side in sides {
         let small = if full.width() > side || full.height() > side { full.thumbnail(side, side) } else { full.clone() };
         let (bytes, mime) = encode(&small)?;
-        if bytes.len() <= MAX_THUMBNAIL_BYTES {
-            return Ok(Thumbnail { bytes, mime, width: small.width(), height: small.height() });
+        if bytes.len() <= most_bytes(mime) {
+            return Ok(Thumbnail { bytes, mime, width: small.width(), height: small.height(), first_frame_only: false });
         }
     }
     Err("that picture does not shrink small enough".into())
@@ -529,9 +614,75 @@ mod tests {
         assert!(missing.is_empty(), "these links no longer expand:\n{}", missing.join("\n"));
     }
 
+    const LIVE_PICTURES: &[&str] = &[
+        "https://cdn.shopify.com/s/files/1/0533/2089/files/placeholder-images-product-1_large.png",
+        "https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png",
+        "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?w=800",
+    ];
+
+    #[tokio::test]
+    #[ignore = "reaches real sites; the scheduled Link previews workflow runs it"]
+    async fn picture_links_from_any_site_carry_their_picture() {
+        for link in LIVE_PICTURES {
+            let built = tokio::time::timeout(PREPARE_TIMEOUT, build(link)).await.unwrap_or_else(|_| Err("timed out".into()));
+            let card = built.unwrap_or_else(|why| panic!("{link}: {why}"));
+            assert!(card.preview.is_only_a_picture() && card.picture.is_some(), "{link}");
+        }
+    }
+
+    fn png(image: &DynamicImage) -> Vec<u8> {
+        let mut out = Vec::new();
+        image.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).unwrap();
+        out
+    }
+
+    fn noise(side: u32) -> image::RgbaImage {
+        let mut seed = 1u32;
+        image::RgbaImage::from_fn(side, side, |_, _| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let [a, b, c, _] = seed.to_le_bytes();
+            image::Rgba([a, b, c, u8::MAX])
+        })
+    }
+
+    fn gif(frames: usize, side: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = image::codecs::gif::GifEncoder::new(&mut out);
+        for _ in 0..frames {
+            encoder.encode_frame(image::Frame::new(noise(side))).unwrap();
+        }
+        drop(encoder);
+        out
+    }
+
+    #[test]
+    fn linked_pictures_stay_sharp_but_small_enough_to_sync() {
+        let photo = linked_picture(png(&DynamicImage::new_rgb8(3200, 1800))).unwrap();
+        assert_eq!((photo.width, photo.height, photo.mime, photo.first_frame_only), (1600, 900, "image/jpeg", false));
+        let busy = linked_picture(png(&DynamicImage::ImageRgba8(noise(1200)))).unwrap();
+        assert_eq!(busy.mime, "image/jpeg", "alpha nobody uses does not force a PNG");
+        assert!(busy.bytes.len() <= MAX_STILL_BYTES);
+        let logo = linked_picture(png(&DynamicImage::new_rgba8(64, 64))).unwrap();
+        assert_eq!((logo.width, logo.mime), (64, "image/png"));
+    }
+
+    #[test]
+    fn small_moving_pictures_keep_moving_and_big_ones_say_they_stopped() {
+        let small = gif(3, 40);
+        let kept = linked_picture(small.clone()).unwrap();
+        assert_eq!((kept.mime, kept.first_frame_only, kept.bytes == small), ("image/gif", false, true));
+        let big = gif(8, 500);
+        assert!(big.len() > MAX_MOVING_BYTES);
+        let stopped = linked_picture(big).unwrap();
+        assert!(stopped.first_frame_only && stopped.mime == "image/jpeg" && stopped.bytes.len() <= MAX_STILL_BYTES);
+        let one_frame = linked_picture(gif(1, 40)).unwrap();
+        assert!(!one_frame.first_frame_only && one_frame.mime != "image/gif");
+    }
+
     #[test]
     fn junk_is_not_a_picture() {
         assert!(shrink(b"<html>not a picture</html>").is_err());
+        assert!(linked_picture(b"<html>not a picture</html>".to_vec()).is_err());
     }
 
     #[test]

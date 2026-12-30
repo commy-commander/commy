@@ -14,13 +14,17 @@ pub const MAX_DESCRIPTION_CHARS: usize = 220;
 pub const MAX_SITE_CHARS: usize = 48;
 pub const MAX_URL_CHARS: usize = 600;
 pub const MAX_IMAGE_SIDE: u32 = 4096;
-const PREVIEW_IMAGE_MIMES: &[&str] = &["image/jpeg", "image/png"];
+pub const MAX_PICTURE_LINKS: usize = 4;
+pub const MAX_PREVIEWS: usize = MAX_PICTURE_LINKS + 1;
+const PREVIEW_IMAGE_MIMES: &[&str] = &["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PreviewImage {
     pub mime: String,
     pub width: u32,
     pub height: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first_frame_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +47,10 @@ pub struct PreviewPicture {
 }
 
 impl LinkPreview {
+    pub fn is_only_a_picture(&self) -> bool {
+        self.image.is_some() && self.title.is_empty() && self.description.is_empty()
+    }
+
     pub fn tidy(mut self) -> Option<Self> {
         if !is_web_link(&self.url) || self.url.chars().count() > MAX_URL_CHARS {
             return None;
@@ -89,6 +97,11 @@ impl Attachment {
         }
         Some(preview)
     }
+}
+
+pub fn names_a_picture(url_path: &str) -> bool {
+    let extension = url_path.rsplit('/').next().and_then(|name| name.rsplit_once('.')).map(|(_, extension)| extension.to_ascii_lowercase());
+    extension.is_some_and(|e| matches!(e.as_str(), "gif" | "png" | "jpg" | "jpeg" | "webp"))
 }
 
 pub fn is_web_link(url: &str) -> bool {
@@ -373,7 +386,7 @@ mod tests {
             site: "Example".into(),
             title: "A page".into(),
             description: "About it".into(),
-            image: Some(PreviewImage { mime: "image/jpeg".into(), width: 640, height: 336 }),
+            image: Some(PreviewImage { mime: "image/jpeg".into(), width: 640, height: 336, first_frame_only: false }),
         }
     }
 
@@ -472,7 +485,7 @@ mod tests {
         let mut p = preview("https://example.org/post");
         p.title = "word ".repeat(100);
         p.description = "  lots\n\nof   space  ".into();
-        p.image = Some(PreviewImage { mime: "image/svg+xml".into(), width: 10, height: 10 });
+        p.image = Some(PreviewImage { mime: "image/svg+xml".into(), width: 10, height: 10, first_frame_only: false });
         let tidy = p.clone().tidy().unwrap();
         assert_eq!(tidy.title.chars().count(), MAX_TITLE_CHARS);
         assert!(tidy.title.ends_with('…'));
@@ -492,5 +505,32 @@ mod tests {
         assert_eq!(att.link_preview(), None);
         let junk = Attachment { mime_type: LINK_PREVIEW_MIME.into(), filename: "not json".into(), ..att };
         assert_eq!(junk.link_preview(), None);
+    }
+
+    #[test]
+    fn links_name_a_picture_by_how_their_path_ends() {
+        for path in ["/bzz1x1u7ykw91.jpg", "/a/b/C.JPEG", "/x.webp", "/x.png", "/x.y.gif"] {
+            assert!(names_a_picture(path), "{path}");
+        }
+        for path in ["/", "", "/photo-1501", "/page.html", "/a.png/page", "/png"] {
+            assert!(!names_a_picture(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_picture_with_no_words_is_a_card_only_while_it_has_its_file() {
+        let picture = LinkPreview {
+            url: "https://pics.example.org/cat.gif".into(),
+            site: String::new(),
+            title: String::new(),
+            description: String::new(),
+            image: Some(PreviewImage { mime: "image/gif".into(), width: 320, height: 200, first_frame_only: false }),
+        };
+        assert!(picture.is_only_a_picture());
+        assert!(!LinkPreview { title: "A cat".into(), ..picture.clone() }.is_only_a_picture());
+        let carried = picture.clone().into_attachment(Some(PreviewPicture { blob: "abc".into(), size_bytes: 9, provider: None }));
+        assert_eq!(carried.link_preview(), Some(picture.clone()));
+        assert!(!carried.filename.contains("first_frame_only"), "the flag is written only when it is set");
+        assert_eq!(picture.into_attachment(None).link_preview(), None);
     }
 }

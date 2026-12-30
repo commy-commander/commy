@@ -4561,7 +4561,7 @@ mod tests {
                 site: String::new(),
                 title: "A page".into(),
                 description: String::new(),
-                image: Some(crate::link_preview::PreviewImage { mime: "image/jpeg".into(), width: 10, height: 10 }),
+                image: Some(crate::link_preview::PreviewImage { mime: "image/jpeg".into(), width: 10, height: 10, first_frame_only: false }),
             };
             let mut m = Message::new(channel, plain, "see https://example.org/a");
             m.attachments.push(preview.into_attachment(picture));

@@ -5,6 +5,8 @@ const WIDE_PREVIEW_MIN_RATIO = 1.2;
 const PREVIEW_CARD_WIDTH = 440;
 const PREVIEW_IMAGE_MAX_HEIGHT = 240;
 const PREVIEW_SIDE_IMAGE = 80;
+const SENT_PICTURE_MAX_WIDTH = 400;
+const SENT_PICTURE_MAX_HEIGHT = 300;
 const LINK_PREVIEW_DEFAULTS = { send: true, show: true };
 
 function trimLinkEnd(url) {
@@ -60,6 +62,27 @@ function imageGridClass(count) {
   return count > 1 ? `image-grid grid-${Math.min(count, 4)}` : "";
 }
 
+function isOnlyAPicture(preview) {
+  return Boolean(preview && preview.image && !preview.title && !preview.description);
+}
+
+function splitPreviews(previews, links) {
+  const pictures = new Map();
+  const cards = [];
+  for (const preview of previews || []) {
+    if (isOnlyAPicture(preview)) pictures.set(preview.url, preview);
+    else cards.push(preview);
+  }
+  const described = new Set(cards.map(card => card.url));
+  const shown = links.filter(url => !described.has(url));
+  return { cards, pictures, links: [...new Set([...shown, ...pictures.keys()])] };
+}
+
+function pictureBox(image) {
+  const width = Math.min(image.width, SENT_PICTURE_MAX_WIDTH, (SENT_PICTURE_MAX_HEIGHT * image.width) / image.height);
+  return { width: Math.max(1, Math.round(width)), ratio: `${image.width} / ${image.height}` };
+}
+
 function readLinkPreviewPrefs(raw) {
   try {
     const saved = JSON.parse(raw || "{}");
@@ -73,5 +96,5 @@ function readLinkPreviewPrefs(raw) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { linksIn, previewableLink, previewLayout, previewImageBox, previewSite, imageGridClass, readLinkPreviewPrefs, PREVIEW_CARD_WIDTH, PREVIEW_SIDE_IMAGE, PREVIEW_IMAGE_MAX_HEIGHT };
+  module.exports = { linksIn, previewableLink, previewLayout, previewImageBox, previewSite, imageGridClass, isOnlyAPicture, splitPreviews, pictureBox, readLinkPreviewPrefs, PREVIEW_CARD_WIDTH, PREVIEW_SIDE_IMAGE, PREVIEW_IMAGE_MAX_HEIGHT };
 }

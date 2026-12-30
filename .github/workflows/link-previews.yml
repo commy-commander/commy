@@ -58,5 +58,5 @@ jobs:
           cache-bin: false
           key: Linux-2
           save-if: ${{ github.event_name == 'schedule' }}
-      - name: Build each popular link's card from this network
-        run: bash .github/actions/rust-check/cargo-retry.sh test --locked -p commy-desktop --lib link_preview::tests::popular_links_expand_into_cards -- --ignored --nocapture
+      - name: Build each popular link and picture from this network
+        run: bash .github/actions/rust-check/cargo-retry.sh test --locked -p commy-desktop --lib link_preview::tests -- --ignored --nocapture
