@@ -66,6 +66,14 @@ function saturationCss(resolved) {
   return `${clampSaturation(resolved.saturation)}%`;
 }
 
+function lessMotion() {
+  return document.documentElement.hasAttribute("data-reduced-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function scrollPace() {
+  return lessMotion() ? "auto" : "smooth";
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { ACCESSIBILITY_KEY, THEMES, SATURATION_MAX, ACCESSIBILITY_DEFAULTS, clampSaturation, readAccessibility, writeAccessibility, resolveAccessibility, accessibilityAttributes, saturationCss };
+  module.exports = { lessMotion, scrollPace, ACCESSIBILITY_KEY, THEMES, SATURATION_MAX, ACCESSIBILITY_DEFAULTS, clampSaturation, readAccessibility, writeAccessibility, resolveAccessibility, accessibilityAttributes, saturationCss };
 }

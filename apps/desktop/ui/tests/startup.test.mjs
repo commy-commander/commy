@@ -323,9 +323,8 @@ test("the cover is the installer star with one line and one bar", () => {
 });
 
 test("the star holds still for people who ask for less motion, and stops once the cover closes", () => {
-  assert.match(app, /startupStar\.still\(startupCalm\(\)\)/);
+  assert.match(app, /startupStar\.still\(lessMotion\(\)\)/);
   assert.match(app, /window\.addEventListener\("load", \(\) => requestAnimationFrame\(lightStartupStar\), \{ once: true \}\);/);
-  assert.match(app, /hasAttribute\("data-reduced-motion"\)/);
   assert.match(app, /if \(startupStar\) startupStar\.stop\(\);/);
   const css = readFileSync(join(ui, "styles", "styles.css"), "utf8");
   assert.match(css, /html\[data-reduced-motion\] #startup \.sync-shim \{ animation: none;/);

@@ -50,6 +50,19 @@ export const SCREENS = [
     },
   },
   {
+    name: "message being edited",
+    on: "all",
+    open: async () => {
+      if (studioSlim()) setPhonePane("chat", { fromHistory: true });
+      startEditMessage(state.renderedMessages.filter(isOwnMessage).at(-1).id);
+    },
+    close: () => {
+      if (document.activeElement) document.activeElement.blur();
+      renderMessages(state.renderedMessages);
+      if (studioSlim()) setPhonePane("list", { fromHistory: true });
+    },
+  },
+  {
     name: "profile card",
     on: "all",
     keyboard: false,
@@ -65,6 +78,11 @@ export const SCREENS = [
     name: "user settings",
     on: "all",
     open: () => openUserSettings(),
+  },
+  {
+    name: "accessibility settings",
+    on: "all",
+    open: () => openUserSettings("accessibility"),
   },
   {
     name: "sounds settings",
@@ -125,7 +143,7 @@ export const SCREENS = [
       document.getElementById("toast").classList.add("hidden");
     },
     close: async () => {
-      document.getElementById("soundboard-pop").classList.add("hidden");
+      if (!studioSlim()) document.getElementById("soundboard-pop").classList.add("hidden");
       const voice = state.currentServer.channels.find(channel => channel.kind === "voice");
       if (state.voiceChannelId) await toggleVoice(voice);
       for (let waited = 0; state.voiceChannelId && waited < 3000; waited += 50) await new Promise(done => setTimeout(done, 50));

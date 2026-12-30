@@ -207,6 +207,7 @@ function applyOverlayAccessibility() {
     if (value === null) html.removeAttribute(name);
     else html.setAttribute(name, value);
   }
+  syncStillPictures();
   html.style.setProperty("--saturation", saturationCss(resolved));
 }
 

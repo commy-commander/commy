@@ -115,5 +115,5 @@ test("the drawing window knows the look and loads Onest", () => {
 
 test("the in-app stream viewer and the voice room paint your own pen in ceramic", () => {
   assert.match(app, /inkFrame\(store, now, still, state\.user && state\.user\.id\)/);
-  assert.match(app, /inkFrame\(ink\.store, performance\.now\(\), document\.documentElement\.hasAttribute\("data-reduced-motion"\), state\.user && state\.user\.id\)/);
+  assert.match(app, /inkFrame\(ink\.store, performance\.now\(\), lessMotion\(\), state\.user && state\.user\.id\)/);
 });

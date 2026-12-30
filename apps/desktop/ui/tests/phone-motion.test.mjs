@@ -215,7 +215,7 @@ test("a tab pressed from inside a chat goes back to the lists first, then opens 
 test("people who ask for less motion get none of it", () => {
   const calm = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
   assert.match(calm, /\.app > :is\(\.main, \.rail, \.sidebar\) \{ animation: none !important; \}/);
-  assert.match(code, /const calm = window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches;/);
+  assert.match(code, /const calm = lessMotion\(\);/);
   assert.match(glue, /const falls = !atOnce && !studioPhone\.calm && studioSlim\(\)/);
 });
 

@@ -41,7 +41,7 @@ async function ringlessInPage() {
   return [...new Set(found)];
 }
 
-function pathInPage() {
+export function pathInPage() {
   const parts = [];
   for (let el = this; el && el !== document.body && parts.length < 3; el = el.parentElement) {
     const classes = typeof el.className === "string" ? el.className.trim().split(/\s+/).filter(name => name && !/^(is-|on$|open$|active$|hidden$|lit$|pressed$)/.test(name)).slice(0, 2) : [];

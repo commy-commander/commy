@@ -126,7 +126,7 @@ function toggleWatchAwayPlay() {
 }
 
 function showWatchAwayQueue() {
-  $("activity-queue").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("activity-queue").scrollIntoView({ block: "nearest", behavior: scrollPace() });
 }
 
 async function watchHereAgain() {

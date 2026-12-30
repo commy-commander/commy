@@ -208,6 +208,7 @@ html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg 
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg-head { display: flex; align-items: baseline; gap: 8px; height: 20px; margin: 0; }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg-author { font: 600 15.5px/1 var(--font); letter-spacing: inherit; }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg-time { margin: 0; font: 400 13px/1 var(--font); color: var(--text-faint); }
+html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg.editing .msg-time { color: var(--text-muted); }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg-content { font: 400 var(--chat-font-size, 16px)/1.4375 var(--font); color: var(--text-normal); }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg-content .md-para { margin: 0; font: inherit; }
 html[data-look="studio"][data-fit="slim"][data-stack="on"] .app[data-pane] .msg-content .md-para + .md-para { margin-top: 2px; }

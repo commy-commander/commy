@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { LOOK_FIT, LOOK_STACK_KEY, foldPosture, tabletScreen, tabletFit, tabletPanes, windowFit, windowZoom, windowLayout, windowStack, stackChosen, zoomHop, knownZoom, resolveFx, lookAttributes } = require("../scripts/look.js");
+const { APP_SIZES, appSizeChosen, appSizeStep, LOOK_FIT, LOOK_STACK_KEY, foldPosture, tabletScreen, tabletFit, tabletPanes, windowFit, windowZoom, windowLayout, windowStack, stackChosen, zoomHop, knownZoom, resolveFx, lookAttributes } = require("../scripts/look.js");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("the new look is the only look: nothing saved and nothing in the address turns it off", () => {
@@ -80,6 +80,27 @@ test("the layout is worked out from the real window, whatever zoom is on now", (
   assert.deepEqual(windowLayout({ width: 800, height: 500, zoom: 2, canZoom: true }), { zoom: 1, width: 1600, height: 1000 });
   assert.deepEqual(windowLayout({ width: 1100, height: 3840, zoom: 1, canZoom: false }), { zoom: 1, width: 1100, height: 3840 });
   assert.deepEqual(windowLayout({ width: 1100, height: 3840 }), { zoom: 1, width: 1100, height: 3840 });
+});
+
+test("a bigger app size zooms the window and picks the layout that fits what is left", () => {
+  assert.deepEqual(windowLayout({ width: 1440, height: 900, canZoom: true, size: 2 }), { zoom: 2, width: 720, height: 450 });
+  assert.deepEqual(windowLayout({ width: 720, height: 450, zoom: 2, canZoom: true, size: 2 }), { zoom: 2, width: 720, height: 450 });
+  assert.deepEqual(windowLayout({ width: 720, height: 450, zoom: 2, canZoom: true, size: 1 }), { zoom: 1, width: 1440, height: 900 });
+  assert.deepEqual(windowLayout({ width: 1100, height: 3840, canZoom: true, size: 2 }), { zoom: 2, width: 550, height: 1920 });
+  const base = { storedFx: null, phoneApp: false, size: 2 };
+  assert.equal(lookAttributes({ ...base, width: 720, height: 450, zoom: 2 }).fit, "compact");
+  assert.equal(lookAttributes({ ...base, width: 470, height: 350, zoom: 2 }).fit, "slim");
+  assert.equal(lookAttributes({ ...base, width: 1440, height: 900, canZoom: false }).fit, "roomy");
+});
+
+test("the app size moves one step at a time from 100 to 200 percent, and a bad saved size is ignored", () => {
+  assert.deepEqual([APP_SIZES[0], APP_SIZES.at(-1)], [1, 2]);
+  assert.equal(appSizeStep(1, 1), 1.1);
+  assert.equal(appSizeStep(1, -1), 1);
+  assert.equal(appSizeStep(2, 1), 2);
+  assert.equal(appSizeChosen("1.5"), 1.5);
+  assert.equal(appSizeChosen("9"), 1);
+  assert.equal(appSizeChosen(null), 1);
 });
 
 test("a tall slim desktop window keeps the phone layout unless the stacked view is chosen", () => {

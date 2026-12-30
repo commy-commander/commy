@@ -2,7 +2,7 @@ import "./i18n-global.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
@@ -108,4 +108,14 @@ test("role colours are painted through one helper so the saturation filter can f
   assert.match(app, /function paintRole\(node, color\)/);
   assert.doesNotMatch(app, /\.style\.color = `#\$\{(?:member|role|person)\.color\}`/);
   assert.doesNotMatch(app, /\.style\.color = (?:member|person)\.color \?/);
+});
+
+test("every script asks the one shared question before it moves something", () => {
+  const scripts = new URL("../scripts/", import.meta.url);
+  const own = ["accessibility.js", "ink.js", "overlay.js", "star.js"];
+  for (const name of readdirSync(scripts).filter(each => each.endsWith(".js") && !own.includes(each))) {
+    const code = readFileSync(new URL(name, scripts), "utf8");
+    assert.doesNotMatch(code, /behavior: "smooth"/, `${name} scrolls smoothly without scrollPace()`);
+    assert.doesNotMatch(code, /matchMedia\("\(prefers-reduced-motion/, `${name} asks the device but not the app's own switch: use lessMotion()`);
+  }
 });

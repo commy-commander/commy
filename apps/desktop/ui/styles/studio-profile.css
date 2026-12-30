@@ -735,6 +735,8 @@ html[data-look="studio"] .look-option:focus-visible .card-effect.fx g { animatio
 }
 html[data-look="studio"][data-reduced-motion] .card-effect.fx i,
 html[data-look="studio"][data-reduced-motion] .card-effect.fx g { animation: none !important; }
+html[data-look="studio"][data-reduced-motion] .fx.sparkles .s,
+html[data-look="studio"][data-reduced-motion] .fx .dust { scale: 1; }
 html[data-look="studio"][data-reduced-motion] .fx.meteors .m { opacity: .9; }
 html[data-look="studio"] .voice-invite-faces .avatar-border { display: none; }
 html[data-look="studio"] .member-card .mc-field::before,

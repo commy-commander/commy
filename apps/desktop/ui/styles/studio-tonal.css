@@ -473,6 +473,7 @@ html[data-look="studio"]:root #event-rich .rich-media { display: flex; flex-wrap
 html[data-look="studio"]:root #event-rich .rich-thumb { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 12px; }
 html[data-look="studio"]:root #event-rich .rich-thumb.is-gif { width: 84px; overflow: hidden; background: var(--bg-raised); }
 html[data-look="studio"]:root #event-rich .rich-thumb img { width: 100%; height: 100%; object-fit: cover; }
+html[data-look="studio"]:root #event-rich .rich-thumb .still-cover { width: 100%; height: 100%; object-fit: cover; }
 html[data-look="studio"]:root #event-rich .rich-thumb .sticker-img { width: 52px; height: 52px; object-fit: contain; }
 html[data-look="studio"]:root #event-rich .rich-thumb em { position: absolute; left: 5px; bottom: 5px; padding: 2px 5px; border-radius: 5px; background: rgba(8, 10, 30, .62); color: #fff; font: 700 10px/1 var(--font); font-style: normal; }
 html[data-look="studio"]:root #event-rich .rich-drop { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--bg-mid, var(--bg-raised)); color: var(--header-primary); }
@@ -493,6 +494,7 @@ html[data-look="studio"]:root #event-rich .rich-stickers .picker-empty { padding
 html[data-look="studio"]:root #events-body .event-media { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 html[data-look="studio"]:root #events-body .event-media .image-embed { max-width: 220px; }
 html[data-look="studio"]:root #events-body .event-media .image-embed img { max-height: 160px; border-radius: 12px; }
+html[data-look="studio"]:root #events-body .event-media .image-embed .still-cover { max-height: 160px; border-radius: 12px; }
 html[data-look="studio"]:root #events-body .event-media .sticker-img { width: 72px; height: 72px; object-fit: contain; }
 html[data-look="studio"][data-fit="slim"]:root #modal-event #event-rich + .modal-actions, html[data-look="studio"][data-fit="slim"]:root #modal-event .field-label:has(> #event-rich) + .modal-actions { margin-top: 18px; }
 html[data-look="studio"]:root .vp-voice :is(#mute-btn, #deafen-btn, #vp-camera, .vp-hand-key, #vp-more)::after,

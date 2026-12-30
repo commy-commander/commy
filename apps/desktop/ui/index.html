@@ -55,6 +55,7 @@
   <link rel="stylesheet" id="studio-tonal-phone" href="styles/studio-tonal-phone.css" media="not all" />
   <link rel="stylesheet" id="studio-watch" href="styles/studio-watch.css" media="not all" />
   <link rel="stylesheet" id="studio-file-backup-tour" href="styles/studio-file-backup-tour.css" media="not all" />
+  <link rel="stylesheet" id="studio-big-text" href="styles/big-text.css" media="not all" />
   <link rel="stylesheet" id="studio-contrast" href="styles/studio-contrast.css" media="not all" />
 </head>
 <body>
@@ -3155,11 +3156,18 @@
 
         <section class="settings-page" data-page="accessibility">
           <h1 data-i18n="settings.tab.accessibility">Accessibility</h1>
-          <p class="settings-intro" data-i18n="settings.intro.accessibility">Motion, colour and contrast.</p>
+          <p class="settings-intro" data-i18n="settings.intro.accessibility">Text size, motion, colour and contrast.</p>
+          <div class="settings-card setting-row" id="app-size-row" data-search="text size zoom bigger smaller larger font scale">
+            <div>
+              <div class="setting-title" id="app-size-name" data-i18n="accessibility.size">Text and app size</div>
+              <div class="setting-sub" id="app-size-sub"></div>
+            </div>
+            <select id="app-size-select" aria-labelledby="app-size-name" class="compact-select"></select>
+          </div>
           <label class="settings-card setting-row" data-search="animations transitions">
             <div>
               <div class="setting-title" data-i18n="accessibility.reducedMotion">Reduced motion</div>
-              <div class="setting-sub" data-i18n="accessibility.reducedMotion.sub">Turns off the app's own animations and transitions. Follows your system setting until you change it here.</div>
+              <div class="setting-sub" data-i18n="accessibility.reducedMotion.sub">Turns off the app's own animations and holds GIFs still until you point at them or tap them. Follows your system setting until you change it here.</div>
               <div class="setting-hint" id="reduced-motion-hint" data-i18n="accessibility.reducedMotion.system">Following your system</div>
             </div>
             <input type="checkbox" id="reduced-motion-toggle" class="switch" />
@@ -4786,6 +4794,8 @@
   <script src="scripts/frame-paint.js"></script>
   <script src="scripts/tint.js"></script>
   <script src="scripts/accessibility.js"></script>
+  <script src="scripts/still-pictures.js"></script>
+  <script src="scripts/text-size.js"></script>
   <script src="scripts/updates.js"></script>
   <script src="scripts/sync-star.js"></script>
   <script src="scripts/startup.js"></script>

@@ -68,6 +68,12 @@
       "key": "contrast|android|span#pt-chat-sub.pt-chat-sub|day"
     },
     {
+      "key": "contrast|android|div.msg-editor > div.msg-editor-hint.keys > button.key.primary"
+    },
+    {
+      "key": "contrast|android|div.msg-editor > div.msg-editor-hint.keys > button.key.primary|day"
+    },
+    {
       "key": "contrast|androidTablet|button#bots-add.btn-primary"
     },
     {
@@ -152,6 +158,12 @@
     },
     {
       "key": "contrast|androidTablet|pre.md-code > code > span.tok-comment|day"
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-editor > div.msg-editor-hint.keys > button.key.primary"
+    },
+    {
+      "key": "contrast|androidTablet|div.msg-editor > div.msg-editor-hint.keys > button.key.primary|day"
     },
     {
       "key": "contrast|desktop|button#bots-add.btn-primary"
@@ -361,6 +373,12 @@
       "key": "contrast|duo|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|duo|div.msg-editor > div.msg-editor-hint.keys > button.key.primary"
+    },
+    {
+      "key": "contrast|duo|div.msg-editor > div.msg-editor-hint.keys > button.key.primary|day"
+    },
+    {
       "key": "contrast|ipad|button#bots-add.btn-primary"
     },
     {
@@ -447,6 +465,12 @@
       "key": "contrast|ipad|pre.md-code > code > span.tok-comment|day"
     },
     {
+      "key": "contrast|ipad|div.msg-editor > div.msg-editor-hint.keys > button.key.primary"
+    },
+    {
+      "key": "contrast|ipad|div.msg-editor > div.msg-editor-hint.keys > button.key.primary|day"
+    },
+    {
       "key": "contrast|iphone|button#rename-save.btn-primary.btn-small"
     },
     {
@@ -511,6 +535,12 @@
     },
     {
       "key": "contrast|iphone|span#pt-chat-sub.pt-chat-sub|day"
+    },
+    {
+      "key": "contrast|iphone|div.msg-editor > div.msg-editor-hint.keys > button.key.primary"
+    },
+    {
+      "key": "contrast|iphone|div.msg-editor > div.msg-editor-hint.keys > button.key.primary|day"
     },
     {
       "key": "contrast|web|button#bots-add.btn-primary"

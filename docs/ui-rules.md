@@ -23,7 +23,7 @@ The rules in machine-readable form are in `apps/desktop/ui/layout-tests/style-ch
 | 11 | Steady | `steady-hover`, `less-motion` |
 | 12 | No network words | `network-words` |
 | 13 | No flash | proposed in the guide, not checked yet |
-| 14 | Works for everyone | `spoken-names`, `keyboard-reach`, `focus-ring`, `menu-keys` |
+| 14 | Works for everyone | `spoken-names`, `keyboard-reach`, `focus-ring`, `menu-keys`, `big-text` |
 
 Rule 14 says everyone can use every screen with a screen reader, a keyboard or large text:
 
@@ -31,9 +31,9 @@ Rule 14 says everyone can use every screen with a screen reader, a keyboard or l
 - Everything you can click or tap can be reached with Tab, in reading order. A long list (channels, messages, people) is one stop for Tab, on the open row, and the arrow keys, Home and End move inside it.
 - The focused thing shows a visible ring, 2 px `var(--focus)` with a 2 px gap, never removed without a replacement. A full-width row draws it just inside its edge, so the list can't cut it off. A style that clears an outline on a picked or open thing writes `outline: var(--ring, none)`, which keeps the focus ring.
 - Menus open with Enter or Space, move with the arrow keys and close with Escape, and focus returns to what opened them.
-- Text can grow to 200% (desktop zoom, phone font size) with nothing cut, overlapped or lost. Rows grow, they don't clip.
+- Text can grow to 200% (the desktop size setting, the phone's text size) with nothing cut, overlapped or lost. Rows grow, they don't clip.
 
-The check measures the first four. Look at the last one by eye until it has a check too.
+The check measures all five.
 
 Each rule in `rules.json` names its guide rule in `guide`, as `16 Rule NN`, and a unit test keeps that and this table in step.
 
@@ -138,7 +138,7 @@ Amber is retired. Counts are periwinkle, a mention of you is orchid. Colours peo
 
 ### `less-motion` Less motion stops every loop
 
-When the device asks for less motion, nothing loops and every move cuts to its finished state. The Day pass of the check runs with less motion on.
+When the device or the Reduced motion switch in Settings > Accessibility asks for less motion, nothing loops and every move cuts to its finished state. In a script, ask `lessMotion()` before moving something, and pass `behavior: scrollPace()` to a scroll. Never read the device setting on its own: that misses the switch. GIFs, animated emoji, avatars and server icons that people post hold their first frame and play only while hovered, focused or tapped: `still-pictures.js` does this for every `<img>`, so show such a picture in an `<img>`, never as a CSS background. Held pictures in messages and the GIF picker carry a small GIF tag. The Day pass of the check runs with the device setting on, the double-size pass with the switch on.
 
 ### `steady-hover` Hover and press never move the layout
 
@@ -159,6 +159,10 @@ On desktop, the check puts focus on every control and compares it with how it lo
 ### `menu-keys` Menus and pop-ups work with the keyboard
 
 Put `aria-haspopup` on whatever opens a menu, a sheet or a pop-up. `placeMenuAt`, `placeMenuBelow` and `placePopup` do the rest; anything that places itself calls `enterFloat(node)` once it shows and `leaveFloat()` once it is hidden. That puts the keyboard inside, gives menu items their roles, moves between them with the arrow keys, Home, End and the first letter, and hands focus back on Escape. Shift+F10 and the menu key open the same menu as a right click. The check presses Enter and then Escape on everything with `aria-haspopup` and follows the focus.
+
+### `big-text` Text can double in size
+
+On phones and tablets the app follows the device's text size, from 100% to 200%. On desktop, Settings > Accessibility has a size from 100% to 200%, and Ctrl or Cmd with +, - and 0 change it. From 125% on a touch screen `html` has `data-text="big"`, and the rules in `styles/big-text.css` let rows grow. Give a row `min-height`, not `height`. Titles and tab names stop at 125%, set with `--title-size`. The check opens each screen again at double size and reports text that is cut off, covers other text, spills out of its key or runs off the screen, when it did not at normal size.
 
 ### `token-colours` Colours come from tokens
 

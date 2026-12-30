@@ -1359,7 +1359,7 @@ html[data-look="studio"]:not([data-fit="slim"]) .voice-channel .voice-activity-p
   background: rgb(var(--lamp) / .18);
   box-shadow: none;
   color: var(--header-primary);
-  font: 600 11.5px/1 var(--font);
+  font: 600 12px/1 var(--font);
 }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-channel .voice-activity-pill.mine { cursor: pointer; }
 html[data-look="studio"]:not([data-fit="slim"]) .voice-channel.activity-channel .voice-activity-pill { justify-content: center; width: 22px; padding: 0; }
@@ -2655,6 +2655,8 @@ html[data-look="studio"]:not([data-fit="slim"]) #server-settings-btn:focus-visib
   html[data-look="studio"]:not([data-fit="slim"]) #settings-btn > svg[data-icon="settings"],
   html[data-look="studio"]:not([data-fit="slim"]) #server-settings-btn > svg[data-icon="settings"] { transition: none; rotate: none; }
 }
+html[data-look="studio"]:not([data-fit="slim"])[data-reduced-motion] #settings-btn > svg[data-icon="settings"],
+html[data-look="studio"]:not([data-fit="slim"])[data-reduced-motion] #server-settings-btn > svg[data-icon="settings"] { rotate: none !important; }
 html[data-look="studio"]:not([data-fit="slim"]) #app:not(.vr-open) .voice-panel .vp-voice { container: vp-row / inline-size; }
 @container vp-row (max-width: 215px) {
   html[data-look="studio"]:not([data-fit="slim"]) .vp-voice > .vp-meter { display: none; }

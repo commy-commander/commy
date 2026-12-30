@@ -202,6 +202,7 @@ html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-controls .b
 html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-card .setting-row { min-height: 44px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-preview { width: 44px; height: 44px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-controls input[type="range"] { height: 44px; margin-block: -8px; }
+html[data-look="studio"][data-touch="tablet"] .settings-layer #saturation { height: 44px; margin-block: -8px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-card input[type="range"] { height: 44px; margin-block: -8px; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .sound-controls > .slider-row:last-child > input[type="range"] { margin-bottom: 0; }
 html[data-look="studio"][data-touch="tablet"] .settings-layer .settings-tab { min-height: 44px; }

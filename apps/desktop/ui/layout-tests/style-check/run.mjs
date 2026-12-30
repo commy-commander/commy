@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { launchBrowser } from "../browser.mjs";
 import { serveUi } from "../serve.mjs";
 import { LAYOUTS, openOn } from "../ux-bench/layouts.mjs";
+import { doubleText, newlyCramped, readCramped } from "./big-text.mjs";
 import { staticFindings } from "./css.mjs";
 import { compareWithKnown, grouped, knownFrom } from "./known.mjs";
 import { spokenNames } from "./names.mjs";
@@ -22,7 +23,7 @@ const NIGHT_GROUND = "#0b0e24";
 const DAY_GROUND = "#e8ebf8";
 const SETTLE_MS = 350;
 const LONGEST_SETTLE_MS = 2000;
-const OUTSIDE_THE_PAGE = ["keyboard-cover", "spoken-names", "keyboard-reach", "focus-ring", "menu-keys"];
+const OUTSIDE_THE_PAGE = ["keyboard-cover", "spoken-names", "keyboard-reach", "focus-ring", "menu-keys", "big-text"];
 const NO_TRANSITIONS = "*, *::before, *::after { transition: none !important; }";
 const TOAST_LETS_TAPS_THROUGH = "#toast, #toast * { pointer-events: none !important; }";
 
@@ -53,11 +54,11 @@ function options(argv) {
   return out;
 }
 
-function rulesFor(rules, groups, layoutName, theme, only) {
+function rulesFor(rules, groups, layoutName, pass, only) {
   return rules
     .filter(rule => rule.check.startsWith("page"))
     .filter(rule => groups[rule.on].includes(layoutName))
-    .filter(rule => (rule.themes || ["night"]).includes(theme))
+    .filter(rule => (rule.themes || ["night"]).includes(pass))
     .filter(rule => !only || only.includes(rule.id))
     .map(rule => rule.id);
 }
@@ -87,15 +88,6 @@ async function chooseTheme(page, theme) {
   await page.waitForFunction(choice => document.documentElement.dataset.theme === choice, theme);
 }
 
-async function freshStart(page, reload) {
-  if (reload) {
-    await page.reload();
-    await page.waitForFunction(() => typeof state !== "undefined" && state.user && Array.isArray(state.servers) && state.servers.length > 0 && document.getElementById("startup").classList.contains("hidden"));
-    await page.evaluate(() => hideModals());
-  }
-  await page.addStyleTag({ content: `${NO_TRANSITIONS} ${TOAST_LETS_TAPS_THROUGH}` });
-}
-
 async function reset(page) {
   await page.evaluate(async () => {
     if (typeof closeFloating === "function") closeFloating();
@@ -112,22 +104,37 @@ async function checkLayout(browser, url, { layoutName, language }, config) {
   const phone = Boolean(layout.phone);
   const findings = [];
   const failures = [];
-  const page = await openOn(browser, url, layout);
   const source = inspectSource();
   const screens = screensFor(layoutName, config.groups, config.screens);
   const base = SCREENS[0];
   const passes = [
-    { theme: "night", setUp: () => chooseTheme(page, "dark") },
+    { theme: "night", setUp: page => chooseTheme(page, "dark") },
     {
       theme: "day",
-      setUp: async () => {
+      setUp: async page => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await chooseTheme(page, "light");
       },
     },
+    {
+      theme: "night",
+      doubled: true,
+      setUp: async page => {
+        await chooseTheme(page, "dark");
+        await page.evaluate(() => {
+          const less = document.getElementById("reduced-motion-toggle");
+          less.checked = true;
+          less.dispatchEvent(new Event("change"));
+        });
+        await doubleText(page, layout);
+      },
+    },
   ];
+  const atNormalSize = new Map();
+  const rules = translated ? config.rules.filter(rule => rule.perLanguage) : config.rules;
   for (const pass of translated ? passes.slice(0, 1) : passes) {
-    const ruleIds = rulesFor(translated ? config.rules.filter(rule => rule.perLanguage) : config.rules, config.groups, layoutName, pass.theme, config.only);
+    const ruleIds = rulesFor(rules, config.groups, layoutName, pass.doubled ? "doubled" : pass.theme, config.only);
+    const text = pass.theme === "night" && ruleIds.includes("big-text");
     const keyboard = pass.theme === "night" && touch && ruleIds.includes("keyboard-cover");
     const names = ruleIds.includes("spoken-names");
     const pageRules = ruleIds.filter(id => !OUTSIDE_THE_PAGE.includes(id));
@@ -135,9 +142,10 @@ async function checkLayout(browser, url, { layoutName, language }, config) {
     const rings = pass.theme === "night" && ruleIds.includes("focus-ring");
     const menus = pass.theme === "night" && ruleIds.includes("menu-keys");
     const pressed = new Set();
-    if (!pageRules.length && !keyboard && !names && !reach && !rings && !menus) continue;
-    await freshStart(page, pass !== passes[0]);
-    await pass.setUp();
+    if (!pageRules.length && !keyboard && !names && !reach && !rings && !menus && !text) continue;
+    const page = await openOn(browser, url, layout);
+    await page.addStyleTag({ content: `${NO_TRANSITIONS} ${TOAST_LETS_TAPS_THROUGH}` });
+    await pass.setUp(page);
     for (const screen of screens) {
       const before = page.uxErrors.length;
       try {
@@ -147,7 +155,10 @@ async function checkLayout(browser, url, { layoutName, language }, config) {
         await page.evaluate(`(${screen.open.toString()})()`);
         await settle(page);
         const ground = await groundOf(page, pass.theme);
+        const cramped = text ? await readCramped(page) : [];
+        if (text && !pass.doubled) atNormalSize.set(screen.name, cramped);
         const found = await page.evaluate(`(() => {\n${source}\nreturn inspectScreen(${JSON.stringify({ rules: pageRules, touch, phone, width: layout.viewport.width, ground, limits: config.limits })});\n})()`);
+        if (text && pass.doubled) found.push(...newlyCramped(atNormalSize.get(screen.name) || [], cramped));
         if (names) found.push(...await spokenNames(page));
         if (reach) found.push(...await unreached(page));
         if (keyboard && screen.keyboard !== false) found.push(...await keyboardCover(page));
@@ -160,8 +171,8 @@ async function checkLayout(browser, url, { layoutName, language }, config) {
       }
       if (page.uxErrors.length > before) failures.push({ ...inLanguage, layout: layoutName, screen: screen.name, error: `page error: ${page.uxErrors.slice(before).join("; ").slice(0, 200)}` });
     }
+    await page.context().close();
   }
-  await page.context().close();
   return { findings: grouped(findings), failures };
 }
 

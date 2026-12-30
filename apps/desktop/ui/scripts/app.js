@@ -3060,6 +3060,7 @@ function applyAccessibility(prefs) {
     if (value === null) html.removeAttribute(name);
     else html.setAttribute(name, value);
   }
+  syncStillPictures();
   html.style.setProperty("--saturation", saturationCss(resolved));
   html.lang = currentLanguageCode();
   applyTranslations(document);
@@ -7391,7 +7392,7 @@ function paintCallDots(grid, scroller, count) {
   while (dots.children.length < count) {
     const dot = el("button", "cam-dot");
     dot.type = "button";
-    dot.onclick = () => scroller.scrollTo({ left: scroller.clientWidth * [...dots.children].indexOf(dot), behavior: "smooth" });
+    dot.onclick = () => scroller.scrollTo({ left: scroller.clientWidth * [...dots.children].indexOf(dot), behavior: scrollPace() });
     dots.appendChild(dot);
   }
   while (dots.children.length > count) dots.lastChild.remove();
@@ -8478,7 +8479,7 @@ function paintVoiceRoomInk() {
   voiceRoom.inkRaf = 0;
   if (!voiceRoom.open) return;
   const now = performance.now();
-  const still = document.documentElement.hasAttribute("data-reduced-motion");
+  const still = lessMotion();
   const ratio = window.devicePixelRatio || 1;
   let busy = false;
   for (const [user, store] of voiceRoom.ink) {
@@ -10807,7 +10808,7 @@ function wireScrollDown() {
   $("scroll-down").onclick = () => {
     if (state.historyAnchor) return jumpToPresent();
     const box = $("messages");
-    box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    box.scrollTo({ top: box.scrollHeight, behavior: scrollPace() });
   };
 }
 
@@ -12618,7 +12619,7 @@ function scrollMessageToCenter(row) {
   list.dataset.landing = "";
   const rowTop = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
   const top = centeredScrollTop(rowTop, row.offsetHeight, list.clientHeight, list.scrollHeight);
-  list.scrollTo({ top, behavior: "smooth" });
+  list.scrollTo({ top, behavior: scrollPace() });
 }
 
 const ANYWAY_OFFER_MS = 5 * 60 * 1000;
@@ -13156,6 +13157,11 @@ function openMessageActions(row) {
   else openMessageMenu(message, row.querySelector(":scope > .msg-body") || row, null, actionsOfBar.get(bar));
 }
 
+function touchFirstLayout() {
+  const { fit, touch } = document.documentElement.dataset;
+  return fit === "slim" || touch === "tablet";
+}
+
 function startEditMessage(id) {
   const message = (state.renderedMessages || []).find(m => m.id === id);
   const row = $("messages").querySelector(`.msg[data-id="${CSS.escape(id)}"]`);
@@ -13166,11 +13172,17 @@ function startEditMessage(id) {
   const editor = el("div", "msg-editor");
   const input = el("textarea");
   input.value = decodeRoleMentions(decodeCustomEmojis(message.content), currentRoles());
-  input.rows = Math.min(8, input.value.split("\n").length);
+  input.rows = 1;
   editor.appendChild(input);
   const hint = el("div", "msg-editor-hint");
-  hint.innerHTML = `${t("ui.edit-hint-escape")} <a>${t("ui.edit-hint-cancel")}</a> &middot; ${t("ui.edit-hint-enter")} <a>${t("ui.edit-hint-save")}</a>`;
-  const [cancelLink, saveLink] = hint.querySelectorAll("a");
+  const touch = touchFirstLayout();
+  const cancelLink = el("button", touch ? "key" : "msg-editor-link", t(touch ? "ui.cancel" : "ui.edit-hint-cancel"));
+  const saveLink = el("button", touch ? "key primary" : "msg-editor-link", t(touch ? "ui.save" : "ui.edit-hint-save"));
+  cancelLink.type = saveLink.type = "button";
+  if (touch) hint.append(cancelLink, saveLink);
+  else hint.append(`${t("ui.edit-hint-escape")} `, cancelLink, ` \u00b7 ${t("ui.edit-hint-enter")} `, saveLink);
+  hint.classList.toggle("keys", touch);
+  input.setAttribute("aria-label", t("ui.edit-message"));
   editor.appendChild(hint);
   if (content) content.replaceWith(editor);
   else body.appendChild(editor);
@@ -13202,15 +13214,29 @@ function startEditMessage(id) {
   };
   cancelLink.onclick = finish;
   saveLink.onclick = save;
-  input.addEventListener("keydown", e => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      finish();
-    } else if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      save();
-    }
+  editor.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    finish();
   });
+  input.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    e.preventDefault();
+    save();
+  });
+  const grow = () => {
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+  };
+  input.addEventListener("input", grow);
+  const shown = { width: 0 };
+  new ResizeObserver(() => {
+    if (input.clientWidth === shown.width) return;
+    const first = !shown.width;
+    shown.width = input.clientWidth;
+    grow();
+    if (first) editor.scrollIntoView({ block: "nearest" });
+  }).observe(input);
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 }
@@ -22432,7 +22458,7 @@ function joinRunningActivity() {
 
 function inviteToActivity(activity) {
   const words = { name: activityMemberName(activity.starter), activity: activityName(activity) };
-  const ask = document.documentElement.dataset.fit === "slim" ? "ui.started-activity-tap-to-join" : "ui.started-activity-click-to-join";
+  const ask = touchFirstLayout() ? "ui.started-activity-tap-to-join" : "ui.started-activity-click-to-join";
   toast(t(ask, words), { onClick: joinRunningActivity });
 }
 
@@ -26569,6 +26595,41 @@ function showTallLayoutChoice(phoneApp) {
   $("tall-layout-row").classList.toggle("hidden", phoneApp && !tablet);
 }
 
+function paintAppSizeChoice() {
+  const phone = document.body.classList.contains("mobile-app");
+  const sizes = !phone && Boolean(lookWebview());
+  const select = $("app-size-select");
+  select.classList.toggle("hidden", !sizes);
+  select.value = String(lookSizeChosen());
+  $("app-size-sub").textContent = sizes ? t("accessibility.size.sub", { keys: SWITCHER_MOD }) : t(phone ? "accessibility.size.phone" : "accessibility.size.web");
+}
+
+function appSizeKey(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  if (e.key === "+" || e.key === "=") return size => appSizeStep(size, 1);
+  if (e.key === "-" || e.key === "_") return size => appSizeStep(size, -1);
+  return e.key === "0" && !e.shiftKey ? () => 1 : null;
+}
+
+function changeAppSize(size) {
+  const shown = setLookSize(size);
+  paintAppSizeChoice();
+  sayAloud(`${t("accessibility.size")}: ${Math.round(shown * 100)}%`);
+}
+
+function wireAppSizeChoice() {
+  const select = $("app-size-select");
+  select.replaceChildren(...APP_SIZES.map(size => new Option(`${Math.round(size * 100)}%`, String(size))));
+  select.addEventListener("change", () => changeAppSize(select.value));
+  document.addEventListener("keydown", e => {
+    const next = lookWebview() ? appSizeKey(e) : null;
+    if (!next) return;
+    e.preventDefault();
+    changeAppSize(next(lookSizeChosen()));
+  });
+  paintAppSizeChoice();
+}
+
 function wireTallLayoutChoice() {
   const select = $("tall-layout-select");
   select.value = lookTallChosen();
@@ -26677,14 +26738,14 @@ function lockPhoneViewport() {
   fit();
 }
 
-const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, .settings-page, #member-card";
+const SHEET_FIELDS = "#modal-event, .modal, .pt-sheet, .pt-profile, .pt-picker, .settings-page, .msg-editor, #member-card";
 
 function revealTypingField() {
   const field = document.activeElement;
   if (!field || !field.matches || !field.matches(TYPING_FIELDS) || !field.closest(SHEET_FIELDS)) return;
   const sheet = field.closest(".modal.dialog.slab");
   if (sheet && typeof phoneDialogFit === "function") phoneDialogFit(sheet);
-  field.scrollIntoView({ block: "nearest" });
+  (field.closest(".msg-editor") || field).scrollIntoView({ block: "nearest" });
   clearStickyEdges(field);
   if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
 }
@@ -26746,6 +26807,7 @@ async function markMobileApp() {
   document.documentElement.classList.toggle("mobile-app", Boolean(mobile));
   if (mobile) lockPhoneViewport();
   showTallLayoutChoice(Boolean(mobile));
+  paintAppSizeChoice();
   keepCameraAvatarsOffOnPhones();
   const share = mobile ? await invoke("can_share_screen").catch(() => false) : true;
   document.body.classList.toggle("can-share-screen", Boolean(share));
@@ -29475,7 +29537,7 @@ function paintStageInk() {
   if (!ctx) return;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-  const frame = inkFrame(ink.store, performance.now(), document.documentElement.hasAttribute("data-reduced-motion"), state.user && state.user.id);
+  const frame = inkFrame(ink.store, performance.now(), lessMotion(), state.user && state.user.id);
   inkPaint(ctx, frame, stageInkRect());
   if (frame.busy) scheduleInkPaint();
 }
@@ -30067,6 +30129,7 @@ function wireEvents() {
     saveAppearance(appearance);
   });
   wireTallLayoutChoice();
+  wireAppSizeChoice();
   $("tall-stack-toggle").checked = lookStackChosen();
   $("tall-stack-toggle").addEventListener("change", e => {
     e.target.checked = setLookStack(e.target.checked);
@@ -34837,12 +34900,8 @@ function startupStarSoon() {
   else window.addEventListener("load", () => requestAnimationFrame(lightStartupStar), { once: true });
 }
 
-function startupCalm() {
-  return document.documentElement.hasAttribute("data-reduced-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function dressStartupStar() {
-  startupStar.still(startupCalm());
+  startupStar.still(lessMotion());
   startupStar.set({ ...startupStarLookNow, day: document.documentElement.dataset.theme === "light" ? 1 : 0 });
 }
 
@@ -34960,6 +35019,7 @@ async function boot() {
   const deviceKnown = await markMobileApp();
   loadEmojiFont();
   wireAccessibility();
+  wireTextSize();
   wireEvents();
   wireSaved();
   wirePhoneLayout();

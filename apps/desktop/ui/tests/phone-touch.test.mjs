@@ -868,7 +868,8 @@ test("the Messages glue builds the card, the compose key and the side column fro
   const app = read("scripts", "app.js");
   assert.match(glue, /const compose = studioNode\("button", "key sq cream pt-compose", '<i data-i="square-pen"><\/i>'\);/);
   assert.match(glue, /compose\.onclick = \(\) => openNewDm\(\);/);
-  assert.match(glue, /field\.placeholder = studioSlim\(\) \? "Find a person or a chat" : field\.dataset\.ptTyped;/);
+  assert.match(glue, /const full = studioSlim\(\) \? "Find a person or a chat" : field\.dataset\.ptTyped;/);
+  assert.match(glue, /field\.placeholder = placeholderThatFits\(field, \[full, "Find a person", "Search"\]\);/);
   assert.match(glue, /note\.before\(el\("div", "pt-wait-line", "wants to be friends"\)\);\s+note\.classList\.toggle\("hidden", !note\.title\);/);
   assert.match(glue, /if \(e\.target\.closest\("button"\)\) return;\s+openMemberCard\(\{ id: row\.dataset\.person, name: row\.querySelector\("\.dm-name"\)\.textContent \}, row\);/);
   assert.match(glue, /const \{ shown, more \} = waitCards\(cards\.length, studioPhone\.waitsOpen\);/);

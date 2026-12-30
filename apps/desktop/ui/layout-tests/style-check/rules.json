@@ -127,10 +127,10 @@
     {
       "id": "less-motion",
       "title": "Less motion stops every loop",
-      "rule": "When the device asks for less motion, nothing loops and every move jumps to its finished state.",
+      "rule": "When the device or the app's Reduced motion switch asks for less motion, nothing loops and every move jumps to its finished state.",
       "guide": "16 Rule 11 Steady; 15 Sizes and access: Less motion",
       "on": "all",
-      "themes": ["day"],
+      "themes": ["day", "doubled"],
       "check": "page"
     },
     {
@@ -181,6 +181,15 @@
       "rule": "Whatever opens a menu or a pop-up opens it with Enter and puts the keyboard inside. Escape closes it and brings the keyboard back to what opened it.",
       "guide": "16 Rule 14 Works for everyone; 15 Sizes and access",
       "on": "all",
+      "check": "page"
+    },
+    {
+      "id": "big-text",
+      "title": "Text can double in size",
+      "rule": "Text grows to 200% with the phone's text size or the desktop size setting. Nothing is cut, overlapped or lost. Rows grow, they don't clip.",
+      "guide": "16 Rule 14 Works for everyone; 15 Sizes and access",
+      "on": "all",
+      "themes": ["night", "doubled"],
       "check": "page"
     },
     {

@@ -21,7 +21,7 @@ function imageLoaded(img) {
 }
 
 function chatImageAt(target) {
-  const img = target && target.closest ? target.closest("img") : null;
+  const img = target && target.closest ? pictureUnder(target) : null;
   return img && chatImageSources.has(img) && imageLoaded(img) ? img : null;
 }
 

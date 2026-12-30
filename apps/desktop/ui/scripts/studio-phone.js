@@ -42,7 +42,7 @@ const studioPhone = {
   roomsBusy: false,
   liveTimer: 0,
   badge: 0,
-  calm: false,
+  get calm() { return lessMotion(); },
   falling: null,
   railOn: null,
   chatBar: { up: false, run: 0 },
@@ -287,11 +287,14 @@ function buildMessagesHead() {
   compose.before(befriend);
   $("dm-search").after(studioNode("span", "pt-dm-find", '<i data-i="search"></i>'));
   $("dm-search").dataset.ptTyped = $("dm-search").placeholder;
+  new ResizeObserver(paintMessagesWords).observe($("dm-search"));
+  window.addEventListener(TEXT_SIZE_CHANGED, paintMessagesWords);
 }
 
 function paintMessagesWords() {
   const field = $("dm-search");
-  field.placeholder = studioSlim() ? t("ui.find-a-person-or-a-chat") : field.dataset.ptTyped;
+  const full = studioSlim() ? t("ui.find-a-person-or-a-chat") : field.dataset.ptTyped;
+  field.placeholder = placeholderThatFits(field, [full, t("ui.find-a-person"), t("ui.search")]);
 }
 
 function waitCard(row) {
@@ -620,7 +623,7 @@ async function setPhoneTab(tab) {
   if (tab === "you") paintYouPage();
   if (again) {
     const scroller = tab === "live" ? $("pt-live") : tab === "you" ? $("pt-you") : $("channel-list");
-    scroller.scrollTo({ top: 0, behavior: studioPhone.calm ? "auto" : "smooth" });
+    scroller.scrollTo({ top: 0, behavior: scrollPace() });
     return;
   }
   if (tab !== "messages") return;
@@ -963,7 +966,7 @@ function showRailTile() {
   const box = lit.parentNode.getBoundingClientRect();
   const left = box.left - rail.getBoundingClientRect().left + rail.scrollLeft;
   const next = railReveal(left, box.width, rail.scrollLeft, rail.clientWidth, rail.scrollWidth);
-  if (next !== rail.scrollLeft) rail.scrollTo({ left: next, behavior: studioPhone.calm ? "auto" : "smooth" });
+  if (next !== rail.scrollLeft) rail.scrollTo({ left: next, behavior: scrollPace() });
 }
 
 function tileLabelWidth(cell) {
@@ -3368,7 +3371,6 @@ function wireFaceTaps() {
 
 function wireStudioPhone() {
   if (!studioLook() || !$("app") || typeof StudioIcons === "undefined") return;
-  studioPhone.calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   buildStudioPhone();
   wireHorizon();
   wireYouPage();

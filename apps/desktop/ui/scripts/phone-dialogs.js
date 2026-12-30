@@ -246,7 +246,7 @@ function phoneDialogTouchEnd(cancelled, at) {
     modal.style.translate = "";
     return;
   }
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calm = lessMotion();
   const ms = calm ? 0 : settleMs(modal.offsetHeight - swipe.dy, speed, MOTION.sheetOutMs, 120);
   modal.style.transition = `translate ${ms}ms var(--ease-out)`;
   modal.style.translate = "0 calc(100% + 48px)";

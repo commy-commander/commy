@@ -116,7 +116,7 @@ function runPhoneMove(kind, change) {
     change();
     if (next && next.land) next.land();
   };
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calm = lessMotion();
   const shown = MOVES.includes(kind) && !calm && root.dataset.fit === "slim" && root.dataset.look === "studio" && !document.hidden;
   if (!shown) {
     apply();

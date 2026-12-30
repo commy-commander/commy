@@ -573,6 +573,7 @@ html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-f
 html[data-look="studio"][data-touch="tablet"] .settings-layer .segmented.voice-filters > .key > strong { overflow: visible; text-overflow: clip; }
 
 html[data-look="studio"] .settings-layer .setting-row > .set-pick:has(> #theme-select) { display: none; }
+html[data-look="studio"] .settings-layer .setting-row > .set-pick:has(> select.hidden) { display: none; }
 html[data-look="studio"] .settings-layer .setting-row:has(> .set-themes) { flex-wrap: wrap; }
 html[data-look="studio"] .settings-layer .set-themes {
   flex: 1 0 100%;
