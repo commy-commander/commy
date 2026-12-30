@@ -65,16 +65,9 @@ const panelState = page => page.evaluate(() => ({
   spill: document.documentElement.scrollWidth - window.innerWidth,
 }));
 
-async function openWhileStartupWaitsOnAFont(browser, url, layout) {
+async function openFreshApp(browser, url, layout) {
   const touch = layout.phone ? { hasTouch: true, isMobile: true } : {};
   const context = await browser.newContext({ viewport: layout.viewport, ...touch });
-  await context.addInitScript(() => {
-    new MutationObserver((_, watcher) => {
-      if (!document.documentElement) return;
-      document.documentElement.classList.add("emoji-flag-font");
-      watcher.disconnect();
-    }).observe(document, { childList: true });
-  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -86,10 +79,9 @@ async function openWhileStartupWaitsOnAFont(browser, url, layout) {
 }
 
 for (const name of ["desktop", "iphone"]) {
-  test(`on ${name} every player key has one icon even when startup waits on the flag font`, async () => {
+  test(`on ${name} every player key has one icon`, async () => {
     await withBrowser(async (browser, url) => {
-      const page = await openWhileStartupWaitsOnAFont(browser, url, LAYOUTS[name]);
-      assert.equal(await page.evaluate(() => document.documentElement.classList.contains("emoji-flag-font")), true);
+      const page = await openFreshApp(browser, url, LAYOUTS[name]);
       const keys = await page.evaluate(() => [...document.querySelectorAll("#activity-watch button")].filter(key => key.querySelector(".i, [data-i]")).map(key => ({ id: key.id, icons: key.querySelectorAll("svg.i").length, waiting: key.querySelectorAll("[data-i]").length })));
       assert.ok(keys.length >= 15, `only ${keys.length} keys carry an icon`);
       assert.deepEqual(keys.filter(key => key.icons !== 1 || key.waiting !== 0), []);

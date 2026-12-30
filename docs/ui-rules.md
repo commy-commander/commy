@@ -18,7 +18,7 @@ The rules in machine-readable form are in `apps/desktop/ui/layout-tests/style-ch
 | 06 | Four keys | `four-keys` |
 | 07 | Reach | the feature journeys, not this check |
 | 08 | Gestures | `gesture-button` (by eye) |
-| 09 | Guide values only | `token-colours`, `no-yellow`, `flag-face`, `one-main-key`, `picks-and-icons`, `plain-chat` (the last three by eye) |
+| 09 | Guide values only | `token-colours`, `no-yellow`, `emoji-face`, `one-main-key`, `picks-and-icons`, `plain-chat` (the last three by eye) |
 | 10 | Readable | `text-size`, `contrast`, `colour-not-alone` (by eye) |
 | 11 | Steady | `steady-hover`, `less-motion` |
 | 12 | No network words | `network-words` |
@@ -124,9 +124,9 @@ The word relay (relays, relayed) is allowed in two places only, because people n
 
 Nothing you read is under 12 px. Body text is 15 / 22, and 16 / 23 on phones.
 
-### `flag-face` Every font list starts with the flag font
+### `emoji-face` Every font list starts with the emoji font
 
-Every `font-family`, `font` and `--font*` value puts `var(--flag-face,)` first so flag emoji draw everywhere. The check reads the stylesheets and also looks at the fonts the page really draws with, which catches fonts set from scripts.
+Every `font-family`, `font` and `--font*` value puts `"Commy Emoji"` first, and `"Commy Keycaps"` after a font that has digits, so every emoji is the same Twemoji drawing on every device. The check reads the stylesheets and also looks at the fonts the page really draws with, which catches fonts set from scripts.
 
 ### `contrast` Text reaches 4.5 to 1 in both themes
 

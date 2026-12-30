@@ -212,7 +212,7 @@ function inkPaint(ctx, frame, rect, scale = 1, studio = inkStudio()) {
     ctx.stroke();
     ctx.globalAlpha = ping.alpha;
     if (ping.name && studio) {
-      ctx.font = `700 ${12 * scale}px Onest, system-ui, sans-serif`;
+      ctx.font = `700 ${12 * scale}px "Commy Emoji", Onest, "Commy Keycaps", "Segoe UI", sans-serif`;
       const box = inkTagBox(cx, cy, ctx.measureText(ping.name).width + 16 * scale, scale);
       inkShadow(ctx, 2 * scale, 6 * scale, 0.45);
       ctx.fillStyle = pen;
@@ -232,7 +232,7 @@ function inkPaint(ctx, frame, rect, scale = 1, studio = inkStudio()) {
         ctx.textBaseline = "alphabetic";
       }
     } else if (ping.name) {
-      ctx.font = `600 ${13 * scale}px Figtree, "Segoe UI", sans-serif`;
+      ctx.font = `600 ${13 * scale}px "Commy Emoji", Figtree, "Commy Keycaps", "Segoe UI", sans-serif`;
       const width = ctx.measureText(ping.name).width + 14 * scale;
       ctx.fillStyle = "rgba(11, 13, 23, .82)";
       ctx.fillRect(cx + 12 * scale, cy + 10 * scale, width, 22 * scale);

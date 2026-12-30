@@ -290,7 +290,7 @@ export function inspectScreen(options) {
     }
   }
 
-  const owners = (on("text-size") || on("flag-face") || on("contrast")) ? textNodesOwners() : [];
+  const owners = (on("text-size") || on("emoji-face") || on("contrast")) ? textNodesOwners() : [];
 
   if (on("text-size")) {
     const min = options.limits["text-size"].min;
@@ -300,24 +300,20 @@ export function inspectScreen(options) {
     }
   }
 
-  if (on("flag-face")) {
-    const root = document.documentElement;
-    const had = root.classList.contains("emoji-flag-font");
-    root.classList.add("emoji-flag-font");
+  if (on("emoji-face")) {
     const missing = new Map();
     for (const { node } of owners) {
       const family = getComputedStyle(node).fontFamily;
-      if (!/^"?Commy Flags"?/.test(family)) {
+      if (!/^"?Commy Emoji"?/.test(family)) {
         const key = family.slice(0, 60);
         if (!missing.has(key)) missing.set(key, node);
       }
     }
     for (const node of [...document.querySelectorAll("input, textarea, select, button")].filter(shown)) {
       const family = getComputedStyle(node).fontFamily;
-      if (!/^"?Commy Flags"?/.test(family) && !missing.has(family.slice(0, 60))) missing.set(family.slice(0, 60), node);
+      if (!/^"?Commy Emoji"?/.test(family) && !missing.has(family.slice(0, 60))) missing.set(family.slice(0, 60), node);
     }
-    if (!had) root.classList.remove("emoji-flag-font");
-    for (const [family, node] of missing) add("flag-face", node, `draws with "${family}" without the flag font first`);
+    for (const [family, node] of missing) add("emoji-face", node, `draws with "${family}" without the emoji font first`);
   }
 
   if (on("contrast")) {

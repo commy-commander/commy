@@ -35,17 +35,10 @@
     U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-@font-face {
-  font-family: "Commy Flags";
-  font-display: swap;
-  src: url("../fonts/country-flags.woff2") format("woff2");
-  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
-}
-
 :root {
   color-scheme: dark;
-  --font: var(--flag-face,) "Figtree", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
-  --font-display: var(--flag-face,) "Space Grotesk", "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+  --font: "Commy Emoji", "Figtree", "Commy Keycaps", "Segoe UI", BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --font-display: "Commy Emoji", "Space Grotesk", "Commy Keycaps", "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
   --chat-font-size: 16px;
 
   --bg-darkest: #0b0d17;
@@ -100,10 +93,6 @@
   --tx-pink: #ff8fca;
   --tx-gray: #a9aebf;
   --tx-rainbow-light: 74%;
-}
-
-:root.emoji-flag-font {
-  --flag-face: "Commy Flags",;
 }
 
 html:lang(de) { --heading-case: none; }
@@ -1900,6 +1889,9 @@ body.compact .msg .avatar { width: 32px; height: 32px; font-size: 12px; }
 .ssr-title { font-size: 15px; font-weight: 500; color: var(--text-normal); }
 .ssr-place { font-size: 12px; color: var(--text-faint); }
 .settings-search-empty { padding: 7px 12px; font-size: 14px; color: var(--text-faint); }
+.settings-credit { margin: 24px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+.settings-credit .btn-link { position: relative; }
+.settings-credit .btn-link::after { content: ""; position: absolute; inset: -14px -8px; }
 .settings-intro { margin: -12px 0 20px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
 .settings-hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 
@@ -3258,7 +3250,7 @@ html[data-fit="slim"] .stage-grip, .vr-grid .stage-grip { display: none; }
 .confirm-name {
   text-transform: none;
   letter-spacing: normal;
-  font-family: var(--flag-face,) Consolas, "Cascadia Mono", monospace;
+  font-family: "Commy Emoji", Consolas, "Cascadia Mono", monospace, "Commy Keycaps";
   color: var(--header-primary);
   background: var(--bg-darkest);
   padding: 1px 5px;
@@ -4120,7 +4112,7 @@ body.rail-dragging { user-select: none; -webkit-user-select: none; }
 .ts-format[data-marker="*"] { font-style: italic; }
 .ts-format[data-marker="__"] { text-decoration: underline; }
 .ts-format[data-marker="~~"] { text-decoration: line-through; }
-.ts-format[data-marker="\`"] { font-family: var(--flag-face,) ui-monospace, Consolas, Menlo, monospace; font-size: 12px; }
+.ts-format[data-marker="\`"] { font-family: "Commy Emoji", Consolas, Menlo, monospace, "Commy Keycaps"; font-size: 12px; }
 .ts-swatch { min-width: 26px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
 .ts-swatch[aria-pressed="true"] { border-color: var(--header-primary); box-shadow: none; }
 .tx-swatch-red { background: var(--tx-red); }
@@ -4899,7 +4891,7 @@ h3.md-heading { font-size: 1.1em; }
   color: var(--text-normal);
 }
 .md-inline-code, .md-code code {
-  font-family: var(--flag-face,) "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: "Commy Emoji", "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace, "Commy Keycaps";
   font-size: .875em;
 }
 .md-inline-code {
@@ -4956,9 +4948,9 @@ h3.md-heading { font-size: 1.1em; }
 .tx-purple { color: var(--tx-purple); }
 .tx-pink { color: var(--tx-pink); }
 .tx-gray { color: var(--tx-gray); }
-.tx-font-serif { font-family: var(--flag-face,) Georgia, "Iowan Old Style", "Times New Roman", serif; }
-.tx-font-mono { font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .92em; }
-.tx-font-hand { font-family: var(--flag-face,) "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; }
+.tx-font-serif { font-family: "Commy Emoji", Georgia, "Iowan Old Style", "Times New Roman", serif, "Commy Keycaps"; }
+.tx-font-mono { font-family: "Commy Emoji", "Cascadia Mono", Consolas, Menlo, monospace, "Commy Keycaps"; font-size: .92em; }
+.tx-font-hand { font-family: "Commy Emoji", "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive, "Commy Keycaps"; }
 .tx-font-display { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; }
 .tx-glow { text-shadow: 0 0 6px var(--tx-glow, currentColor), 0 0 14px color-mix(in srgb, var(--tx-glow, currentColor) 55%, transparent); }
 .tx-word { white-space: nowrap; }
@@ -5995,7 +5987,7 @@ html[data-theme="light"]:not([data-fit="slim"]) .settings-layer #your-voice-togg
 .signin-field:focus { border-color: var(--focus); }
 .signin-code-input { text-align: center; font-size: 22px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
 .signin-code-input.backup { font-size: 18px; letter-spacing: .08em; }
-.signin-apple { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; border: none; border-radius: var(--radius-pill); background: #fff; color: #000; font-family: var(--flag-face,) -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; font-size: 16px; font-weight: 600; cursor: pointer; }
+.signin-apple { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; border: none; border-radius: var(--radius-pill); background: #fff; color: #000; font-family: "Commy Emoji", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif, "Commy Keycaps"; font-size: 16px; font-weight: 600; cursor: pointer; }
 .signin-apple:disabled, .signin-form .signin-go:disabled, .signin-step .signin-go:disabled { opacity: .6; cursor: default; }
 .signin-apple-logo { width: 16px; height: 19px; background: currentColor; -webkit-mask: var(--apple-logo) center / contain no-repeat; mask: var(--apple-logo) center / contain no-repeat; }
 .signin-socials { display: flex; flex-direction: column; gap: 10px; }
@@ -6084,7 +6076,7 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
 .signin-server-note.error { color: var(--red); }
 
 .entry-recovery { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.entry-recovery input { flex: 1; min-width: 240px; font-family: var(--flag-face,) monospace; font-size: 13px; }
+.entry-recovery input { flex: 1; min-width: 240px; font-family: "Commy Emoji", monospace, "Commy Keycaps"; font-size: 13px; }
 .entry-recovery .setting-sub { flex-basis: 100%; }
 .entry-held { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--yellow); border-radius: 8px; background: var(--bg-raised); }
 .entry-held.hidden { display: none; }
@@ -6515,7 +6507,7 @@ html[data-look="studio"] .signin-server-official { --official-inset: 44px; }
 .template-chip svg, .template-chip .template-hash { color: var(--text-faint); flex: none; }
 .template-hash { font-weight: 700; }
 .template-role-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); flex: none; }
-.template-code-entry textarea { flex: 1; min-height: 0; background: var(--bg-dark); font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; word-break: break-all; }
+.template-code-entry textarea { flex: 1; min-height: 0; background: var(--bg-dark); font-family: "Commy Emoji", "Cascadia Mono", Consolas, Menlo, monospace, "Commy Keycaps"; font-size: 12px; word-break: break-all; }
 .template-code-entry textarea:focus { border-color: var(--accent); }
 .template-code-note { height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .template-code-note.error { color: var(--red); }
@@ -8907,7 +8899,7 @@ html:root #modal-activities.plex-wide .activity-card[aria-checked="true"]::after
   border-radius: 6px;
   background: var(--bg-darkest);
   color: var(--text-normal);
-  font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-family: "Commy Emoji", "Cascadia Mono", Consolas, Menlo, monospace, "Commy Keycaps";
   font-size: 12px;
 }
 .bot-card-where { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -8965,7 +8957,7 @@ button.role-chip { background: none; font-family: inherit; line-height: inherit;
   border-radius: var(--radius-sm);
   background: var(--bg-darkest);
   color: var(--text-normal);
-  font-family: var(--flag-face,) ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-family: "Commy Emoji", "Cascadia Mono", Consolas, Menlo, monospace, "Commy Keycaps";
   font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
@@ -9719,7 +9711,7 @@ button.drive-row-main { cursor: pointer; }
 .storage-part-name { flex: 1; min-width: 0; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .storage-part-size { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .storage-folder { gap: 12px; }
-.storage-path { margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg-darkest); color: var(--text-normal); font-size: 13px; font-family: var(--flag-face,) ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; min-height: 1.4em; }
+.storage-path { margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg-darkest); color: var(--text-normal); font-size: 13px; font-family: "Commy Emoji", Consolas, Menlo, monospace, "Commy Keycaps"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; min-height: 1.4em; }
 .storage-folder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .modal-lines { display: flex; flex-direction: column; gap: 8px; }
 .modal-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text-muted); line-height: 1.4; }
@@ -10048,7 +10040,7 @@ body.mobile-app .header-actions .icon-btn:not(.active):hover { background: none;
 
 .backup-key-text {
   width: 100%;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono, monospace);
   letter-spacing: 0.04em;
   margin: 8px 0 12px;
 }

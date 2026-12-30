@@ -55,7 +55,7 @@ test("whoever talks gets the full pane, a bright name and a steady green ring", 
   assert.match(rule(".member .avatar"), /width: 24px;\n  height: 24px;/);
   assert.match(rule(".member .avatar"), /opacity: \.78;/);
   assert.match(rule(".member.speaking .avatar"), /box-shadow: 0 0 0 2px var\(--ov-speak\); opacity: 1;/);
-  assert.match(rule(".name"), /font: 500 14px\/1 "Onest", system-ui, sans-serif;\n  color: var\(--ov-quiet\);/);
+  assert.match(rule(".name"), /font: 500 14px\/1 "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;\n  color: var\(--ov-quiet\);/);
   assert.match(rule(".member.speaking .name"), /font-weight: 600; color: var\(--ov-ink\);/);
   assert.doesNotMatch(css, /infinite/);
 });
@@ -69,9 +69,9 @@ test("pictures only is a round pane of 36 with a picture of 28", () => {
 test("messages and notices are set in one family at 14, and the notice wears the star", () => {
   assert.match(rule(".line"), /max-width: 280px;/);
   assert.match(rule(".line"), /border-radius: 17px;/);
-  assert.match(rule(".line"), /font: 400 14px\/1\.4 "Onest", system-ui, sans-serif;/);
+  assert.match(rule(".line"), /font: 400 14px\/1\.4 "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;/);
   assert.match(rule(".notice"), /height: 32px;/);
-  assert.match(rule(".notice"), /font: 600 14px\/1 "Onest", system-ui, sans-serif;/);
+  assert.match(rule(".notice"), /font: 600 14px\/1 "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;/);
   assert.match(rule(".notice::before"), /content: none;/);
   assert.match(rule(".notice .ov-star"), /width: 20px; height: 20px;/);
   assert.equal(css.includes("Funnel Display"), false);

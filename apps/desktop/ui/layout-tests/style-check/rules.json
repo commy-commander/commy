@@ -107,9 +107,9 @@
       "limits": { "min": 12 }
     },
     {
-      "id": "flag-face",
-      "title": "Every font list starts with the flag font",
-      "rule": "Every font-family puts var(--flag-face,) first, so flag emoji draw on devices that lack them.",
+      "id": "emoji-face",
+      "title": "Every font list starts with the emoji font",
+      "rule": "Every font-family puts \"Commy Emoji\" first and \"Commy Keycaps\" after a font with digits, so emoji look the same on every device.",
       "guide": "16 Rule 09 Guide values only; 18 For builders: Fonts",
       "on": "all",
       "check": "page+css"

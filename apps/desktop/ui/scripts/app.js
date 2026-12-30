@@ -7556,9 +7556,9 @@ function paintCallPopName(ctx, name, width, height) {
   ctx.fillStyle = themeColor("--header-primary", "#f1f2ff");
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = "700 40px Geist, sans-serif";
+  ctx.font = `700 40px ${PICTURE_FONT}`;
   ctx.fillText([...name][0] ? [...name][0].toUpperCase() : "", width / 2, height / 2 - 16);
-  ctx.font = "600 22px Geist, sans-serif";
+  ctx.font = `600 22px ${PICTURE_FONT}`;
   ctx.fillText(name, width / 2, height / 2 + 66);
 }
 
@@ -9120,13 +9120,12 @@ function closeFloating(except) {
 const EMOJI_TONE_KEY = "commy.emoji.tone";
 const EMOJI_FREQUENT_KEY = "commy.emoji.frequent";
 const EMOJI_TONE_SAMPLE = "\u{270B}";
-const EMOJI_PROBE_FONT = '100px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-const EMOJI_SEQUENCE_WIDTH = 1.4;
+const EMOJI_DRAWN_UP_TO = 17;
+const PICTURE_FONT = '"Commy Emoji", Geist, "Commy Keycaps", sans-serif';
 const EMOJI_GROUP_ICONS = {
   "smileys-emotion": "emojiSmile", "people-body": "hand", "animals-nature": "emojiLeaf", "food-drink": "emojiFood",
   "travel-places": "emojiCar", activities: "emojiBall", objects: "emojiBulb", symbols: "emojiHeart", flags: "emojiFlag",
 };
-const emojiSupport = { version: null };
 const emojiLookup = new Map();
 const emojiBrowsers = {};
 
@@ -9139,47 +9138,18 @@ function emojiIndexOf(text) {
   return emojiLookup.get(bareEmoji(text));
 }
 
-function emojiProbe() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  ctx.textBaseline = "top";
-  ctx.font = EMOJI_PROBE_FONT;
-  ctx.scale(0.01, 0.01);
-  const pixel = (text, color) => {
-    ctx.clearRect(0, 0, 100, 100);
-    ctx.fillStyle = color;
-    ctx.fillText(text, 0, 0);
-    return ctx.getImageData(0, 0, 1, 1).data.join(",");
-  };
-  const single = ctx.measureText("\u{1F600}").width;
-  return text => {
-    const light = pixel(text, "#fff");
-    const coloured = light === pixel(text, "#000") && !light.startsWith("0,0,0,");
-    return coloured && ctx.measureText(text).width <= single * EMOJI_SEQUENCE_WIDTH;
-  };
+async function loadEmojiFont() {
+  if (!document.fonts) return;
+  const sizes = ['1em "Commy Emoji"', '1em "Commy Keycaps"'];
+  await Promise.all(sizes.map(font => document.fonts.load(font, "\u{1F600}1\uFE0F\u20E3"))).catch(() => {});
 }
 
-function detectEmojiSupport() {
-  if (emojiSupport.version !== null) return emojiSupport;
-  emojiSupport.version = Infinity;
-  try {
-    const renders = emojiProbe();
-    emojiSupport.version = highestSupportedVersion(emojiVersionProbes(EMOJI_DATA), renders);
-    if (renders("\u{1F600}") && !renders("\u{1F1FA}\u{1F1F8}")) document.documentElement.classList.add("emoji-flag-font");
-  } catch {}
-  return emojiSupport;
-}
-
-async function prepareEmojiFonts() {
-  detectEmojiSupport();
-  if (!document.documentElement.classList.contains("emoji-flag-font") || !document.fonts) return;
-  await document.fonts.load('1em "Commy Flags"', "\u{1F1EE}\u{1F1F9}").catch(() => {});
+function isDrawnEmoji(row) {
+  return (row[5] || 0) <= EMOJI_DRAWN_UP_TO;
 }
 
 function usableEmojiRows() {
-  const { version } = detectEmojiSupport();
-  return version === Infinity ? EMOJI_DATA : EMOJI_DATA.filter(row => (row[5] || 0) <= version);
+  return EMOJI_DATA.filter(isDrawnEmoji);
 }
 
 function emojiTone() {
@@ -9378,8 +9348,7 @@ function renderEmojiBrowser(b) {
 function appendFrequentSection(b, groups) {
   const tokens = new Map();
   for (const group of groups) for (const emoji of group.items) tokens.set(`<:${emoji.name}:${emoji.image}>`, { emoji, where: group.name });
-  const version = detectEmojiSupport().version;
-  const usable = key => tokens.has(key) || (!key.startsWith("<:") && emojiIndexOf(key) !== undefined && (EMOJI_DATA[emojiIndexOf(key)][5] || 0) <= version);
+  const usable = key => tokens.has(key) || (!key.startsWith("<:") && emojiIndexOf(key) !== undefined && isDrawnEmoji(EMOJI_DATA[emojiIndexOf(key)]));
   const keys = frequentEmoji(frequentEmojiStore(), usable);
   if (!keys.length) return;
   const cells = emojiSection(b, "frequent", t("ui.frequently-used"), { icon: "emojiClock" });
@@ -9904,14 +9873,13 @@ function cropAvatarPicture(src) {
   return adjustPicture(src, AVATAR_CROP_LOOK);
 }
 
-const EMOJI_PICTURE_FONT = '"Commy Flags", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-
-function emojiPictureSrc(glyph, size = SERVER_ICON_SIZE) {
+async function emojiPictureSrc(glyph, size = SERVER_ICON_SIZE) {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d");
-  ctx.font = `${Math.round(size * 0.72)}px ${EMOJI_PICTURE_FONT}`;
+  await loadEmojiFont();
+  ctx.font = `${Math.round(size * 0.72)}px ${PICTURE_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(glyph, size / 2, size * 0.54);
@@ -9928,7 +9896,7 @@ async function serverIconFromPick(src) {
 
 async function pickServerAvatarEmoji(picked) {
   const custom = parseEmojiToken(picked);
-  const src = custom ? await expressionUrl(custom.image) : emojiPictureSrc(picked);
+  const src = custom ? await expressionUrl(custom.image) : await emojiPictureSrc(picked);
   if (!src) {
     toast(t("ui.that-emoji-could-not-be-loaded-right-now"));
     return;
@@ -16725,15 +16693,20 @@ function renderSyncHostEditor(server) {
   $("sync-host-home").classList.toggle("hidden", !host);
 }
 
+function openPage(url) {
+  invoke("open_url", { url }).catch(err => toast(String(err)));
+}
+
 function openHelp(page) {
-  invoke("open_url", { url: helpUrl(page) }).catch(err => toast(String(err)));
+  openPage(helpUrl(page));
 }
 
 document.addEventListener("click", e => {
-  const key = e.target.closest("[data-help]");
+  const key = e.target.closest("[data-help], [data-opens]");
   if (!key) return;
   e.preventDefault();
-  openHelp(key.dataset.help);
+  if (key.dataset.opens) openPage(key.dataset.opens);
+  else openHelp(key.dataset.help);
 });
 
 async function moveSyncHost(home) {
@@ -34905,7 +34878,7 @@ async function startApp() {
 
 async function boot() {
   const deviceKnown = await markMobileApp();
-  await prepareEmojiFonts();
+  loadEmojiFont();
   wireAccessibility();
   wireEvents();
   wireSaved();

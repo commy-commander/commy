@@ -85,7 +85,7 @@ test("in the new look the name tag is a flag in the pen colour with dark Onest 7
   assert.deepEqual(text.slice(1, 4), ["nova", 120, 73]);
   assert.equal(text[4].fillStyle, INK_TAG_INK);
   assert.equal(INK_TAG_INK, "#0b0d12");
-  assert.equal(text[4].font, "700 12px Onest, system-ui, sans-serif");
+  assert.equal(text[4].font, '700 12px "Commy Emoji", Onest, "Commy Keycaps", "Segoe UI", sans-serif');
   assert.deepEqual(inkTagBox(10, 10, 40, 2), { x: 34, y: 34, width: 40, height: 44, radii: [12, 12, 12, 4] });
 });
 
@@ -98,7 +98,7 @@ test("the classic look keeps its tag and plain strokes", () => {
   assert.deepEqual(box.slice(1, 5), [112, 60, 54, 22]);
   assert.equal(box[5].fillStyle, "rgba(11, 13, 23, .82)");
   const text = calls.find(c => c[0] === "fillText");
-  assert.equal(text[4].font, '600 13px Figtree, "Segoe UI", sans-serif');
+  assert.equal(text[4].font, '600 13px "Commy Emoji", Figtree, "Commy Keycaps", "Segoe UI", sans-serif');
   assert.equal(text[4].fillStyle, "#f2efe6");
   assert.equal(inkStudio(), false);
 });

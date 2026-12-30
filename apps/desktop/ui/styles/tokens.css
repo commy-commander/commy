@@ -147,9 +147,9 @@
   --t-enter: 320ms;
   --t-sheet: 420ms;
 
-  --font: var(--flag-face,) "Onest", system-ui, sans-serif;
-  --font-display: var(--flag-face,) "Funnel Display", "Onest", sans-serif;
-  --font-mono: var(--flag-face,) "Geist Mono", ui-monospace, monospace;
+  --font: "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
+  --font-display: "Commy Emoji", "Funnel Display", "Commy Keycaps", "Onest", sans-serif;
+  --font-mono: "Commy Emoji", "Geist Mono", "Commy Keycaps", monospace;
 }
 
 html[data-theme="light"], .theme-light {

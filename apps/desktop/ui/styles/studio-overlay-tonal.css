@@ -19,4 +19,4 @@ html[data-look="studio"][data-theme="light"]:root {
   --ov-well: #e4e8f9;
 }
 html[data-look="studio"]:root body,
-html[data-look="studio"]:root body :is(.member, .name, .line, .line b, .notice) { font-family: "Geist", system-ui, sans-serif; }
+html[data-look="studio"]:root body :is(.member, .name, .line, .line b, .notice) { font-family: "Commy Emoji", "Geist", "Commy Keycaps", "Segoe UI", sans-serif; }

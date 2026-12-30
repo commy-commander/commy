@@ -255,7 +255,9 @@ Follow along on
 Commy stands on the shoulders of [Tauri](https://tauri.app),
 [Opus](https://opus-codec.org), [nnnoiseless](https://github.com/jneem/nnnoiseless),
 [Better Auth](https://www.better-auth.com) and
-[Sigstore cosign](https://github.com/sigstore/cosign). README layout from
+[Sigstore cosign](https://github.com/sigstore/cosign). Emoji drawings are
+[Twemoji](https://github.com/jdecked/twemoji), licensed under
+[CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). README layout from
 [Best-README-Template](https://github.com/othneildrew/Best-README-Template).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

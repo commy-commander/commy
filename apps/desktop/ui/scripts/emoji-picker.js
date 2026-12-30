@@ -121,25 +121,6 @@ function frequentEmoji(store, usable, limit = FREQUENT_LIMIT) {
   return rankFrequent(store).filter(usable).slice(0, limit);
 }
 
-function emojiVersionProbes(rows) {
-  const best = new Map();
-  rows.forEach(row => {
-    const entry = emojiRow(row);
-    const points = Array.from(entry.emoji).filter(ch => ch.codePointAt(0) !== VARIATION_SELECTOR).length;
-    const known = best.get(entry.version);
-    if (!known || points < known.points) best.set(entry.version, { version: entry.version, emoji: entry.emoji, points });
-  });
-  return [...best.values()].sort((a, b) => b.version - a.version).map(({ version, emoji }) => ({ version, emoji }));
-}
-
-function highestSupportedVersion(probes, renders) {
-  if (!probes.length) return Infinity;
-  const oldest = probes[probes.length - 1];
-  if (!renders(oldest.emoji)) return Infinity;
-  for (const probe of probes) if (renders(probe.emoji)) return probe.version;
-  return Infinity;
-}
-
 function splitLeadingEmoji(name, isCustom = () => false) {
   const text = String(name || "");
   const custom = LEADING_CUSTOM_RE.exec(text);
@@ -165,7 +146,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     SKIN_FIRST, SKIN_EVERY_PERSON, FREQUENT_LIMIT, FREQUENT_KEEP, SEARCH_LIMIT,
     emojiRow, withSkinTone, emojiQueryRank, searchEmoji, emojiByGroup, emojiCodesLabel,
-    readFrequentEmoji, recordEmojiUse, frequentEmoji, emojiVersionProbes, highestSupportedVersion,
+    readFrequentEmoji, recordEmojiUse, frequentEmoji,
     splitLeadingEmoji, joinLeadingEmoji,
   };
 }

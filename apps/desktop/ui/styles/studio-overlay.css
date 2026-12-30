@@ -24,7 +24,7 @@ html[data-look="studio"][data-theme="light"] {
 }
 html[data-look="studio"] body {
   gap: 8px;
-  font-family: "Onest", system-ui, sans-serif;
+  font-family: "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
   color: var(--ov-ink);
 }
 html[data-look="studio"] .stack { gap: 5px; }
@@ -49,7 +49,7 @@ html[data-look="studio"] .member.speaking {
 html[data-look="studio"] .member .avatar {
   width: 24px;
   height: 24px;
-  font-family: "Onest", system-ui, sans-serif;
+  font-family: "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
   box-shadow: none;
   opacity: .78;
 }
@@ -58,7 +58,7 @@ html[data-look="studio"] .member .avatar.emoji { background: var(--ov-well); fon
 html[data-look="studio"] .avatar > svg.avatar-face { display: block; width: 100%; height: 100%; border-radius: 50%; }
 html[data-look="studio"] .member.speaking .avatar { box-shadow: 0 0 0 2px var(--ov-speak); opacity: 1; }
 html[data-look="studio"] .name {
-  font: 500 14px/1 "Onest", system-ui, sans-serif;
+  font: 500 14px/1 "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
   color: var(--ov-quiet);
 }
 html[data-look="studio"] .member.speaking .name { font-weight: 600; color: var(--ov-ink); }
@@ -77,13 +77,13 @@ html[data-look="studio"] .line {
   border-radius: 17px;
   background: var(--ov-lamp), var(--ov-pane);
   box-shadow: var(--ov-rim), var(--ov-drop);
-  font: 400 14px/1.4 "Onest", system-ui, sans-serif;
+  font: 400 14px/1.4 "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
   color: var(--ov-text);
   overflow-wrap: anywhere;
   animation: ov-in .16s cubic-bezier(.2, .7, .2, 1);
   transition: opacity .5s;
 }
-html[data-look="studio"] .line b { font-family: "Onest", system-ui, sans-serif; font-weight: 600; color: var(--ov-role, var(--ov-ink)); }
+html[data-look="studio"] .line b { font-family: "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif; font-weight: 600; color: var(--ov-role, var(--ov-ink)); }
 html[data-look="studio"][data-theme="light"] .line b { color: color-mix(in oklab, var(--ov-role, var(--ov-ink)) 55%, var(--ov-ink)); }
 
 html[data-look="studio"] .notice {
@@ -93,7 +93,7 @@ html[data-look="studio"] .notice {
   border: 0;
   background: var(--ov-lamp), var(--ov-pane);
   box-shadow: var(--ov-rim), var(--ov-drop);
-  font: 600 14px/1 "Onest", system-ui, sans-serif;
+  font: 600 14px/1 "Commy Emoji", "Onest", "Commy Keycaps", "Segoe UI", sans-serif;
   color: var(--ov-ink);
   animation: ov-in .16s cubic-bezier(.2, .7, .2, 1);
 }

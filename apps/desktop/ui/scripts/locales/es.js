@@ -81,6 +81,7 @@ const LOCALE_ES = {
   "appearance.trayIcon": "Icono de la bandeja",
   "appearance.trayIcon.mac": "Icono de la barra de menús",
   "appearance.trayIcon.sub": "Se muestra en la bandeja del sistema, con tu número de mensajes sin leer.",
+  "appearance.emojiCredit": "Dibujos de los emojis de Twemoji, compartidos con licencia CC-BY 4.0.",
   "appearance.trayIcon.sub.mac": "Se muestra en la barra de menús, con tu número de mensajes sin leer.",
   "accessibility.reducedMotion": "Reducir el movimiento",
   "accessibility.reducedMotion.sub": "Desactiva las animaciones y transiciones de la aplicación. Sigue el ajuste de tu sistema hasta que lo cambies aquí.",

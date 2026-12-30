@@ -8,7 +8,7 @@ const { EMOJI_TONES, EMOJI_GROUPS, EMOJI_DATA } = require("../scripts/emoji.js")
 const {
   SKIN_FIRST, SKIN_EVERY_PERSON, FREQUENT_KEEP,
   emojiRow, withSkinTone, searchEmoji, emojiByGroup, emojiCodesLabel,
-  readFrequentEmoji, recordEmojiUse, frequentEmoji, emojiVersionProbes, highestSupportedVersion,
+  readFrequentEmoji, recordEmojiUse, frequentEmoji,
   splitLeadingEmoji, joinLeadingEmoji,
 } = require("../scripts/emoji-picker.js");
 
@@ -87,16 +87,6 @@ test("the frequent list stays small and survives junk in storage", () => {
   assert.deepEqual(readFrequentEmoji("not json"), {});
   assert.deepEqual(readFrequentEmoji("[1,2]"), {});
   assert.deepEqual(readFrequentEmoji(JSON.stringify({ ok: { n: 2, t: 5 }, bad: { n: "x" }, worse: null })), { ok: { n: 2, t: 5 } });
-});
-
-test("the newest emoji version the device draws decides what the picker shows", () => {
-  const probes = emojiVersionProbes(EMOJI_DATA);
-  assert.ok(probes.length > 10);
-  assert.deepEqual(probes.map(p => p.version), [...probes.map(p => p.version)].sort((a, b) => b - a));
-  const drawsUpTo = max => emoji => probes.find(p => p.emoji === emoji).version <= max;
-  assert.equal(highestSupportedVersion(probes, drawsUpTo(15)), 15);
-  assert.equal(highestSupportedVersion(probes, () => false), Infinity, "with no colour emoji at all nothing is hidden");
-  assert.equal(highestSupportedVersion([], () => true), Infinity);
 });
 
 test("a leading emoji splits from a channel name and joins back the same way", () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launchBrowser } from "./browser.mjs";
 import { contrastRatio, desktopWordsIn, isAmber, isRelayWord, middleOf, minimumContrast, networkWordsIn, parseColor, revealedBy, tightRows } from "./style-check/measure.mjs";
-import { declarations, hoverMovesLayout, literalColours, missingFlagFace, movingSelectors } from "./style-check/css.mjs";
+import { declarations, hoverMovesLayout, literalColours, missingEmojiFace, movingSelectors } from "./style-check/css.mjs";
 import { compareWithKnown, findingKey, grouped, knownFrom } from "./style-check/known.mjs";
 import { ringless, stuckMenus, unreached } from "./style-check/keyboard.mjs";
 import { isNameless, spokenNames } from "./style-check/names.mjs";
@@ -93,9 +93,9 @@ test("a hover selector names what it reveals", () => {
   assert.equal(revealedBy(".row:focus-within .x", ["focus-within", "focus"]), ".row .x");
 });
 
-test("the CSS reader finds font lists without the flag font, moving hovers and literal colours", () => {
+test("the CSS reader finds font lists without the emoji font, moving hovers and literal colours", () => {
   const css = `
-:root { --font: var(--flag-face,) "Geist", sans-serif; --pick: #6273f8; }
+:root { --font: "Commy Emoji", "Geist", "Commy Keycaps", sans-serif; --pick: #6273f8; }
 .a { font-family: "Geist", sans-serif; color: #fff; }
 .b, .b:hover { padding: 4px; }
 .c:hover { padding: 6px; transform: scale(.98); }
@@ -103,7 +103,7 @@ test("the CSS reader finds font lists without the flag font, moving hovers and l
 @font-face { font-family: "X"; src: url(x.woff2); }
 `;
   const list = declarations(css);
-  assert.deepEqual(missingFlagFace(list).map(d => d.selector), [".a"]);
+  assert.deepEqual(missingEmojiFace(list).map(d => d.selector), [".a"]);
   assert.deepEqual(hoverMovesLayout(list).map(d => `${d.selector} ${d.property}`), [".c:hover padding"]);
   assert.deepEqual(literalColours(list).map(d => d.selector), [".a"]);
   assert.equal(list.find(d => d.selector === ".c:hover").line, 5);
@@ -130,8 +130,7 @@ test("findings group by element and compare against the known list, which only s
 });
 
 const SYNTHETIC = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
-body { margin: 0; font: 16px "Commy Flags", sans-serif; background: #0b0e24; color: #fff; }
-:root.emoji-flag-font body { font-family: "Commy Flags", sans-serif; }
+body { margin: 0; font: 16px "Commy Emoji", sans-serif; background: #0b0e24; color: #fff; }
 .row { display: flex; gap: 8px; padding: 8px; }
 .row button { width: 44px; height: 44px; font: inherit; }
 .tiny { width: 20px; height: 20px; font: inherit; }
@@ -169,7 +168,7 @@ test("each page check finds its rule broken on a page made to break it", async (
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const tab = await context.newPage();
     await tab.setContent(SYNTHETIC);
-    const options = { rules: ["tap-target", "hover-only", "phone-sheets", "desktop-words", "network-words", "four-keys", "fits-screen", "whole-words", "text-size", "flag-face", "contrast", "no-yellow"], touch: true, phone: true, width: 390, ground: "#0b0e24", limits };
+    const options = { rules: ["tap-target", "hover-only", "phone-sheets", "desktop-words", "network-words", "four-keys", "fits-screen", "whole-words", "text-size", "emoji-face", "contrast", "no-yellow"], touch: true, phone: true, width: 390, ground: "#0b0e24", limits };
     const found = await tab.evaluate(`(() => {\n${inspectSource()}\nreturn inspectScreen(${JSON.stringify(options)});\n})()`);
     const broken = new Set(found.map(f => f.rule));
     for (const rule of options.rules) assert.ok(broken.has(rule), `${rule} found nothing: ${JSON.stringify(found.map(f => [f.rule, f.what]))}`);

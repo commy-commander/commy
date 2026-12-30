@@ -107,7 +107,12 @@ export async function blendingLayers(pixels, shot, list) {
   }, { shot: shot.toString("base64"), list, limit: BLEND_DISTANCE, share: BLEND_SHARE });
 }
 
-export async function faintTexts(pixels, shot, texts) {
+const EMOJI_ONLY = /^(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F|\p{Emoji_Modifier}|[\u200D\u20E3\s])+$/u;
+
+export const isPicture = text => EMOJI_ONLY.test(text);
+
+export async function faintTexts(pixels, shot, everyText) {
+  const texts = everyText.filter(({ text }) => !isPicture(text));
   if (!texts.length) return [];
   return pixels.evaluate(async ({ shot, texts, floor }) => {
     const image = await decode(shot);

@@ -617,10 +617,10 @@
       "key": "desktop-words|iphone|div#vr-chat-grip.vr-chat-grip"
     },
     {
-      "key": "flag-face|android|div.msg-content > pre.md-code > span.md-code-lang"
+      "key": "emoji-face|android|div.msg-content > pre.md-code > span.md-code-lang"
     },
     {
-      "key": "flag-face|iphone|div.msg-content > pre.md-code > span.md-code-lang"
+      "key": "emoji-face|iphone|div.msg-content > pre.md-code > span.md-code-lang"
     },
     {
       "key": "hover-needs-focus|desktop|div.msg-content > div.invite-card > button.btn-primary.btn-small"

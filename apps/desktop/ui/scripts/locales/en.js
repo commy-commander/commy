@@ -81,6 +81,7 @@ const LOCALE_EN = {
   "appearance.trayIcon": "Tray Icon",
   "appearance.trayIcon.mac": "Menu Bar Icon",
   "appearance.trayIcon.sub": "Shown in the system tray, with your unread count on it.",
+  "appearance.emojiCredit": "Emoji drawings by Twemoji, shared under CC-BY 4.0.",
   "appearance.trayIcon.sub.mac": "Shown in the menu bar, with your unread count on it.",
   "accessibility.reducedMotion": "Reduced motion",
   "accessibility.reducedMotion.sub": "Turns off the app's own animations and transitions. Follows your system setting until you change it here.",

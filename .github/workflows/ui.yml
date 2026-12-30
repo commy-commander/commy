@@ -180,9 +180,8 @@ jobs:
         run: |
           conf="$(sh flagless-emoji.sh "$RUNNER_TEMP/flagless-emoji")"
           echo "FONTCONFIG_FILE=$conf" >> "$GITHUB_ENV"
-          echo "COMMY_FLAGLESS_EMOJI=1" >> "$GITHUB_ENV"
-      - name: Flags draw from the bundled flag font
-        run: node --test flag-emoji.test.mjs
+      - name: Every emoji draws from the bundled font
+        run: node --test emoji-font.test.mjs
 
   installer:
     name: Installer data folder page
@@ -238,3 +237,5 @@ jobs:
           npx playwright install webkit
       - name: Focus ring in WebKit
         run: node --test focus-ring.test.mjs
+      - name: Emoji font in WebKit
+        run: node --test emoji-font.test.mjs

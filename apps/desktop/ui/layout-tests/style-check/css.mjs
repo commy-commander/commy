@@ -52,10 +52,10 @@ export function declarations(css) {
   return out;
 }
 
-export function missingFlagFace(list) {
+export function missingEmojiFace(list) {
   return list.filter(d => /^(--font[\w-]*|font-family|font)$/.test(d.property))
     .filter(d => !/^inherit$/.test(d.value) && !/var\(--font[\w-]*[,)]/.test(d.value) && /,|"/.test(d.value))
-    .filter(d => !/var\(--flag-face,\)/.test(d.value))
+    .filter(d => !/"Commy Emoji", .+, "Commy Keycaps"/.test(d.value))
     .filter(d => !d.at.some(at => at.startsWith("@font-face")));
 }
 
@@ -100,7 +100,7 @@ export function staticFindings(uiRoot) {
   for (const sheet of linkedSheets(html)) {
     const list = declarations(readFileSync(new URL(sheet, uiRoot), "utf8"));
     const where = d => `${sheet}:${d.line}`;
-    for (const d of missingFlagFace(list)) findings.push({ rule: "flag-face", layout: "css", screen: sheet, what: `${d.selector} { ${d.property}: ${d.value} } has no var(--flag-face,) first`, where: where(d), key: `${sheet}|${d.selector}|${d.property}` });
+    for (const d of missingEmojiFace(list)) findings.push({ rule: "emoji-face", layout: "css", screen: sheet, what: `${d.selector} { ${d.property}: ${d.value} } does not start with \"Commy Emoji\" and carry \"Commy Keycaps\"`, where: where(d), key: `${sheet}|${d.selector}|${d.property}` });
     for (const d of hoverMovesLayout(list)) {
       const moving = movingSelectors(d.selector).join(", ");
       findings.push({ rule: "steady-hover", layout: "css", screen: sheet, what: `${moving} changes ${d.property} to ${d.value}`, where: where(d), key: `${sheet}|${moving}|${d.property}` });
